@@ -291,10 +291,38 @@ async fn a_memberless_provider_album_serves_its_source_artwork(pool: sqlx::PgPoo
 }
 
 #[sqlx::test]
-async fn member_art_wins_over_album_source_art(pool: sqlx::PgPool) {
+async fn provider_album_source_art_wins_over_member_art(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album =
         album_with_source_artwork(&repository, "MPREb_album", "https://art.test/album.jpg").await;
+    let member = add_stored_remote_track(&repository, "vid-1").await;
+    repository
+        .set_album_track(&album, &member, &AlbumTrack::unplaced())
+        .await
+        .unwrap();
+
+    let resolved = service(repository)
+        .resolve(CoverArtTarget::Album(album))
+        .await
+        .unwrap()
+        .expect("album source art");
+
+    assert!(matches!(
+        resolved,
+        Resolved::Remote(reference) if reference == "https://art.test/album.jpg"
+    ));
+}
+
+#[sqlx::test]
+async fn owned_album_member_art_wins_over_provider_source_art(pool: sqlx::PgPool) {
+    let root = plain_root("owned-album-art");
+    let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
+    let album =
+        album_with_source_artwork(&repository, "MPREb_album", "https://art.test/album.jpg").await;
+    repository
+        .set_album_source(&album, &local_source(&root, "local-album"))
+        .await
+        .unwrap();
     let member = add_stored_remote_track(&repository, "vid-1").await;
     repository
         .set_album_track(&album, &member, &AlbumTrack::unplaced())
@@ -311,6 +339,8 @@ async fn member_art_wins_over_album_source_art(pool: sqlx::PgPool) {
         resolved,
         Resolved::Remote(reference) if reference == "https://art.test/remote.jpg"
     ));
+
+    std::fs::remove_dir_all(&root).unwrap();
 }
 
 #[sqlx::test]
