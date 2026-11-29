@@ -1,7 +1,9 @@
-use std::path::Path;
+use std::{io::BufReader, path::Path};
 
 use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, FileType, TaggedFileExt};
+use lofty::mp4::{Mp4Codec, Mp4File};
+use lofty::mpeg::{Layer, MpegFile};
 use lofty::picture::{MimeType, Picture, PictureType};
 use lofty::prelude::{Accessor, ItemKey};
 use lofty::probe::Probe;
@@ -108,7 +110,11 @@ pub fn read_tags(path: &Path) -> Result<TrackTags, TagError> {
         .map_err(|_| TagError::Unreadable)?;
 
     let duration_ms = tagged.properties().duration().as_millis() as u64;
-    let representation = representation(tagged.file_type(), tagged.properties());
+    let file_type = tagged.file_type();
+    let representation = representation(file_type, tagged.properties());
+    let codec = representation
+        .codec
+        .or_else(|| probe_container_codec(path, file_type));
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
 
     let Some(tag) = tag else {
@@ -173,7 +179,7 @@ pub fn read_tags(path: &Path) -> Result<TrackTags, TagError> {
         artist_ids,
         duration_ms: Some(duration_ms),
         container: representation.container,
-        codec: representation.codec,
+        codec,
         bitrate_kbps: representation.bitrate_kbps,
         sample_rate_hz: representation.sample_rate_hz,
         bit_depth: representation.bit_depth,
@@ -229,6 +235,33 @@ fn representation(file_type: FileType, properties: &FileProperties) -> Represent
         sample_rate_hz: positive(properties.sample_rate()),
         bit_depth: positive(properties.bit_depth()),
         channels: positive(properties.channels()),
+    }
+}
+
+fn probe_container_codec(path: &Path, file_type: FileType) -> Option<String> {
+    let options = ParseOptions::new().read_properties(true).read_tags(false);
+    let file = std::fs::File::open(path).ok()?;
+    let mut reader = BufReader::new(file);
+    match file_type {
+        FileType::Mp4 => {
+            let mp4 = Mp4File::read_from(&mut reader, options).ok()?;
+            match mp4.properties().codec() {
+                Mp4Codec::AAC => Some("aac".to_owned()),
+                Mp4Codec::ALAC => Some("alac".to_owned()),
+                Mp4Codec::MP3 => Some("mp3".to_owned()),
+                Mp4Codec::FLAC => Some("flac".to_owned()),
+                _ => None,
+            }
+        }
+        FileType::Mpeg => {
+            let mpeg = MpegFile::read_from(&mut reader, options).ok()?;
+            match mpeg.properties().layer() {
+                Layer::Layer3 => Some("mp3".to_owned()),
+                Layer::Layer2 => Some("mp2".to_owned()),
+                Layer::Layer1 => Some("mp1".to_owned()),
+            }
+        }
+        _ => None,
     }
 }
 
@@ -696,6 +729,16 @@ mod tests {
         assert_eq!(tags.sample_rate_hz, Some(44_100));
         assert_eq!(tags.bit_depth, Some(16));
         assert_eq!(tags.channels, Some(1));
+    }
+
+    #[test]
+    fn mp4_container_probe_identifies_aac_codec() {
+        let fixture =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aac.m4a");
+        assert_eq!(
+            probe_container_codec(&fixture, FileType::Mp4).as_deref(),
+            Some("aac")
+        );
     }
 
     #[test]

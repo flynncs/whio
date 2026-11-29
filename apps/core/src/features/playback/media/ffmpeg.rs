@@ -10,7 +10,13 @@ use tokio::{
 use tokio_stream::{StreamExt, wrappers::ReceiverStream};
 use tracing::Instrument;
 
-use crate::features::playback::{AacMode, DeliveryError, Representation};
+use crate::features::playback::{
+    AudioCodec, Container, DeliveryError, Representation,
+    transcode::{
+        DEFAULT_AAC_BITRATE_KBPS, DEFAULT_MP3_BITRATE_KBPS, DEFAULT_OPUS_BITRATE_KBPS,
+        DEFAULT_VORBIS_BITRATE_KBPS,
+    },
+};
 
 use super::MediaFetchError;
 use super::ports::{ConversionByteStream, ConversionInput, ConversionTarget, Converter, MediaBody};
@@ -51,6 +57,14 @@ impl FfmpegConverter {
             #[cfg(test)]
             stdout_eof: None,
         }
+    }
+
+    pub fn hls_segmenter(&self) -> Arc<super::ffmpeg_hls::FfmpegHlsSegmenter> {
+        Arc::new(super::ffmpeg_hls::FfmpegHlsSegmenter::new(
+            self.binary.clone(),
+            self.available,
+            Arc::clone(&self.conversions),
+        ))
     }
 }
 
@@ -124,30 +138,105 @@ impl Converter for FfmpegConverter {
 
 impl FfmpegConverter {
     fn spawn(&self, input: &ConversionInput, target: ConversionTarget) -> std::io::Result<Child> {
+        let Representation::Transcoded(spec) = target.representation else {
+            unreachable!("the converter only receives converted representations")
+        };
+        let offset = target.time_offset_seconds.filter(|seconds| *seconds > 0);
+
         let mut command = Command::new(&self.binary);
-        command.args(["-nostdin", "-v", "error", "-i"]);
+        command.args(["-nostdin", "-v", "error"]);
         match input {
             ConversionInput::Stream(_) => {
-                command.arg("pipe:0");
+                command.args(["-i", "pipe:0"]);
+                if let Some(seconds) = offset {
+                    command.args(["-ss", &seconds.to_string()]);
+                }
             }
             ConversionInput::Path(path) => {
-                command.arg(path);
+                if let Some(seconds) = offset {
+                    command.args(["-ss", &seconds.to_string()]);
+                }
+                command.arg("-i").arg(path);
             }
         }
-        command.args(["-map", "0:a:0", "-vn", "-c:a"]);
-        match target.representation {
-            Representation::Aac(AacMode::Copy) => {
-                command.arg("copy");
+        command.args(["-map", "0:a:0", "-vn"]);
+        if spec.codec != AudioCodec::Copy {
+            if let Some(channels) = spec.max_channels {
+                command.args(["-ac", &channels.to_string()]);
             }
-            Representation::Aac(AacMode::Encode { bitrate_kbps }) => {
-                command.arg("aac");
-                command.arg("-b:a").arg(format!("{bitrate_kbps}k"));
-            }
-            Representation::Original => {
-                unreachable!("the converter only receives converted representations")
+            if let Some(rate) = spec.sample_rate_hz {
+                command.args(["-ar", &rate.to_string()]);
             }
         }
-        command.args(["-f", "adts", "pipe:1"]);
+        match spec.codec {
+            AudioCodec::Copy => {
+                command.args(["-c:a", "copy"]);
+            }
+            AudioCodec::Aac => {
+                let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_AAC_BITRATE_KBPS);
+                command.args(["-c:a", "aac", "-b:a", &format!("{kbps}k")]);
+                if target.rate_constrained {
+                    command.args([
+                        "-maxrate",
+                        &format!("{kbps}k"),
+                        "-bufsize",
+                        &format!("{}k", kbps.saturating_mul(2)),
+                    ]);
+                }
+            }
+            AudioCodec::Mp3 => {
+                let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_MP3_BITRATE_KBPS);
+                command.args(["-c:a", "libmp3lame", "-b:a", &format!("{kbps}k")]);
+                if target.rate_constrained {
+                    command.args([
+                        "-maxrate",
+                        &format!("{kbps}k"),
+                        "-bufsize",
+                        &format!("{}k", kbps.saturating_mul(2)),
+                    ]);
+                }
+            }
+            AudioCodec::Opus => {
+                let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_OPUS_BITRATE_KBPS);
+                command.args(["-c:a", "libopus", "-b:a", &format!("{kbps}k")]);
+                if target.rate_constrained {
+                    command.args(["-vbr", "off"]);
+                }
+            }
+            AudioCodec::Vorbis => {
+                let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_VORBIS_BITRATE_KBPS);
+                command.args(["-c:a", "libvorbis", "-b:a", &format!("{kbps}k")]);
+            }
+            AudioCodec::Flac => {
+                command.args(["-c:a", "flac"]);
+            }
+            AudioCodec::Alac => {
+                command.args(["-c:a", "alac"]);
+            }
+        }
+        match spec.container {
+            Container::Adts => {
+                command.args(["-f", "adts"]);
+            }
+            Container::Mp4 => {
+                command.args([
+                    "-f",
+                    "mp4",
+                    "-movflags",
+                    "frag_keyframe+empty_moov+default_base_moof",
+                ]);
+            }
+            Container::Mp3 => {
+                command.args(["-f", "mp3"]);
+            }
+            Container::Ogg => {
+                command.args(["-f", "ogg"]);
+            }
+            Container::Flac => {
+                command.args(["-f", "flac"]);
+            }
+        }
+        command.arg("pipe:1");
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -348,7 +437,7 @@ fn conversion_outcome(
     }
 }
 
-fn feeder_detail(error: &FeederError) -> String {
+pub(super) fn feeder_detail(error: &FeederError) -> String {
     match error {
         FeederError::Input => "source input failed".to_owned(),
         FeederError::Write(error) | FeederError::Shutdown(error) => sanitize(&error.to_string()),
@@ -356,13 +445,13 @@ fn feeder_detail(error: &FeederError) -> String {
 }
 
 #[derive(Debug)]
-enum FeederError {
+pub(super) enum FeederError {
     Input,
     Write(std::io::Error),
     Shutdown(std::io::Error),
 }
 
-async fn feed_stdin(
+pub(super) async fn feed_stdin(
     stdin: ChildStdin,
     input: Option<ConversionByteStream>,
 ) -> Result<(), FeederError> {
@@ -378,12 +467,12 @@ async fn feed_stdin(
 }
 
 #[derive(Default)]
-struct StderrCapture {
+pub(super) struct StderrCapture {
     text: String,
     truncated: bool,
 }
 
-async fn drain_stderr(stderr: ChildStderr) -> StderrCapture {
+pub(super) async fn drain_stderr(stderr: ChildStderr) -> StderrCapture {
     let mut stderr = stderr;
     let mut collected = Vec::new();
     let mut truncated = false;
@@ -408,7 +497,7 @@ async fn drain_stderr(stderr: ChildStderr) -> StderrCapture {
     }
 }
 
-fn log_failure(representation: Representation, code: Option<i32>, detail: &str) {
+pub(super) fn log_failure(representation: Representation, code: Option<i32>, detail: &str) {
     tracing::error!(
         representation = ?representation,
         code,
@@ -417,7 +506,7 @@ fn log_failure(representation: Representation, code: Option<i32>, detail: &str) 
     );
 }
 
-fn sanitize_capture(capture: &StderrCapture) -> String {
+pub(super) fn sanitize_capture(capture: &StderrCapture) -> String {
     if capture.truncated {
         return REDACTED.to_owned();
     }
@@ -438,7 +527,7 @@ fn stopped_by_supervisor(_status: &std::io::Result<std::process::ExitStatus>) ->
     false
 }
 
-fn sanitize(detail: &str) -> String {
+pub(super) fn sanitize(detail: &str) -> String {
     let detail = detail.trim();
     if detail.is_empty() {
         return String::new();
@@ -463,8 +552,9 @@ mod tests {
     use tracing_subscriber::{Layer, layer::SubscriberExt};
 
     use super::*;
+    #[cfg(unix)]
     use crate::features::playback::media::ports::MediaByteStream;
-    use crate::features::playback::{AacMode, Representation};
+    use crate::features::playback::{AudioCodec, Container, Representation, TranscodeSpec};
 
     #[derive(Clone)]
     struct LogCapture {
@@ -567,25 +657,41 @@ mod tests {
             .join(name)
     }
 
-    fn duration_seconds(path: &std::path::Path) -> f64 {
+    fn probe_stderr(path: &std::path::Path) -> String {
         let output = std::process::Command::new("ffmpeg")
             .args(["-nostdin", "-hide_banner", "-i"])
             .arg(path)
             .args(["-f", "null", "-"])
             .output()
             .unwrap();
-        let text = String::from_utf8_lossy(&output.stderr);
-        text.lines()
+        String::from_utf8_lossy(&output.stderr).into_owned()
+    }
+
+    fn duration_seconds(path: &std::path::Path) -> f64 {
+        let text = probe_stderr(path);
+        if let Some(seconds) = text
+            .lines()
             .find_map(|line| line.split("Duration: ").nth(1))
             .and_then(|rest| rest.split(',').next())
-            .map(|time| {
-                let mut parts = time.split(':');
-                let hours: f64 = parts.next().unwrap().parse().unwrap();
-                let minutes: f64 = parts.next().unwrap().parse().unwrap();
-                let seconds: f64 = parts.next().unwrap().parse().unwrap();
-                hours * 3600.0 + minutes * 60.0 + seconds
-            })
+            .filter(|time| !time.trim().eq_ignore_ascii_case("N/A"))
+            .and_then(parse_ffmpeg_timestamp)
+        {
+            return seconds;
+        }
+        text.lines()
+            .rev()
+            .find_map(|line| line.split("time=").nth(1))
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(parse_ffmpeg_timestamp)
             .expect("ffmpeg reports a duration")
+    }
+
+    fn parse_ffmpeg_timestamp(time: &str) -> Option<f64> {
+        let mut parts = time.trim().split(':');
+        let hours: f64 = parts.next()?.parse().ok()?;
+        let minutes: f64 = parts.next()?.parse().ok()?;
+        let seconds: f64 = parts.next()?.parse().ok()?;
+        Some(hours * 3600.0 + minutes * 60.0 + seconds)
     }
 
     async fn collect(body: MediaBody) -> Result<Vec<u8>, MediaFetchError> {
@@ -604,6 +710,7 @@ mod tests {
 
     const HANG_GUARD: Duration = Duration::from_secs(10);
 
+    #[cfg(unix)]
     async fn next_chunk(stream: &mut MediaByteStream) -> Bytes {
         tokio::time::timeout(HANG_GUARD, stream.next())
             .await
@@ -612,6 +719,7 @@ mod tests {
             .expect("the chunk must not be an error")
     }
 
+    #[cfg(unix)]
     async fn on_thread<T: Send + 'static>(
         what: &'static str,
         work: impl FnOnce() -> T + Send + 'static,
@@ -635,19 +743,29 @@ mod tests {
         converter
     }
 
-    fn target(mode: AacMode) -> ConversionTarget {
-        ConversionTarget {
-            representation: Representation::Aac(mode),
-        }
+    fn target_spec(spec: TranscodeSpec) -> ConversionTarget {
+        ConversionTarget::new(Representation::Transcoded(spec))
     }
 
-    async fn convert_to_file(source: &std::path::Path, mode: AacMode) -> PathBuf {
+    fn aac_encode_target(bitrate_kbps: u32) -> ConversionTarget {
+        target_spec(TranscodeSpec::aac_encode(bitrate_kbps))
+    }
+
+    fn aac_copy_target() -> ConversionTarget {
+        target_spec(TranscodeSpec::aac_copy())
+    }
+
+    async fn convert_to_file(source: &std::path::Path, spec: TranscodeSpec) -> PathBuf {
         let converter = installed(2).await;
         let body = converter
-            .start(ConversionInput::Path(source.to_path_buf()), target(mode))
+            .start(
+                ConversionInput::Path(source.to_path_buf()),
+                target_spec(spec),
+            )
             .await
             .unwrap();
-        let output = std::env::temp_dir().join(format!("whio-l41-{}.aac", uuid::Uuid::now_v7()));
+        let ext = spec.container.suffix();
+        let output = std::env::temp_dir().join(format!("whio-l41-{}.{ext}", uuid::Uuid::now_v7()));
         tokio::fs::write(&output, collect(body).await.unwrap())
             .await
             .unwrap();
@@ -657,7 +775,7 @@ mod tests {
     #[tokio::test]
     async fn a_real_ffmpeg_repackages_an_aac_source_without_re_encoding() {
         let source = fixture("aac.m4a");
-        let output = convert_to_file(&source, AacMode::Copy).await;
+        let output = convert_to_file(&source, TranscodeSpec::aac_copy()).await;
 
         let expected = duration_seconds(&source);
         let actual = duration_seconds(&output);
@@ -669,12 +787,205 @@ mod tests {
     #[tokio::test]
     async fn a_real_ffmpeg_encodes_a_lossless_source_to_adts() {
         let source = fixture("lossless.flac");
-        let output = convert_to_file(&source, AacMode::Encode { bitrate_kbps: 256 }).await;
+        let output = convert_to_file(&source, TranscodeSpec::aac_encode(256)).await;
 
         let expected = duration_seconds(&source);
         let actual = duration_seconds(&output);
         assert!((expected - actual).abs() < 0.1, "{expected} vs {actual}");
 
+        tokio::fs::remove_file(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_real_ffmpeg_encodes_a_lossless_source_to_fmp4_aac() {
+        let source = fixture("lossless.flac");
+        let output = convert_to_file(
+            &source,
+            TranscodeSpec::new(Container::Mp4, AudioCodec::Aac, Some(256)),
+        )
+        .await;
+
+        let expected = duration_seconds(&source);
+        let actual = duration_seconds(&output);
+        assert!((expected - actual).abs() < 0.1, "{expected} vs {actual}");
+
+        tokio::fs::remove_file(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_real_ffmpeg_encodes_a_lossless_source_to_mp3() {
+        let source = fixture("lossless.flac");
+        let output = convert_to_file(
+            &source,
+            TranscodeSpec::new(Container::Mp3, AudioCodec::Mp3, Some(320)),
+        )
+        .await;
+
+        let expected = duration_seconds(&source);
+        let actual = duration_seconds(&output);
+        assert!((expected - actual).abs() < 0.1, "{expected} vs {actual}");
+
+        tokio::fs::remove_file(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_real_ffmpeg_encodes_a_lossless_source_to_ogg_opus() {
+        let source = fixture("lossless.flac");
+        let output = convert_to_file(
+            &source,
+            TranscodeSpec::new(Container::Ogg, AudioCodec::Opus, Some(160)),
+        )
+        .await;
+
+        let expected = duration_seconds(&source);
+        let actual = duration_seconds(&output);
+        assert!((expected - actual).abs() < 0.1, "{expected} vs {actual}");
+
+        tokio::fs::remove_file(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_real_ffmpeg_encodes_a_lossless_source_to_fmp4_alac() {
+        let source = fixture("lossless.flac");
+        let output = convert_to_file(
+            &source,
+            TranscodeSpec::new(Container::Mp4, AudioCodec::Alac, None),
+        )
+        .await;
+
+        let stderr = probe_stderr(&output);
+        assert!(stderr.contains("Audio: alac"), "{stderr}");
+        let expected = duration_seconds(&source);
+        let actual = duration_seconds(&output);
+        assert!((expected - actual).abs() < 0.1, "{expected} vs {actual}");
+
+        tokio::fs::remove_file(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_real_ffmpeg_encodes_a_lossless_source_to_flac() {
+        let source = fixture("lossless.flac");
+        let output = convert_to_file(
+            &source,
+            TranscodeSpec::new(Container::Flac, AudioCodec::Flac, None),
+        )
+        .await;
+
+        let stderr = probe_stderr(&output);
+        assert!(stderr.contains("Audio: flac"), "{stderr}");
+        let expected = duration_seconds(&source);
+        let actual = duration_seconds(&output);
+        assert!((expected - actual).abs() < 0.1, "{expected} vs {actual}");
+
+        tokio::fs::remove_file(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_real_ffmpeg_applies_channel_and_sample_rate_constraints() {
+        let source = fixture("lossless.flac");
+        let output = convert_to_file(
+            &source,
+            TranscodeSpec {
+                container: Container::Adts,
+                codec: AudioCodec::Aac,
+                bitrate_kbps: Some(128),
+                max_channels: Some(1),
+                sample_rate_hz: Some(22_050),
+            },
+        )
+        .await;
+
+        let stderr = probe_stderr(&output);
+        assert!(stderr.contains("22050 Hz"), "{stderr}");
+        assert!(stderr.contains("mono"), "{stderr}");
+
+        tokio::fs::remove_file(output).await.unwrap();
+    }
+
+    fn create_sine_flac(duration_secs: u32) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("whio-sine-{}.flac", uuid::Uuid::now_v7()));
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("sine=frequency=440:duration={duration_secs}"),
+                "-ar",
+                "44100",
+                "-ac",
+                "2",
+                "-y",
+            ])
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(status.success(), "ffmpeg failed to synthesize sine flac");
+        path
+    }
+
+    #[tokio::test]
+    async fn a_real_ffmpeg_seeks_with_time_offset_on_a_local_file() {
+        let source = create_sine_flac(3);
+        let full_duration = duration_seconds(&source);
+        let converter = installed(2).await;
+        let mut target = target_spec(TranscodeSpec::aac_encode(256));
+        target.time_offset_seconds = Some(1);
+
+        let body = converter
+            .start(ConversionInput::Path(source.clone()), target)
+            .await
+            .unwrap();
+        let output =
+            std::env::temp_dir().join(format!("whio-seek-local-{}.aac", uuid::Uuid::now_v7()));
+        tokio::fs::write(&output, collect(body).await.unwrap())
+            .await
+            .unwrap();
+
+        let seeked_duration = duration_seconds(&output);
+        assert!(seeked_duration > 1.5, "{seeked_duration}");
+        assert!(
+            seeked_duration <= full_duration - 0.8,
+            "expected seeked duration ({seeked_duration}) <= {} - 0.8",
+            full_duration
+        );
+
+        tokio::fs::remove_file(source).await.unwrap();
+        tokio::fs::remove_file(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_real_ffmpeg_seeks_with_time_offset_on_a_piped_stream() {
+        let source = create_sine_flac(3);
+        let full_duration = duration_seconds(&source);
+        let raw_bytes = tokio::fs::read(&source).await.unwrap();
+        let converter = installed(2).await;
+        let mut target = target_spec(TranscodeSpec::aac_encode(256));
+        target.time_offset_seconds = Some(1);
+
+        let stream: ConversionByteStream =
+            Box::pin(tokio_stream::iter(vec![Ok(Bytes::from(raw_bytes))]));
+        let body = converter
+            .start(ConversionInput::Stream(stream), target)
+            .await
+            .unwrap();
+        let output =
+            std::env::temp_dir().join(format!("whio-seek-pipe-{}.aac", uuid::Uuid::now_v7()));
+        tokio::fs::write(&output, collect(body).await.unwrap())
+            .await
+            .unwrap();
+
+        let seeked_duration = duration_seconds(&output);
+        assert!(seeked_duration > 1.5, "{seeked_duration}");
+        assert!(
+            seeked_duration <= full_duration - 0.8,
+            "expected seeked duration ({seeked_duration}) <= {} - 0.8",
+            full_duration
+        );
+
+        tokio::fs::remove_file(source).await.unwrap();
         tokio::fs::remove_file(output).await.unwrap();
     }
 
@@ -691,7 +1002,7 @@ mod tests {
         let converter = installed(1).await;
         let (sender, input) = held_input(1);
         let body = converter
-            .start(input, target(AacMode::Encode { bitrate_kbps: 256 }))
+            .start(input, aac_encode_target(256))
             .await
             .unwrap();
 
@@ -714,13 +1025,13 @@ mod tests {
         let converter = installed(1).await;
         let (sender, input) = held_input(1);
         let body = converter
-            .start(input, target(AacMode::Encode { bitrate_kbps: 256 }))
+            .start(input, aac_encode_target(256))
             .await
             .unwrap();
 
         let (_second_sender, second_input) = held_input(1);
         let error = converter
-            .start(second_input, target(AacMode::Encode { bitrate_kbps: 256 }))
+            .start(second_input, aac_encode_target(256))
             .await
             .err()
             .expect("the second conversion must be rejected");
@@ -741,7 +1052,7 @@ mod tests {
         let body = converter
             .start(
                 ConversionInput::Path(fixture("lossless.flac")),
-                target(AacMode::Encode { bitrate_kbps: 256 }),
+                aac_encode_target(256),
             )
             .await
             .expect("a conversion is admitted after teardown");
@@ -882,10 +1193,7 @@ mod tests {
         let (sender, stream) = held_source();
         sender.send(Ok(Bytes::from_static(b"0123"))).await.unwrap();
         let body = converter
-            .start(
-                ConversionInput::Stream(stream),
-                target(AacMode::Encode { bitrate_kbps: 256 }),
-            )
+            .start(ConversionInput::Stream(stream), aac_encode_target(256))
             .await
             .unwrap();
         let mut chunks = body.chunks;
@@ -949,10 +1257,7 @@ mod tests {
         let (sender, stream) = held_source();
         sender.send(Ok(Bytes::from_static(b"0123"))).await.unwrap();
         let body = converter
-            .start(
-                ConversionInput::Stream(stream),
-                target(AacMode::Encode { bitrate_kbps: 256 }),
-            )
+            .start(ConversionInput::Stream(stream), aac_encode_target(256))
             .await
             .unwrap();
         let mut chunks = body.chunks;
@@ -1009,10 +1314,7 @@ mod tests {
         let (sender, stream) = held_source();
         sender.send(Ok(Bytes::from_static(b"0123"))).await.unwrap();
         let body = converter
-            .start(
-                ConversionInput::Stream(stream),
-                target(AacMode::Encode { bitrate_kbps: 256 }),
-            )
+            .start(ConversionInput::Stream(stream), aac_encode_target(256))
             .await
             .unwrap();
 
@@ -1054,7 +1356,7 @@ mod tests {
         let body = converter
             .start(
                 ConversionInput::Path(missing.clone()),
-                target(AacMode::Encode { bitrate_kbps: 256 }),
+                aac_encode_target(256),
             )
             .await
             .unwrap();
@@ -1083,7 +1385,7 @@ mod tests {
         let error = converter
             .start(
                 ConversionInput::Path(fixture("lossless.flac")),
-                target(AacMode::Encode { bitrate_kbps: 256 }),
+                aac_encode_target(256),
             )
             .await
             .err()
@@ -1105,7 +1407,7 @@ mod tests {
         let long = std::env::temp_dir().join(name);
         let converter = installed(1).await;
         let body = converter
-            .start(ConversionInput::Path(long), target(AacMode::Copy))
+            .start(ConversionInput::Path(long), aac_copy_target())
             .await
             .unwrap();
         assert!(collect(body).await.is_err());

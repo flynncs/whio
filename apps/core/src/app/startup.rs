@@ -173,8 +173,10 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         )
         .with_spool_limits(config.max_spool_bytes, config.spool_budget_bytes)
         .with_spool_idle(Duration::from_secs(config.playback_spool_idle_seconds))
+        .with_hls_segmenter(converter.hls_segmenter())
         .with_converter(converter)
         .with_client_formats(config.client_formats.clone())
+        .with_exact_length_wait(config.playback_exact_length_wait)
         .with_track_durations(Arc::new(LibraryTrackDurations(Arc::clone(&music.library)))),
     );
     let local = Arc::new(LocalPlaybackProvider::new(Arc::clone(&music.sources)));
@@ -207,6 +209,11 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         Arc::clone(&music.completion),
         musicbrainz.as_ref(),
     )?;
+    let transcode_signer = Arc::new(crate::features::playback::TranscodeSigner::from_key(
+        config
+            .credential_key
+            .derive_subkey(b"whio-transcode-token-v1"),
+    ));
     let mut state =
         AppState::with_database(credential, music.search, music.library, streaming, database)
             .with_completion(music.completion)
@@ -226,6 +233,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             .with_destinations(destinations)
             .with_source_tags(config.source_tags)
             .with_client_formats(config.client_formats.clone())
+            .with_transcode_signer(transcode_signer)
             .with_acquisition(acquisition)
             .with_client_ip_policy(crate::platform::client_ip::ClientIpPolicy {
                 trusted_proxies: config.trusted_proxies.clone(),

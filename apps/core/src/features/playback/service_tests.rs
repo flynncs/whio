@@ -94,6 +94,26 @@ impl PlaybackDelivery for FakeDelivery {
         }
     }
 
+    async fn deliver_spec(
+        &self,
+        key: &SourceKey,
+        resolved: &ResolvedPlayback,
+        _spec: crate::features::playback::TranscodeSpec,
+        _time_offset_seconds: Option<u32>,
+        _estimate_content_length: bool,
+        track: &TrackId,
+        client_range: Option<String>,
+    ) -> Result<DeliveryResult, DeliveryError> {
+        self.deliver(
+            key,
+            resolved,
+            &StreamRequest::default(),
+            track,
+            client_range,
+        )
+        .await
+    }
+
     async fn cached(
         &self,
         _key: &SourceKey,

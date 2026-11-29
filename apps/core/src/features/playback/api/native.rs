@@ -9,8 +9,9 @@ use axum::{
 
 use crate::{
     features::identity::api::native::AuthenticatedPrincipal,
-    features::music_library::domain::TrackId, features::playback::PlaybackError,
-    features::playback::api::errors::ApiError, platform::request::RequestContext,
+    features::music_library::domain::TrackId,
+    features::playback::{PlaybackError, StreamRequest, api::errors::ApiError},
+    platform::{raw_query::RawQuery, request::RequestContext},
 };
 
 #[derive(Clone)]
@@ -25,6 +26,7 @@ pub(crate) async fn stream_response(
     state: &NativeState,
     context: &RequestContext,
     raw_id: &str,
+    query: &RawQuery,
     headers: &HeaderMap,
     principal: &AuthenticatedPrincipal,
 ) -> Result<Response, StreamFailure> {
@@ -39,16 +41,25 @@ pub(crate) async fn stream_response(
         .get(RANGE)
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
+    let request = StreamRequest {
+        format: query.get("format").map(str::to_owned),
+        max_bitrate_kbps: query
+            .get("maxBitRate")
+            .and_then(|raw| raw.parse::<u32>().ok())
+            .filter(|kbps| *kbps > 0),
+        client: query.get("c").map(str::to_owned),
+        time_offset_seconds: query
+            .get("timeOffset")
+            .and_then(|raw| raw.parse::<u32>().ok())
+            .filter(|seconds| *seconds > 0),
+        estimate_content_length: query
+            .get("estimateContentLength")
+            .is_some_and(|raw| raw.eq_ignore_ascii_case("true")),
+    };
 
     state
         .0
-        .stream(
-            &track_id,
-            Some(&user_uuid),
-            context,
-            crate::features::playback::StreamRequest::default(),
-            client_range,
-        )
+        .stream(&track_id, Some(&user_uuid), context, request, client_range)
         .await
         .map(into_response)
         .map_err(StreamFailure::Stream)
@@ -59,9 +70,10 @@ pub(crate) async fn stream(
     Extension(context): Extension<RequestContext>,
     principal: AuthenticatedPrincipal,
     Path(track_id): Path<String>,
+    query: RawQuery,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    stream_response(&state, &context, &track_id, &headers, &principal)
+    stream_response(&state, &context, &track_id, &query, &headers, &principal)
         .await
         .map_err(|failure| match failure {
             StreamFailure::InvalidId(error) => ApiError::InvalidTrackId {

@@ -8,6 +8,8 @@ pub(crate) const SUBSONIC_API_VERSION: &str = "1.16.1";
 pub(crate) const INDEX_BASED_QUEUE_EXTENSION: &str = "indexBasedQueue";
 pub(crate) const PLAYBACK_REPORT_EXTENSION: &str = "playbackReport";
 pub(crate) const SONG_LYRICS_EXTENSION: &str = "songLyrics";
+pub(crate) const TRANSCODE_OFFSET_EXTENSION: &str = "transcodeOffset";
+pub(crate) const TRANSCODING_EXTENSION: &str = "transcoding";
 const SERVER_TYPE: &str = "whio";
 
 #[derive(Clone, Copy, Debug)]
@@ -63,7 +65,34 @@ pub(crate) fn failed_envelope(
     }
 }
 
-pub(crate) fn extensions_envelope() -> models::GetOpenSubsonicExtensionsResponse {
+pub(crate) fn extensions_envelope(
+    can_transcode: bool,
+) -> models::GetOpenSubsonicExtensionsResponse {
+    let mut open_subsonic_extensions = vec![
+        models::OpenSubsonicExtension {
+            name: INDEX_BASED_QUEUE_EXTENSION.to_owned(),
+            versions: vec![1],
+        },
+        models::OpenSubsonicExtension {
+            name: PLAYBACK_REPORT_EXTENSION.to_owned(),
+            versions: vec![1],
+        },
+        models::OpenSubsonicExtension {
+            name: SONG_LYRICS_EXTENSION.to_owned(),
+            versions: vec![1],
+        },
+    ];
+    if can_transcode {
+        open_subsonic_extensions.push(models::OpenSubsonicExtension {
+            name: TRANSCODE_OFFSET_EXTENSION.to_owned(),
+            versions: vec![1],
+        });
+        open_subsonic_extensions.push(models::OpenSubsonicExtension {
+            name: TRANSCODING_EXTENSION.to_owned(),
+            versions: vec![1],
+        });
+    }
+
     models::GetOpenSubsonicExtensionsResponse {
         subsonic_response: Some(Box::new(
             models::GetOpenSubsonicExtensionsResponseSubsonicResponse::
@@ -74,20 +103,7 @@ pub(crate) fn extensions_envelope() -> models::GetOpenSubsonicExtensionsResponse
                         server_version: env!("CARGO_PKG_VERSION").to_owned(),
                         open_subsonic: true,
                         status: models::get_open_subsonic_extensions_success_response::Status::Ok,
-                        open_subsonic_extensions: vec![
-                            models::OpenSubsonicExtension {
-                                name: INDEX_BASED_QUEUE_EXTENSION.to_owned(),
-                                versions: vec![1],
-                            },
-                            models::OpenSubsonicExtension {
-                                name: PLAYBACK_REPORT_EXTENSION.to_owned(),
-                                versions: vec![1],
-                            },
-                            models::OpenSubsonicExtension {
-                                name: SONG_LYRICS_EXTENSION.to_owned(),
-                                versions: vec![1],
-                            },
-                        ],
+                        open_subsonic_extensions,
                     },
                 )),
         )),
@@ -745,5 +761,38 @@ pub(crate) fn lyrics_by_song_id_envelope() -> models::GetLyricsBySongIdResponse 
                 }),
             ),
         )),
+    }
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct TranscodeDecisionEnvelope {
+    #[serde(rename = "subsonic-response")]
+    subsonic_response: TranscodeDecisionBody,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TranscodeDecisionBody {
+    status: &'static str,
+    version: &'static str,
+    #[serde(rename = "type")]
+    r#type: &'static str,
+    server_version: &'static str,
+    open_subsonic: bool,
+    transcode_decision: models::TranscodeDecision,
+}
+
+pub(crate) fn transcode_decision_envelope(
+    transcode_decision: models::TranscodeDecision,
+) -> TranscodeDecisionEnvelope {
+    TranscodeDecisionEnvelope {
+        subsonic_response: TranscodeDecisionBody {
+            status: "ok",
+            version: SUBSONIC_API_VERSION,
+            r#type: SERVER_TYPE,
+            server_version: env!("CARGO_PKG_VERSION"),
+            open_subsonic: true,
+            transcode_decision,
+        },
     }
 }

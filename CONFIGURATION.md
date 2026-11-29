@@ -71,9 +71,13 @@ keep container mount paths stable between restarts.
 | `WHIO_SEARCH_RESPONSE_BUDGET_MS` | `3000` | response budget for provider discovery; between `100` and `60000` milliseconds |
 | `WHIO_SOURCE_TAGS` | `off` | `artist` adds provider prefixes to search display; no stored changes |
 | `WHIO_PLAYBACK_MAX_SESSIONS` | `16` | concurrent spool playbacks before overload |
+| `WHIO_PLAYBACK_MAX_CONVERSIONS` | `4` | concurrent progressive and HLS ffmpeg jobs before overload (`1..=32`) |
+| `WHIO_PLAYBACK_CLIENT_FORMATS` | empty | comma-separated `<client>=<format>` overrides matched case-insensitively on Subsonic `c` (`raw`, `aac`, `m4a`, `mp3`, `opus`, `flac`, `alac`); lossless targets preserve lossless sources without inflating lossy sources |
+| `WHIO_PLAYBACK_EXACT_LENGTH_WAIT_MS` | `400` | max milliseconds to wait for fast-finishing local or already-spooled transcodes on ranged probes (`0..=5000`); cold remote streams do not wait |
+| `WHIO_FFMPEG` | `ffmpeg` | ffmpeg executable for live transcoding and HLS segmentation; when unavailable, direct play stays active and `transcoding`/`transcodeOffset` extensions are omitted |
 | `WHIO_PLAYBACK_PREFETCH_TRACKS` | `1` | next tracks warmed after a remote stream starts; `0` disables, maximum `3` |
 | `WHIO_PLAYBACK_SPOOL_IDLE_SECONDS` | `900` | idle time before an unread cached spool is evicted; `0` evicts as soon as it is unread, maximum `86400` |
-| `WHIO_SPOOL_DIR` | temp directory / `whio-spools` | playback files; stale parts are purged at startup |
+| `WHIO_SPOOL_DIR` | temp directory / `whio-spools` | playback files; stale `.part` spools and `whio-hls-*` session directories are purged at startup |
 | `WHIO_YOUTUBE_MEDIA_SUFFIX` | `googlevideo.com` | accepted resolved-media host suffix |
 | `WHIO_ARTWORK_HOST_SUFFIXES` | `googleusercontent.com,ytimg.com` | comma-separated public artwork host suffixes |
 | `WHIO_METADATA_STORE_BUDGET_BYTES` | `33554432` | metadata store budget; minimum 1 MiB |
@@ -96,6 +100,15 @@ profiles set smaller storage budgets than the core defaults.
 
 `WHIO_METADATA_ARTIST_PROFILE` / `WHIO_METADATA_SOURCE_ORDER`: profile and
 per-field provider order. accepted values: [config.rs](apps/core/src/app/config.rs).
+
+Progressive transcoding streams live (`200 OK` chunked) unless a byte `Range`
+or `estimateContentLength=true` requires a bounded length; local and prefetched
+sources wait up to `WHIO_PLAYBACK_EXACT_LENGTH_WAIT_MS` to return exact sizes,
+while cold remote streams start with `0 ms` wait. OpenSubsonic clients can also
+negotiate via `getTranscodeDecision` / `getTranscodeStream` (`transcoding` +
+`transcodeOffset`), and iOS clients receive on-demand fMP4 HLS segments (`aac`
+and lossless `alac`) via both `getTranscodeStream` and native
+`/playback/tracks/{track_id}/hls/...`.
 
 ## worker
 

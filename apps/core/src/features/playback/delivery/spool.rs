@@ -13,11 +13,11 @@ use super::PlaybackByteStream;
 use super::range::{RangeRequest, parse_range_header};
 use super::spool_cache::{Cached, SpoolCache, SpoolKey};
 use super::spool_file::ActiveSpool;
-use super::spool_status::SpoolFailure;
+use super::spool_status::{SpoolFailure, SpoolLength};
 use crate::{
     features::playback::media::{
         ByteRange, ConversionInput, ConversionTarget, Converter, MediaBody, MediaFetchError,
-        MediaFetcher, MediaInfo, fit_to_length,
+        MediaFetcher, MediaInfo,
     },
     features::playback::{DeliveryError, DeliveryResult, PlayableMedia, SourceKey},
     platform::clock::Clock,
@@ -69,9 +69,17 @@ impl SpoolStrategy {
         self
     }
 
+    pub fn max_bytes(&self) -> u64 {
+        self.max_bytes
+    }
+
     pub fn lookup(&self, key: &SpoolKey) -> Option<Cached> {
         self.cache.evict_idle();
         self.cache.get(key)
+    }
+
+    pub fn invalidate(&self, key: &SpoolKey, cached: &Cached) {
+        self.cache.invalidate(key, cached);
     }
 
     pub async fn open(
@@ -126,6 +134,96 @@ impl SpoolStrategy {
         }
     }
 
+    pub async fn serve_chunked(
+        &self,
+        key: &SpoolKey,
+        cached: &Cached,
+    ) -> Result<DeliveryResult, DeliveryError> {
+        if cached.spool.failed() {
+            self.cache.invalidate(key, cached);
+            return Err(failure_error(cached.spool.failure()));
+        }
+        if let Some(exact) = cached.spool.complete_length() {
+            let total = *cached.advertised_length.get_or_init(|| exact);
+            if total == exact {
+                let exact_info = MediaInfo {
+                    content_length: exact,
+                    supports_ranges: true,
+                    content_type: cached.info.content_type.clone(),
+                };
+                return match respond(&cached.spool, &exact_info, None).await {
+                    Ok(delivery) => Ok(delivery),
+                    Err(DeliveryError::Spool) if cached.failed() => {
+                        self.cache.invalidate(key, cached);
+                        Err(failure_error(cached.spool.failure()))
+                    }
+                    Err(error) => Err(error),
+                };
+            }
+        }
+        let reader = cached.spool.open_ended_reader(0).await?;
+        if cached.spool.failed() {
+            self.cache.invalidate(key, cached);
+            return Err(failure_error(cached.spool.failure()));
+        }
+        let mut headers = HeaderMap::new();
+        if let Some(content_type) = cached.info.content_type.as_deref()
+            && let Ok(value) = HeaderValue::from_str(content_type)
+        {
+            headers.insert(CONTENT_TYPE, value);
+        }
+        let stream = PlaybackByteStream::start_chunked(reader, cached.spool.id(), 0);
+        Ok(DeliveryResult {
+            status: StatusCode::OK,
+            headers,
+            body: Body::from_stream(stream),
+        })
+    }
+
+    pub async fn serve_ranged(
+        &self,
+        key: &SpoolKey,
+        cached: &Cached,
+        fallback_estimate: Option<u64>,
+        client_range: Option<&str>,
+    ) -> Result<DeliveryResult, DeliveryError> {
+        if cached.spool.failed() {
+            self.cache.invalidate(key, cached);
+            return Err(failure_error(cached.spool.failure()));
+        }
+        let total_length = if let Some(&locked) = cached.advertised_length.get() {
+            locked
+        } else if let Some(exact) = cached.spool.complete_length() {
+            *cached.advertised_length.get_or_init(|| exact)
+        } else if let Some(estimate) = fallback_estimate.filter(|length| *length > 0) {
+            *cached.advertised_length.get_or_init(|| estimate)
+        } else {
+            return Err(DeliveryError::MissingDuration);
+        };
+        let info = MediaInfo {
+            content_length: total_length,
+            supports_ranges: true,
+            content_type: cached.info.content_type.clone(),
+        };
+        let response = SpoolResponse::new(info, client_range)?;
+        let range = response.range();
+        let exact_match = cached.spool.complete_length() == Some(total_length);
+        let reader = if exact_match {
+            cached.spool.reader(range.start(), range.len()).await?
+        } else {
+            cached
+                .spool
+                .padded_reader(range.start(), range.len())
+                .await?
+        };
+        if cached.spool.failed() {
+            self.cache.invalidate(key, cached);
+            return Err(failure_error(cached.spool.failure()));
+        }
+        let stream = PlaybackByteStream::start(reader, cached.spool.id(), range);
+        Ok(response.into_delivery(Body::from_stream(stream)))
+    }
+
     pub fn is_cached(&self, key: &SourceKey) -> bool {
         self.cache.is_cached(&SpoolKey::original(key))
     }
@@ -143,10 +241,11 @@ impl SpoolStrategy {
         SpoolResponse::validate(info, client_range)
     }
 
-    pub async fn converted<F, Fut>(
+    pub async fn start_unbounded_converted<F, Fut>(
         &self,
         key: &SpoolKey,
-        info: MediaInfo,
+        content_type: Option<String>,
+        reserve_bytes: u64,
         converter: &dyn Converter,
         target: ConversionTarget,
         open_input: F,
@@ -155,16 +254,26 @@ impl SpoolStrategy {
         F: FnOnce() -> Fut,
         Fut: std::future::Future<Output = Result<ConversionInput, DeliveryError>>,
     {
-        let length = info.content_length;
         self.cache
             .get_or_init(key, || async {
-                let reservation = self.reserve(length)?;
+                let reservation = self.reserve(reserve_bytes)?;
                 let input = open_input().await?;
                 let body = converter.start(input, target).await?;
-                let spool =
-                    ActiveSpool::start(&self.directory, fit_to_length(body, length), reservation)
-                        .await?;
-                Ok(self.cache.entry(spool, info.clone()))
+                let spool = ActiveSpool::start_with_length(
+                    &self.directory,
+                    body,
+                    reservation,
+                    SpoolLength::Bounded {
+                        max_bytes: reserve_bytes,
+                    },
+                )
+                .await?;
+                let info = MediaInfo {
+                    content_length: 0,
+                    supports_ranges: true,
+                    content_type,
+                };
+                Ok(self.cache.entry(spool, info))
             })
             .await
     }
@@ -215,7 +324,7 @@ impl SpoolStrategy {
     }
 }
 
-fn failure_error(failure: Option<SpoolFailure>) -> DeliveryError {
+pub(super) fn failure_error(failure: Option<SpoolFailure>) -> DeliveryError {
     match failure {
         Some(SpoolFailure::Conversion) => DeliveryError::Conversion,
         _ => DeliveryError::Spool,

@@ -3,17 +3,26 @@ use std::{future::Future, sync::Arc, time::Duration};
 use async_trait::async_trait;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use super::{PlaybackByteStream, local, session, spool::SpoolStrategy, spool_cache::SpoolKey};
+use super::{
+    PlaybackByteStream,
+    hls::HlsManager,
+    local,
+    progressive::{
+        DEFAULT_EXACT_LENGTH_WAIT_MS, ProgressiveRequest, deliver_converted, deliver_offset,
+    },
+    session,
+    spool::{DEFAULT_SPOOL_IDLE_SECONDS, SpoolStrategy},
+    spool_cache::SpoolKey,
+};
 use crate::{
     features::music_library::domain::TrackId,
     features::playback::media::{
-        ByteRange, ConversionByteStream, ConversionInput, ConversionTarget, Converter,
-        MediaFetcher, MediaInfo,
+        ByteRange, ConversionByteStream, ConversionInput, Converter, HlsSegmenter, MediaFetcher,
     },
     features::playback::{
         ClientFormats, DeliveryError, DeliveryResult, LocalMedia, PlayableMedia, PlaybackDelivery,
         Representation, ResolvedPlayback, SourceAudio, SourceKey, StreamRequest, TrackDurations,
-        representation::{is_lossless_codec, is_lossless_content_type},
+        transcode::{is_lossless_codec, is_lossless_content_type},
     },
     platform::clock::Clock,
 };
@@ -24,10 +33,13 @@ pub const DEFAULT_MAX_SESSIONS: usize = 16;
 /// and cancellation.
 pub struct StreamDelivery {
     spool: SpoolStrategy,
+    hls: HlsManager,
     sessions: Arc<Semaphore>,
     converter: Option<Arc<dyn Converter>>,
+    hls_segmenter: Option<Arc<dyn HlsSegmenter>>,
     formats: ClientFormats,
     durations: Option<Arc<dyn TrackDurations>>,
+    exact_length_wait: Duration,
 }
 
 impl StreamDelivery {
@@ -37,16 +49,27 @@ impl StreamDelivery {
         max_sessions: usize,
     ) -> Self {
         Self {
+            hls: HlsManager::new(
+                directory.clone(),
+                Duration::from_secs(DEFAULT_SPOOL_IDLE_SECONDS),
+            ),
             spool: SpoolStrategy::new(fetcher, directory),
             sessions: Arc::new(Semaphore::new(max_sessions.max(1))),
             converter: None,
+            hls_segmenter: None,
             formats: ClientFormats::default(),
             durations: None,
+            exact_length_wait: Duration::from_millis(DEFAULT_EXACT_LENGTH_WAIT_MS),
         }
     }
 
     pub fn with_converter(mut self, converter: Arc<dyn Converter>) -> Self {
         self.converter = Some(converter);
+        self
+    }
+
+    pub fn with_hls_segmenter(mut self, segmenter: Arc<dyn HlsSegmenter>) -> Self {
+        self.hls_segmenter = Some(segmenter);
         self
     }
 
@@ -60,18 +83,25 @@ impl StreamDelivery {
         self
     }
 
+    pub fn with_exact_length_wait(mut self, wait: Duration) -> Self {
+        self.exact_length_wait = wait;
+        self
+    }
+
     pub fn with_spool_limits(mut self, per_spool: u64, total: u64) -> Self {
         self.spool = self.spool.with_limits(per_spool, total);
         self
     }
 
     pub fn with_spool_clock(mut self, clock: Clock) -> Self {
-        self.spool = self.spool.with_clock(clock);
+        self.spool = self.spool.with_clock(clock.clone());
+        self.hls = self.hls.with_clock(clock);
         self
     }
 
     pub fn with_spool_idle(mut self, idle: Duration) -> Self {
         self.spool = self.spool.with_idle(idle);
+        self.hls = self.hls.with_idle(idle);
         self
     }
 
@@ -92,6 +122,13 @@ impl StreamDelivery {
             .map_err(DeliveryError::Duration)
     }
 
+    pub(crate) fn source_audio(resolved: &ResolvedPlayback) -> SourceAudio {
+        match resolved {
+            ResolvedPlayback::Remote(media) => remote_source(media),
+            ResolvedPlayback::Local(media) => local_source(media),
+        }
+    }
+
     async fn deliver_representation(
         &self,
         key: &SourceKey,
@@ -100,72 +137,105 @@ impl StreamDelivery {
         track: &TrackId,
         client_range: Option<&str>,
     ) -> Result<DeliveryResult, DeliveryError> {
+        let source = Self::source_audio(resolved);
+        let representation = Representation::resolve(request, &self.formats, &source);
+        self.deliver_resolved(
+            key,
+            resolved,
+            &source,
+            representation,
+            request,
+            track,
+            client_range,
+        )
+        .await
+    }
+
+    async fn open_conversion_input(
+        &self,
+        key: &SourceKey,
+        resolved: &ResolvedPlayback,
+    ) -> Result<ConversionInput, DeliveryError> {
         match resolved {
             ResolvedPlayback::Remote(media) => {
-                let source = remote_source(media);
-                match Representation::resolve(request, &self.formats, &source) {
-                    Representation::Original => self.spool.open(key, media, client_range).await,
-                    representation => {
-                        let duration = media.metadata().duration_ms();
-                        let open = || async {
-                            let cached = self.spool.source(key, media).await?;
-                            let reader = cached.spool.reader(0, cached.info.content_length).await?;
-                            let stream = PlaybackByteStream::start(
-                                reader,
-                                cached.spool.id(),
-                                ByteRange {
-                                    start: 0,
-                                    end: cached.info.content_length - 1,
-                                },
-                            );
-                            let input: ConversionByteStream = Box::pin(stream);
-                            Ok(ConversionInput::Stream(input))
-                        };
-                        self.convert(
-                            ConversionRequest {
-                                key,
-                                representation,
-                                source: &source,
-                                resolved_duration_ms: duration,
-                                track,
-                            },
-                            open,
-                            client_range,
-                        )
-                        .await
-                    }
-                }
+                let cached = self.spool.source(key, media).await?;
+                let reader = cached.spool.reader(0, cached.info.content_length).await?;
+                let stream = PlaybackByteStream::start(
+                    reader,
+                    cached.spool.id(),
+                    ByteRange {
+                        start: 0,
+                        end: cached.info.content_length - 1,
+                    },
+                );
+                let input: ConversionByteStream = Box::pin(stream);
+                Ok(ConversionInput::Stream(input))
             }
-            ResolvedPlayback::Local(media) => {
-                let source = local_source(media);
-                match Representation::resolve(request, &self.formats, &source) {
-                    Representation::Original => {
-                        local::serve(media, client_range.map(str::to_owned)).await
-                    }
-                    representation => {
-                        let path = media.path().to_path_buf();
-                        let open = move || async move { Ok(ConversionInput::Path(path)) };
-                        self.convert(
-                            ConversionRequest {
-                                key,
-                                representation,
-                                source: &source,
-                                resolved_duration_ms: None,
-                                track,
-                            },
-                            open,
-                            client_range,
-                        )
-                        .await
-                    }
-                }
+            ResolvedPlayback::Local(media) => Ok(ConversionInput::Path(media.path().to_path_buf())),
+        }
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    async fn deliver_resolved(
+        &self,
+        key: &SourceKey,
+        resolved: &ResolvedPlayback,
+        source: &SourceAudio,
+        representation: Representation,
+        request: &StreamRequest,
+        track: &TrackId,
+        client_range: Option<&str>,
+    ) -> Result<DeliveryResult, DeliveryError> {
+        match (resolved, representation) {
+            (ResolvedPlayback::Remote(media), Representation::Original) => {
+                self.spool.open(key, media, client_range).await
+            }
+            (ResolvedPlayback::Remote(media), representation) => {
+                let duration = media.metadata().duration_ms();
+                let input_is_local_disk = self
+                    .spool
+                    .lookup(&SpoolKey::original(key))
+                    .is_some_and(|cached| cached.spool.is_complete());
+                self.convert(
+                    ConversionRequest {
+                        key,
+                        representation,
+                        source,
+                        request,
+                        resolved_duration_ms: duration,
+                        track,
+                        input_is_local_disk,
+                    },
+                    || self.open_conversion_input(key, resolved),
+                    client_range,
+                )
+                .await
+            }
+            (ResolvedPlayback::Local(media), Representation::Original) => {
+                local::serve(media, client_range.map(str::to_owned)).await
+            }
+            (ResolvedPlayback::Local(_), representation) => {
+                self.convert(
+                    ConversionRequest {
+                        key,
+                        representation,
+                        source,
+                        request,
+                        resolved_duration_ms: None,
+                        track,
+                        input_is_local_disk: true,
+                    },
+                    || self.open_conversion_input(key, resolved),
+                    client_range,
+                )
+                .await
             }
         }
     }
 
     async fn convert<F, Fut>(
         &self,
-        request: ConversionRequest<'_>,
+        conversion: ConversionRequest<'_>,
         open_input: F,
         client_range: Option<&str>,
     ) -> Result<DeliveryResult, DeliveryError>
@@ -177,45 +247,47 @@ impl StreamDelivery {
             key,
             representation,
             source,
+            request,
             resolved_duration_ms,
             track,
-        } = request;
-        let spool_key = SpoolKey::new(key, representation);
-        if let Some(cached) = self.spool.lookup(&spool_key) {
-            return self.spool.serve(&spool_key, &cached, client_range).await;
-        }
-        let Some(converter) = self
-            .converter
-            .as_ref()
-            .filter(|converter| converter.available())
-        else {
-            return Err(DeliveryError::ConversionUnavailable);
-        };
-        let duration_ms = match resolved_duration_ms {
-            Some(duration) => Some(duration),
-            None => self.track_duration(track).await?,
-        };
-        let Some(duration_ms) = duration_ms else {
-            return Err(DeliveryError::MissingDuration);
-        };
-        let estimate = representation.estimate_bytes(duration_ms, source.bitrate_kbps);
-        let info = MediaInfo {
-            content_length: estimate,
-            supports_ranges: true,
-            content_type: representation.content_type().map(str::to_owned),
-        };
-        SpoolStrategy::validate(&info, client_range)?;
-        let cached = self
-            .spool
-            .converted(
-                &spool_key,
-                info,
-                converter.as_ref(),
-                ConversionTarget { representation },
+            input_is_local_disk,
+        } = conversion;
+
+        if let Some(offset) = request.time_offset_seconds.filter(|seconds| *seconds > 0) {
+            return deliver_offset(
+                self.converter.as_deref(),
+                representation,
+                offset,
                 open_input,
             )
-            .await?;
-        self.spool.serve(&spool_key, &cached, client_range).await
+            .await;
+        }
+
+        let (duration_ms, duration_error) = match resolved_duration_ms {
+            Some(duration) => (Some(duration), None),
+            None => match self.track_duration(track).await {
+                Ok(duration) => (duration, None),
+                Err(error) => (None, Some(error)),
+            },
+        };
+
+        deliver_converted(
+            &self.spool,
+            self.converter.as_deref(),
+            self.exact_length_wait,
+            ProgressiveRequest {
+                key,
+                representation,
+                source,
+                request,
+                duration_ms,
+                duration_error,
+                input_is_local_disk,
+                client_range,
+            },
+            open_input,
+        )
+        .await
     }
 }
 
@@ -223,23 +295,78 @@ struct ConversionRequest<'a> {
     key: &'a SourceKey,
     representation: Representation,
     source: &'a SourceAudio,
+    request: &'a StreamRequest,
     resolved_duration_ms: Option<u64>,
     track: &'a TrackId,
+    input_is_local_disk: bool,
+}
+
+fn infer_container(content_type: Option<&str>, codec: Option<&str>) -> Option<String> {
+    if let Some(content_type) = content_type {
+        let lower = content_type
+            .split(';')
+            .next()
+            .unwrap_or(content_type)
+            .trim()
+            .to_ascii_lowercase();
+        let inferred = match lower.as_str() {
+            "audio/mp4" | "audio/m4a" | "audio/x-m4a" => Some("mp4"),
+            "audio/webm" => Some("webm"),
+            "audio/ogg" | "application/ogg" => Some("ogg"),
+            "audio/mpeg" => Some("mp3"),
+            "audio/aac" | "audio/aacp" => Some("adts"),
+            "audio/flac" | "audio/x-flac" => Some("flac"),
+            "audio/wav" | "audio/x-wav" => Some("wav"),
+            "audio/aiff" | "audio/x-aiff" => Some("aiff"),
+            _ => None,
+        };
+        if let Some(container) = inferred {
+            return Some(container.to_owned());
+        }
+    }
+    let codec = codec?.to_ascii_lowercase();
+    if codec.starts_with("mp4a") || codec == "alac" {
+        Some("mp4".to_owned())
+    } else if codec == "opus" {
+        Some("webm".to_owned())
+    } else if codec == "vorbis" {
+        Some("ogg".to_owned())
+    } else if codec == "mp3" || codec == "mp3float" {
+        Some("mp3".to_owned())
+    } else if codec == "flac" {
+        Some("flac".to_owned())
+    } else {
+        None
+    }
 }
 
 fn remote_source(media: &PlayableMedia) -> SourceAudio {
     let metadata = media.metadata();
+    let codec = metadata.codec().map(str::to_owned);
+    let container = infer_container(metadata.content_type(), codec.as_deref());
     SourceAudio {
-        codec: metadata.codec().map(str::to_owned),
+        container,
         bitrate_kbps: metadata.bitrate_kbps().filter(|kbps| *kbps > 0.0),
-        lossless: metadata.codec().is_some_and(is_lossless_codec),
+        lossless: codec.as_deref().is_some_and(is_lossless_codec),
+        duration_ms: metadata.duration_ms(),
+        codec,
+        ..SourceAudio::default()
     }
 }
 
 fn local_source(media: &LocalMedia) -> SourceAudio {
     let codec = media.codec().map(str::to_owned);
+    let container = media
+        .container()
+        .map(str::to_owned)
+        .or_else(|| infer_container(media.content_type(), codec.as_deref()));
     SourceAudio {
+        container,
         bitrate_kbps: media.bitrate_kbps().filter(|kbps| *kbps > 0.0),
+        sample_rate_hz: media.sample_rate_hz(),
+        bit_depth: media.bit_depth(),
+        channels: media.channels(),
+        duration_ms: None,
         lossless: codec.as_deref().is_some_and(is_lossless_codec)
             || media.content_type().is_some_and(is_lossless_content_type),
         codec,
@@ -262,6 +389,38 @@ impl PlaybackDelivery for StreamDelivery {
             .await?;
         // the permit travels with the response body, so a session is only
         // released once the client has finished with it.
+        delivery.body = session::hold(delivery.body, permit);
+        Ok(delivery)
+    }
+
+    async fn deliver_spec(
+        &self,
+        key: &SourceKey,
+        resolved: &ResolvedPlayback,
+        spec: crate::features::playback::TranscodeSpec,
+        time_offset_seconds: Option<u32>,
+        estimate_content_length: bool,
+        track: &TrackId,
+        client_range: Option<String>,
+    ) -> Result<DeliveryResult, DeliveryError> {
+        let permit = self.acquire_session()?;
+        let source = Self::source_audio(resolved);
+        let request = StreamRequest {
+            time_offset_seconds,
+            estimate_content_length,
+            ..StreamRequest::default()
+        };
+        let mut delivery = self
+            .deliver_resolved(
+                key,
+                resolved,
+                &source,
+                Representation::Transcoded(spec),
+                &request,
+                track,
+                client_range.as_deref(),
+            )
+            .await?;
         delivery.body = session::hold(delivery.body, permit);
         Ok(delivery)
     }
@@ -309,6 +468,79 @@ impl PlaybackDelivery for StreamDelivery {
             ResolvedPlayback::Local(_) => Ok(()),
         }
     }
+
+    fn can_transcode(&self) -> bool {
+        self.converter
+            .as_ref()
+            .is_some_and(|converter| converter.available())
+    }
+
+    fn can_hls(&self) -> bool {
+        self.hls_segmenter
+            .as_ref()
+            .is_some_and(|segmenter| segmenter.available())
+    }
+
+    async fn hls_duration_ms(
+        &self,
+        resolved: &ResolvedPlayback,
+        track: &TrackId,
+    ) -> Result<u64, DeliveryError> {
+        let metadata_duration = match resolved {
+            ResolvedPlayback::Remote(media) => media.metadata().duration_ms(),
+            ResolvedPlayback::Local(_) => None,
+        };
+        match metadata_duration {
+            Some(duration) if duration > 0 => Ok(duration),
+            _ => self
+                .track_duration(track)
+                .await?
+                .filter(|duration| *duration > 0)
+                .ok_or(DeliveryError::MissingDuration),
+        }
+    }
+
+    async fn hls_init(
+        &self,
+        key: &SourceKey,
+        resolved: &ResolvedPlayback,
+        spec: crate::features::playback::TranscodeSpec,
+        _track: &TrackId,
+    ) -> Result<Vec<u8>, DeliveryError> {
+        let segmenter = self
+            .hls_segmenter
+            .as_deref()
+            .filter(|segmenter| segmenter.available())
+            .ok_or(DeliveryError::ConversionUnavailable)?;
+        let _permit = self.acquire_session()?;
+        self.hls
+            .serve_init(key, spec, segmenter, || {
+                self.open_conversion_input(key, resolved)
+            })
+            .await
+    }
+
+    async fn hls_segment(
+        &self,
+        key: &SourceKey,
+        resolved: &ResolvedPlayback,
+        spec: crate::features::playback::TranscodeSpec,
+        segment_index: u32,
+        track: &TrackId,
+    ) -> Result<Vec<u8>, DeliveryError> {
+        let segmenter = self
+            .hls_segmenter
+            .as_deref()
+            .filter(|segmenter| segmenter.available())
+            .ok_or(DeliveryError::ConversionUnavailable)?;
+        let _permit = self.acquire_session()?;
+        let duration_ms = self.hls_duration_ms(resolved, track).await?;
+        self.hls
+            .serve_segment(key, spec, duration_ms, segment_index, segmenter, || {
+                self.open_conversion_input(key, resolved)
+            })
+            .await
+    }
 }
 
 #[cfg(test)]
@@ -332,10 +564,10 @@ mod tests {
     use super::*;
     use crate::{
         features::music_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackId},
-        features::playback::media::{MediaBody, MediaFetchError, MediaInfo},
+        features::playback::media::{ConversionTarget, MediaBody, MediaFetchError, MediaInfo},
         features::playback::{
-            AacMode, LocalMedia, MediaMetadata, PlayableMedia, PlaybackSource, PlaybackUrl,
-            TrackDurationError, TrackDurations,
+            LocalMedia, MediaMetadata, PlayableMedia, PlaybackSource, PlaybackUrl,
+            TrackDurationError, TrackDurations, TranscodeSpec,
         },
         platform::clock::Clock,
     };
@@ -1603,7 +1835,12 @@ mod tests {
             }
             let stream: ConversionByteStream = match input {
                 ConversionInput::Stream(stream) => stream,
-                ConversionInput::Path(_) => Box::pin(tokio_stream::empty()),
+                ConversionInput::Path(path) => {
+                    let bytes = tokio::fs::read(&path)
+                        .await
+                        .unwrap_or_else(|_| b"local".to_vec());
+                    Box::pin(tokio_stream::iter(vec![Ok(Bytes::from(bytes))]))
+                }
             };
             let forwarded = stream.map(|chunk| chunk.map_err(|_| MediaFetchError::Conversion));
             Ok(MediaBody {
@@ -1704,8 +1941,16 @@ mod tests {
         }
     }
 
+    fn aac_estimated_request() -> StreamRequest {
+        StreamRequest {
+            format: Some("aac".to_owned()),
+            estimate_content_length: true,
+            ..StreamRequest::default()
+        }
+    }
+
     fn converted_estimate(duration_ms: u64) -> u64 {
-        Representation::Aac(AacMode::Encode { bitrate_kbps: 256 }).estimate_bytes(duration_ms, None)
+        Representation::Transcoded(TranscodeSpec::aac_encode(256)).estimate_bytes(duration_ms, None)
     }
 
     #[tokio::test]
@@ -1804,7 +2049,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_range_inside_the_padding_returns_zeros() {
+    async fn a_range_inside_the_padding_returns_zeros_while_streaming_with_estimate() {
         let release = Arc::new(Notify::new());
         let (converter, _entered) = FakeConverter::new(true, false);
         let delivery = StreamDelivery::new(
@@ -1817,13 +2062,14 @@ mod tests {
         .with_converter(Arc::new(converter) as Arc<dyn Converter>);
         let source = key("vid-1");
         let media = remote_media(Some(10_000), "opus", Some(128.0));
-        let request = aac_request();
+        let request = aac_estimated_request();
         let estimate = converted_estimate(10_000);
 
         let full = delivery
             .deliver(&source, &media, &request, &track(), None)
             .await
             .unwrap();
+        assert_eq!(full.headers["content-length"], estimate.to_string());
         release.notify_one();
         body_bytes(full).await;
 
@@ -2036,7 +2282,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_conversion_without_a_duration_is_rejected_without_work() {
+    async fn a_conversion_without_a_duration_is_rejected_without_work_when_length_is_required() {
         let (converter, _entered) = FakeConverter::new(true, false);
         let converter = Arc::new(converter);
         let delivery = converting_delivery(Arc::clone(&converter));
@@ -2045,7 +2291,7 @@ mod tests {
             .deliver(
                 &key("vid-1"),
                 &remote_media(None, "opus", Some(128.0)),
-                &aac_request(),
+                &aac_estimated_request(),
                 &track(),
                 None,
             )
@@ -2054,6 +2300,118 @@ mod tests {
             .expect("a conversion without a duration must fail");
         assert!(matches!(error, DeliveryError::MissingDuration));
         assert_eq!(converter.starts(), 0);
+    }
+
+    #[tokio::test]
+    async fn a_chunked_conversion_without_a_duration_streams_live_without_padding() {
+        let (converter, _entered) = FakeConverter::new(true, false);
+        let converter = Arc::new(converter);
+        let delivery = converting_delivery(Arc::clone(&converter));
+
+        let result = delivery
+            .deliver(
+                &key("vid-1"),
+                &remote_media(None, "opus", Some(128.0)),
+                &aac_request(),
+                &track(),
+                None,
+            )
+            .await
+            .expect("a chunked livestream must succeed without duration");
+        assert_eq!(result.status, StatusCode::OK);
+        assert!(result.headers.get("content-length").is_none());
+        let (_, _, bytes) = body_bytes(result).await;
+        assert_eq!(bytes, b"0123456789");
+        assert_eq!(converter.starts(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_local_ranged_probe_waits_for_fast_completion_and_uses_exact_length() {
+        let (converter, _entered) = FakeConverter::new(true, false);
+        let converter = Arc::new(converter);
+        let delivery = converting_delivery(Arc::clone(&converter))
+            .with_exact_length_wait(Duration::from_secs(1));
+
+        let result = delivery
+            .deliver(
+                &key("local-1"),
+                &local_media(Some("flac"), Some(900.0), "audio/flac").await,
+                &aac_request(),
+                &track(),
+                Some("bytes=0-1".to_owned()),
+            )
+            .await
+            .unwrap();
+        let (status, headers, bytes) = body_bytes(result).await;
+        assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(headers["content-range"], "bytes 0-1/5");
+        assert_eq!(bytes, b"lo");
+    }
+
+    #[tokio::test]
+    async fn a_cold_remote_ranged_probe_does_not_wait_for_exact_length_window() {
+        let release = Arc::new(Notify::new());
+        let (converter, _entered) = FakeConverter::new(true, false);
+        let delivery = StreamDelivery::new(
+            Arc::new(HeldFetcher {
+                release: Arc::clone(&release),
+            }),
+            std::env::temp_dir(),
+            16,
+        )
+        .with_converter(Arc::new(converter) as Arc<dyn Converter>)
+        .with_exact_length_wait(Duration::from_secs(30));
+
+        let result = tokio::time::timeout(
+            Duration::from_secs(2),
+            delivery.deliver(
+                &key("vid-1"),
+                &remote_media(Some(10_000), "opus", Some(128.0)),
+                &aac_request(),
+                &track(),
+                Some("bytes=0-1".to_owned()),
+            ),
+        )
+        .await
+        .expect("cold remote probe must not block on exact length wait")
+        .unwrap();
+        let (status, headers, bytes) = body_bytes(result).await;
+        assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            headers["content-range"],
+            format!("bytes 0-1/{}", converted_estimate(10_000))
+        );
+        assert_eq!(bytes, b"01");
+        release.notify_one();
+    }
+
+    #[tokio::test]
+    async fn a_time_offset_stream_bypasses_the_spool_cache() {
+        let (converter, _entered) = FakeConverter::new(true, false);
+        let converter = Arc::new(converter);
+        let delivery = converting_delivery(Arc::clone(&converter));
+        let source = key("vid-1");
+        let media = remote_media(Some(10_000), "opus", Some(128.0));
+
+        let seek_request = StreamRequest {
+            format: Some("aac".to_owned()),
+            time_offset_seconds: Some(30),
+            ..StreamRequest::default()
+        };
+        let seeked = delivery
+            .deliver(&source, &media, &seek_request, &track(), None)
+            .await
+            .unwrap();
+        assert_eq!(seeked.status, StatusCode::OK);
+        assert!(seeked.headers.get("content-length").is_none());
+        assert_eq!(body_bytes(seeked).await.2, b"0123456789");
+
+        let full = delivery
+            .deliver(&source, &media, &aac_request(), &track(), None)
+            .await
+            .unwrap();
+        assert_eq!(body_bytes(full).await.2, b"0123456789");
+        assert_eq!(converter.starts(), 2);
     }
 
     #[tokio::test]
@@ -2090,7 +2448,7 @@ mod tests {
             .deliver(
                 &key("vid-1"),
                 &remote_media(None, "opus", Some(128.0)),
-                &aac_request(),
+                &aac_estimated_request(),
                 &track(),
                 None,
             )
@@ -2114,7 +2472,7 @@ mod tests {
             .deliver(
                 &key("vid-1"),
                 &remote_media(None, "opus", Some(128.0)),
-                &aac_request(),
+                &aac_estimated_request(),
                 &track(),
                 None,
             )
@@ -2138,7 +2496,7 @@ mod tests {
             .deliver(
                 &key("vid-1"),
                 &remote_media(None, "opus", Some(128.0)),
-                &aac_request(),
+                &aac_estimated_request(),
                 &track(),
                 None,
             )
@@ -2182,7 +2540,7 @@ mod tests {
             .deliver(
                 &key("vid-1"),
                 &local_media(Some("mp4a.40.2"), Some(192.0), "audio/mp4").await,
-                &aac_request(),
+                &aac_estimated_request(),
                 &track(),
                 None,
             )
@@ -2191,7 +2549,7 @@ mod tests {
         body_bytes(result).await;
         assert_eq!(
             converter.only_representation(),
-            Representation::Aac(AacMode::Copy)
+            Representation::Transcoded(TranscodeSpec::aac_copy())
         );
     }
 
@@ -2275,7 +2633,7 @@ mod tests {
         body_bytes(result).await;
         assert_eq!(
             converter.only_representation(),
-            Representation::Aac(AacMode::Encode { bitrate_kbps: 128 })
+            Representation::Transcoded(TranscodeSpec::aac_encode(128))
         );
     }
 
@@ -2305,7 +2663,7 @@ mod tests {
         body_bytes(result).await;
         assert_eq!(
             converter.only_representation(),
-            Representation::Aac(AacMode::Encode { bitrate_kbps: 128 })
+            Representation::Transcoded(TranscodeSpec::aac_encode(128))
         );
     }
 
@@ -2322,7 +2680,7 @@ mod tests {
             .deliver(
                 &key("vid-1"),
                 &local_media(Some("mp4a.40.2"), Some(192.0), "audio/mp4").await,
-                &aac_request(),
+                &aac_estimated_request(),
                 &track(),
                 None,
             )

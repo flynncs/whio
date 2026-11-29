@@ -58,6 +58,14 @@ impl CredentialKey {
 
         Ok(Self { bytes })
     }
+
+    pub fn derive_subkey(&self, context: &[u8]) -> [u8; KEY_LEN] {
+        let mut hasher = Sha256::new();
+        hasher.update(context);
+        hasher.update([0u8]);
+        hasher.update(self.bytes);
+        hasher.finalize().into()
+    }
 }
 
 pub fn generate_app_secret() -> String {

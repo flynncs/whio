@@ -31,6 +31,10 @@ impl RawQuery {
     pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(|(name, _)| name.as_str())
     }
+
+    pub(crate) fn pairs(&self) -> &[(String, String)] {
+        &self.0
+    }
 }
 
 // serde-based query extractors collapse duplicates and reorder, which breaks

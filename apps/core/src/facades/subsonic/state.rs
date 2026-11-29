@@ -13,7 +13,7 @@ use crate::{
             playlists::PlaylistService,
             queue::RestoreQueueService,
         },
-        playback::{ClientFormats, PlaybackActivityService, StreamingService},
+        playback::{ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner},
     },
 };
 
@@ -35,6 +35,7 @@ pub struct SubsonicState {
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
     pub(crate) source_tags: SourceTags,
     pub(crate) client_formats: ClientFormats,
+    pub(crate) transcode_signer: Arc<TranscodeSigner>,
 }
 
 impl SubsonicState {
@@ -79,6 +80,9 @@ impl SubsonicState {
     }
     pub(crate) fn client_formats(&self) -> &ClientFormats {
         &self.client_formats
+    }
+    pub(crate) fn transcode_signer(&self) -> &TranscodeSigner {
+        &self.transcode_signer
     }
     pub fn discovery(&self) -> Option<&Arc<DiscoveryService>> {
         self.discovery.as_ref()

@@ -9,21 +9,81 @@ use crate::{
     features::playback::delivery::{spool_status::SpoolFailure, spool_status::SpoolStatus},
 };
 
+const READ_CHUNK_BYTES: u64 = 64 * 1024;
+
+#[derive(Clone, Copy)]
+enum ReadBound {
+    Exact(u64),
+    Padded(u64),
+    OpenEnded,
+}
+
+impl ReadBound {
+    fn remaining(self) -> u64 {
+        match self {
+            Self::Exact(remaining) | Self::Padded(remaining) => remaining,
+            Self::OpenEnded => u64::MAX,
+        }
+    }
+
+    fn is_done(self) -> bool {
+        matches!(self, Self::Exact(0) | Self::Padded(0))
+    }
+
+    fn consume(&mut self, count: u64) {
+        match self {
+            Self::Exact(remaining) | Self::Padded(remaining) => {
+                *remaining = remaining.saturating_sub(count);
+            }
+            Self::OpenEnded => {}
+        }
+    }
+}
+
 pub struct SpoolReader {
     file: tokio::fs::File,
     updates: tokio::sync::watch::Receiver<SpoolStatus>,
     _spool: std::sync::Arc<super::ActiveSpool>,
     offset: u64,
-    remaining: u64,
+    bound: ReadBound,
 }
 
 impl SpoolReader {
     pub async fn new(
-        mut file: tokio::fs::File,
+        file: tokio::fs::File,
         updates: tokio::sync::watch::Receiver<SpoolStatus>,
         spool: std::sync::Arc<super::ActiveSpool>,
         offset: u64,
         remaining: u64,
+    ) -> Result<Self, DeliveryError> {
+        Self::with_bound(file, updates, spool, offset, ReadBound::Exact(remaining)).await
+    }
+
+    pub async fn new_padded(
+        file: tokio::fs::File,
+        updates: tokio::sync::watch::Receiver<SpoolStatus>,
+        spool: std::sync::Arc<super::ActiveSpool>,
+        offset: u64,
+        remaining: u64,
+    ) -> Result<Self, DeliveryError> {
+        Self::with_bound(file, updates, spool, offset, ReadBound::Padded(remaining)).await
+    }
+
+    pub async fn new_open_ended(
+        file: tokio::fs::File,
+        updates: tokio::sync::watch::Receiver<SpoolStatus>,
+        spool: std::sync::Arc<super::ActiveSpool>,
+        offset: u64,
+    ) -> Result<Self, DeliveryError> {
+        Self::with_bound(file, updates, spool, offset, ReadBound::OpenEnded).await
+    }
+
+    async fn with_bound(
+        mut file: tokio::fs::File,
+        updates: tokio::sync::watch::Receiver<SpoolStatus>,
+        spool: std::sync::Arc<super::ActiveSpool>,
+        offset: u64,
+        bound: ReadBound,
     ) -> Result<Self, DeliveryError> {
         file.seek(SeekFrom::Start(offset)).await.map_err(|error| {
             tracing::error!(error = %error, "playback spool seek failed");
@@ -35,7 +95,7 @@ impl SpoolReader {
             updates,
             _spool: spool,
             offset,
-            remaining,
+            bound,
         })
     }
 
@@ -51,15 +111,16 @@ impl SpoolReader {
             let failed = failure.is_some();
             let conversion = failure == Some(SpoolFailure::Conversion);
 
-            if self.remaining == 0 {
+            if self.bound.is_done() {
                 return Ok(None);
             }
 
+            let remaining = self.bound.remaining();
             let bytes_ready = available.saturating_sub(self.offset);
-            let readable = bytes_ready.min(self.remaining);
+            let readable = bytes_ready.min(remaining);
 
             if readable > 0 {
-                let read_size = readable.min(64 * 1024) as usize;
+                let read_size = readable.min(READ_CHUNK_BYTES) as usize;
                 let mut buffer = vec![0u8; read_size];
                 let count = self.file.read(&mut buffer).await.map_err(|error| {
                     tracing::error!(error = %error,  "playback spool read failed");
@@ -68,30 +129,14 @@ impl SpoolReader {
 
                 if count == 0 {
                     if complete || failed {
-                        if conversion {
-                            tracing::debug!(
-                                offset = self.offset,
-                                remaining = self.remaining,
-                                available,
-                                complete,
-                                "playback conversion ended before the requested range was available"
-                            );
-                        } else {
-                            tracing::error!(
-                                offset = self.offset,
-                                remaining = self.remaining,
-                                available,
-                                complete,
-                                failed,
-                                "playback spool reached EOF before the requested bytes were available"
-                            );
+                        if let Some(chunk) =
+                            self.handle_eof(complete, conversion, available, failed)?
+                        {
+                            return Ok(Some(chunk));
                         }
-
-                        return Err(if conversion {
-                            DeliveryError::Conversion
-                        } else {
-                            DeliveryError::Spool
-                        });
+                        if matches!(self.bound, ReadBound::OpenEnded) {
+                            return Ok(None);
+                        }
                     }
 
                     self.wait_for_update().await?;
@@ -102,33 +147,30 @@ impl SpoolReader {
 
                 let count = count as u64;
                 self.offset += count;
-                self.remaining -= count;
+                self.bound.consume(count);
 
                 return Ok(Some(Bytes::from(buffer)));
             }
 
             if complete {
-                tracing::error!(
-                    offset = self.offset,
-                    remaining = self.remaining,
-                    available,
-                    "playback spool completed before the requested range was available"
-                );
-                return Err(DeliveryError::Spool);
+                if let Some(chunk) = self.handle_complete_at_eof(available)? {
+                    return Ok(Some(chunk));
+                }
+                return Ok(None);
             }
 
             if failed {
                 if conversion {
                     tracing::debug!(
                         offset = self.offset,
-                        remaining = self.remaining,
+                        remaining,
                         available,
                         "playback conversion failed before the requested range was available"
                     );
                 } else {
                     tracing::error!(
                         offset = self.offset,
-                        remaining = self.remaining,
+                        remaining,
                         available,
                         "playback spool failed before the requested range was available"
                     );
@@ -142,6 +184,72 @@ impl SpoolReader {
 
             self.wait_for_update().await?;
         }
+    }
+
+    fn handle_eof(
+        &mut self,
+        complete: bool,
+        conversion: bool,
+        available: u64,
+        failed: bool,
+    ) -> Result<Option<Bytes>, DeliveryError> {
+        if let ReadBound::Padded(_) = self.bound
+            && complete
+            && !failed
+        {
+            return Ok(Some(self.next_pad_chunk()));
+        }
+        if matches!(self.bound, ReadBound::OpenEnded) && complete && !failed {
+            return Ok(None);
+        }
+        if conversion {
+            tracing::debug!(
+                offset = self.offset,
+                remaining = self.bound.remaining(),
+                available,
+                complete,
+                "playback conversion ended before the requested range was available"
+            );
+        } else {
+            tracing::error!(
+                offset = self.offset,
+                remaining = self.bound.remaining(),
+                available,
+                complete,
+                failed,
+                "playback spool reached EOF before the requested bytes were available"
+            );
+        }
+
+        Err(if conversion {
+            DeliveryError::Conversion
+        } else {
+            DeliveryError::Spool
+        })
+    }
+
+    fn handle_complete_at_eof(&mut self, available: u64) -> Result<Option<Bytes>, DeliveryError> {
+        match self.bound {
+            ReadBound::OpenEnded => Ok(None),
+            ReadBound::Padded(0) | ReadBound::Exact(0) => Ok(None),
+            ReadBound::Padded(_) => Ok(Some(self.next_pad_chunk())),
+            ReadBound::Exact(remaining) => {
+                tracing::error!(
+                    offset = self.offset,
+                    remaining,
+                    available,
+                    "playback spool completed before the requested range was available"
+                );
+                Err(DeliveryError::Spool)
+            }
+        }
+    }
+
+    fn next_pad_chunk(&mut self) -> Bytes {
+        let size = self.bound.remaining().min(READ_CHUNK_BYTES);
+        self.offset += size;
+        self.bound.consume(size);
+        Bytes::from(vec![0u8; size as usize])
     }
 
     async fn wait_for_update(&mut self) -> Result<(), DeliveryError> {
@@ -227,6 +335,63 @@ mod tests {
             Bytes::from("2345")
         );
         assert_eq!(reader.next_chunk().await.unwrap(), None);
+
+        fs::remove_file(path).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn open_ended_reader_streams_growing_file_to_completion() {
+        let path = test_path();
+        let mut writer = fs::File::create(&path).await.unwrap();
+        writer.write_all(b"hello ").await.unwrap();
+        writer.flush().await.unwrap();
+
+        let reader_file = fs::File::open(&path).await.unwrap();
+        let (tx, updates) = watch::channel(SpoolStatus::Downloading { available: 6 });
+        let spool = keepalive_spool().await;
+        let mut reader = SpoolReader::new_open_ended(reader_file, updates, spool, 0)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            reader.next_chunk().await.unwrap().unwrap(),
+            Bytes::from_static(b"hello ")
+        );
+
+        writer.write_all(b"world!").await.unwrap();
+        writer.flush().await.unwrap();
+        tx.send_replace(SpoolStatus::Complete { length: 12 });
+
+        assert_eq!(
+            reader.next_chunk().await.unwrap().unwrap(),
+            Bytes::from_static(b"world!")
+        );
+        assert_eq!(reader.next_chunk().await.unwrap(), None);
+
+        drop(writer);
+        fs::remove_file(path).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn padded_reader_fills_short_completed_spool_with_zeros() {
+        let path = test_path();
+        let mut writer = fs::File::create(&path).await.unwrap();
+        writer.write_all(b"abc").await.unwrap();
+        writer.flush().await.unwrap();
+        drop(writer);
+
+        let reader_file = fs::File::open(&path).await.unwrap();
+        let (_, updates) = watch::channel(SpoolStatus::Complete { length: 3 });
+        let spool = keepalive_spool().await;
+        let mut reader = SpoolReader::new_padded(reader_file, updates, spool, 1, 5)
+            .await
+            .unwrap();
+
+        let mut out = Vec::new();
+        while let Some(chunk) = reader.next_chunk().await.unwrap() {
+            out.extend_from_slice(&chunk);
+        }
+        assert_eq!(out, b"bc\0\0\0");
 
         fs::remove_file(path).await.unwrap();
     }

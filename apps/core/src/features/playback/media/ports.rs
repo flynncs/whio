@@ -1,11 +1,12 @@
-use std::pin::Pin;
+use std::{path::PathBuf, pin::Pin, sync::Arc};
 
 use async_trait::async_trait;
 use bytes::Bytes;
+use tokio::sync::{Notify, watch};
 use tokio_stream::Stream;
 
 use crate::features::playback::PlayableMedia;
-use crate::features::playback::{DeliveryError, Representation};
+use crate::features::playback::{DeliveryError, Representation, TranscodeSpec};
 use crate::platform::http::FetchError as MediaFetchError;
 
 #[derive(Debug, Clone)]
@@ -32,6 +33,18 @@ pub enum ConversionInput {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConversionTarget {
     pub representation: Representation,
+    pub time_offset_seconds: Option<u32>,
+    pub rate_constrained: bool,
+}
+
+impl ConversionTarget {
+    pub fn new(representation: Representation) -> Self {
+        Self {
+            representation,
+            time_offset_seconds: None,
+            rate_constrained: false,
+        }
+    }
 }
 
 #[async_trait]
@@ -50,4 +63,57 @@ pub trait Converter: Send + Sync {
         input: ConversionInput,
         target: ConversionTarget,
     ) -> Result<MediaBody, DeliveryError>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HlsRunState {
+    Running,
+    Complete,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HlsSegmentRequest {
+    pub spec: TranscodeSpec,
+    pub start_segment: u32,
+    pub segment_duration_seconds: u32,
+    pub output_dir: PathBuf,
+    pub init_filename: String,
+    pub playlist_filename: String,
+}
+
+pub struct HlsSegmentRun {
+    state: watch::Receiver<HlsRunState>,
+    cancel: Arc<Notify>,
+}
+
+impl HlsSegmentRun {
+    pub fn new(state: watch::Receiver<HlsRunState>, cancel: Arc<Notify>) -> Self {
+        Self { state, cancel }
+    }
+
+    pub fn state(&self) -> HlsRunState {
+        *self.state.borrow()
+    }
+
+    pub fn subscribe(&self) -> watch::Receiver<HlsRunState> {
+        self.state.clone()
+    }
+}
+
+impl Drop for HlsSegmentRun {
+    fn drop(&mut self) {
+        self.cancel.notify_one();
+    }
+}
+
+#[async_trait]
+pub trait HlsSegmenter: Send + Sync {
+    fn available(&self) -> bool;
+
+    async fn start_hls(
+        &self,
+        input: ConversionInput,
+        request: HlsSegmentRequest,
+    ) -> Result<HlsSegmentRun, DeliveryError>;
 }

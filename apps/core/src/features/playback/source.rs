@@ -1,5 +1,7 @@
 use std::cmp::Ordering;
 
+use sha2::{Digest, Sha256};
+
 use crate::features::music_library::domain::{ProviderKind, SourceIdentity, SourceScope};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +16,23 @@ pub struct SourceKey(SourceIdentity);
 impl SourceKey {
     pub fn new(source: &PlaybackSource) -> Self {
         Self(source.identity().clone())
+    }
+
+    pub fn tag(&self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(self.0.provider_id().as_str().as_bytes());
+        hasher.update([0u8]);
+        match self.0.source_scope() {
+            SourceScope::Global => hasher.update(b"global"),
+            SourceScope::Named(name) => {
+                hasher.update(b"named:");
+                hasher.update(name.as_bytes());
+            }
+        }
+        hasher.update([0u8]);
+        hasher.update(self.0.external_id().as_bytes());
+        let digest = hasher.finalize();
+        hex::encode(&digest[..16])
     }
 }
 

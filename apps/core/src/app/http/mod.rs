@@ -79,6 +79,18 @@ pub(crate) fn router(state: AppState) -> Router {
             get(playback::api::native::stream),
         )
         .route(
+            "/playback/tracks/{track_id}/hls/playlist.m3u8",
+            get(playback::api::hls::playlist),
+        )
+        .route(
+            "/playback/tracks/{track_id}/hls/init.mp4",
+            get(playback::api::hls::init),
+        )
+        .route(
+            "/playback/tracks/{track_id}/hls/segment/{index}",
+            get(playback::api::hls::segment),
+        )
+        .route(
             "/playback/tracks/{track_id}/artwork",
             get(music_library::api::native::artwork),
         )

@@ -21,6 +21,33 @@ Rust unit checks need no database. Postgres checks enable `postgres-integration`
 and create a disposable server per run, with full migrations and SQLx database
 isolation. they never select personal/dev databases. fixtures cover malformed provider data and retry/failure paths.
 
+## fast native targeted runs
+
+During playback or API iteration, run scoped Rust unit and real-`ffmpeg` suites
+directly in ~1–2 seconds without starting Docker or Postgres (add `--offline`
+when dependencies are already fetched in Cargo's cache):
+
+```sh
+cargo test --locked --manifest-path apps/core/Cargo.toml --lib features::playback::transcode
+cargo test --locked --manifest-path apps/core/Cargo.toml --lib features::playback::delivery
+cargo test --locked --manifest-path apps/core/Cargo.toml --lib features::playback::delivery::hls
+cargo test --locked --manifest-path apps/core/Cargo.toml --lib features::playback::media::ffmpeg
+cargo test --locked --manifest-path apps/core/Cargo.toml --lib facades::subsonic
+cargo test --locked --manifest-path apps/core/Cargo.toml --test integration --no-run
+```
+
+Run a single Postgres integration test module when needed via:
+
+```sh
+just test-it playback_http
+# or directly:
+python3 tools/test-postgres.py --docker -- --test integration playback_http
+```
+
+On Windows hosts with `ffmpeg` on `PATH`, the targeted transcode, delivery, HLS,
+`ffmpeg`, and Subsonic unit suites run natively; Unix-path/loopback suites and
+full Postgres integration runs use `--docker` or Linux/WSL2.
+
 target filters and runner options are available directly:
 
 ```sh

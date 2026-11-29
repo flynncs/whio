@@ -92,11 +92,13 @@ pub(crate) mod manual {
             self.await_wait(|waits| !waits.is_empty()).await;
         }
 
+        #[cfg_attr(not(unix), allow(dead_code))]
         pub(crate) async fn await_deadline(&self, deadline: Duration) {
             self.await_wait(|waits| waits.values().any(|value| *value == deadline))
                 .await;
         }
 
+        #[cfg_attr(not(unix), allow(dead_code))]
         pub(crate) fn waiting(&self) -> usize {
             self.waits.borrow().len()
         }

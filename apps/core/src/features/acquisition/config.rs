@@ -325,6 +325,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlinked_staging_root_is_invalid() {
         let real = std::env::temp_dir().join(format!("whio-aq-cfg-{}", uuid::Uuid::now_v7()));

@@ -40,6 +40,7 @@ use whio_core::{
 struct StubProvider {
     candidate: CatalogueCandidate,
     playback: Mutex<Option<PlayableMedia>>,
+    reusable: bool,
     resolved_source: Mutex<Option<PlaybackSource>>,
 }
 
@@ -67,7 +68,13 @@ impl PlaybackProvider for StubProvider {
         _context: &RequestContext,
     ) -> Result<Option<ResolvedPlayback>, ProviderError> {
         *self.resolved_source.lock() = Some(source.clone());
-        Ok(self.playback.lock().take().map(ResolvedPlayback::Remote))
+        let mut guard = self.playback.lock();
+        let media = if self.reusable {
+            guard.clone()
+        } else {
+            guard.take()
+        };
+        Ok(media.map(ResolvedPlayback::Remote))
     }
 }
 
@@ -162,12 +169,14 @@ async fn app_with_conversion(pool: PgPool, bytes: Vec<u8>, formats: &str) -> Rou
     let provider = Arc::new(StubProvider {
         candidate: candidate(source),
         playback: Mutex::new(Some(conversion_media())),
+        reusable: true,
         resolved_source: Mutex::new(None),
     });
     let ports = StorePorts::new(pool.clone());
     let (search, library) =
         ports.catalogue_service(vec![provider.clone() as Arc<dyn CatalogueProvider>]);
     let converter = Arc::new(FfmpegConverter::probe(std::path::PathBuf::from("ffmpeg"), 2).await);
+    let hls_segmenter = converter.hls_segmenter();
     let delivery = StreamDelivery::new(
         Arc::new(StubMediaFetcher {
             bytes,
@@ -176,6 +185,7 @@ async fn app_with_conversion(pool: PgPool, bytes: Vec<u8>, formats: &str) -> Rou
         std::env::temp_dir(),
         DEFAULT_MAX_SESSIONS,
     )
+    .with_hls_segmenter(hls_segmenter)
     .with_converter(converter)
     .with_client_formats(ClientFormats::parse(formats).unwrap());
     let playback = Arc::new(StreamingService::new(
@@ -200,6 +210,7 @@ fn app_with_upstream_media(
     let provider = Arc::new(StubProvider {
         candidate: candidate(source),
         playback: Mutex::new(Some(playable_media())),
+        reusable: false,
         resolved_source: Mutex::new(None),
     });
     let ports = StorePorts::new(pool.clone());
@@ -595,4 +606,242 @@ async fn client_format_rules_decide_the_streamed_representation(pool: PgPool) {
         .unwrap();
     assert_eq!(raw.status(), StatusCode::OK);
     assert_eq!(raw.headers()[header::CONTENT_TYPE], "audio/flac");
+}
+
+#[sqlx::test]
+async fn open_subsonic_transcode_decision_and_stream_negotiate_fmp4_aac(pool: PgPool) {
+    let bytes = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lossless.flac"),
+    )
+    .unwrap();
+    let app = app_with_conversion(pool, bytes, "").await;
+    let track_id = searched_track_id(&app).await;
+
+    let extensions_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/compat/subsonic/rest/getOpenSubsonicExtensions.view{NATIVE_AUTH_QUERY}"
+                ))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(extensions_resp.status(), StatusCode::OK);
+    let extensions_json = response_body(extensions_resp).await;
+    let ext_names: Vec<&str> = extensions_json["subsonic-response"]["openSubsonicExtensions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["name"].as_str())
+        .collect();
+    assert!(ext_names.contains(&"transcodeOffset"));
+    assert!(ext_names.contains(&"transcoding"));
+
+    let client_info = json!({
+        "name": "Arpeggi",
+        "platform": "iOS",
+        "maxTranscodingAudioBitrate": 256000,
+        "directPlayProfiles": [
+            {
+                "containers": ["mp4", "m4a", "mp3"],
+                "audioCodecs": ["aac", "mp3"],
+                "protocols": ["http"]
+            }
+        ],
+        "transcodingProfiles": [
+            {
+                "container": "mp4",
+                "audioCodec": "aac",
+                "protocol": "http",
+                "maxAudioChannels": 2
+            }
+        ]
+    });
+
+    let decision_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!(
+                    "/compat/subsonic/rest/getTranscodeDecision.view{NATIVE_AUTH_QUERY}&mediaId={track_id}&mediaType=song"
+                ))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-request-id", support::TEST_REQUEST_ID)
+                .body(Body::from(client_info.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(decision_resp.status(), StatusCode::OK);
+    let decision_json = response_body(decision_resp).await;
+    let decision = &decision_json["subsonic-response"]["transcodeDecision"];
+    assert_eq!(decision["canDirectPlay"], false);
+    assert_eq!(decision["canTranscode"], true);
+    assert_eq!(decision["transcodeStream"]["container"], "mp4");
+    assert_eq!(decision["transcodeStream"]["codec"], "aac");
+    assert_eq!(decision["transcodeStream"]["audioBitrate"], 256000);
+    let transcode_params = decision["transcodeParams"].as_str().unwrap().to_owned();
+
+    let stream_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!(
+                    "/compat/subsonic/rest/getTranscodeStream.view{NATIVE_AUTH_QUERY}&mediaId={track_id}&mediaType=song&transcodeParams={transcode_params}"
+                ))
+                .header("x-request-id", support::TEST_REQUEST_ID)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stream_resp.status(), StatusCode::OK);
+    assert_eq!(stream_resp.headers()[header::CONTENT_TYPE], "audio/mp4");
+    let streamed_bytes = to_bytes(stream_resp.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    assert!(!streamed_bytes.is_empty());
+
+    let tampered_resp = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(format!(
+                    "/compat/subsonic/rest/getTranscodeStream.view{NATIVE_AUTH_QUERY}&mediaId={track_id}&mediaType=song&transcodeParams=tampered.token"
+                ))
+                .header("x-request-id", support::TEST_REQUEST_ID)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(tampered_resp.status(), StatusCode::BAD_REQUEST);
+    let tampered_json = response_body(tampered_resp).await;
+    assert_eq!(tampered_json["subsonic-response"]["status"], "failed");
+}
+
+#[sqlx::test]
+async fn open_subsonic_hls_decision_serves_vod_playlist_and_fmp4_segments(pool: PgPool) {
+    let bytes = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lossless.flac"),
+    )
+    .unwrap();
+    let app = app_with_conversion(pool, bytes, "").await;
+    let track_id = searched_track_id(&app).await;
+
+    let client_info = json!({
+        "name": "Arpeggi",
+        "platform": "iOS",
+        "maxTranscodingAudioBitrate": 256000,
+        "directPlayProfiles": [
+            {
+                "containers": ["mp4", "m4a", "mp3"],
+                "audioCodecs": ["aac", "mp3"],
+                "protocols": ["http"]
+            }
+        ],
+        "transcodingProfiles": [
+            {
+                "container": "mp4",
+                "audioCodec": "aac",
+                "protocol": "hls",
+                "maxAudioChannels": 2
+            }
+        ]
+    });
+
+    let decision_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!(
+                    "/compat/subsonic/rest/getTranscodeDecision.view{NATIVE_AUTH_QUERY}&mediaId={track_id}&mediaType=song"
+                ))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("x-request-id", support::TEST_REQUEST_ID)
+                .body(Body::from(client_info.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(decision_resp.status(), StatusCode::OK);
+    let decision_json = response_body(decision_resp).await;
+    let decision = &decision_json["subsonic-response"]["transcodeDecision"];
+    assert_eq!(decision["canTranscode"], true);
+    assert_eq!(decision["transcodeStream"]["protocol"], "hls");
+    let transcode_params = decision["transcodeParams"].as_str().unwrap().to_owned();
+
+    let base_uri = format!(
+        "/compat/subsonic/rest/getTranscodeStream.view{NATIVE_AUTH_QUERY}&mediaId={track_id}&mediaType=song&transcodeParams={transcode_params}"
+    );
+    let playlist_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(&base_uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(playlist_resp.status(), StatusCode::OK);
+    assert_eq!(
+        playlist_resp.headers()[header::CONTENT_TYPE],
+        "application/vnd.apple.mpegurl"
+    );
+    let playlist = String::from_utf8(
+        to_bytes(playlist_resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(playlist.contains("#EXT-X-PLAYLIST-TYPE:VOD"));
+    assert!(playlist.contains("getTranscodeStream/init.mp4"));
+    assert!(playlist.contains("getTranscodeStream/0.m4s"));
+    assert!(playlist.contains("#EXTINF:"));
+
+    let init_uri = format!(
+        "/compat/subsonic/rest/getTranscodeStream/init.mp4{NATIVE_AUTH_QUERY}&mediaId={track_id}&mediaType=song&transcodeParams={transcode_params}"
+    );
+    let init_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(&init_uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(init_resp.status(), StatusCode::OK);
+    assert_eq!(init_resp.headers()[header::CONTENT_TYPE], "audio/mp4");
+    let init_bytes = to_bytes(init_resp.into_body(), 1024 * 1024).await.unwrap();
+    assert!(init_bytes.windows(4).any(|w| w == b"moov"));
+
+    let seg_uri = format!(
+        "/compat/subsonic/rest/getTranscodeStream/0.m4s{NATIVE_AUTH_QUERY}&mediaId={track_id}&mediaType=song&transcodeParams={transcode_params}"
+    );
+    let seg_resp = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(&seg_uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(seg_resp.status(), StatusCode::OK);
+    assert_eq!(seg_resp.headers()[header::CONTENT_TYPE], "audio/mp4");
+    let seg_bytes = to_bytes(seg_resp.into_body(), 1024 * 1024).await.unwrap();
+    assert!(seg_bytes.windows(4).any(|w| w == b"mdat"));
 }

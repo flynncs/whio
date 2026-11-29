@@ -86,7 +86,13 @@ impl PlaybackProvider for LocalPlaybackProvider {
 
         let media = LocalMedia::new(absolute, length, content_type)
             .map_err(ProviderError::InvalidPlaybackData)?
-            .with_audio(facts.codec.clone(), facts.bitrate_kbps.map(f64::from));
+            .with_audio(facts.codec.clone(), facts.bitrate_kbps.map(f64::from))
+            .with_stream_facts(
+                facts.container.clone().or_else(|| facts.suffix.clone()),
+                facts.sample_rate_hz,
+                facts.bit_depth,
+                facts.channels,
+            );
         Ok(Some(ResolvedPlayback::Local(media)))
     }
 }
@@ -243,6 +249,10 @@ mod tests {
                 assert_eq!(media.path(), file);
                 assert_eq!(media.content_length(), size);
                 assert_eq!(media.content_type(), Some("audio/flac"));
+                assert_eq!(media.container(), Some("flac"));
+                assert_eq!(media.sample_rate_hz(), Some(44_100));
+                assert_eq!(media.bit_depth(), Some(16));
+                assert_eq!(media.channels(), Some(2));
             }
             other => panic!("expected local media, got {other:?}"),
         }

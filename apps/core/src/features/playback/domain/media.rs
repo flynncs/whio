@@ -80,8 +80,12 @@ pub struct LocalMedia {
     path: std::path::PathBuf,
     content_length: u64,
     content_type: Option<String>,
+    container: Option<String>,
     codec: Option<String>,
     bitrate_kbps: Option<f64>,
+    sample_rate_hz: Option<u32>,
+    bit_depth: Option<u8>,
+    channels: Option<u8>,
 }
 
 impl LocalMedia {
@@ -104,14 +108,32 @@ impl LocalMedia {
             path,
             content_length,
             content_type,
+            container: None,
             codec: None,
             bitrate_kbps: None,
+            sample_rate_hz: None,
+            bit_depth: None,
+            channels: None,
         })
     }
 
     pub fn with_audio(mut self, codec: Option<String>, bitrate_kbps: Option<f64>) -> Self {
         self.codec = codec.filter(|codec| !codec.is_empty());
         self.bitrate_kbps = bitrate_kbps.filter(|kbps| kbps.is_finite() && *kbps > 0.0);
+        self
+    }
+
+    pub fn with_stream_facts(
+        mut self,
+        container: Option<String>,
+        sample_rate_hz: Option<u32>,
+        bit_depth: Option<u8>,
+        channels: Option<u8>,
+    ) -> Self {
+        self.container = container.filter(|container| !container.is_empty());
+        self.sample_rate_hz = sample_rate_hz.filter(|rate| *rate > 0);
+        self.bit_depth = bit_depth.filter(|depth| *depth > 0);
+        self.channels = channels.filter(|channels| *channels > 0);
         self
     }
 
@@ -127,12 +149,28 @@ impl LocalMedia {
         self.content_type.as_deref()
     }
 
+    pub fn container(&self) -> Option<&str> {
+        self.container.as_deref()
+    }
+
     pub fn codec(&self) -> Option<&str> {
         self.codec.as_deref()
     }
 
     pub fn bitrate_kbps(&self) -> Option<f64> {
         self.bitrate_kbps
+    }
+
+    pub fn sample_rate_hz(&self) -> Option<u32> {
+        self.sample_rate_hz
+    }
+
+    pub fn bit_depth(&self) -> Option<u8> {
+        self.bit_depth
+    }
+
+    pub fn channels(&self) -> Option<u8> {
+        self.channels
     }
 }
 

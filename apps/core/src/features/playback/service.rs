@@ -7,10 +7,11 @@ use crate::{
         domain::{ProviderKind, TrackId},
         sources::{SourceQueries, SourceQueryError},
     },
+    features::playback::delivery::StreamDelivery,
     features::playback::providers::ProviderError,
     features::playback::{
         DeliveryError, DeliveryResult, LocalMedia, PlayableMedia, PlaybackDelivery, PlaybackSource,
-        SourceKey, StreamRequest,
+        SourceAudio, SourceKey, StreamRequest, TranscodeSpec,
     },
     platform::request::RequestContext,
 };
@@ -155,6 +156,205 @@ impl StreamingService {
             count,
         )));
         self
+    }
+
+    pub fn can_transcode(&self) -> bool {
+        self.delivery.can_transcode()
+    }
+
+    pub fn can_hls(&self) -> bool {
+        self.delivery.can_hls()
+    }
+
+    async fn resolve_for_hls(
+        &self,
+        track_id: &TrackId,
+        expected_source_tag: Option<&str>,
+        user: Option<&Uuid>,
+        context: &RequestContext,
+    ) -> Result<(SourceKey, ResolvedPlayback), PlaybackError> {
+        let candidates = self.candidates(track_id).await?;
+        if candidates.is_empty() {
+            return Err(PlaybackError::TrackNotFound);
+        }
+        if let Some(tag) = expected_source_tag {
+            let Some(source) = candidates
+                .into_iter()
+                .find(|source| SourceKey::new(source).tag() == tag)
+            else {
+                return Err(PlaybackError::SourceNotFound);
+            };
+            let key = SourceKey::new(&source);
+            let resolved = match self.resolve_source(&source, user, context).await {
+                Ok(Some(resolved)) => resolved,
+                Ok(None) => return Err(PlaybackError::SourceNotFound),
+                Err(PlaybackError::Provider(error)) => {
+                    return Err(PlaybackError::from_provider(error));
+                }
+                Err(error) => return Err(error),
+            };
+            return Ok((key, resolved));
+        }
+
+        let mut failure = PlaybackError::TrackNotFound;
+        for source in candidates {
+            let resolved = match self.resolve_source(&source, user, context).await {
+                Ok(Some(resolved)) => resolved,
+                Ok(None) => continue,
+                Err(PlaybackError::Provider(error)) => {
+                    let mapped = PlaybackError::from_provider(error);
+                    if mapped.allows_fallback() {
+                        failure = mapped;
+                        continue;
+                    }
+                    return Err(mapped);
+                }
+                Err(error) if error.allows_fallback() => {
+                    failure = error;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            return Ok((SourceKey::new(&source), resolved));
+        }
+        Err(failure)
+    }
+
+    pub async fn hls_duration_ms(
+        &self,
+        track_id: &TrackId,
+        expected_source_tag: Option<&str>,
+        user: Option<&Uuid>,
+        context: &RequestContext,
+    ) -> Result<u64, PlaybackError> {
+        let (_key, resolved) = self
+            .resolve_for_hls(track_id, expected_source_tag, user, context)
+            .await?;
+        self.delivery
+            .hls_duration_ms(&resolved, track_id)
+            .await
+            .map_err(playback_delivery_error)
+    }
+
+    pub async fn hls_init(
+        &self,
+        track_id: &TrackId,
+        expected_source_tag: Option<&str>,
+        spec: TranscodeSpec,
+        user: Option<&Uuid>,
+        context: &RequestContext,
+    ) -> Result<Vec<u8>, PlaybackError> {
+        let (key, resolved) = self
+            .resolve_for_hls(track_id, expected_source_tag, user, context)
+            .await?;
+        self.delivery
+            .hls_init(&key, &resolved, spec, track_id)
+            .await
+            .map_err(playback_delivery_error)
+    }
+
+    pub async fn hls_segment(
+        &self,
+        track_id: &TrackId,
+        expected_source_tag: Option<&str>,
+        spec: TranscodeSpec,
+        segment_index: u32,
+        user: Option<&Uuid>,
+        context: &RequestContext,
+    ) -> Result<Vec<u8>, PlaybackError> {
+        let (key, resolved) = self
+            .resolve_for_hls(track_id, expected_source_tag, user, context)
+            .await?;
+        self.delivery
+            .hls_segment(&key, &resolved, spec, segment_index, track_id)
+            .await
+            .map_err(playback_delivery_error)
+    }
+
+    pub async fn inspect_source(
+        &self,
+        track_id: &TrackId,
+        user: Option<&Uuid>,
+        context: &RequestContext,
+    ) -> Result<(SourceKey, SourceAudio), PlaybackError> {
+        let mut failure = PlaybackError::TrackNotFound;
+        for source in self.candidates(track_id).await? {
+            let resolved = match self.resolve_source(&source, user, context).await {
+                Ok(Some(resolved)) => resolved,
+                Ok(None) => continue,
+                Err(PlaybackError::Provider(error)) => {
+                    let mapped = PlaybackError::from_provider(error);
+                    if mapped.allows_fallback() {
+                        failure = mapped;
+                        continue;
+                    }
+                    return Err(mapped);
+                }
+                Err(error) if error.allows_fallback() => {
+                    failure = error;
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            return Ok((
+                SourceKey::new(&source),
+                StreamDelivery::source_audio(&resolved),
+            ));
+        }
+        Err(failure)
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    pub async fn stream_transcoded(
+        &self,
+        track_id: &TrackId,
+        expected_source_tag: &str,
+        spec: TranscodeSpec,
+        time_offset_seconds: Option<u32>,
+        estimate_content_length: bool,
+        user: Option<&Uuid>,
+        context: &RequestContext,
+        range: Option<String>,
+    ) -> Result<DeliveryResult, PlaybackError> {
+        let candidates = self.candidates(track_id).await?;
+        if candidates.is_empty() {
+            return Err(PlaybackError::TrackNotFound);
+        }
+        let Some(source) = candidates
+            .into_iter()
+            .find(|source| SourceKey::new(source).tag() == expected_source_tag)
+        else {
+            return Err(PlaybackError::SourceNotFound);
+        };
+        let key = SourceKey::new(&source);
+        for attempt in 1..=MAX_MEDIA_ATTEMPTS {
+            let resolved = match self.resolve_source(&source, user, context).await {
+                Ok(Some(resolved)) => resolved,
+                Ok(None) => return Err(PlaybackError::SourceNotFound),
+                Err(PlaybackError::Provider(error)) => {
+                    return Err(PlaybackError::from_provider(error));
+                }
+                Err(error) => return Err(error),
+            };
+            match self
+                .delivery
+                .deliver_spec(
+                    &key,
+                    &resolved,
+                    spec,
+                    time_offset_seconds,
+                    estimate_content_length,
+                    track_id,
+                    range.clone(),
+                )
+                .await
+            {
+                Ok(delivery) => return Ok(delivery),
+                Err(error) if attempt < MAX_MEDIA_ATTEMPTS && error.allows_retry() => continue,
+                Err(error) => return Err(playback_delivery_error(error)),
+            }
+        }
+        unreachable!("last attempt returns")
     }
 
     pub async fn candidates(

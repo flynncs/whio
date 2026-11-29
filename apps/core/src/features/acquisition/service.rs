@@ -1683,7 +1683,7 @@ fn link_import_file(
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "staging_tests.rs"]
 mod staging_tests;
 

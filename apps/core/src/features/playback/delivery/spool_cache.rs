@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
 use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
@@ -34,6 +38,7 @@ impl SpoolKey {
 pub(super) struct Entry {
     spool: Arc<ActiveSpool>,
     info: MediaInfo,
+    advertised_length: Arc<OnceLock<u64>>,
     last_used: Mutex<DateTime<Utc>>,
 }
 
@@ -51,6 +56,7 @@ pub(super) struct Cached {
     cell: Arc<OnceCell<Entry>>,
     pub(super) spool: Arc<ActiveSpool>,
     pub(super) info: MediaInfo,
+    pub(super) advertised_length: Arc<OnceLock<u64>>,
 }
 
 impl Cached {
@@ -105,6 +111,7 @@ impl SpoolCache {
         Entry {
             spool,
             info,
+            advertised_length: Arc::new(OnceLock::new()),
             last_used: Mutex::new(self.clock.now()),
         }
     }
@@ -138,7 +145,13 @@ impl SpoolCache {
         let entry = cell.get_or_try_init(create).await?;
         let spool = Arc::clone(&entry.spool);
         let info = entry.info.clone();
-        Ok(Cached { cell, spool, info })
+        let advertised_length = Arc::clone(&entry.advertised_length);
+        Ok(Cached {
+            cell,
+            spool,
+            info,
+            advertised_length,
+        })
     }
 
     pub(super) fn get(&self, key: &SpoolKey) -> Option<Cached> {
@@ -153,7 +166,13 @@ impl SpoolCache {
         *entry.last_used.lock() = now;
         let spool = Arc::clone(&entry.spool);
         let info = entry.info.clone();
-        Some(Cached { cell, spool, info })
+        let advertised_length = Arc::clone(&entry.advertised_length);
+        Some(Cached {
+            cell,
+            spool,
+            info,
+            advertised_length,
+        })
     }
 
     pub(super) fn is_cached(&self, key: &SpoolKey) -> bool {
@@ -424,7 +443,7 @@ mod tests {
         let original = SpoolKey::original(&source("one"));
         let converted = SpoolKey::new(
             &source("one"),
-            Representation::Aac(crate::features::playback::AacMode::Copy),
+            Representation::Transcoded(crate::features::playback::TranscodeSpec::aac_copy()),
         );
 
         insert(&cache, &original, spool().await).await;

@@ -5,6 +5,7 @@ mod payload;
 mod query_auth;
 mod service;
 pub(crate) mod state;
+mod transcode;
 
 use axum::{
     Extension, Json, Router,
@@ -12,7 +13,7 @@ use axum::{
     extract::{FromRef, State},
     http::{HeaderMap, HeaderValue, StatusCode, Uri, header::CONTENT_RANGE},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use whio_subsonic_api::models;
 
@@ -144,6 +145,14 @@ where
             "/getOpenSubsonicExtensions",
             get(get_open_subsonic_extensions).post(get_open_subsonic_extensions),
         ),
+        (
+            "/getTranscodeDecision",
+            post(transcode::get_transcode_decision),
+        ),
+        (
+            "/getTranscodeStream",
+            get(transcode::get_transcode_stream).post(transcode::get_transcode_stream),
+        ),
     ]
     .into_iter()
     .fold(Router::new(), |router, (path, methods)| {
@@ -151,6 +160,14 @@ where
             .route(&format!("{path}.view"), methods.clone())
             .route(path, methods)
     })
+    .route(
+        "/getTranscodeStream/init.mp4",
+        get(transcode::get_transcode_hls_init),
+    )
+    .route(
+        "/getTranscodeStream/{segment}",
+        get(transcode::get_transcode_hls_segment),
+    )
     .fallback(unsupported)
 }
 
@@ -841,11 +858,31 @@ pub(crate) async fn stream(
         .get("maxBitRate")
         .and_then(|raw| raw.parse::<u32>().ok())
         .filter(|kbps| *kbps > 0);
+    let time_offset_seconds = match query.get("timeOffset") {
+        None => None,
+        Some(raw) => match raw.trim().parse::<u32>() {
+            Ok(seconds) => (seconds > 0).then_some(seconds),
+            Err(_) => {
+                let mut response = failed_response(
+                    models::error::Code::Variant10,
+                    "Invalid timeOffset parameter.",
+                )
+                .into_response();
+                *response.status_mut() = StatusCode::BAD_REQUEST;
+                return response;
+            }
+        },
+    };
+    let estimate_content_length = query
+        .get("estimateContentLength")
+        .is_some_and(|raw| raw.eq_ignore_ascii_case("true"));
     let client = query.get("c").map(str::to_owned);
     let request = StreamRequest {
         format,
         max_bitrate_kbps,
         client,
+        time_offset_seconds,
+        estimate_content_length,
     };
 
     match state
@@ -913,9 +950,11 @@ pub(crate) async fn get_cover_art(
     }
 }
 
-fn stream_failure_response(context: &RequestContext, error: PlaybackError) -> Response {
+pub(super) fn stream_failure_response(context: &RequestContext, error: PlaybackError) -> Response {
     let (status, code, message) = match &error {
-        PlaybackError::TrackNotFound | PlaybackError::SourceNotFound => (
+        PlaybackError::TrackNotFound
+        | PlaybackError::SourceNotFound
+        | PlaybackError::Delivery(DeliveryError::SegmentNotFound) => (
             StatusCode::NOT_FOUND,
             models::error::Code::Variant70,
             "Track was not found.",
@@ -1003,7 +1042,7 @@ pub(crate) async fn get_open_subsonic_extensions(
     auth: SubsonicAuth,
 ) -> Response {
     match authenticate(&state, &context, auth).await {
-        Ok(_) => Json(extensions_envelope()).into_response(),
+        Ok(_) => Json(extensions_envelope(state.streaming().can_transcode())).into_response(),
         Err(response) => response,
     }
 }
@@ -1115,7 +1154,7 @@ where
     }
 }
 
-async fn authenticate(
+pub(super) async fn authenticate(
     state: &SubsonicState,
     context: &RequestContext,
     auth: SubsonicAuth,

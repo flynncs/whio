@@ -23,9 +23,22 @@ pub struct PlaybackByteStream {
 
 impl PlaybackByteStream {
     pub(crate) fn start(reader: SpoolReader, spool_id: Uuid, range: ByteRange) -> Self {
+        Self::spawn(reader, spool_id, range.start(), Some(range.len()))
+    }
+
+    pub(crate) fn start_chunked(reader: SpoolReader, spool_id: Uuid, offset: u64) -> Self {
+        Self::spawn(reader, spool_id, offset, None)
+    }
+
+    fn spawn(
+        reader: SpoolReader,
+        spool_id: Uuid,
+        range_start: u64,
+        requested_bytes: Option<u64>,
+    ) -> Self {
         let (sender, receiver) = mpsc::channel(BUFFERED_CHUNK_COUNT);
 
-        tokio::spawn(send(reader, sender, spool_id, range));
+        tokio::spawn(send(reader, sender, spool_id, range_start, requested_bytes));
 
         Self {
             inner: ReceiverStream::new(receiver),
@@ -37,7 +50,8 @@ async fn send(
     mut reader: SpoolReader,
     sender: mpsc::Sender<Result<Bytes, DeliveryError>>,
     spool_id: Uuid,
-    range: ByteRange,
+    range_start: u64,
+    requested_bytes: Option<u64>,
 ) {
     let started_at = Instant::now();
     let mut delivered_bytes = 0;
@@ -74,8 +88,8 @@ async fn send(
 
     tracing::info!(
         spool_id = %spool_id,
-        range_start = range.start(),
-        requested_bytes = range.len(),
+        range_start,
+        requested_bytes,
         delivered_bytes,
         elapsed_ms,
         average_mbps = %format_args!("{average_mbps:.2}"),

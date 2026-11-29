@@ -1,5 +1,5 @@
-mod convert;
 mod ffmpeg;
+mod ffmpeg_hls;
 mod http_client;
 mod ports;
 mod range;
@@ -12,11 +12,11 @@ pub use crate::platform::http::{
     host_suffix_redirect_policy, is_allowed_suffix_url, is_allowed_suffix_urls,
     is_registered_media_url, same_origin_redirect_policy,
 };
-pub use convert::fit_to_length;
 pub use ffmpeg::{DEFAULT_FFMPEG_MAX_CONVERSIONS, FfmpegConverter};
+pub use ffmpeg_hls::FfmpegHlsSegmenter;
 pub use http_client::HttpMediaFetcher;
 pub use ports::{
-    ConversionByteStream, ConversionInput, ConversionTarget, Converter, MediaBody, MediaFetcher,
-    MediaInfo,
+    ConversionByteStream, ConversionInput, ConversionTarget, Converter, HlsRunState,
+    HlsSegmentRequest, HlsSegmentRun, HlsSegmenter, MediaBody, MediaFetcher, MediaInfo,
 };
 pub use range::ByteRange;

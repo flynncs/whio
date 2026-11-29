@@ -12,6 +12,20 @@ pub enum SpoolFailure {
     Conversion,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpoolLength {
+    Exact(u64),
+    Bounded { max_bytes: u64 },
+}
+
+impl SpoolLength {
+    fn ceiling(self) -> u64 {
+        match self {
+            Self::Exact(length) | Self::Bounded { max_bytes: length } => length,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum SpoolStatus {
     Downloading {
@@ -30,8 +44,9 @@ pub async fn download_to_file(
     mut body: MediaBody,
     mut file: File,
     updates: tokio::sync::watch::Sender<SpoolStatus>,
+    length: SpoolLength,
 ) {
-    let expected_length = body.content_length;
+    let ceiling = length.ceiling();
     let mut available: u64 = 0;
 
     while let Some(result) = body.chunks.next().await {
@@ -40,10 +55,12 @@ pub async fn download_to_file(
         }
         match result {
             Ok(bytes) => {
-                if expected_length
-                    .is_none_or(|maximum| available.saturating_add(bytes.len() as u64) > maximum)
-                {
-                    tracing::error!(available, "playback spool exceeded its reserved length");
+                if available.saturating_add(bytes.len() as u64) > ceiling {
+                    tracing::error!(
+                        available,
+                        ceiling,
+                        "playback spool exceeded its reserved length"
+                    );
                     fail(&updates, available, SpoolFailure::Length);
                     return;
                 }
@@ -93,18 +110,24 @@ pub async fn download_to_file(
         return;
     }
 
-    if let Some(expected_length) = expected_length
-        && available != expected_length
-    {
-        tracing::error!(
-            expected = expected_length,
-            actual = available,
-            "playback spool ended before the advertised content length"
-        );
+    match length {
+        SpoolLength::Exact(expected_length) if available != expected_length => {
+            tracing::error!(
+                expected = expected_length,
+                actual = available,
+                "playback spool ended before the advertised content length"
+            );
 
-        fail(&updates, available, SpoolFailure::Length);
+            fail(&updates, available, SpoolFailure::Length);
 
-        return;
+            return;
+        }
+        SpoolLength::Bounded { .. } if available == 0 => {
+            tracing::error!("bounded playback spool completed with zero bytes");
+            fail(&updates, available, SpoolFailure::Length);
+            return;
+        }
+        _ => {}
     }
 
     updates.send_replace(SpoolStatus::Complete { length: available });
@@ -147,12 +170,36 @@ mod tests {
             ])),
         };
 
-        download_to_file(body, file, updates).await;
+        download_to_file(body, file, updates, SpoolLength::Exact(11)).await;
 
         assert_eq!(fs::read(&path).await.unwrap(), b"hello world");
         assert!(matches!(
             &*receiver.borrow(),
             SpoolStatus::Complete { length: 11 }
+        ));
+
+        fs::remove_file(path).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn bounded_download_completes_at_actual_length_without_padding() {
+        let path = test_path();
+        let file = fs::File::create(&path).await.unwrap();
+        let (updates, receiver) = watch::channel(SpoolStatus::Downloading { available: 0 });
+        let body = MediaBody {
+            content_length: None,
+            chunks: Box::pin(iter([
+                Ok::<Bytes, MediaFetchError>(Bytes::from_static(b"abc")),
+                Ok::<Bytes, MediaFetchError>(Bytes::from_static(b"defg")),
+            ])),
+        };
+
+        download_to_file(body, file, updates, SpoolLength::Bounded { max_bytes: 100 }).await;
+
+        assert_eq!(fs::read(&path).await.unwrap(), b"abcdefg");
+        assert!(matches!(
+            &*receiver.borrow(),
+            SpoolStatus::Complete { length: 7 }
         ));
 
         fs::remove_file(path).await.unwrap();

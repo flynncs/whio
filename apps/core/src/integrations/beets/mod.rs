@@ -1,6 +1,6 @@
 pub mod config;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tests.rs"]
 mod tests;
 
@@ -58,6 +58,7 @@ impl Beets {
     }
 
     #[cfg(test)]
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn with_work_root(
         config: &config::Config,
         library_dir: PathBuf,
@@ -78,12 +79,14 @@ impl Beets {
     }
 
     #[cfg(test)]
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub(crate) fn with_dispatch(mut self, dispatch: tracing::Dispatch) -> Self {
         self.dispatch = Some(dispatch);
         self
     }
 
     #[cfg(test)]
+    #[cfg_attr(not(unix), allow(dead_code))]
     fn with_activity(mut self, activity: watch::Sender<Duration>) -> Self {
         self.activity_observer = Some(activity);
         self

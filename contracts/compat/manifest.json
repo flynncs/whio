@@ -544,7 +544,11 @@
       "plan_owner": "playback, P12",
       "required_behaviour": "range/cancel plus explicit format/bitrate",
       "required_response_fields": [],
-      "test_cases": [],
+      "test_cases": [
+        "C:apps/core/tests/integration/playback_http.rs client_format_rules_decide_the_streamed_representation",
+        "C:apps/core/src/features/playback/delivery/service.rs a_chunked_conversion_without_a_duration_streams_live_without_padding",
+        "C:apps/core/src/features/playback/delivery/service.rs a_time_offset_stream_bypasses_the_spool_cache"
+      ],
       "status": "registered",
       "in_target": true
     },
@@ -1145,13 +1149,17 @@
       ],
       "profile": "opensubsonic",
       "feature_gate": "transcoding",
-      "baseline": "missing",
+      "baseline": "present",
       "owner_task": "V09",
       "plan_owner": "playback, P12",
       "required_behaviour": "JSON POST profiles and bound decision",
       "required_response_fields": [],
-      "test_cases": [],
-      "status": "unproved",
+      "test_cases": [
+        "C:apps/core/tests/integration/playback_http.rs open_subsonic_transcode_decision_and_stream_negotiate_fmp4_aac",
+        "C:apps/core/tests/integration/playback_http.rs open_subsonic_hls_decision_serves_vod_playlist_and_fmp4_segments",
+        "C:apps/core/src/facades/subsonic/transcode.rs arpeggi_client_info_json_decodes_and_evaluates_to_mp4_aac_bps"
+      ],
+      "status": "registered",
       "in_target": true
     },
     {
@@ -1168,13 +1176,17 @@
       ],
       "profile": "opensubsonic",
       "feature_gate": "transcoding",
-      "baseline": "missing",
+      "baseline": "present",
       "owner_task": "V10",
       "plan_owner": "playback, P12",
       "required_behaviour": "binary output using validated decision",
       "required_response_fields": [],
-      "test_cases": [],
-      "status": "unproved",
+      "test_cases": [
+        "C:apps/core/tests/integration/playback_http.rs open_subsonic_transcode_decision_and_stream_negotiate_fmp4_aac",
+        "C:apps/core/tests/integration/playback_http.rs open_subsonic_hls_decision_serves_vod_playlist_and_fmp4_segments",
+        "C:apps/core/src/features/playback/delivery/hls.rs real_ffmpeg_hls_generates_aac_init_segments_and_supports_seek_reanchor"
+      ],
+      "status": "registered",
       "in_target": true
     },
     {
@@ -4353,7 +4365,7 @@
           "subsonic:getTranscodeDecision",
           "subsonic:getTranscodeStream"
         ],
-        "status": "unproved"
+        "status": "registered"
       }
     ]
   }

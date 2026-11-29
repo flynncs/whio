@@ -11,7 +11,7 @@ use crate::{
     features::playback::delivery::{
         TransferStats,
         spool_read::SpoolReader,
-        spool_status::{SpoolFailure, SpoolStatus, download_to_file},
+        spool_status::{SpoolFailure, SpoolLength, SpoolStatus, download_to_file},
     },
     features::playback::media::MediaBody,
 };
@@ -31,6 +31,16 @@ impl ActiveSpool {
         body: MediaBody,
         session: tokio::sync::OwnedSemaphorePermit,
     ) -> Result<std::sync::Arc<Self>, DeliveryError> {
+        let expected_bytes = body.content_length.unwrap_or(0);
+        Self::start_with_length(directory, body, session, SpoolLength::Exact(expected_bytes)).await
+    }
+
+    pub async fn start_with_length(
+        directory: &std::path::Path,
+        body: MediaBody,
+        session: tokio::sync::OwnedSemaphorePermit,
+        length: SpoolLength,
+    ) -> Result<std::sync::Arc<Self>, DeliveryError> {
         let id = Uuid::now_v7();
         let path = directory.join(format!("whio-{id}.part"));
         let expected_bytes = body.content_length;
@@ -47,8 +57,8 @@ impl ActiveSpool {
 
         let (updates, consumer) = watch::channel(SpoolStatus::Downloading { available: 0 });
 
-        tracing::info!(spool_id = %id, expected_bytes, "playback spool started");
-        let task = tokio::spawn(download(body, file, updates.clone(), id));
+        tracing::info!(spool_id = %id, expected_bytes, ?length, "playback spool started");
+        let task = tokio::spawn(download(body, file, updates.clone(), id, length));
 
         Ok(Arc::new(Self {
             id,
@@ -75,19 +85,60 @@ impl ActiveSpool {
         }
     }
 
-    pub async fn reader(
-        self: &Arc<Self>,
-        offset: u64,
-        remaining: u64,
-    ) -> Result<SpoolReader, DeliveryError> {
-        let file = OpenOptions::new()
+    pub fn complete_length(&self) -> Option<u64> {
+        match *self.updates.borrow() {
+            SpoolStatus::Complete { length } => Some(length),
+            _ => None,
+        }
+    }
+
+    pub fn is_complete(&self) -> bool {
+        self.complete_length().is_some()
+    }
+
+    pub async fn wait_complete(&self, timeout: std::time::Duration) -> Option<u64> {
+        if let Some(length) = self.complete_length() {
+            return Some(length);
+        }
+        if timeout.is_zero() || self.failed() {
+            return None;
+        }
+        let mut updates = self.updates.subscribe();
+        let wait = async {
+            loop {
+                match *updates.borrow_and_update() {
+                    SpoolStatus::Complete { length } => return Some(length),
+                    SpoolStatus::Failed { .. } => return None,
+                    SpoolStatus::Downloading { .. } => {}
+                }
+                if updates.changed().await.is_err() {
+                    return match *updates.borrow() {
+                        SpoolStatus::Complete { length } => Some(length),
+                        _ => None,
+                    };
+                }
+            }
+        };
+        tokio::time::timeout(timeout, wait).await.ok().flatten()
+    }
+
+    async fn open_read_handle(&self) -> Result<File, DeliveryError> {
+        OpenOptions::new()
             .read(true)
             .open(&self.path)
             .await
             .map_err(|error| {
                 tracing::error!(error = %error, "failed to open playback spool");
                 DeliveryError::Spool
-            })?;
+            })
+    }
+
+    pub async fn reader(
+        self: &Arc<Self>,
+        offset: u64,
+        remaining: u64,
+    ) -> Result<SpoolReader, DeliveryError> {
+        let file = self.open_read_handle().await?;
 
         SpoolReader::new(
             file,
@@ -97,6 +148,32 @@ impl ActiveSpool {
             remaining,
         )
         .await
+    }
+
+    pub async fn padded_reader(
+        self: &Arc<Self>,
+        offset: u64,
+        remaining: u64,
+    ) -> Result<SpoolReader, DeliveryError> {
+        let file = self.open_read_handle().await?;
+
+        SpoolReader::new_padded(
+            file,
+            self.updates.subscribe(),
+            Arc::clone(self),
+            offset,
+            remaining,
+        )
+        .await
+    }
+
+    pub async fn open_ended_reader(
+        self: &Arc<Self>,
+        offset: u64,
+    ) -> Result<SpoolReader, DeliveryError> {
+        let file = self.open_read_handle().await?;
+
+        SpoolReader::new_open_ended(file, self.updates.subscribe(), Arc::clone(self), offset).await
     }
 }
 
@@ -151,6 +228,15 @@ async fn purge_stale(directory: &std::path::Path) -> usize {
     while let Ok(Some(entry)) = entries.next_entry().await {
         let name = entry.file_name();
         let name = name.to_string_lossy();
+        if name.starts_with("whio-hls-") {
+            match tokio::fs::remove_dir_all(entry.path()).await {
+                Ok(()) => removed += 1,
+                Err(error) => {
+                    tracing::warn!(%error, path = %entry.path().display(), "stale hls directory not removed")
+                }
+            }
+            continue;
+        }
         if !name.starts_with("whio-") || !name.ends_with(".part") {
             continue;
         }
@@ -172,9 +258,10 @@ async fn download(
     file: File,
     updates: watch::Sender<SpoolStatus>,
     spool_id: Uuid,
+    length: SpoolLength,
 ) {
     let started_at = Instant::now();
-    download_to_file(body, file, updates.clone()).await;
+    download_to_file(body, file, updates.clone(), length).await;
     log_download_finished(spool_id, updates.borrow().clone(), started_at);
 }
 

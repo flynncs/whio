@@ -47,6 +47,9 @@ pub enum DeliveryError {
 
     #[error("playback resource limit reached")]
     Overloaded,
+
+    #[error("requested playback segment was not found")]
+    SegmentNotFound,
 }
 
 impl DeliveryError {
@@ -59,6 +62,7 @@ impl DeliveryError {
                 | Self::ConversionUnavailable
                 | Self::Conversion
                 | Self::Duration(_)
+                | Self::SegmentNotFound
         )
     }
 

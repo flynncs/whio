@@ -55,6 +55,7 @@ pub struct AppState {
     metadata_language: String,
     source_tags: SourceTags,
     client_formats: crate::features::playback::ClientFormats,
+    transcode_signer: Arc<crate::features::playback::TranscodeSigner>,
     acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
     pub(crate) client_ip_policy: Arc<ClientIpPolicy>,
 }
@@ -139,6 +140,14 @@ impl AppState {
         formats: crate::features::playback::ClientFormats,
     ) -> Self {
         self.client_formats = formats;
+        self
+    }
+
+    pub fn with_transcode_signer(
+        mut self,
+        signer: Arc<crate::features::playback::TranscodeSigner>,
+    ) -> Self {
+        self.transcode_signer = signer;
         self
     }
 
@@ -257,6 +266,7 @@ impl AppState {
             metadata_language: "en".to_owned(),
             source_tags: SourceTags::Off,
             client_formats: crate::features::playback::ClientFormats::default(),
+            transcode_signer: Arc::new(crate::features::playback::TranscodeSigner::ephemeral()),
             acquisition: None,
             client_ip_policy: Arc::new(ClientIpPolicy {
                 trusted_proxies: Vec::new(),
@@ -345,6 +355,7 @@ impl FromRef<AppState> for crate::facades::subsonic::state::SubsonicState {
             discovery: state.discovery.clone(),
             source_tags: state.source_tags,
             client_formats: state.client_formats.clone(),
+            transcode_signer: Arc::clone(&state.transcode_signer),
         }
     }
 }

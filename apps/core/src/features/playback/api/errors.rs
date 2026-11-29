@@ -96,6 +96,11 @@ fn playback_error_details(error: &PlaybackError) -> (StatusCode, &'static str, &
             "track_not_found",
             "The track was not found",
         ),
+        PlaybackError::Delivery(DeliveryError::SegmentNotFound) => (
+            StatusCode::NOT_FOUND,
+            "segment_not_found",
+            "The requested segment was not found",
+        ),
         PlaybackError::CredentialsStale
         | PlaybackError::Unavailable
         | PlaybackError::Delivery(
