@@ -97,8 +97,14 @@ class YouTubeMusicCatalogue:
         if not isinstance(artist, Mapping):
             raise SourceNotFoundError("The source is unavailable")
         albums: list[CatalogueAlbumCandidate] = []
-        seen: set[str] = set()
-        for shelf in (artist.get("albums"), artist.get("singles")):
+        singles: list[CatalogueAlbumCandidate] = []
+        seen_ids: set[str] = set()
+        album_index_by_title: dict[str, int] = {}
+        single_index_by_title: dict[str, int] = {}
+        for shelf, default_release_type in (
+            (artist.get("albums"), "album"),
+            (artist.get("singles"), "single"),
+        ):
             if not isinstance(shelf, Mapping):
                 continue
             rows = shelf.get("results")
@@ -124,14 +130,40 @@ class YouTubeMusicCatalogue:
             if not isinstance(rows, list):
                 continue
             for row in rows[:100]:
-                candidate = normalize_album_result(row)
-                if candidate is None or candidate.source.external_id in seen:
+                candidate = normalize_album_result(
+                    row, default_release_type=default_release_type
+                )
+                if candidate is None or candidate.source.external_id in seen_ids:
                     continue
-                seen.add(candidate.source.external_id)
-                albums.append(candidate)
-                if len(albums) == 200:
-                    return CatalogueArtistAlbumsResponse(results=albums)
-        return CatalogueArtistAlbumsResponse(results=albums)
+                seen_ids.add(candidate.source.external_id)
+                title_key = normalize_track_title(candidate.title)
+                if default_release_type == "album":
+                    if title_key and title_key in album_index_by_title:
+                        existing_idx = album_index_by_title[title_key]
+                        if _candidate_rank(candidate) > _candidate_rank(
+                            albums[existing_idx]
+                        ):
+                            albums[existing_idx] = candidate
+                        continue
+                    if title_key:
+                        album_index_by_title[title_key] = len(albums)
+                    albums.append(candidate)
+                else:
+                    if title_key and title_key in album_index_by_title:
+                        continue
+                    if title_key and title_key in single_index_by_title:
+                        existing_idx = single_index_by_title[title_key]
+                        if _candidate_rank(candidate) > _candidate_rank(
+                            singles[existing_idx]
+                        ):
+                            singles[existing_idx] = candidate
+                        continue
+                    if title_key:
+                        single_index_by_title[title_key] = len(singles)
+                    singles.append(candidate)
+                if len(albums) + len(singles) == 200:
+                    return CatalogueArtistAlbumsResponse(results=albums + singles)
+        return CatalogueArtistAlbumsResponse(results=albums + singles)
 
     def fetch_album(self, source: SourceIdentity) -> CatalogueCandidatesResponse:
         if not is_album_browse_id(source.external_id):
@@ -186,8 +218,23 @@ class YouTubeMusicCatalogue:
         return tracks if isinstance(tracks, list) else []
 
 
+_RELEASE_TYPE_YEAR_LABELS = {
+    "single": "single",
+    "ep": "ep",
+    "album": "album",
+}
+
+
+def _candidate_rank(candidate: CatalogueAlbumCandidate) -> tuple[int, int]:
+    return (
+        1 if candidate.year is not None else 0,
+        1 if candidate.release_type is not None else 0,
+    )
+
+
 def normalize_album_result(
     result: Mapping[str, Any],
+    default_release_type: str | None = None,
 ) -> CatalogueAlbumCandidate | None:
     if not isinstance(result, Mapping):
         return None
@@ -214,12 +261,18 @@ def normalize_album_result(
     ]
     if not named_artists:
         return None
+    raw_year = result.get("year")
+    release_type = bounded_release_type(result.get("type"))
+    if release_type is None and isinstance(raw_year, str):
+        release_type = _RELEASE_TYPE_YEAR_LABELS.get(raw_year.strip().casefold())
+    if release_type is None:
+        release_type = parse_release_type(default_release_type)
     return CatalogueAlbumCandidate(
         source=SourceIdentity(provider_id="youtube_music", external_id=external_id),
         title=title,
         artists=named_artists,
-        year=nonnegative_year(result.get("year")),
-        release_type=bounded_release_type(result.get("type")),
+        year=nonnegative_year(raw_year),
+        release_type=release_type,
         artwork_url=parse_artwork_url(result.get("thumbnails")),
     )
 
@@ -385,7 +438,7 @@ def parse_year(value: Any) -> int | None:
 
 def parse_release_type(value: Any) -> str | None:
     if isinstance(value, str) and value.strip():
-        return value.strip()
+        return value.strip().lower()
     return None
 
 

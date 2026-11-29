@@ -97,6 +97,17 @@ pub struct StreamRequest {
     pub estimate_content_length: bool,
 }
 
+pub fn request_is_explicit_raw(request: &StreamRequest, formats: &ClientFormats) -> bool {
+    if let Some(format) = request.format.as_deref() {
+        return format.eq_ignore_ascii_case("raw");
+    }
+    request
+        .client
+        .as_deref()
+        .and_then(|client| formats.format_for(client))
+        == Some(ClientFormat::Raw)
+}
+
 impl Representation {
     pub fn resolve(request: &StreamRequest, formats: &ClientFormats, source: &SourceAudio) -> Self {
         if request
@@ -123,11 +134,16 @@ impl Representation {
         }
 
         match client_format {
-            None | Some(ClientFormat::Raw) => Self::Original,
+            Some(ClientFormat::Raw) => Self::Original,
+            None => {
+                if source.fragmented_mp4 && source_is_aac(source) {
+                    Self::Transcoded(TranscodeSpec::aac_copy())
+                } else {
+                    Self::Original
+                }
+            }
             Some(ClientFormat::Aac) => {
-                if source_is_aac(source)
-                    && source_container_is(source, &["mp4", "m4a", "adts", "aac"])
-                {
+                if source_is_aac(source) && source_container_is(source, &["adts", "aac"]) {
                     Self::Original
                 } else if source_is_aac(source) {
                     Self::Transcoded(TranscodeSpec::aac_copy())
@@ -136,7 +152,10 @@ impl Representation {
                 }
             }
             Some(ClientFormat::M4a) => {
-                if source_container_is(source, &["mp4", "m4a"])
+                if source.fragmented_mp4 && source_is_aac(source) {
+                    Self::Transcoded(TranscodeSpec::aac_copy())
+                } else if !source.fragmented_mp4
+                    && source_container_is(source, &["mp4", "m4a"])
                     && (source_is_aac(source) || source_is_alac(source))
                 {
                     Self::Original
@@ -175,7 +194,10 @@ impl Representation {
                 }
             }
             Some(ClientFormat::Alac) => {
-                if source_container_is(source, &["mp4", "m4a"])
+                if source.fragmented_mp4 && source_is_aac(source) {
+                    Self::Transcoded(TranscodeSpec::aac_copy())
+                } else if !source.fragmented_mp4
+                    && source_container_is(source, &["mp4", "m4a"])
                     && (source_is_alac(source) || source_is_aac(source))
                 {
                     Self::Original
@@ -196,6 +218,8 @@ impl Representation {
                     Self::Original
                 } else if source.lossless {
                     Self::Transcoded(TranscodeSpec::new(Container::Flac, AudioCodec::Flac, None))
+                } else if source.fragmented_mp4 && source_is_aac(source) {
+                    Self::Transcoded(TranscodeSpec::aac_copy())
                 } else {
                     Self::Original
                 }
@@ -204,11 +228,7 @@ impl Representation {
     }
 
     pub fn cannot_convert(request: &StreamRequest, formats: &ClientFormats) -> bool {
-        if request
-            .format
-            .as_deref()
-            .is_some_and(|format| format.eq_ignore_ascii_case("raw"))
-        {
+        if request_is_explicit_raw(request, formats) {
             return true;
         }
         if request
@@ -656,6 +676,21 @@ mod tests {
                 &formats,
                 &aac_source(Some(128.0))
             ),
+            Representation::Transcoded(TranscodeSpec::aac_copy())
+        );
+        let adts_source = SourceAudio {
+            container: Some("adts".to_owned()),
+            codec: Some("aac".to_owned()),
+            bitrate_kbps: Some(128.0),
+            lossless: false,
+            ..SourceAudio::default()
+        };
+        assert_eq!(
+            Representation::resolve(
+                &stream_request(None, None, Some("arpeggi")),
+                &formats,
+                &adts_source
+            ),
             Representation::Original
         );
         assert_eq!(
@@ -764,5 +799,79 @@ mod tests {
         for raw in ["Arpeggi", "Arpeggi=wma", "=aac", "Arpeggi=aac=raw"] {
             assert!(ClientFormats::parse(raw).is_none(), "accepted {raw}");
         }
+    }
+
+    #[test]
+    fn fragmented_mp4_aac_remuxes_to_adts_for_default_and_m4a_clients_but_respects_raw() {
+        let dash_aac = SourceAudio {
+            fragmented_mp4: true,
+            ..aac_source(Some(129.0))
+        };
+        let formats = rules("Feishin=raw, NaviBeatM4a=m4a, HiFi=alac, Studio=flac");
+
+        assert_eq!(
+            Representation::resolve(
+                &stream_request(None, None, Some("NaviBeat")),
+                &formats,
+                &dash_aac
+            ),
+            Representation::Transcoded(TranscodeSpec::aac_copy())
+        );
+        assert_eq!(
+            Representation::resolve(
+                &stream_request(None, None, Some("NaviBeat")),
+                &formats,
+                &flac_source()
+            ),
+            Representation::Original
+        );
+        assert_eq!(
+            Representation::resolve(
+                &stream_request(None, None, Some("NaviBeat")),
+                &formats,
+                &aac_source(Some(192.0)),
+            ),
+            Representation::Original
+        );
+        assert_eq!(
+            Representation::resolve(
+                &stream_request(Some("raw"), None, Some("NaviBeat")),
+                &formats,
+                &dash_aac
+            ),
+            Representation::Original
+        );
+        assert_eq!(
+            Representation::resolve(
+                &stream_request(None, None, Some("Feishin")),
+                &formats,
+                &dash_aac
+            ),
+            Representation::Original
+        );
+        assert_eq!(
+            Representation::resolve(
+                &stream_request(None, None, Some("NaviBeatM4a")),
+                &formats,
+                &dash_aac
+            ),
+            Representation::Transcoded(TranscodeSpec::aac_copy())
+        );
+        assert_eq!(
+            Representation::resolve(
+                &stream_request(None, None, Some("HiFi")),
+                &formats,
+                &dash_aac
+            ),
+            Representation::Transcoded(TranscodeSpec::aac_copy())
+        );
+        assert_eq!(
+            Representation::resolve(
+                &stream_request(None, None, Some("Studio")),
+                &formats,
+                &dash_aac
+            ),
+            Representation::Transcoded(TranscodeSpec::aac_copy())
+        );
     }
 }

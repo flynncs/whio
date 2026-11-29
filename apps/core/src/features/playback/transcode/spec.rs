@@ -31,6 +31,7 @@ pub struct SourceAudio {
     pub channels: Option<u8>,
     pub duration_ms: Option<u64>,
     pub lossless: bool,
+    pub fragmented_mp4: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

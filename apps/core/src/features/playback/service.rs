@@ -296,10 +296,9 @@ impl StreamingService {
                 }
                 Err(error) => return Err(error),
             };
-            return Ok((
-                SourceKey::new(&source),
-                StreamDelivery::source_audio(&resolved),
-            ));
+            let key = SourceKey::new(&source);
+            let audio = StreamDelivery::source_audio(&key, &resolved);
+            return Ok((key, audio));
         }
         Err(failure)
     }

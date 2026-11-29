@@ -18,6 +18,10 @@ impl SourceKey {
         Self(source.identity().clone())
     }
 
+    pub fn provider_id(&self) -> &str {
+        self.0.provider_id().as_str()
+    }
+
     pub fn tag(&self) -> String {
         let mut hasher = Sha256::new();
         hasher.update(self.0.provider_id().as_str().as_bytes());

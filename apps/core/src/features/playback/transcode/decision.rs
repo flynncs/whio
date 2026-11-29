@@ -206,6 +206,11 @@ fn evaluate_direct_play_profiles(
     source: &SourceAudio,
     reasons: &mut Vec<&'static str>,
 ) -> bool {
+    if source.fragmented_mp4 {
+        push_reason(reasons, "ContainerNotSupported");
+        return false;
+    }
+
     if client.direct_play_profiles.is_empty() {
         push_reason(reasons, "ContainerNotSupported");
         push_reason(reasons, "AudioCodecNotSupported");
@@ -864,5 +869,40 @@ mod tests {
         let decision = evaluate_decision(&client, &source, true, false);
         assert!(decision.can_direct_play);
         assert!(decision.target.is_none());
+    }
+
+    #[test]
+    fn fragmented_mp4_rejects_http_direct_play_and_selects_transcode_or_hls() {
+        let mut source = ytm_m4a_source();
+        source.fragmented_mp4 = true;
+
+        let http_client = arpeggi_capabilities(false);
+        let http_decision = evaluate_decision(&http_client, &source, true, false);
+        assert!(!http_decision.can_direct_play);
+        assert!(http_decision.can_transcode);
+        assert_eq!(
+            http_decision.transcode_reasons,
+            vec!["ContainerNotSupported"]
+        );
+
+        let mut hls_client = http_client;
+        hls_client
+            .transcoding_profiles
+            .push(TranscodingProfileRule {
+                container: "mp4".to_owned(),
+                audio_codec: "aac".to_owned(),
+                protocol: DeliveryProtocol::Hls,
+                max_audio_channels: Some(2),
+            });
+        let hls_decision = evaluate_decision(&hls_client, &source, true, true);
+        assert!(!hls_decision.can_direct_play);
+        assert!(hls_decision.can_transcode);
+        assert_eq!(
+            hls_decision.target,
+            Some((
+                TranscodeSpec::new(Container::Mp4, AudioCodec::Copy, None),
+                DeliveryProtocol::Hls,
+            ))
+        );
     }
 }

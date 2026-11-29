@@ -15,14 +15,16 @@ use super::{
     spool_cache::SpoolKey,
 };
 use crate::{
-    features::music_library::domain::TrackId,
+    features::music_library::domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
     features::playback::media::{
         ByteRange, ConversionByteStream, ConversionInput, Converter, HlsSegmenter, MediaFetcher,
     },
     features::playback::{
         ClientFormats, DeliveryError, DeliveryResult, LocalMedia, PlayableMedia, PlaybackDelivery,
         Representation, ResolvedPlayback, SourceAudio, SourceKey, StreamRequest, TrackDurations,
-        transcode::{is_lossless_codec, is_lossless_content_type},
+        transcode::{
+            is_aac_codec, is_lossless_codec, is_lossless_content_type, request_is_explicit_raw,
+        },
     },
     platform::clock::Clock,
 };
@@ -122,9 +124,9 @@ impl StreamDelivery {
             .map_err(DeliveryError::Duration)
     }
 
-    pub(crate) fn source_audio(resolved: &ResolvedPlayback) -> SourceAudio {
+    pub(crate) fn source_audio(key: &SourceKey, resolved: &ResolvedPlayback) -> SourceAudio {
         match resolved {
-            ResolvedPlayback::Remote(media) => remote_source(media),
+            ResolvedPlayback::Remote(media) => remote_source(key, media),
             ResolvedPlayback::Local(media) => local_source(media),
         }
     }
@@ -137,7 +139,10 @@ impl StreamDelivery {
         track: &TrackId,
         client_range: Option<&str>,
     ) -> Result<DeliveryResult, DeliveryError> {
-        let source = Self::source_audio(resolved);
+        let mut source = Self::source_audio(key, resolved);
+        if source.fragmented_mp4 && !self.can_transcode() {
+            source.fragmented_mp4 = false;
+        }
         let representation = Representation::resolve(request, &self.formats, &source);
         self.deliver_resolved(
             key,
@@ -340,16 +345,20 @@ fn infer_container(content_type: Option<&str>, codec: Option<&str>) -> Option<St
     }
 }
 
-fn remote_source(media: &PlayableMedia) -> SourceAudio {
+fn remote_source(key: &SourceKey, media: &PlayableMedia) -> SourceAudio {
     let metadata = media.metadata();
     let codec = metadata.codec().map(str::to_owned);
     let container = infer_container(metadata.content_type(), codec.as_deref());
+    let fragmented_mp4 = key.provider_id() == YOUTUBE_MUSIC_PROVIDER_ID
+        && container.as_deref() == Some("mp4")
+        && codec.as_deref().is_some_and(is_aac_codec);
     SourceAudio {
         container,
         bitrate_kbps: metadata.bitrate_kbps().filter(|kbps| *kbps > 0.0),
         lossless: codec.as_deref().is_some_and(is_lossless_codec),
         duration_ms: metadata.duration_ms(),
         codec,
+        fragmented_mp4,
         ..SourceAudio::default()
     }
 }
@@ -370,6 +379,7 @@ fn local_source(media: &LocalMedia) -> SourceAudio {
         lossless: codec.as_deref().is_some_and(is_lossless_codec)
             || media.content_type().is_some_and(is_lossless_content_type),
         codec,
+        fragmented_mp4: false,
     }
 }
 
@@ -404,7 +414,7 @@ impl PlaybackDelivery for StreamDelivery {
         client_range: Option<String>,
     ) -> Result<DeliveryResult, DeliveryError> {
         let permit = self.acquire_session()?;
-        let source = Self::source_audio(resolved);
+        let source = Self::source_audio(key, resolved);
         let request = StreamRequest {
             time_offset_seconds,
             estimate_content_length,
@@ -432,6 +442,12 @@ impl PlaybackDelivery for StreamDelivery {
         client_range: Option<String>,
     ) -> Option<Result<DeliveryResult, DeliveryError>> {
         if !Representation::cannot_convert(request, &self.formats) {
+            return None;
+        }
+        if key.provider_id() == YOUTUBE_MUSIC_PROVIDER_ID
+            && self.can_transcode()
+            && !request_is_explicit_raw(request, &self.formats)
+        {
             return None;
         }
         let key = SpoolKey::original(key);

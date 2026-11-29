@@ -169,6 +169,10 @@ async fn artist_info_records_a_disabled_metadata_feature_without_breaking_the_ar
         artist_body["subsonic-response"]["artist"]["id"],
         artist_id.to_string()
     );
+    assert_eq!(
+        artist_body["subsonic-response"]["artist"]["coverArt"],
+        format!("ar-{artist_id}")
+    );
 
     let response = send(&app, "/rest/getArtists.view", &auth, "").await;
 
@@ -629,7 +633,9 @@ mod subsonic_discovery {
             info["similarArtist"][0]["coverArt"],
             format!("ar-{}", data.peer)
         );
-        assert_eq!(info["largeImageUrl"], format!("ar-{}", data.seed));
+        assert!(info.get("largeImageUrl").is_none());
+        assert!(info.get("mediumImageUrl").is_none());
+        assert!(info.get("smallImageUrl").is_none());
         assert!(info.get("biography").is_none());
 
         let response = send(

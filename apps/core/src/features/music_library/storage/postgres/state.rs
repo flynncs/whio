@@ -70,9 +70,11 @@ impl StateStore for PgStore {
         .await
         .map_err(repository_error)?;
 
+        let library_ids = self.library_provider_ids();
+
         Ok(Starred::new(
-            tracks_by_ids(&self.pool, &track_ids, user, &self.library_provider_ids()).await?,
-            album_summaries_by_ids(&self.pool, &album_ids, Some(user)).await?,
+            tracks_by_ids(&self.pool, &track_ids, user, &library_ids).await?,
+            album_summaries_by_ids(&self.pool, &album_ids, Some(user), &library_ids).await?,
             artist_summaries_by_ids(&self.pool, &artist_ids, Some(user)).await?,
         ))
     }

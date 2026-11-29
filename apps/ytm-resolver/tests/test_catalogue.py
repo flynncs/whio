@@ -85,7 +85,7 @@ class YouTubeMusicCatalogueTest(unittest.TestCase):
         self.assertEqual(album.title, "SOUR")
         self.assertEqual(album.source.external_id, "MPREb_album")
         self.assertEqual(album.year, 2021)
-        self.assertEqual(album.release_type, "Album")
+        self.assertEqual(album.release_type, "album")
         self.assertEqual(str(album.artwork_url), "https://art.test/sour.jpg")
         self.assertEqual(
             response.results[0].artists[0].source.external_id, "artist-1"
@@ -206,6 +206,82 @@ class YouTubeMusicCatalogueTest(unittest.TestCase):
         self.assertEqual(
             [album.source.external_id for album in result.results],
             ["MPREb_album", "MPREb_single"],
+        )
+        self.assertEqual(
+            [album.release_type for album in result.results],
+            ["album", "single"],
+        )
+
+    def test_artist_fetch_parses_release_type_in_year_and_deduplicates_across_shelves(
+        self,
+    ) -> None:
+        client = Mock()
+        client.get_artist.return_value = {
+            "albums": {
+                "results": [
+                    {
+                        "browseId": "MPREb_album_1",
+                        "title": "Troubled Paradise",
+                        "year": "2021",
+                        "type": "Album",
+                        "artists": [{"name": "Slayyyter"}],
+                    },
+                    {
+                        "browseId": "MPREb_dup_no_year",
+                        "title": "  STARFUCKER  ",
+                        "artists": [{"name": "Slayyyter"}],
+                    },
+                    {
+                        "browseId": "MPREb_dup_with_year",
+                        "title": "STARFUCKER",
+                        "year": 2023,
+                        "artists": [{"name": "Slayyyter"}],
+                    },
+                ]
+            },
+            "singles": {
+                "results": [
+                    {
+                        "browseId": "MPREb_single_same_as_album",
+                        "title": "Troubled Paradise",
+                        "year": "2021",
+                        "artists": [{"name": "Slayyyter"}],
+                    },
+                    {
+                        "browseId": "MPREb_single_year_label",
+                        "title": "CRANK",
+                        "year": "Single",
+                        "artists": [{"name": "Slayyyter"}],
+                    },
+                    {
+                        "browseId": "MPREb_single_ep",
+                        "title": "Inferno Euphoria",
+                        "year": "EP",
+                        "artists": [{"name": "Slayyyter"}],
+                    },
+                    {
+                        "browseId": "MPREb_single_ep_dup",
+                        "title": "Inferno Euphoria",
+                        "year": 2022,
+                        "type": "EP",
+                        "artists": [{"name": "Slayyyter"}],
+                    },
+                ]
+            },
+        }
+
+        result = YouTubeMusicCatalogue(client).fetch_artist(
+            SourceIdentity(provider_id="youtube_music", external_id="UCartist")
+        )
+
+        self.assertEqual(
+            [(a.source.external_id, a.title, a.year, a.release_type) for a in result.results],
+            [
+                ("MPREb_album_1", "Troubled Paradise", 2021, "album"),
+                ("MPREb_dup_with_year", "STARFUCKER", 2023, "album"),
+                ("MPREb_single_year_label", "CRANK", None, "single"),
+                ("MPREb_single_ep_dup", "Inferno Euphoria", 2022, "ep"),
+            ],
         )
 
     def test_artist_fetch_maps_non_mapping_artist_response_to_source_not_found(self) -> None:

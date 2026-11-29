@@ -845,3 +845,87 @@ async fn open_subsonic_hls_decision_serves_vod_playlist_and_fmp4_segments(pool: 
     let seg_bytes = to_bytes(seg_resp.into_body(), 1024 * 1024).await.unwrap();
     assert!(seg_bytes.windows(4).any(|w| w == b"mdat"));
 }
+
+#[sqlx::test]
+async fn youtube_dash_mp4_aac_remuxes_to_adts_for_default_and_arpeggi_clients(pool: PgPool) {
+    let bytes = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aac.m4a"),
+    )
+    .unwrap();
+    let media = PlayableMedia::new(
+        PlaybackUrl::new("https://media.example.test/dash-aac".to_owned()).unwrap(),
+        HashMap::from([("User-Agent".to_owned(), "whio-test".to_owned())]),
+        None,
+        MediaMetadata::new(
+            Some("audio/mp4".to_owned()),
+            Some(bytes.len() as u64),
+            Some("mp4a.40.2".to_owned()),
+            Some(129.5),
+            Some(1_000),
+        )
+        .unwrap(),
+    );
+    let source = source();
+    let provider = Arc::new(StubProvider {
+        candidate: candidate(source),
+        playback: Mutex::new(Some(media)),
+        reusable: true,
+        resolved_source: Mutex::new(None),
+    });
+    let ports = StorePorts::new(pool.clone());
+    let (search, library) =
+        ports.catalogue_service(vec![provider.clone() as Arc<dyn CatalogueProvider>]);
+    let converter = Arc::new(FfmpegConverter::probe(std::path::PathBuf::from("ffmpeg"), 2).await);
+    let delivery = StreamDelivery::new(
+        Arc::new(StubMediaFetcher {
+            bytes: bytes.clone(),
+            content_type: "audio/mp4",
+        }),
+        std::env::temp_dir(),
+        DEFAULT_MAX_SESSIONS,
+    )
+    .with_converter(converter)
+    .with_client_formats(ClientFormats::parse("Arpeggi=aac").unwrap());
+    let playback = Arc::new(StreamingService::new(
+        ports.source_queries(),
+        vec![provider as Arc<dyn PlaybackProvider>],
+        Arc::new(delivery),
+    ));
+    let app = router(credential_service(), search, library, playback);
+    let track_id = searched_track_id(&app).await;
+
+    for client in ["NaviBeat", "Arpeggi"] {
+        let converted = app
+            .clone()
+            .oneshot(subsonic_stream_request(&track_id, client, ""))
+            .await
+            .unwrap();
+        assert_eq!(converted.status(), StatusCode::OK, "client={client}");
+        assert_eq!(
+            converted.headers()[header::CONTENT_TYPE],
+            "audio/aac",
+            "client={client}"
+        );
+        let converted = to_bytes(converted.into_body(), 1024 * 1024).await.unwrap();
+        assert_eq!(converted[0], 0xFF, "client={client}");
+        assert_eq!(converted[1] & 0xF0, 0xF0, "client={client}");
+    }
+
+    let raw = app
+        .oneshot(subsonic_stream_request(
+            &track_id,
+            "NaviBeat",
+            "&format=raw",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(raw.status(), StatusCode::OK);
+    assert_eq!(raw.headers()[header::CONTENT_TYPE], "audio/mp4");
+    assert_eq!(
+        to_bytes(raw.into_body(), 1024 * 1024)
+            .await
+            .unwrap()
+            .as_ref(),
+        bytes.as_slice()
+    );
+}

@@ -3,7 +3,7 @@ pub mod decision;
 pub mod spec;
 pub mod token;
 
-pub use client_rules::{ClientFormat, ClientFormats, StreamRequest};
+pub use client_rules::{ClientFormat, ClientFormats, StreamRequest, request_is_explicit_raw};
 pub use decision::{
     ClientCapabilities, CodecLimitation, CodecProfileRule, DecisionOutcome, DirectPlayProfileRule,
     LimitationComparison, LimitationName, StreamInfo, TranscodingProfileRule, evaluate_decision,

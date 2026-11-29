@@ -1013,3 +1013,473 @@ async fn subsonic_arpeggi_initial_sync_sequence_is_served(pool: PgPool) {
         );
     }
 }
+
+fn ytm_album_source(external_id: &str) -> SourceIdentity {
+    SourceIdentity::new(
+        ProviderId::new("youtube_music".to_owned()).expect("valid provider"),
+        SourceScope::Global,
+        external_id.to_owned(),
+    )
+    .expect("valid source")
+}
+
+#[sqlx::test]
+async fn subsonic_newest_excludes_ytm_singles_sharing_owned_tracks(pool: PgPool) {
+    let ports = StorePorts::new(pool.clone());
+    let (search, library) = ports.bare_catalogue();
+    let playback = ports.streaming(vec![
+        Arc::new(YtmPlayback::disabled()) as Arc<dyn PlaybackProvider>
+    ]);
+    let (credential, secret) =
+        support::credentials::database_credential_service(pool.clone()).await;
+    let app = whio_core::app::router(AppState::new(credential, search, library, playback));
+    let auth = format!("u=flynn&v=1.16.1&c=NaviBeat&p={secret}");
+    let store = PostgresTrackRepository::new(pool.clone());
+
+    let artist = ArtistCredit::new("The Backseat Lovers".to_owned(), None).unwrap();
+    let owned_album = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("When We Were Friends".to_owned())
+                .unwrap()
+                .with_album_artist(artist.clone())
+                .with_year(Some(2019))
+                .unwrap()
+                .with_release_type(Some("album".to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .set_album_source(owned_album.id(), &folder_source(MUSIC_ROOT, "wwwf.flac"))
+        .await
+        .unwrap();
+
+    let owned_track = store
+        .get_or_create(
+            folder_source(MUSIC_ROOT, "pool-house.flac"),
+            TrackMetadata::from_names(
+                "Pool House".to_owned(),
+                vec!["The Backseat Lovers".to_owned()],
+                Some(240_000),
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .set_album_track(
+            owned_album.id(),
+            owned_track.id(),
+            &AlbumTrack::new(Some(1), Some(4), 3).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let ytm_single = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("Pool House".to_owned())
+                .unwrap()
+                .with_album_artist(artist)
+                .with_year(Some(2018))
+                .unwrap()
+                .with_release_type(Some("single".to_owned()))
+                .unwrap()
+                .with_provider(Some(ytm_album_source("MPREb_pool_house"))),
+        )
+        .await
+        .unwrap();
+    store
+        .add_album_track(ytm_single.id(), owned_track.id(), &AlbumTrack::unplaced())
+        .await
+        .unwrap();
+
+    let newest = rest_ok(&app, &auth, "/getAlbumList2.view", "type=newest&size=20").await;
+    assert_eq!(albums(&newest), set(&["When We Were Friends"]));
+}
+
+#[sqlx::test]
+async fn subsonic_recent_and_frequent_attribute_shared_track_plays_only_to_primary_album(
+    pool: PgPool,
+) {
+    let ports = StorePorts::new(pool.clone());
+    let (search, library) = ports.bare_catalogue();
+    let playback = ports.streaming(vec![
+        Arc::new(YtmPlayback::disabled()) as Arc<dyn PlaybackProvider>
+    ]);
+    let (credential, secret) =
+        support::credentials::database_credential_service(pool.clone()).await;
+    let app = whio_core::app::router(AppState::new(credential, search, library, playback));
+    let auth = format!("u=flynn&v=1.16.1&c=NaviBeat&p={secret}");
+    let store = PostgresTrackRepository::new(pool.clone());
+    let user_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username = 'flynn'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    let artist = ArtistCredit::new("Kim Petras".to_owned(), None).unwrap();
+    let owned_detour = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("Detour".to_owned())
+                .unwrap()
+                .with_album_artist(artist.clone())
+                .with_year(Some(2026))
+                .unwrap()
+                .with_release_type(Some("album".to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .set_album_source(owned_detour.id(), &folder_source(MUSIC_ROOT, "detour.flac"))
+        .await
+        .unwrap();
+
+    let shared_track = store
+        .get_or_create(
+            folder_source(MUSIC_ROOT, "detour-title.flac"),
+            TrackMetadata::from_names(
+                "Detour".to_owned(),
+                vec!["Kim Petras".to_owned()],
+                Some(190_000),
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .set_album_track(
+            owned_detour.id(),
+            shared_track.id(),
+            &AlbumTrack::new(Some(1), Some(1), 0).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let ytm_deluxe = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("Detour (Rare N' Deluxe)".to_owned())
+                .unwrap()
+                .with_album_artist(artist)
+                .with_year(Some(2026))
+                .unwrap()
+                .with_release_type(Some("album".to_owned()))
+                .unwrap()
+                .with_provider(Some(ytm_album_source("MPREb_detour_deluxe"))),
+        )
+        .await
+        .unwrap();
+    store
+        .add_album_track(ytm_deluxe.id(), shared_track.id(), &AlbumTrack::unplaced())
+        .await
+        .unwrap();
+
+    let bonus_track = store
+        .get_or_create(
+            ytm_album_source("bonus-vid-1"),
+            TrackMetadata::from_names(
+                "Bonus Track".to_owned(),
+                vec!["Kim Petras".to_owned()],
+                Some(180_000),
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .add_album_track(ytm_deluxe.id(), bonus_track.id(), &AlbumTrack::unplaced())
+        .await
+        .unwrap();
+
+    sqlx::query(
+        "INSERT INTO track_play_stats (user_id, track_id, play_count, last_played_at) \
+         VALUES ($1, $2, 3, NOW())",
+    )
+    .bind(user_id)
+    .bind(shared_track.id().as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let recent = rest_ok(&app, &auth, "/getAlbumList2.view", "type=recent&size=20").await;
+    assert_eq!(albums(&recent), set(&["Detour"]));
+    let frequent = rest_ok(&app, &auth, "/getAlbumList2.view", "type=frequent&size=20").await;
+    assert_eq!(albums(&frequent), set(&["Detour"]));
+
+    sqlx::query(
+        "INSERT INTO track_play_stats (user_id, track_id, play_count, last_played_at) \
+         VALUES ($1, $2, 1, NOW())",
+    )
+    .bind(user_id)
+    .bind(bonus_track.id().as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let recent_after_bonus =
+        rest_ok(&app, &auth, "/getAlbumList2.view", "type=recent&size=20").await;
+    assert_eq!(
+        albums(&recent_after_bonus),
+        set(&["Detour", "Detour (Rare N' Deluxe)"])
+    );
+}
+
+#[sqlx::test]
+async fn subsonic_artist_discography_suppresses_redundant_ytm_singles_and_deduplicates_titles(
+    pool: PgPool,
+) {
+    use whio_core::features::music_library::domain::StateTarget;
+    use whio_core::features::music_library::test_support::StateStore;
+
+    let ports = StorePorts::new(pool.clone());
+    let (search, library) = ports.bare_catalogue();
+    let playback = ports.streaming(vec![
+        Arc::new(YtmPlayback::disabled()) as Arc<dyn PlaybackProvider>
+    ]);
+    let (credential, secret) =
+        support::credentials::database_credential_service(pool.clone()).await;
+    let app = whio_core::app::router(AppState::new(credential, search, library, playback));
+    let auth = format!("u=flynn&v=1.16.1&c=NaviBeat&p={secret}");
+    let store = PostgresTrackRepository::new(pool.clone());
+
+    let credit = ArtistCredit::new("Slayyyter".to_owned(), None).unwrap();
+    let artist = store.resolve_or_create_artist(&credit).await.unwrap();
+
+    // 1. Owned full album with owned track BEAT UP CHANEL$.
+    let owned_album = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("WOR$T GIRL IN AMERICA".to_owned())
+                .unwrap()
+                .with_album_artist(credit.clone())
+                .with_year(Some(2026))
+                .unwrap()
+                .with_release_type(Some("album".to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .set_album_source(owned_album.id(), &folder_source(MUSIC_ROOT, "wgia.flac"))
+        .await
+        .unwrap();
+    let beat_up = store
+        .get_or_create(
+            folder_source(MUSIC_ROOT, "beat-up.flac"),
+            TrackMetadata::from_names(
+                "BEAT UP CHANEL$".to_owned(),
+                vec!["Slayyyter".to_owned()],
+                Some(195_000),
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .set_album_track(
+            owned_album.id(),
+            beat_up.id(),
+            &AlbumTrack::new(Some(1), Some(1), 0).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    // Redundant YTM single sharing beat_up track ID.
+    let ytm_beat_up_single = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("BEAT UP CHANEL$".to_owned())
+                .unwrap()
+                .with_album_artist(credit.clone())
+                .with_release_type(Some("single".to_owned()))
+                .unwrap()
+                .with_provider(Some(ytm_album_source("MPREb_beat_up"))),
+        )
+        .await
+        .unwrap();
+    store
+        .add_album_track(
+            ytm_beat_up_single.id(),
+            beat_up.id(),
+            &AlbumTrack::unplaced(),
+        )
+        .await
+        .unwrap();
+
+    // 2. YTM album "Troubled Paradise" + redundant same-title single stub.
+    let tp_album = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("Troubled Paradise".to_owned())
+                .unwrap()
+                .with_album_artist(credit.clone())
+                .with_year(Some(2021))
+                .unwrap()
+                .with_release_type(Some("album".to_owned()))
+                .unwrap()
+                .with_provider(Some(ytm_album_source("MPREb_tp_album"))),
+        )
+        .await
+        .unwrap();
+    for (idx, vid) in ["tp-1", "tp-2"].into_iter().enumerate() {
+        let trk = store
+            .get_or_create(
+                ytm_album_source(vid),
+                TrackMetadata::from_names(
+                    format!("TP Track {idx}"),
+                    vec!["Slayyyter".to_owned()],
+                    Some(180_000),
+                )
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        store
+            .add_album_track(tp_album.id(), trk.id(), &AlbumTrack::unplaced())
+            .await
+            .unwrap();
+    }
+    let _tp_single = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("Troubled Paradise".to_owned())
+                .unwrap()
+                .with_album_artist(credit.clone())
+                .with_year(Some(2021))
+                .unwrap()
+                .with_release_type(Some("single".to_owned()))
+                .unwrap()
+                .with_provider(Some(ytm_album_source("MPREb_tp_single"))),
+        )
+        .await
+        .unwrap();
+
+    // 3. YTM EP + genuine standalone single.
+    let _ep = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("Inferno Euphoria".to_owned())
+                .unwrap()
+                .with_album_artist(credit.clone())
+                .with_year(Some(2022))
+                .unwrap()
+                .with_release_type(Some("ep".to_owned()))
+                .unwrap()
+                .with_provider(Some(ytm_album_source("MPREb_ep"))),
+        )
+        .await
+        .unwrap();
+    let candy_single = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("Candy".to_owned())
+                .unwrap()
+                .with_album_artist(credit.clone())
+                .with_year(Some(2018))
+                .unwrap()
+                .with_release_type(Some("single".to_owned()))
+                .unwrap()
+                .with_provider(Some(ytm_album_source("MPREb_candy"))),
+        )
+        .await
+        .unwrap();
+    let candy_track = store
+        .get_or_create(
+            ytm_album_source("candy-vid"),
+            TrackMetadata::from_names(
+                "Candy".to_owned(),
+                vec!["Slayyyter".to_owned()],
+                Some(180_000),
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .add_album_track(candy_single.id(), candy_track.id(), &AlbumTrack::unplaced())
+        .await
+        .unwrap();
+
+    // 4. Two duplicate-title YTM albums: a populated 2023 album and an unexpanded stub.
+    let sf_full = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("STARFUCKER".to_owned())
+                .unwrap()
+                .with_album_artist(credit.clone())
+                .with_year(Some(2023))
+                .unwrap()
+                .with_release_type(Some("album".to_owned()))
+                .unwrap()
+                .with_provider(Some(ytm_album_source("MPREb_sf_full"))),
+        )
+        .await
+        .unwrap();
+    let sf_track = store
+        .get_or_create(
+            ytm_album_source("sf-vid"),
+            TrackMetadata::from_names(
+                "Out Of Time".to_owned(),
+                vec!["Slayyyter".to_owned()],
+                Some(200_000),
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .add_album_track(sf_full.id(), sf_track.id(), &AlbumTrack::unplaced())
+        .await
+        .unwrap();
+    let _sf_stub = store
+        .resolve_or_create_album(
+            &AlbumMetadata::new("STARFUCKER".to_owned())
+                .unwrap()
+                .with_album_artist(credit)
+                .with_release_type(Some("album".to_owned()))
+                .unwrap()
+                .with_provider(Some(ytm_album_source("MPREb_sf_stub"))),
+        )
+        .await
+        .unwrap();
+
+    let body = rest_ok(
+        &app,
+        &auth,
+        "/getArtist.view",
+        &format!("id={}", artist.id()),
+    )
+    .await;
+    let artist_json = section(&body, "artist");
+    assert_eq!(
+        artist_json["coverArt"],
+        json!(format!("ar-{}", artist.id()))
+    );
+    assert_eq!(artist_json["albumCount"], json!(5));
+    let artist_albums: HashSet<String> = artist_json["album"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        artist_albums,
+        set(&[
+            "Candy",
+            "Inferno Euphoria",
+            "STARFUCKER",
+            "Troubled Paradise",
+            "WOR$T GIRL IN AMERICA",
+        ])
+    );
+
+    // Explicitly starring the suppressed single brings it back into the user's artist view.
+    let user_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM users WHERE username = 'flynn'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    store
+        .set_starred(user_id, StateTarget::Album(ytm_beat_up_single.id()), true)
+        .await
+        .unwrap();
+    let after_star = rest_ok(
+        &app,
+        &auth,
+        "/getArtist.view",
+        &format!("id={}", artist.id()),
+    )
+    .await;
+    assert_eq!(section(&after_star, "artist")["albumCount"], json!(6));
+}

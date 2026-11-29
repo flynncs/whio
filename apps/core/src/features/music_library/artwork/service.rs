@@ -9,7 +9,8 @@ use crate::{
     },
     features::music_library::{
         domain::{
-            AlbumEntry, AlbumId, ArtistId, ProviderKind, SourceIdentity, SourceScope, TrackId,
+            AlbumEntry, AlbumId, ArtistId, ProviderKind, SourceIdentity, SourceKind, SourceScope,
+            TrackId,
         },
         storage::contracts::{LibraryRead, SourceLookup, TrackRepositoryError},
     },
@@ -367,6 +368,21 @@ impl ArtworkService {
         sources: &Arc<dyn SourceLookup>,
         album_id: &AlbumId,
     ) -> Result<Option<Resolved>, ArtworkError> {
+        let album_sources = sources
+            .find_album_sources(album_id)
+            .await
+            .map_err(ArtworkError::Repository)?;
+        let provider_only_album = !album_sources.is_empty()
+            && !album_sources
+                .iter()
+                .any(|source| SourceKind::of(source.provider_id()).is_library());
+
+        if provider_only_album
+            && let Some(stored) = self.stored_for_album(library, sources, album_id).await?
+        {
+            return Ok(Some(stored));
+        }
+
         let entries = self.album_entries(library, sources, album_id).await?;
 
         if let Some(local) = self
@@ -380,7 +396,11 @@ impl ArtworkService {
             return Ok(Some(stored));
         }
 
-        self.stored_for_album(library, sources, album_id).await
+        if !provider_only_album {
+            return self.stored_for_album(library, sources, album_id).await;
+        }
+
+        Ok(None)
     }
 
     async fn artist_artwork(
@@ -408,6 +428,14 @@ impl ArtworkService {
         }
         for entries in &albums_entries {
             if let Some(stored) = self.stored_for_entries(library, sources, entries).await? {
+                return Ok(Some(stored));
+            }
+        }
+        for summary in &albums {
+            if let Some(stored) = self
+                .stored_for_album(library, sources, summary.album().id())
+                .await?
+            {
                 return Ok(Some(stored));
             }
         }

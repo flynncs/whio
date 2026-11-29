@@ -15,6 +15,7 @@ use crate::features::music_library::{
 use super::schema::{
     ALBUM_BROWSE_COLUMNS, ALBUM_BROWSE_FROM, AlbumBrowseRow, AlbumRow, ArtistRow, StateRow,
     TRACK_COLUMNS, TrackRecord, TrackSearchRow, artist_membership, primary_album_order,
+    track_belongs_primarily_to_album,
 };
 
 pub(crate) fn decode_artist(row: ArtistRow) -> Result<Artist, TrackRepositoryError> {
@@ -405,6 +406,7 @@ pub(crate) async fn album_states(
     pool: &PgPool,
     user: Option<Uuid>,
     album_ids: &[Uuid],
+    library_ids: &[String],
 ) -> Result<HashMap<Uuid, LibraryState>, TrackRepositoryError> {
     let Some(user) = user else {
         return Ok(HashMap::new());
@@ -413,7 +415,8 @@ pub(crate) async fn album_states(
         return Ok(HashMap::new());
     }
 
-    let rows = sqlx::query_as::<_, StateRow>(
+    let primary = track_belongs_primarily_to_album("mt.album_id", "stats.track_id", 3);
+    let rows = sqlx::query_as::<_, StateRow>(&format!(
         r#"
         SELECT a.id, fav.starred_at, rating.rating,
                COALESCE(plays.play_count, 0)::BIGINT AS play_count, plays.last_played_at
@@ -425,14 +428,15 @@ pub(crate) async fn album_states(
                    MAX(stats.last_played_at) AS last_played_at
             FROM track_play_stats AS stats
             JOIN album_tracks AS mt ON mt.track_id = stats.track_id
-            WHERE stats.user_id = $1 AND mt.album_id = ANY($2)
+            WHERE stats.user_id = $1 AND mt.album_id = ANY($2) AND {primary}
             GROUP BY mt.album_id
         ) AS plays ON plays.album_id = a.id
         WHERE a.id = ANY($2)
         "#,
-    )
+    ))
     .bind(user)
     .bind(album_ids)
+    .bind(library_ids)
     .fetch_all(pool)
     .await
     .map_err(repository_error)?;
@@ -517,6 +521,7 @@ pub(crate) async fn attach_album_states(
     pool: &PgPool,
     user: Option<Uuid>,
     summaries: &mut [AlbumSummary],
+    library_ids: &[String],
 ) -> Result<(), TrackRepositoryError> {
     if summaries.is_empty() {
         return Ok(());
@@ -526,7 +531,7 @@ pub(crate) async fn attach_album_states(
         .iter()
         .map(|summary| *summary.album().id().as_uuid())
         .collect::<Vec<_>>();
-    let states = album_states(pool, user, &ids).await?;
+    let states = album_states(pool, user, &ids, library_ids).await?;
     for summary in summaries {
         let state = states
             .get(summary.album().id().as_uuid())
@@ -598,6 +603,7 @@ pub(crate) async fn album_summaries_by_ids(
     pool: &PgPool,
     album_ids: &[Uuid],
     user: Option<Uuid>,
+    library_ids: &[String],
 ) -> Result<Vec<AlbumSummary>, TrackRepositoryError> {
     if album_ids.is_empty() {
         return Ok(Vec::new());
@@ -616,7 +622,7 @@ pub(crate) async fn album_summaries_by_ids(
     .await
     .map_err(repository_error)?;
 
-    let states = album_states(pool, user, album_ids).await?;
+    let states = album_states(pool, user, album_ids, library_ids).await?;
     let mut by_id = rows
         .into_iter()
         .map(decode_album_summary)

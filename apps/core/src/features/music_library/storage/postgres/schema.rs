@@ -125,13 +125,159 @@ pub(crate) fn primary_album_order(album: &str, library_bind: u8) -> String {
 // or starred, rated or played by the viewer. each query inlines the clause with
 // its own parameter positions, so the numbers here match that query's binds.
 
+pub(crate) fn album_is_owned(album_alias: &str, libraries_bind: u8) -> String {
+    format!(
+        "(EXISTS (
+        SELECT 1 FROM album_tracks AS owned_mt
+        JOIN track_sources AS owned ON owned.track_id = owned_mt.track_id
+        WHERE owned_mt.album_id = {album_alias}.id
+          AND owned.provider_id = ANY(${libraries_bind}::TEXT[])
+    )
+    AND (EXISTS (
+        SELECT 1 FROM album_sources AS owned_as
+        WHERE owned_as.album_id = {album_alias}.id
+          AND owned_as.provider_id = ANY(${libraries_bind}::TEXT[])
+    )
+    OR NOT EXISTS (
+        SELECT 1 FROM album_sources AS any_as
+        WHERE any_as.album_id = {album_alias}.id
+    )))"
+    )
+}
+
+pub(crate) fn track_belongs_primarily_to_album(
+    album_id_expr: &str,
+    track_id_expr: &str,
+    libraries_bind: u8,
+) -> String {
+    format!(
+        "({album_id_expr} = (
+        SELECT pa.id
+        FROM album_tracks AS pmt
+        JOIN albums AS pa ON pa.id = pmt.album_id
+        WHERE pmt.track_id = {track_id_expr}
+        ORDER BY
+            NOT (
+                EXISTS (
+                    SELECT 1 FROM album_sources AS pls
+                    WHERE pls.album_id = pa.id
+                      AND pls.provider_id = ANY(${libraries_bind}::TEXT[])
+                )
+                OR NOT EXISTS (
+                    SELECT 1 FROM album_sources AS pany
+                    WHERE pany.album_id = pa.id
+                )
+            ),
+            CASE WHEN pa.release_type = 'single' THEN 1 ELSE 0 END,
+            pa.created_at,
+            pa.id
+        LIMIT 1
+    ))"
+    )
+}
+
+pub(crate) fn artist_album_display_filter(user_bind: u8, libraries_bind: u8) -> String {
+    let owned = album_is_owned("a", libraries_bind);
+    let better_other = format!(
+        "({other_owned}
+          OR (SELECT COUNT(*) FROM album_tracks AS omt WHERE omt.album_id = other.id)
+             > (SELECT COUNT(*) FROM album_tracks AS amt WHERE amt.album_id = a.id)
+          OR ((SELECT COUNT(*) FROM album_tracks AS omt WHERE omt.album_id = other.id)
+              = (SELECT COUNT(*) FROM album_tracks AS amt WHERE amt.album_id = a.id)
+              AND (
+                  (other.year IS NOT NULL AND a.year IS NULL)
+                  OR ((other.year IS NOT NULL) = (a.year IS NOT NULL)
+                      AND (
+                          (other.release_type IS NOT NULL AND a.release_type IS NULL)
+                          OR ((other.release_type IS NOT NULL) = (a.release_type IS NOT NULL)
+                              AND other.id < a.id)
+                      ))
+              )))",
+        other_owned = album_is_owned("other", libraries_bind),
+    );
+    format!(
+        "(
+            {owned}
+            OR EXISTS (
+                SELECT 1 FROM album_favorites AS af
+                WHERE af.album_id = a.id AND af.user_id = ${user_bind}
+            )
+            OR EXISTS (
+                SELECT 1 FROM album_ratings AS ar_r
+                WHERE ar_r.album_id = a.id AND ar_r.user_id = ${user_bind}
+            )
+            OR (
+                NOT EXISTS (
+                    SELECT 1 FROM albums AS other
+                    WHERE other.id <> a.id
+                      AND other.album_artist_id = a.album_artist_id
+                      AND other.title_normalized = a.title_normalized
+                      AND {better_other}
+                )
+                AND NOT (
+                    (a.release_type = 'single'
+                     OR (a.release_type IS NULL
+                         AND (SELECT COUNT(*) FROM album_tracks AS amt WHERE amt.album_id = a.id) <= 1))
+                    AND (
+                        (
+                            EXISTS (SELECT 1 FROM album_tracks AS amt WHERE amt.album_id = a.id)
+                            AND NOT EXISTS (
+                                SELECT 1 FROM album_tracks AS amt
+                                WHERE amt.album_id = a.id
+                                  AND NOT EXISTS (
+                                      SELECT 1
+                                      FROM album_tracks AS omt
+                                      JOIN albums AS other ON other.id = omt.album_id
+                                      WHERE omt.track_id = amt.track_id
+                                        AND other.id <> a.id
+                                        AND other.album_artist_id = a.album_artist_id
+                                        AND COALESCE(other.release_type, '') <> 'single'
+                                        AND (
+                                            (SELECT COUNT(*) FROM album_tracks AS omt2
+                                             WHERE omt2.album_id = other.id) >= 2
+                                            OR other.release_type IN ('album', 'ep')
+                                        )
+                                  )
+                            )
+                        )
+                        OR EXISTS (
+                            SELECT 1 FROM albums AS other
+                            WHERE other.id <> a.id
+                              AND other.album_artist_id = a.album_artist_id
+                              AND COALESCE(other.release_type, '') <> 'single'
+                              AND (
+                                  other.release_type = 'album'
+                                  OR (SELECT COUNT(*) FROM album_tracks AS omt
+                                      WHERE omt.album_id = other.id) >= 2
+                              )
+                              AND (
+                                  other.title_normalized = a.title_normalized
+                                  OR EXISTS (
+                                      SELECT 1
+                                      FROM album_tracks AS omt
+                                      JOIN tracks AS ot ON ot.id = omt.track_id
+                                      WHERE omt.album_id = other.id
+                                        AND ot.title_normalized = a.title_normalized
+                                  )
+                              )
+                        )
+                    )
+                )
+            )
+        )"
+    )
+}
+
 pub(crate) fn album_scope(scope: AlbumListScope, user_bind: u8, libraries_bind: u8) -> String {
     match scope {
-        AlbumListScope::Engaged => format!(
-            "(EXISTS (
+        AlbumListScope::Engaged => {
+            let primary = track_belongs_primarily_to_album("a.id", "t.id", libraries_bind);
+            format!(
+                "(EXISTS (
         SELECT 1 FROM album_tracks AS engaged_mt
         JOIN tracks AS t ON t.id = engaged_mt.track_id
         WHERE engaged_mt.album_id = a.id
+          AND {primary}
           AND (EXISTS (
                   SELECT 1 FROM track_sources AS owned
                   WHERE owned.track_id = t.id AND owned.provider_id = ANY(${libraries_bind}::TEXT[])
@@ -166,7 +312,8 @@ pub(crate) fn album_scope(scope: AlbumListScope, user_bind: u8, libraries_bind: 
         SELECT 1 FROM album_ratings AS rating
         WHERE rating.album_id = a.id AND rating.user_id = ${user_bind}
     ))"
-        ),
+            )
+        }
         AlbumListScope::EngagedOrDiscovered => format!(
             "({} OR EXISTS (SELECT 1 FROM album_sources AS discovered_album \
              WHERE discovered_album.album_id = a.id \
@@ -174,12 +321,8 @@ pub(crate) fn album_scope(scope: AlbumListScope, user_bind: u8, libraries_bind: 
             album_scope(AlbumListScope::Engaged, user_bind, libraries_bind),
         ),
         AlbumListScope::Owned => format!(
-            "(${user_bind}::UUID IS NOT NULL OR ${user_bind}::UUID IS NULL) AND EXISTS (
-        SELECT 1 FROM album_tracks AS owned_mt
-        JOIN track_sources AS owned ON owned.track_id = owned_mt.track_id
-        WHERE owned_mt.album_id = a.id
-          AND owned.provider_id = ANY(${libraries_bind}::TEXT[])
-    )"
+            "(${user_bind}::UUID IS NOT NULL OR ${user_bind}::UUID IS NULL) AND {}",
+            album_is_owned("a", libraries_bind),
         ),
     }
 }

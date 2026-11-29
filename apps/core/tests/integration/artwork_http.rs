@@ -570,3 +570,123 @@ async fn a_sized_artist_portrait_is_served_from_ready_bytes_with_its_own_validat
         .unwrap();
     assert_eq!(large_revalidated.status(), StatusCode::NOT_MODIFIED);
 }
+
+#[sqlx::test]
+async fn provider_only_album_prefers_its_own_stored_cover_and_ytm_artist_falls_back_to_album_cover(
+    pool: PgPool,
+) {
+    use whio_core::features::music_library::domain::{AlbumMetadata, AlbumTrack, ArtistCredit};
+    use whio_core::features::music_library::test_support::{CatalogueWrite, SourceLookup};
+
+    let (app, owned_album_id, _artist_art_id, track_id) = pictured_app(pool.clone()).await;
+    let repository = Arc::new(PostgresTrackRepository::new(pool));
+    let track = track_id.parse().unwrap();
+
+    // A YTM-only single sharing the local pictured track must prefer its own stored_for_album
+    // artwork over the local track's embedded cover art.
+    let ytm_single_source = SourceIdentity::new(
+        ProviderId::new("youtube_music".to_owned()).unwrap(),
+        SourceScope::Global,
+        "MPREb_single_with_art".to_owned(),
+    )
+    .unwrap();
+    let ytm_single = repository
+        .resolve_or_create_album(
+            &AlbumMetadata::new("Pool House".to_owned())
+                .unwrap()
+                .with_album_artist(ArtistCredit::new("Artist".to_owned(), None).unwrap())
+                .with_provider(Some(ytm_single_source.clone())),
+        )
+        .await
+        .unwrap();
+    repository
+        .add_album_track(ytm_single.id(), &track, &AlbumTrack::unplaced())
+        .await
+        .unwrap();
+    repository
+        .set_album_source_artwork(
+            &ytm_single_source,
+            &ArtworkRef::url("https://blocked.example/single-art.jpg".to_owned()).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    // Owned local album still serves embedded cover art (200 OK).
+    let owned_res = app
+        .clone()
+        .oneshot(subsonic_cover_art_request(&owned_album_id))
+        .await
+        .unwrap();
+    assert_eq!(owned_res.status(), StatusCode::OK);
+
+    // Provider-only album resolved stored_for_album first (unallowed host -> 404, NOT embedded FLAC).
+    let provider_res = app
+        .clone()
+        .oneshot(subsonic_cover_art_request(&format!(
+            "al-{}",
+            ytm_single.id()
+        )))
+        .await
+        .unwrap();
+    assert_eq!(provider_res.status(), StatusCode::NOT_FOUND);
+
+    // An unexpanded YTM-only artist whose album has stored_for_album resolves through album fallback
+    // (attempting to fetch the album's stored HTTPS URL on an allowed loopback host -> 500 fetch error
+    // on closed port rather than 404 Missing from empty track entries).
+    let closed_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed_port = closed_listener.local_addr().unwrap().port();
+    drop(closed_listener);
+
+    let ytm_artist_credit = ArtistCredit::new("YTM Only Artist".to_owned(), None).unwrap();
+    let ytm_artist = repository
+        .resolve_or_create_artist(&ytm_artist_credit)
+        .await
+        .unwrap();
+    let ytm_album_src = SourceIdentity::new(
+        ProviderId::new("youtube_music".to_owned()).unwrap(),
+        SourceScope::Global,
+        "MPREb_artist_fallback".to_owned(),
+    )
+    .unwrap();
+    let _ytm_album = repository
+        .resolve_or_create_album(
+            &AlbumMetadata::new("Unexpanded Album".to_owned())
+                .unwrap()
+                .with_album_artist(ytm_artist_credit)
+                .with_provider(Some(ytm_album_src.clone())),
+        )
+        .await
+        .unwrap();
+    repository
+        .set_album_source_artwork(
+            &ytm_album_src,
+            &ArtworkRef::url(format!("https://localhost:{closed_port}/artist-album.jpg")).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let (credential_2, _, _) = credentials();
+    let ports = StorePorts { store: repository };
+    let (search_2, library_2) = ports.bare_catalogue();
+    let artwork_2 = Arc::new(ArtworkService::new(
+        ports.library(),
+        ports.sources(),
+        vec!["localhost".to_owned()],
+    ));
+    let app_2 = router_with_artwork(
+        credential_2,
+        search_2,
+        library_2,
+        ports.streaming(Vec::new()),
+        artwork_2,
+    );
+
+    let artist_res = app_2
+        .oneshot(subsonic_cover_art_request(&format!(
+            "ar-{}",
+            ytm_artist.id()
+        )))
+        .await
+        .unwrap();
+    assert_eq!(artist_res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+}

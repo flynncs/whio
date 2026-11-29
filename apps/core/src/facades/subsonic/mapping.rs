@@ -192,6 +192,7 @@ pub(crate) fn artist_with_albums(detail: &ArtistDetail) -> models::ArtistWithAlb
     models::ArtistWithAlbumsId3 {
         id: artist.id().to_string(),
         name: artist.name().to_owned(),
+        cover_art: Some(CoverArtTarget::artist(artist.id()).encode()),
         album_count: Some(detail.artist.album_count() as i32),
         music_brainz_id: artist.musicbrainz_artist_id().map(str::to_owned),
         sort_name: artist.sort_name().map(str::to_owned),
@@ -218,17 +219,40 @@ struct ArtistInfoFields {
 
 fn artist_info_fields(information: &ArtistInformation) -> ArtistInfoFields {
     let artist = information.artist.artist.artist();
-    let image_url = CoverArtTarget::artist(artist.id()).encode();
+    let image_url = served_image_url(&information.metadata.fields);
     let (biography, last_fm_url) = served_biography(&information.metadata.fields);
 
     ArtistInfoFields {
         biography,
         music_brainz_id: artist.musicbrainz_artist_id().map(str::to_owned),
         last_fm_url,
-        small_image_url: Some(image_url.clone()),
-        medium_image_url: Some(image_url.clone()),
-        large_image_url: Some(image_url),
+        small_image_url: image_url.clone(),
+        medium_image_url: image_url.clone(),
+        large_image_url: image_url,
     }
+}
+
+fn served_image_url(entries: &[FieldEntry]) -> Option<String> {
+    [FieldId::ImagePortrait, FieldId::ImageWide]
+        .into_iter()
+        .find_map(|field| {
+            entries.iter().find_map(|entry| {
+                if entry.field != field || entry.presence != Presence::Present {
+                    return None;
+                }
+                if !entry
+                    .licence
+                    .as_ref()
+                    .is_some_and(|terms| terms.redistribution_allowed)
+                {
+                    return None;
+                }
+                let FieldValue::Reference(url) = entry.value.as_ref()? else {
+                    return None;
+                };
+                (url.starts_with("http://") || url.starts_with("https://")).then(|| url.clone())
+            })
+        })
 }
 
 pub(crate) fn artist_info(information: &ArtistInformation) -> models::ArtistInfo {
@@ -1245,11 +1269,26 @@ mod tests {
     }
 
     #[test]
-    fn the_image_urls_are_the_mounted_artist_route() {
-        let artist = artist(None);
-        let id = artist.id().to_string();
-        let information = information(
-            artist,
+    fn artist_with_albums_carries_its_artist_cover_art_id() {
+        let artist_record = artist(None);
+        let expected_cover_art = CoverArtTarget::artist(artist_record.id()).encode();
+        let detail = ArtistDetail {
+            artist: ArtistSummary::new(artist_record, 0),
+            albums: Vec::new(),
+        };
+
+        let mapped = artist_with_albums(&detail);
+
+        assert_eq!(
+            mapped.cover_art.as_deref(),
+            Some(expected_cover_art.as_str())
+        );
+    }
+
+    #[test]
+    fn the_image_urls_only_serve_redistributable_http_urls() {
+        let redistributable = information(
+            artist(None),
             vec![entry(
                 FieldId::ImagePortrait,
                 FieldValue::Reference("https://external.example/portrait.jpg".to_owned()),
@@ -1257,12 +1296,26 @@ mod tests {
             )],
         );
 
-        let info = artist_info2(&information, Vec::new());
-        let mounted = format!("ar-{id}");
+        let info = artist_info2(&redistributable, Vec::new());
 
-        assert_eq!(info.large_image_url.as_deref(), Some(mounted.as_str()));
-        assert_eq!(info.medium_image_url.as_deref(), Some(mounted.as_str()));
-        assert_eq!(info.small_image_url.as_deref(), Some(mounted.as_str()));
+        assert_eq!(
+            info.large_image_url.as_deref(),
+            Some("https://external.example/portrait.jpg")
+        );
+        assert_eq!(
+            info.medium_image_url.as_deref(),
+            Some("https://external.example/portrait.jpg")
+        );
+        assert_eq!(
+            info.small_image_url.as_deref(),
+            Some("https://external.example/portrait.jpg")
+        );
+
+        let unredistributable = information(artist(None), Vec::new());
+        let no_image_info = artist_info2(&unredistributable, Vec::new());
+        assert_eq!(no_image_info.large_image_url, None);
+        assert_eq!(no_image_info.medium_image_url, None);
+        assert_eq!(no_image_info.small_image_url, None);
     }
 
     #[test]

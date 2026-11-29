@@ -73,8 +73,9 @@ use super::decode::{
 use super::schema::{
     ALBUM_BROWSE_COLUMNS, ALBUM_BROWSE_FROM, ALBUM_COLUMNS, ARTIST_COLUMNS, AlbumBrowseRow,
     AlbumEntryRow, AlbumRow, ArtistRow, CREDIT_NORMALIZED, TRACK_COLUMNS, TrackPageRow,
-    TrackRecord, TrackSearchRow, album_scope, artist_credited_engagement, artist_membership,
-    artist_owned_scope, artist_scope, folded, primary_album_order, search_folded, track_engaged,
+    TrackRecord, TrackSearchRow, album_scope, artist_album_display_filter,
+    artist_credited_engagement, artist_membership, artist_owned_scope, artist_scope, folded,
+    primary_album_order, search_folded, track_belongs_primarily_to_album, track_engaged,
     track_owned,
 };
 use crate::features::music_library::domain::{
@@ -164,8 +165,14 @@ impl LibraryRead for PgStore {
         let Some(summary) = row.map(decode_album_summary).transpose()? else {
             return Ok(None);
         };
-        let states =
-            album_states(&self.pool, user, std::slice::from_ref(album_id.as_uuid())).await?;
+        let library_ids = self.library_provider_ids();
+        let states = album_states(
+            &self.pool,
+            user,
+            std::slice::from_ref(album_id.as_uuid()),
+            &library_ids,
+        )
+        .await?;
 
         Ok(Some(attach_album_state(summary, &states)))
     }
@@ -234,16 +241,21 @@ impl LibraryRead for PgStore {
         artist_id: &ArtistId,
         user: Option<Uuid>,
     ) -> Result<Vec<AlbumSummary>, TrackRepositoryError> {
+        let library_ids = self.library_provider_ids();
+        let display_filter = artist_album_display_filter(2, 3);
         let rows = sqlx::query_as::<_, AlbumBrowseRow>(&format!(
             r#"
             SELECT {ALBUM_BROWSE_COLUMNS}
             {ALBUM_BROWSE_FROM}
             WHERE a.album_artist_id = $1
+              AND {display_filter}
             GROUP BY a.id, ar.id
             ORDER BY a.title_normalized, a.id
             "#
         ))
         .bind(artist_id.as_uuid())
+        .bind(user)
+        .bind(&library_ids)
         .fetch_all(&self.pool)
         .await
         .map_err(repository_error)?;
@@ -252,7 +264,7 @@ impl LibraryRead for PgStore {
             .into_iter()
             .map(decode_album_summary)
             .collect::<Result<Vec<_>, _>>()?;
-        attach_album_states(&self.pool, user, &mut summaries).await?;
+        attach_album_states(&self.pool, user, &mut summaries, &library_ids).await?;
 
         Ok(summaries)
     }
@@ -303,7 +315,7 @@ impl LibraryRead for PgStore {
         let order_clause = album_order_clause(order, direction, seed, &mut predicates);
         let scope =
             if filter.scope() == crate::features::music_library::domain::AlbumListScope::Engaged {
-                "TRUE".to_owned()
+                artist_album_display_filter(1, 2)
             } else {
                 album_filter_scope(filter, 1, 2)
             };
@@ -335,7 +347,7 @@ impl LibraryRead for PgStore {
             .into_iter()
             .map(decode_album_summary)
             .collect::<Result<Vec<_>, _>>()?;
-        attach_album_states(&self.pool, user, &mut albums).await?;
+        attach_album_states(&self.pool, user, &mut albums, &library_ids).await?;
 
         let mut count_predicates = TrackPredicates::new(4);
         album_selector_clauses(&self.pool, filter, &mut count_predicates).await?;
@@ -420,7 +432,13 @@ impl LibraryRead for PgStore {
             .into_iter()
             .map(decode_album_summary)
             .collect::<Result<Vec<_>, _>>()?;
-        attach_album_states(&self.pool, user, &mut summaries).await?;
+        attach_album_states(
+            &self.pool,
+            user,
+            &mut summaries,
+            &self.library_provider_ids(),
+        )
+        .await?;
 
         Ok(summaries)
     }
@@ -734,7 +752,7 @@ impl LibraryRead for PgStore {
             .iter()
             .map(|album_id| *album_id.as_uuid())
             .collect::<Vec<_>>();
-        album_summaries_by_ids(&self.pool, &ids, user).await
+        album_summaries_by_ids(&self.pool, &ids, user, &self.library_provider_ids()).await
     }
 
     async fn artist_summaries(
@@ -814,7 +832,13 @@ impl LibraryRead for PgStore {
             *summary = summary.clone().with_match_quality(quality);
         }
         rank_albums(&mut summaries);
-        attach_album_states(&self.pool, user, &mut summaries).await?;
+        attach_album_states(
+            &self.pool,
+            user,
+            &mut summaries,
+            &self.library_provider_ids(),
+        )
+        .await?;
 
         Ok(summaries)
     }
@@ -2106,11 +2130,14 @@ fn track_order_clause(
     }
 }
 
-fn album_play_count(user_bind: u8) -> String {
+fn album_play_count(user_bind: u8, libraries_bind: u8) -> String {
+    let primary =
+        track_belongs_primarily_to_album("plays_member.album_id", "plays.track_id", libraries_bind);
     format!(
         "COALESCE((SELECT SUM(plays.play_count) FROM track_play_stats AS plays \
           JOIN album_tracks AS plays_member ON plays_member.track_id = plays.track_id \
-          WHERE plays_member.album_id = a.id AND plays.user_id = ${user_bind}), 0)"
+          WHERE plays_member.album_id = a.id AND plays.user_id = ${user_bind} \
+            AND {primary}), 0)"
     )
 }
 
@@ -2284,20 +2311,28 @@ async fn album_selector_clauses(
     }
 
     if let Some(play_count) = filter.play_count() {
-        let clause = predicates.u32_range(&album_play_count(1), play_count);
+        let clause = predicates.u32_range(&album_play_count(1, 2), play_count);
 
         predicates.push(clause);
     }
 
     if let Some(recently_played) = filter.recently_played() {
-        let clause = "EXISTS (SELECT 1 FROM track_play_stats AS sel_played \
+        let primary = track_belongs_primarily_to_album(
+            "sel_played_member.album_id",
+            "sel_played.track_id",
+            2,
+        );
+        let clause = format!(
+            "EXISTS (SELECT 1 FROM track_play_stats AS sel_played \
                       JOIN album_tracks AS sel_played_member \
                         ON sel_played_member.track_id = sel_played.track_id \
                       WHERE sel_played_member.album_id = a.id AND sel_played.user_id = $1 \
-                        AND sel_played.last_played_at IS NOT NULL)";
+                        AND sel_played.last_played_at IS NOT NULL \
+                        AND {primary})"
+        );
 
         predicates.push(if recently_played {
-            clause.to_owned()
+            clause
         } else {
             format!("NOT {clause}")
         });
@@ -2383,13 +2418,18 @@ fn album_order_clause(
               WHERE rating.album_id = a.id AND rating.user_id = $1) \
              {dir} NULLS LAST, a.id"
         ),
-        AlbumOrder::PlayCount => format!("{} {dir}, a.id", album_play_count(1)),
-        AlbumOrder::PlayDate => format!(
-            "(SELECT MAX(plays.last_played_at) FROM track_play_stats AS plays \
-              JOIN album_tracks AS plays_member ON plays_member.track_id = plays.track_id \
-              WHERE plays_member.album_id = a.id AND plays.user_id = $1) \
-             {dir} NULLS LAST, a.id"
-        ),
+        AlbumOrder::PlayCount => format!("{} {dir}, a.id", album_play_count(1, 2)),
+        AlbumOrder::PlayDate => {
+            let primary =
+                track_belongs_primarily_to_album("plays_member.album_id", "plays.track_id", 2);
+            format!(
+                "(SELECT MAX(plays.last_played_at) FROM track_play_stats AS plays \
+                  JOIN album_tracks AS plays_member ON plays_member.track_id = plays.track_id \
+                  WHERE plays_member.album_id = a.id AND plays.user_id = $1 \
+                    AND {primary}) \
+                 {dir} NULLS LAST, a.id"
+            )
+        }
         AlbumOrder::Random => {
             let seed = seed.map_or(0, |seed| seed.get() as i64);
             let placeholder = predicates.integer(seed);
