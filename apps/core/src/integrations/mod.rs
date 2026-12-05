@@ -2,6 +2,7 @@ pub mod audiodb;
 pub mod beets;
 pub(crate) mod document_http;
 pub mod listenbrainz;
+pub mod llm;
 pub mod musicbrainz;
 pub mod slskd;
 pub mod ytm;
@@ -16,6 +17,7 @@ pub struct IntegrationsConfig {
     pub listenbrainz_documents: Option<listenbrainz::documents_config::Config>,
     pub slskd: Option<slskd::config::Config>,
     pub beets: Option<beets::config::Config>,
+    pub llm: Option<llm::config::Config>,
 }
 
 impl IntegrationsConfig {
@@ -27,6 +29,7 @@ impl IntegrationsConfig {
             listenbrainz_documents: listenbrainz::documents_config::from_vars(vars)?,
             slskd: slskd::config::from_vars(vars)?,
             beets: beets::config::from_vars(vars)?,
+            llm: llm::config::from_vars(vars)?,
         })
     }
 
@@ -51,6 +54,7 @@ mod tests {
             listenbrainz_documents: None,
             slskd: None,
             beets: None,
+            llm: None,
         };
         assert!(!empty.has_document_provider());
         let musicbrainz = IntegrationsConfig {
@@ -72,6 +76,7 @@ mod tests {
             listenbrainz_documents: None,
             slskd: None,
             beets: None,
+            llm: None,
         };
         assert!(ytm.has_document_provider());
         let audiodb = IntegrationsConfig {
@@ -85,6 +90,7 @@ mod tests {
                 listenbrainz_documents: None,
                 slskd: None,
                 beets: None,
+                llm: None,
             }
         };
         assert!(audiodb.has_document_provider());
@@ -100,6 +106,7 @@ mod tests {
                 listenbrainz_documents: None,
                 slskd: None,
                 beets: None,
+                llm: None,
             }
         };
         assert!(listenbrainz.has_document_provider());

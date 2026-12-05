@@ -422,6 +422,7 @@ mod tests {
             listenbrainz_documents: None,
             slskd: None,
             beets: None,
+            llm: None,
         }
     }
 
@@ -438,6 +439,7 @@ mod tests {
                 listenbrainz_documents: None,
                 slskd: None,
                 beets: None,
+                llm: None,
             },
             false,
         )
@@ -468,6 +470,7 @@ mod tests {
                     listenbrainz_documents: None,
                     slskd: None,
                     beets: None,
+                    llm: None,
                 },
                 false,
             )

@@ -26,6 +26,7 @@ mod health;
 mod library_state_http;
 #[cfg(feature = "postgres-integration")]
 mod listen_delivery_http;
+mod llm_client;
 #[cfg(feature = "postgres-integration")]
 mod local_playback;
 #[cfg(feature = "postgres-integration")]
