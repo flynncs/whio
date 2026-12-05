@@ -17,6 +17,7 @@ use crate::{
 
 pub const MAX_PLAYLIST_SEARCH_LIMIT: u8 = 25;
 pub const MAX_PLAYLIST_TRACKS: u16 = 500;
+pub const MAX_WATCH_RADIO_LIMIT: u8 = 50;
 const MAX_QUERY_CHARS: usize = 500;
 const MAX_MOOD_PARAMS_BYTES: usize = 512;
 
@@ -147,6 +148,28 @@ impl PlaylistTrackLimit {
     }
 }
 
+/// The most tracks to read from one Watch Radio seed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WatchRadioLimit(u8);
+
+impl WatchRadioLimit {
+    pub fn new(limit: u8) -> Result<Self, ValidationError> {
+        if (1..=MAX_WATCH_RADIO_LIMIT).contains(&limit) {
+            Ok(Self(limit))
+        } else {
+            Err(ValidationError::OutOfRange {
+                field: "watch_radio_limit",
+                min: 1,
+                max: i64::from(MAX_WATCH_RADIO_LIMIT),
+            })
+        }
+    }
+
+    pub fn get(self) -> u8 {
+        self.0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EditorialPlaylist {
     pub source: SourceIdentity,
@@ -230,6 +253,13 @@ pub trait EditorialCatalogue: Send + Sync {
         limit: PlaylistTrackLimit,
         context: &RequestContext,
     ) -> Result<EditorialPlaylistTracks, ProviderError>;
+
+    async fn watch_radio(
+        &self,
+        seed: &SourceIdentity,
+        limit: WatchRadioLimit,
+        context: &RequestContext,
+    ) -> Result<Vec<EditorialTrack>, ProviderError>;
 }
 
 #[cfg(test)]
@@ -267,5 +297,12 @@ mod tests {
         assert_eq!(PlaylistTrackLimit::new(500).unwrap().get(), 500);
         assert!(PlaylistTrackLimit::new(0).is_err());
         assert!(PlaylistTrackLimit::new(501).is_err());
+    }
+
+    #[test]
+    fn watch_radio_limits_are_bounded() {
+        assert_eq!(WatchRadioLimit::new(50).unwrap().get(), 50);
+        assert!(WatchRadioLimit::new(0).is_err());
+        assert!(WatchRadioLimit::new(51).is_err());
     }
 }

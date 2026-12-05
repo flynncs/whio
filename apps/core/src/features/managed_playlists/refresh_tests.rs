@@ -307,6 +307,16 @@ impl EditorialCatalogue for FakeEditorial {
             tracks: self.tracks.clone(),
         })
     }
+
+    async fn watch_radio(
+        &self,
+        _seed: &SourceIdentity,
+        _limit: crate::features::managed_playlists::editorial::WatchRadioLimit,
+        _context: &RequestContext,
+    ) -> Result<Vec<EditorialTrack>, ProviderError> {
+        self.check()?;
+        Ok(self.tracks.clone())
+    }
 }
 
 /// Song search that knows one studio recording per query word.

@@ -11,10 +11,10 @@ use tokio::sync::Semaphore;
 use whio_resolver_api::{
     apis::{configuration::Configuration, default_api},
     models::{
-        CatalogueChartsRequest, CatalogueMoodPlaylistsRequest,
+        CatalogueCandidate as CandidateDto, CatalogueChartsRequest, CatalogueMoodPlaylistsRequest,
         CataloguePlaylistCandidate as PlaylistDto, CataloguePlaylistRequest,
         CataloguePlaylistScope, CataloguePlaylistSearchRequest, CatalogueVideoType,
-        SourceIdentity as SourceIdentityDto,
+        CatalogueWatchRadioRequest, SourceIdentity as SourceIdentityDto,
     },
 };
 
@@ -24,7 +24,7 @@ use crate::{
         managed_playlists::editorial::{
             ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
             EditorialTrack, MoodCategory, MoodParams, MoodSection, PlaylistSearch,
-            PlaylistSearchScope, PlaylistTrackLimit, VideoType,
+            PlaylistSearchScope, PlaylistTrackLimit, VideoType, WatchRadioLimit,
         },
         music_library::{
             catalogue::{CatalogueCandidate, ProviderError},
@@ -219,20 +219,52 @@ impl EditorialCatalogue for YtmEditorial {
             tracks: response
                 .results
                 .into_iter()
-                .map(|mut track| {
-                    let video_type = track.video_type.take().map(|kind| match kind {
-                        CatalogueVideoType::Atv => VideoType::Atv,
-                        CatalogueVideoType::Omv => VideoType::Omv,
-                    });
-                    Ok(EditorialTrack {
-                        candidate: CatalogueCandidate::try_from(track)
-                            .map_err(ProviderError::InvalidCatalogueData)?,
-                        video_type,
-                    })
-                })
+                .map(editorial_track)
                 .collect::<Result<_, ProviderError>>()?,
         })
     }
+
+    async fn watch_radio(
+        &self,
+        seed: &SourceIdentity,
+        limit: WatchRadioLimit,
+        context: &RequestContext,
+    ) -> Result<Vec<EditorialTrack>, ProviderError> {
+        if seed.provider_id().as_str() != YOUTUBE_MUSIC_PROVIDER_ID {
+            return Err(ProviderError::UnsupportedProvider);
+        }
+        let (_permit, transport) = self.ready("catalogue.watch-radio").await?;
+        let response = default_api::fetch_catalogue_watch_radio(
+            transport,
+            CatalogueWatchRadioRequest::new(
+                SourceIdentityDto::new(
+                    seed.provider_id().as_str().to_owned(),
+                    seed.external_id().to_owned(),
+                ),
+                i32::from(limit.get()),
+            ),
+            Some(context.request_id().as_str()),
+        )
+        .await
+        .map_err(map_catalogue_transport_error)?;
+        if response.results.len() > usize::from(limit.get()) {
+            return Err(too_many("watch_radio_tracks", limit.get().into()));
+        }
+
+        response.results.into_iter().map(editorial_track).collect()
+    }
+}
+
+fn editorial_track(mut track: CandidateDto) -> Result<EditorialTrack, ProviderError> {
+    let video_type = track.video_type.take().map(|kind| match kind {
+        CatalogueVideoType::Atv => VideoType::Atv,
+        CatalogueVideoType::Omv => VideoType::Omv,
+    });
+    Ok(EditorialTrack {
+        candidate: CatalogueCandidate::try_from(track)
+            .map_err(ProviderError::InvalidCatalogueData)?,
+        video_type,
+    })
 }
 
 fn playlists(rows: Vec<PlaylistDto>) -> Result<Vec<EditorialPlaylist>, ProviderError> {
@@ -359,5 +391,29 @@ mod tests {
         ] {
             assert!(artwork(url.to_owned()).is_none(), "{url}");
         }
+    }
+
+    #[test]
+    fn editorial_track_maps_video_type_and_album() {
+        let mut dto = CandidateDto::new(
+            SourceIdentityDto::new("youtube_music".to_owned(), "ATVradio001".to_owned()),
+            "Blue Monday".to_owned(),
+            vec![whio_resolver_api::models::CatalogueArtist::new(
+                "New Order".to_owned(),
+            )],
+        );
+        dto.duration_ms = Some(Some(449_000));
+        dto.video_type = Some(CatalogueVideoType::Atv);
+        dto.album = Some(Box::new(whio_resolver_api::models::CatalogueAlbum::new(
+            "Power, Corruption & Lies".to_owned(),
+        )));
+
+        let track = editorial_track(dto).unwrap();
+        assert_eq!(track.candidate.source().external_id(), "ATVradio001");
+        assert_eq!(track.video_type, Some(VideoType::Atv));
+        assert_eq!(
+            track.candidate.album().map(|album| album.title()),
+            Some("Power, Corruption & Lies")
+        );
     }
 }

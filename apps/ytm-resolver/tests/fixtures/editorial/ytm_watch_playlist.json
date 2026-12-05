@@ -1,0 +1,87 @@
+{
+  "tracks": [
+    {
+      "videoId": "ATVradio001",
+      "title": "Blue Monday",
+      "length": "7:29",
+      "thumbnail": [
+        {
+          "url": "https://lh3.googleusercontent.com/small=w60-h60-l90-rj",
+          "width": 60,
+          "height": 60
+        },
+        {
+          "url": "https://lh3.googleusercontent.com/large=w544-h544-l90-rj",
+          "width": 544,
+          "height": 544
+        }
+      ],
+      "artists": [
+        {
+          "name": "New Order",
+          "id": "UC_new_order"
+        }
+      ],
+      "album": {
+        "name": "Power, Corruption & Lies",
+        "id": "MPREb_pcl"
+      },
+      "videoType": "MUSIC_VIDEO_TYPE_ATV",
+      "isAvailable": true
+    },
+    {
+      "videoId": "OMVradio002",
+      "title": "Long Concert Cut",
+      "length": "1:02:15",
+      "thumbnail": [
+        {
+          "url": "https://art.test/omv-thumb.jpg",
+          "width": 400,
+          "height": 400
+        }
+      ],
+      "artists": [
+        {
+          "name": "Depeche Mode",
+          "id": "UC_depeche"
+        }
+      ],
+      "videoType": "MUSIC_VIDEO_TYPE_OMV"
+    },
+    {
+      "videoId": "UGCdrop003",
+      "title": "User Cover",
+      "length": "3:10",
+      "artists": [
+        {
+          "name": "Uploader"
+        }
+      ],
+      "videoType": "MUSIC_VIDEO_TYPE_UGC"
+    },
+    {
+      "videoId": "NoneType004",
+      "title": "Untyped Row",
+      "length": "2:50",
+      "artists": [
+        {
+          "name": "Someone"
+        }
+      ],
+      "videoType": null
+    },
+    {
+      "videoId": "Unavailable005",
+      "title": "Unavailable Track",
+      "length": "4:00",
+      "artists": [
+        {
+          "name": "Artist"
+        }
+      ],
+      "videoType": "MUSIC_VIDEO_TYPE_ATV",
+      "isAvailable": false
+    }
+  ],
+  "playlistId": "RDAMVMseed123"
+}

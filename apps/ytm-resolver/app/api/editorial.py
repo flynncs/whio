@@ -5,6 +5,7 @@ from ytmusicapi import YTMusic
 
 from app.generated.resolver_v1 import (
     CapabilityId,
+    CatalogueCandidatesResponse,
     CatalogueChartsRequest,
     CatalogueChartsResponse,
     CatalogueMoodCategoriesResponse,
@@ -13,6 +14,7 @@ from app.generated.resolver_v1 import (
     CataloguePlaylistSearchRequest,
     CataloguePlaylistsResponse,
     CataloguePlaylistTracksResponse,
+    CatalogueWatchRadioRequest,
 )
 from app.youtube.editorial import YouTubeMusicEditorial
 
@@ -22,6 +24,7 @@ EDITORIAL_CAPABILITIES: tuple[CapabilityId, ...] = (
     CapabilityId("catalogue.mood-playlists"),
     CapabilityId("catalogue.playlist-search"),
     CapabilityId("catalogue.playlist"),
+    CapabilityId("catalogue.watch-radio"),
 )
 
 editorial_router = APIRouter(prefix="/v1/catalogue")
@@ -87,3 +90,14 @@ def fetch_catalogue_playlist(
     request: CataloguePlaylistRequest, editorial: Editorial
 ) -> CataloguePlaylistTracksResponse:
     return editorial.fetch_playlist(request.source, request.limit)
+
+
+@editorial_router.post(
+    "/watch-radio",
+    response_model=CatalogueCandidatesResponse,
+    response_model_exclude_none=True,
+)
+def fetch_catalogue_watch_radio(
+    request: CatalogueWatchRadioRequest, editorial: Editorial
+) -> CatalogueCandidatesResponse:
+    return editorial.watch_radio(request.source, request.limit)

@@ -22,6 +22,7 @@ from app.generated.resolver_v1 import (
     CatalogueArtist,
     CatalogueArtistCandidate,
     CatalogueCandidate,
+    CatalogueCandidatesResponse,
     CatalogueChartsResponse,
     CatalogueMoodCategoriesResponse,
     CatalogueMoodCategory,
@@ -38,6 +39,7 @@ from app.youtube.catalogue import (
     parse_album,
     parse_artwork_url,
     parse_count,
+    parse_duration_ms,
     parse_duration_seconds,
     parse_source,
 )
@@ -160,6 +162,39 @@ class YouTubeMusicEditorial:
             ),
         )
 
+    def watch_radio(
+        self, source: SourceIdentity, limit: int
+    ) -> CatalogueCandidatesResponse:
+        if source.provider_id != PROVIDER_ID:
+            raise UnsupportedProviderError(
+                f"Unsupported provider {source.provider_id}"
+            )
+        video_id = source.external_id.strip()
+        if not video_id or len(video_id) > 512:
+            raise SourceNotFoundError("The watch-radio seed was not found")
+
+        payload = _call(
+            lambda: self._client.get_watch_playlist(
+                videoId=video_id, limit=limit, radio=True
+            ),
+            addressed=True,
+        )
+        if not isinstance(payload, Mapping):
+            raise ProviderUnavailableError(
+                "The provider returned an invalid watch playlist"
+            )
+        tracks = payload.get("tracks")
+        if tracks is None:
+            raise SourceNotFoundError("The watch-radio seed has no tracks")
+        if not isinstance(tracks, list):
+            raise ProviderUnavailableError(
+                "The provider returned invalid watch-radio tracks"
+            )
+
+        return CatalogueCandidatesResponse(
+            results=_collect(tracks[:limit], normalize_watch_radio_track, limit)
+        )
+
 
 def _call(request: Callable[[], T], *, addressed: bool = False) -> T:
     """Calls the provider, mapping its failures to resolver errors. When the
@@ -252,7 +287,38 @@ def normalize_mood_category(row: Any) -> CatalogueMoodCategory | None:
 
 
 def normalize_playlist_track(row: Any) -> CatalogueCandidate | None:
-    if not isinstance(row, Mapping) or row.get("isAvailable") is False:
+    if not isinstance(row, Mapping):
+        return None
+    return _normalize_track_candidate(
+        row,
+        duration_ms=parse_duration_seconds(row.get("duration_seconds")),
+        artwork_url=parse_artwork_url(row.get("thumbnails")),
+    )
+
+
+def normalize_watch_radio_track(row: Any) -> CatalogueCandidate | None:
+    if not isinstance(row, Mapping):
+        return None
+    raw_length = row.get("length")
+    duration_ms = parse_duration_ms(raw_length) if isinstance(raw_length, str) else None
+    if duration_ms is not None and duration_ms < 0:
+        duration_ms = None
+    if duration_ms is None:
+        duration_ms = parse_duration_seconds(row.get("duration_seconds"))
+    thumbnails = row.get("thumbnail")
+    if thumbnails is None:
+        thumbnails = row.get("thumbnails")
+    return _normalize_track_candidate(
+        row,
+        duration_ms=duration_ms,
+        artwork_url=parse_artwork_url(thumbnails),
+    )
+
+
+def _normalize_track_candidate(
+    row: Mapping[str, Any], *, duration_ms: int | None, artwork_url: str | None
+) -> CatalogueCandidate | None:
+    if row.get("isAvailable") is False:
         return None
     video_type = VIDEO_TYPES.get(row.get("videoType"))  # type: ignore[arg-type]
     video_id = row.get("videoId")
@@ -272,9 +338,9 @@ def normalize_playlist_track(row: Any) -> CatalogueCandidate | None:
         source=SourceIdentity(provider_id=PROVIDER_ID, external_id=video_id),
         title=title,
         artists=artists,
-        duration_ms=parse_duration_seconds(row.get("duration_seconds")),
+        duration_ms=duration_ms,
         album=parse_album(row.get("album")),
-        artwork_url=parse_artwork_url(row.get("thumbnails")),
+        artwork_url=artwork_url,
         video_type=video_type,
     )
 

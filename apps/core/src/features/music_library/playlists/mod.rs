@@ -1,3 +1,4 @@
+pub mod radio;
 mod service;
 
 #[cfg(all(test, feature = "postgres-integration"))]

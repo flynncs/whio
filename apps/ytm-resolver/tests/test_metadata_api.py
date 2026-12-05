@@ -33,6 +33,7 @@ YOUTUBE_MUSIC_CAPABILITIES = [
     "catalogue.mood-playlists",
     "catalogue.playlist-search",
     "catalogue.playlist",
+    "catalogue.watch-radio",
     "playback.resolve",
     "metadata.artist.display",
 ]

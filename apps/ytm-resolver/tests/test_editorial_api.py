@@ -12,6 +12,7 @@ from app.errors import (
 from app.generated.resolver_v1 import (
     CatalogueArtist,
     CatalogueCandidate,
+    CatalogueCandidatesResponse,
     CatalogueChartsResponse,
     CatalogueMoodCategoriesResponse,
     CatalogueMoodCategory,
@@ -55,6 +56,7 @@ class EditorialRoutesTest(unittest.TestCase):
                 "catalogue.mood-playlists",
                 "catalogue.playlist-search",
                 "catalogue.playlist",
+                "catalogue.watch-radio",
             }.issubset(set(response.json()["providers"][0]["capabilities"]))
         )
 
@@ -239,3 +241,51 @@ class EditorialRoutesTest(unittest.TestCase):
 
                 self.assertEqual(response.status_code, status)
                 self.assertNotIn("private", response.text)
+
+    def test_watch_radio_matches_the_contract(self) -> None:
+        self.editorial.watch_radio.return_value = CatalogueCandidatesResponse(
+            results=[
+                CatalogueCandidate(
+                    source=source("ATVradio001"),
+                    title="Radio Hit",
+                    artists=[CatalogueArtist(name="New Order")],
+                    duration_ms=210000,
+                    video_type=CatalogueVideoType.atv,
+                )
+            ]
+        )
+
+        response = self.client.post(
+            "/v1/catalogue/watch-radio",
+            json={"source": source("ATVseed001").model_dump(), "limit": 25},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.editorial.watch_radio.assert_called_once_with(source("ATVseed001"), 25)
+        self.assertEqual(
+            response.json()["results"][0]["source"]["external_id"], "ATVradio001"
+        )
+        self.assertEqual(response.json()["results"][0]["video_type"], "atv")
+
+    def test_watch_radio_validates_limit_and_maps_errors(self) -> None:
+        for limit in [0, 51]:
+            with self.subTest(limit=limit):
+                response = self.client.post(
+                    "/v1/catalogue/watch-radio",
+                    json={"source": source("ATVseed001").model_dump(), "limit": limit},
+                )
+                self.assertEqual(response.status_code, 400)
+        self.editorial.watch_radio.assert_not_called()
+
+        for error, status in [
+            (SourceNotFoundError("gone"), 404),
+            (UnsupportedProviderError("bad"), 422),
+            (ProviderUnavailableError("down"), 503),
+        ]:
+            with self.subTest(status=status):
+                self.editorial.watch_radio.side_effect = error
+                response = self.client.post(
+                    "/v1/catalogue/watch-radio",
+                    json={"source": source("ATVseed001").model_dump(), "limit": 10},
+                )
+                self.assertEqual(response.status_code, status)

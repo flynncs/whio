@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use whio_core::{
     features::managed_playlists::editorial::{
         ChartCountry, EditorialCatalogue, PlaylistSearch, PlaylistSearchScope, PlaylistTrackLimit,
-        VideoType,
+        VideoType, WatchRadioLimit,
     },
     features::music_library::catalogue::{
         CatalogueProvider, CatalogueSearch, ProviderError, SearchLimit, SearchQuery,
@@ -38,6 +38,7 @@ const ALL_CAPABILITIES: &[&str] = &[
     "catalogue.mood-playlists",
     "catalogue.playlist-search",
     "catalogue.playlist",
+    "catalogue.watch-radio",
 ];
 
 #[derive(Clone)]
@@ -182,6 +183,7 @@ async fn serve(fake: Fake) -> (String, tokio::task::JoinHandle<()>) {
         .route("/v1/catalogue/mood-playlists", post(mood_playlists))
         .route("/v1/catalogue/playlist-search", post(playlist_search))
         .route("/v1/catalogue/playlist", post(playlist))
+        .route("/v1/catalogue/watch-radio", post(playlist))
         .with_state(fake);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -450,4 +452,57 @@ async fn editorial_calls_use_their_own_budget_and_never_block_interactive_search
     );
     assert_eq!(fake.max_in_flight.load(Ordering::SeqCst), 1);
     server.abort();
+}
+
+#[tokio::test]
+async fn watch_radio_fetches_tracks_enforces_limits_and_maps_errors() {
+    let mut fake = Fake::new();
+    let (base, server) = serve(fake.clone()).await;
+    let editorial = YtmEditorial::new(Some(configuration(&base)), 2);
+
+    let seed = SourceIdentity::new(
+        ProviderId::new("youtube_music".to_owned()).unwrap(),
+        SourceScope::Global,
+        "ATVseed001".to_owned(),
+    )
+    .unwrap();
+
+    let tracks = editorial
+        .watch_radio(&seed, WatchRadioLimit::new(10).unwrap(), &context())
+        .await
+        .unwrap();
+    assert_eq!(tracks.len(), 2);
+    assert_eq!(tracks[0].video_type, Some(VideoType::Atv));
+    assert_eq!(tracks[1].video_type, Some(VideoType::Omv));
+
+    // Fake returns 2 tracks, so limit=1 must be rejected at the adapter boundary.
+    assert!(matches!(
+        editorial
+            .watch_radio(&seed, WatchRadioLimit::new(1).unwrap(), &context())
+            .await,
+        Err(ProviderError::InvalidCatalogueData(_))
+    ));
+    server.abort();
+
+    fake.playlist_status = StatusCode::NOT_FOUND;
+    let (base_not_found, server_not_found) = serve(fake.clone()).await;
+    let editorial_nf = YtmEditorial::new(Some(configuration(&base_not_found)), 2);
+    assert!(matches!(
+        editorial_nf
+            .watch_radio(&seed, WatchRadioLimit::new(10).unwrap(), &context())
+            .await,
+        Err(ProviderError::SourceNotFound)
+    ));
+    server_not_found.abort();
+
+    fake.playlist_status = StatusCode::SERVICE_UNAVAILABLE;
+    let (base_unavail, server_unavail) = serve(fake).await;
+    let editorial_unavail = YtmEditorial::new(Some(configuration(&base_unavail)), 2);
+    assert!(matches!(
+        editorial_unavail
+            .watch_radio(&seed, WatchRadioLimit::new(10).unwrap(), &context())
+            .await,
+        Err(ProviderError::ProviderUnavailable)
+    ));
+    server_unavail.abort();
 }

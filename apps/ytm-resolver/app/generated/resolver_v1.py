@@ -10,7 +10,7 @@ from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootMo
 class CapabilityId(RootModel[str]):
     root: str = Field(
         ...,
-        examples=['catalogue.search', 'catalogue.album-search', 'catalogue.artist-search', 'catalogue.artist', 'catalogue.charts', 'catalogue.playlist', 'playback.resolve'],
+        examples=['catalogue.search', 'catalogue.album-search', 'catalogue.artist-search', 'catalogue.artist', 'catalogue.charts', 'catalogue.playlist', 'catalogue.watch-radio', 'playback.resolve'],
         max_length=64,
         min_length=1,
         pattern='^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$',
@@ -183,6 +183,16 @@ class CataloguePlaylistRequest(BaseModel):
 class CatalogueVideoType(StrEnum):
     atv = 'atv'
     omv = 'omv'
+
+
+class CatalogueWatchRadioRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source: SourceIdentity
+    limit: int = Field(
+        ..., description='The most watch-radio candidates to return.', ge=1, le=50
+    )
 
 
 class PlaybackResolveRequest(BaseModel):

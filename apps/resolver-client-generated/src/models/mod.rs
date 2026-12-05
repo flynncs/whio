@@ -54,6 +54,8 @@ pub mod catalogue_search_response;
 pub use self::catalogue_search_response::CatalogueSearchResponse;
 pub mod catalogue_video_type;
 pub use self::catalogue_video_type::CatalogueVideoType;
+pub mod catalogue_watch_radio_request;
+pub use self::catalogue_watch_radio_request::CatalogueWatchRadioRequest;
 pub mod contract_version;
 pub use self::contract_version::ContractVersion;
 pub mod error_code;

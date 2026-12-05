@@ -320,3 +320,73 @@ class ParsingTest(unittest.TestCase):
         self.assertIsNone(parse_item_count("many"))
         self.assertIsNone(parse_item_count(-1))
         self.assertIsNone(parse_item_count(True))
+
+
+class WatchRadioTest(unittest.TestCase):
+    def test_watch_radio_normalizes_length_thumbnail_album_and_video_type(self) -> None:
+        client = Mock()
+        client.get_watch_playlist.return_value = fixture("ytm_watch_playlist.json")
+
+        seed = SourceIdentity(provider_id="youtube_music", external_id="ATVseed001")
+        response = YouTubeMusicEditorial(client).watch_radio(seed, 25)
+
+        client.get_watch_playlist.assert_called_once_with(
+            videoId="ATVseed001", limit=25, radio=True
+        )
+        self.assertEqual(
+            [item.source.external_id for item in response.results],
+            ["ATVradio001", "OMVradio002"],
+        )
+
+        first = response.results[0]
+        self.assertEqual(first.title, "Blue Monday")
+        self.assertEqual(first.duration_ms, 449_000)
+        self.assertEqual(first.video_type, CatalogueVideoType.atv)
+        self.assertIsNotNone(first.album)
+        assert first.album is not None
+        self.assertEqual(first.album.title, "Power, Corruption & Lies")
+        assert first.album.source is not None
+        self.assertEqual(first.album.source.external_id, "MPREb_pcl")
+        self.assertEqual(
+            str(first.artwork_url), "https://lh3.googleusercontent.com/large=w1200-h1200"
+        )
+
+        second = response.results[1]
+        self.assertEqual(second.duration_ms, 3_735_000)
+        self.assertEqual(second.video_type, CatalogueVideoType.omv)
+        self.assertEqual(str(second.artwork_url), "https://art.test/omv-thumb.jpg")
+
+    def test_watch_radio_maps_errors_and_missing_tracks(self) -> None:
+        seed = SourceIdentity(provider_id="youtube_music", external_id="ATVseed001")
+
+        client = Mock()
+        with self.assertRaises(UnsupportedProviderError):
+            YouTubeMusicEditorial(client).watch_radio(
+                SourceIdentity(provider_id="spotify", external_id="track1"), 10
+            )
+        client.get_watch_playlist.assert_not_called()
+
+        for failure in [
+            YTMusicUserError("removed"),
+            YTMusicServerError("Server returned HTTP 404: Not Found"),
+        ]:
+            with self.subTest(failure=str(failure)):
+                client = Mock()
+                client.get_watch_playlist.side_effect = failure
+                with self.assertRaises(SourceNotFoundError):
+                    YouTubeMusicEditorial(client).watch_radio(seed, 10)
+
+        client = Mock()
+        client.get_watch_playlist.return_value = {"playlistId": "RDAMVMseed123"}
+        with self.assertRaises(SourceNotFoundError):
+            YouTubeMusicEditorial(client).watch_radio(seed, 10)
+
+        for failure in [
+            YTMusicServerError("Server returned HTTP 503: Unavailable"),
+            RequestException("network timeout"),
+        ]:
+            with self.subTest(failure=type(failure).__name__):
+                client = Mock()
+                client.get_watch_playlist.side_effect = failure
+                with self.assertRaises(ProviderUnavailableError):
+                    YouTubeMusicEditorial(client).watch_radio(seed, 10)
