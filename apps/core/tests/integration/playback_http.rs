@@ -518,15 +518,12 @@ async fn provider_song_sentinel_does_not_replace_delivered_media_type(pool: PgPo
         );
         let detail = response_body(response).await;
         let song = &detail["subsonic-response"]["song"];
-        assert_eq!(song["contentType"], "application/octet-stream");
-        for field in [
-            "suffix",
-            "size",
-            "bitRate",
-            "samplingRate",
-            "bitDepth",
-            "channelCount",
-        ] {
+        // youtube music is always served as faststart aac m4a, so an unplayed
+        // track reports that format rather than the provider's own sentinel.
+        assert_eq!(song["contentType"], "audio/mp4");
+        assert_eq!(song["suffix"], "m4a");
+        assert_eq!(song["bitRate"], 128);
+        for field in ["size", "samplingRate", "bitDepth", "channelCount"] {
             assert!(song.get(field).is_none(), "unexpected {field}");
         }
         assert!(resolver.resolved_source.lock().is_none());
@@ -560,7 +557,7 @@ async fn provider_song_sentinel_does_not_replace_delivered_media_type(pool: PgPo
             .unwrap();
         assert_eq!(
             response_body(response).await["subsonic-response"]["song"]["contentType"],
-            "application/octet-stream"
+            "audio/mp4"
         );
     }
 }
@@ -1017,4 +1014,130 @@ async fn youtube_dash_mp4_aac_remuxes_to_faststart_mp4_and_reuses_cache_across_r
     assert_eq!(adts[0], 0xFF);
     assert_eq!(adts[1] & 0xF0, 0xF0);
     assert_eq!(provider.resolve_calls.load(Ordering::SeqCst), 1);
+}
+
+#[sqlx::test]
+async fn a_remuxed_youtube_track_is_replayed_from_the_disk_cache_without_resolving(pool: PgPool) {
+    use whio_core::features::playback::cache::{MediaCache, PgPlaybackCacheStore};
+
+    let bytes = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aac.m4a"),
+    )
+    .unwrap();
+    let media = PlayableMedia::new(
+        PlaybackUrl::new("https://media.example.test/dash-aac".to_owned()).unwrap(),
+        HashMap::from([("User-Agent".to_owned(), "whio-test".to_owned())]),
+        None,
+        MediaMetadata::new(
+            Some("audio/mp4".to_owned()),
+            Some(bytes.len() as u64),
+            Some("mp4a.40.2".to_owned()),
+            Some(129.5),
+            Some(1_000),
+        )
+        .unwrap(),
+    );
+    let cache_root = std::env::temp_dir().join(format!("whio-cache-it-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&cache_root).unwrap();
+    let cache = Arc::new(MediaCache::new(
+        cache_root.clone(),
+        Arc::new(PgPlaybackCacheStore::new(pool.clone())),
+    ));
+    let converter = Arc::new(FfmpegConverter::probe(std::path::PathBuf::from("ffmpeg"), 2).await);
+    let ports = StorePorts::new(pool.clone());
+
+    // each "process" gets its own provider, spool and delivery, as after a
+    // restart; only the database and the cache directory are shared.
+    let build = |provider: Arc<StubProvider>| {
+        let (search, library) =
+            ports.catalogue_service(vec![provider.clone() as Arc<dyn CatalogueProvider>]);
+        let spool = std::env::temp_dir().join(format!("whio-spool-it-{}", Uuid::now_v7()));
+        std::fs::create_dir_all(&spool).unwrap();
+        let delivery = StreamDelivery::new(
+            Arc::new(StubMediaFetcher {
+                bytes: bytes.clone(),
+                content_type: "audio/mp4",
+            }),
+            spool,
+            DEFAULT_MAX_SESSIONS,
+        )
+        .with_converter(converter.clone())
+        .with_media_cache(Arc::clone(&cache));
+        let playback = Arc::new(
+            StreamingService::new(
+                ports.source_queries(),
+                vec![provider as Arc<dyn PlaybackProvider>],
+                Arc::new(delivery),
+            )
+            .with_media_cache(Arc::clone(&cache)),
+        );
+        router(credential_service(), search, library, playback)
+    };
+    let stub = |media: Option<PlayableMedia>| {
+        Arc::new(StubProvider {
+            candidate: candidate(source()),
+            playback: Mutex::new(media),
+            reusable: true,
+            resolved_source: Mutex::new(None),
+            resolve_calls: AtomicUsize::new(0),
+        })
+    };
+
+    let first_provider = stub(Some(media));
+    let first = build(first_provider.clone());
+    let track_id = searched_track_id(&first).await;
+    let first_resp = first
+        .oneshot(subsonic_stream_request(&track_id, "NaviBeat", ""))
+        .await
+        .unwrap();
+    assert_eq!(first_resp.status(), StatusCode::OK);
+    let first_mp4 = to_bytes(first_resp.into_body(), 1024 * 1024).await.unwrap();
+    assert_faststart_non_fragmented_mp4(&first_mp4);
+    assert_eq!(first_provider.resolve_calls.load(Ordering::SeqCst), 1);
+
+    let mut stored = false;
+    for _ in 0..100 {
+        let count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM playback_cache_entries WHERE external_id = 'source-123'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        if count == 1 {
+            stored = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(stored, "the remux was never promoted into the cache");
+
+    // the second provider has nothing to resolve: only the cache can answer.
+    let second_provider = stub(None);
+    let second = build(second_provider.clone());
+
+    let full = second
+        .clone()
+        .oneshot(subsonic_stream_request(&track_id, "NaviBeat", ""))
+        .await
+        .unwrap();
+    assert_eq!(full.status(), StatusCode::OK);
+    assert_eq!(full.headers()[header::CONTENT_TYPE], "audio/mp4");
+    let replayed = to_bytes(full.into_body(), 1024 * 1024).await.unwrap();
+    assert_eq!(replayed.as_ref(), first_mp4.as_ref());
+
+    let mut range_req = subsonic_stream_request(&track_id, "NaviBeat", "");
+    range_req
+        .headers_mut()
+        .insert(header::RANGE, "bytes=10-19".parse().unwrap());
+    let ranged = second.oneshot(range_req).await.unwrap();
+    assert_eq!(ranged.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        ranged.headers()[header::CONTENT_RANGE],
+        format!("bytes 10-19/{}", first_mp4.len())
+    );
+    let slice = to_bytes(ranged.into_body(), 1024).await.unwrap();
+    assert_eq!(slice.as_ref(), &first_mp4[10..20]);
+
+    assert_eq!(second_provider.resolve_calls.load(Ordering::SeqCst), 0);
+    let _ = std::fs::remove_dir_all(cache_root);
 }

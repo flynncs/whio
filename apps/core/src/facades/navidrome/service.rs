@@ -67,6 +67,7 @@ fn song_from_view(view: &TrackView, tags: SourceTags) -> Song {
     let membership = view.membership();
     let state = view.state();
 
+    let representation = view.served_representation();
     Song {
         id: track.id().to_string(),
         title: track.title().to_owned(),
@@ -82,13 +83,19 @@ fn song_from_view(view: &TrackView, tags: SourceTags) -> Song {
             .map(i32::from),
         cover_art: Some(CoverArtTarget::song(track.id()).encode()),
         duration: track.duration_ms().map(|ms| ms as f32 / 1000.0),
-        suffix: view.representation().and_then(|facts| facts.suffix.clone()),
-        codec: view.representation().and_then(|facts| facts.codec.clone()),
-        size: view.representation().and_then(|facts| facts.size_bytes),
-        bit_rate: view.representation().and_then(|facts| facts.bitrate_kbps),
-        sample_rate: view.representation().and_then(|facts| facts.sample_rate_hz),
-        bit_depth: view.representation().and_then(|facts| facts.bit_depth),
-        channels: view.representation().and_then(|facts| facts.channels),
+        suffix: representation
+            .as_ref()
+            .and_then(|facts| facts.suffix.clone()),
+        codec: representation
+            .as_ref()
+            .and_then(|facts| facts.codec.clone()),
+        size: representation.as_ref().and_then(|facts| facts.size_bytes),
+        bit_rate: representation.as_ref().and_then(|facts| facts.bitrate_kbps),
+        sample_rate: representation
+            .as_ref()
+            .and_then(|facts| facts.sample_rate_hz),
+        bit_depth: representation.as_ref().and_then(|facts| facts.bit_depth),
+        channels: representation.as_ref().and_then(|facts| facts.channels),
         starred: state.is_starred(),
         starred_at: state.starred_at().map(|at| at.to_rfc3339()),
         rating: state.rating().unwrap_or(0),

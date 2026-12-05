@@ -16,7 +16,9 @@ use super::{
 };
 use crate::{
     features::music_library::domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
+    features::playback::cache::{MediaCache, PromotedAudio},
     features::playback::media::{ConversionInput, Converter, HlsSegmenter, MediaFetcher},
+    features::playback::transcode::TranscodeSpec,
     features::playback::{
         ClientFormats, DeliveryError, DeliveryResult, PlaybackDelivery, Representation,
         ResolvedPlayback, SourceAudio, SourceKey, StreamRequest, TrackDurations,
@@ -38,7 +40,11 @@ pub struct StreamDelivery {
     formats: ClientFormats,
     durations: Option<Arc<dyn TrackDurations>>,
     exact_length_wait: Duration,
+    media_cache: Option<Arc<MediaCache>>,
 }
+
+/// how long a promotion waits for its remux to finish before giving up.
+const PROMOTE_WAIT: Duration = Duration::from_secs(10 * 60);
 
 impl StreamDelivery {
     pub fn new(
@@ -58,7 +64,58 @@ impl StreamDelivery {
             formats: ClientFormats::default(),
             durations: None,
             exact_length_wait: Duration::from_millis(DEFAULT_EXACT_LENGTH_WAIT_MS),
+            media_cache: None,
         }
+    }
+
+    /// keep completed faststart remuxes of remote sources in the cache.
+    pub fn with_media_cache(mut self, cache: Arc<MediaCache>) -> Self {
+        self.media_cache = Some(cache);
+        self
+    }
+
+    /// once the faststart remux of a fragmented remote source completes,
+    /// copy it into the persistent cache. only a cleanly completed spool with
+    /// a non-zero length is promoted.
+    fn promote_when_complete(
+        &self,
+        key: &SourceKey,
+        source: &SourceAudio,
+        representation: Representation,
+    ) {
+        let Some(cache) = self.media_cache.as_ref() else {
+            return;
+        };
+        if representation != Representation::Transcoded(TranscodeSpec::mp4_copy())
+            || !source.needs_mp4_container_repair()
+            || !MediaCache::caches(key)
+        {
+            return;
+        }
+        let Some(cached) = self.spool.lookup(&SpoolKey::new(key, representation)) else {
+            return;
+        };
+        let spool = Arc::clone(&cached.spool);
+        let cache = Arc::clone(cache);
+        let key = key.clone();
+        let audio = PromotedAudio {
+            codec: source.codec.clone(),
+            bitrate_kbps: source.bitrate_kbps,
+            sample_rate_hz: source.sample_rate_hz,
+            channels: source.channels,
+            duration_ms: source.duration_ms,
+        };
+        tokio::spawn(async move {
+            let Some(length) = spool.wait_complete(PROMOTE_WAIT).await else {
+                return;
+            };
+            if length == 0 || spool.failed() {
+                return;
+            }
+            if let Err(error) = cache.promote(&key, spool.path(), length, audio).await {
+                tracing::warn!(%error, "playback cache promotion failed");
+            }
+        });
     }
 
     pub fn with_converter(mut self, converter: Arc<dyn Converter>) -> Self {
@@ -292,6 +349,7 @@ impl StreamDelivery {
                     )
                     .await?;
                 self.spool.record_source_audio(key, source.clone());
+                self.promote_when_complete(key, source, representation);
                 Ok(delivery)
             }
             (ResolvedPlayback::Local(media), Representation::Original) => {
@@ -313,7 +371,11 @@ impl StreamDelivery {
                         client_range,
                     )
                     .await?;
-                self.spool.record_source_audio(key, source.clone());
+                // a cached copy of a remote source is local here, but the
+                // source's own audio must stay what the provider serves.
+                if !MediaCache::caches(key) {
+                    self.spool.record_source_audio(key, source.clone());
+                }
                 Ok(delivery)
             }
         }
@@ -491,8 +553,8 @@ impl PlaybackDelivery for StreamDelivery {
                             track,
                             input_is_local_disk: orig.spool.is_complete(),
                         };
-                        return Some(
-                            self.convert(
+                        let delivery = self
+                            .convert(
                                 conversion,
                                 || orig.conversion_input(),
                                 client_range.as_deref(),
@@ -501,8 +563,11 @@ impl PlaybackDelivery for StreamDelivery {
                             .map(|mut delivery| {
                                 delivery.body = session::hold(delivery.body, permit);
                                 delivery
-                            }),
-                        );
+                            });
+                        if delivery.is_ok() {
+                            self.promote_when_complete(key, &source, representation);
+                        }
+                        return Some(delivery);
                     }
                 }
             }

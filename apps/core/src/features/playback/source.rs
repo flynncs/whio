@@ -22,6 +22,14 @@ impl SourceKey {
         self.0.provider_id().as_str()
     }
 
+    pub fn external_id(&self) -> &str {
+        self.0.external_id()
+    }
+
+    pub fn source_scope(&self) -> &SourceScope {
+        self.0.source_scope()
+    }
+
     pub fn tag(&self) -> String {
         let mut hasher = Sha256::new();
         hasher.update(self.0.provider_id().as_str().as_bytes());

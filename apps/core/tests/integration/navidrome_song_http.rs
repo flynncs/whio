@@ -288,7 +288,7 @@ async fn navidrome_song_surfaces_share_representation_facts(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn navidrome_provider_only_song_omits_unknown_media_measurements(pool: PgPool) {
+async fn navidrome_provider_only_song_reports_its_served_format(pool: PgPool) {
     let (credential, secret) = database_credential_service(pool.clone()).await;
     let ports = StorePorts::new(pool);
     let (search, library) = ports.bare_catalogue();
@@ -328,15 +328,11 @@ async fn navidrome_provider_only_song_omits_unknown_media_measurements(pool: PgP
     let (_, _, detail) = get(app.clone(), &token, &format!("/{id}")).await;
     let (_, _, contextual) = get(app, &token, &format!("?album_id={album}")).await;
     for song in [&detail, &contextual[0]] {
-        for field in [
-            "suffix",
-            "codec",
-            "size",
-            "bitRate",
-            "sampleRate",
-            "bitDepth",
-            "channels",
-        ] {
+        // the served youtube music format is known; measurements are not.
+        assert_eq!(song["suffix"], json!("m4a"));
+        assert_eq!(song["codec"], json!("aac"));
+        assert_eq!(song["bitRate"], json!(128));
+        for field in ["size", "sampleRate", "bitDepth", "channels"] {
             assert!(song.get(field).is_none(), "{field} stays absent");
         }
         assert_eq!(song["title"], json!("Provider Only"));

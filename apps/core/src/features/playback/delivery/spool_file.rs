@@ -74,6 +74,10 @@ impl ActiveSpool {
         self.id
     }
 
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
     pub fn failed(&self) -> bool {
         matches!(*self.updates.borrow(), SpoolStatus::Failed { .. })
     }
