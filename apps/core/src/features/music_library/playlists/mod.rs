@@ -1,3 +1,5 @@
+pub mod curators;
+pub mod quality_gates;
 pub mod radio;
 mod service;
 

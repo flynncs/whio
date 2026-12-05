@@ -320,13 +320,20 @@ pub(crate) fn worker_state(
         w4,
     });
     let playlists = youtube_transport.as_ref().map(|transport| {
+        let taste = crate::app::playlists::taste_service(pool.clone());
         Arc::new(crate::app::playlists::PlaylistJobs {
             refresher: crate::app::playlists::refresher(
                 pool.clone(),
                 transport,
                 Arc::clone(&music.materializer),
             ),
-            taste: crate::app::playlists::taste_service(pool.clone()),
+            personalized: crate::app::playlists::personalized_refresher(
+                pool.clone(),
+                transport,
+                Arc::clone(&music.materializer),
+                Arc::clone(&taste),
+            ),
+            taste,
             pool: pool.clone(),
         })
     });

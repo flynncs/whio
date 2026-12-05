@@ -55,6 +55,7 @@ const ORIGIN_SEARCH_LIMIT: u8 = 5;
 pub enum SkipReason {
     Disabled,
     NotEditorial,
+    NotPersonalized,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -422,85 +423,91 @@ impl EditorialRefresher {
         spec: &EditorialSourceSpec,
         context: &RequestContext,
     ) -> Result<EditorialPlaylistTracks, RefreshError> {
-        let source = match &spec.origin {
-            EditorialOrigin::Chart { .. } | EditorialOrigin::ChartGenre { .. } => {
-                let country = spec
-                    .chart_country()
-                    .ok_or_else(|| RefreshError::Failed("chart country is invalid".to_owned()))?;
-                let charts = self
-                    .editorial
-                    .charts(&country, context)
-                    .await
-                    .map_err(provider_failure)?;
-                let found = match &spec.origin {
-                    EditorialOrigin::ChartGenre { genre, .. } => named(charts.genres, genre),
-                    _ => charts.playlists.into_iter().next(),
-                };
-                found
-                    .ok_or_else(|| {
-                        RefreshError::Failed("the chart has no such playlist".to_owned())
-                    })?
-                    .source
-            }
-            EditorialOrigin::Mood { category } => {
-                let params = self.mood_params(category, context).await?;
-                self.editorial
-                    .mood_playlists(&params, context)
-                    .await
-                    .map_err(provider_failure)?
-                    .into_iter()
-                    .next()
-                    .ok_or_else(|| RefreshError::Failed("the mood has no playlists".to_owned()))?
-                    .source
-            }
-            EditorialOrigin::Search { query, scope } => {
-                let search = PlaylistSearch::new(query, ORIGIN_SEARCH_LIMIT, (*scope).into())
-                    .map_err(|error| RefreshError::Failed(error.to_string()))?;
-                self.editorial
-                    .search_playlists(&search, context)
-                    .await
-                    .map_err(provider_failure)?
-                    .into_iter()
-                    .next()
-                    .ok_or_else(|| {
-                        RefreshError::Failed("the playlist search found nothing".to_owned())
-                    })?
-                    .source
-            }
-            EditorialOrigin::Playlist { playlist_id } => SourceIdentity::new(
-                ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned())
-                    .map_err(|error| RefreshError::Failed(error.to_string()))?,
-                SourceScope::Global,
-                playlist_id.clone(),
-            )
-            .map_err(|error| RefreshError::Failed(error.to_string()))?,
-        };
-
-        // Read past the kept count, since unplayable and repeated rows drop.
-        let limit = spec.max_tracks.saturating_mul(2).min(MAX_PLAYLIST_TRACKS);
-        let limit = PlaylistTrackLimit::new(limit)
-            .map_err(|error| RefreshError::Failed(error.to_string()))?;
-        self.editorial
-            .fetch_playlist(&source, limit, context)
-            .await
-            .map_err(provider_failure)
+        fetch_editorial_tracks(self.editorial.as_ref(), spec, context).await
     }
+}
 
-    async fn mood_params(
-        &self,
-        category: &str,
-        context: &RequestContext,
-    ) -> Result<MoodParams, RefreshError> {
-        self.editorial
-            .mood_categories(context)
-            .await
-            .map_err(provider_failure)?
-            .into_iter()
-            .flat_map(|section| section.categories)
-            .find(|candidate| candidate.title.eq_ignore_ascii_case(category.trim()))
-            .map(|found| found.params)
-            .ok_or_else(|| RefreshError::Failed(format!("no mood category is named {category}")))
-    }
+/// Fetches tracks for an `EditorialSourceSpec` using the provided `EditorialCatalogue`.
+pub async fn fetch_editorial_tracks(
+    editorial: &dyn EditorialCatalogue,
+    spec: &EditorialSourceSpec,
+    context: &RequestContext,
+) -> Result<EditorialPlaylistTracks, RefreshError> {
+    let source = match &spec.origin {
+        EditorialOrigin::Chart { .. } | EditorialOrigin::ChartGenre { .. } => {
+            let country = spec
+                .chart_country()
+                .ok_or_else(|| RefreshError::Failed("chart country is invalid".to_owned()))?;
+            let charts = editorial
+                .charts(&country, context)
+                .await
+                .map_err(provider_failure)?;
+            let found = match &spec.origin {
+                EditorialOrigin::ChartGenre { genre, .. } => named(charts.genres, genre),
+                _ => charts.playlists.into_iter().next(),
+            };
+            found
+                .ok_or_else(|| RefreshError::Failed("the chart has no such playlist".to_owned()))?
+                .source
+        }
+        EditorialOrigin::Mood { category } => {
+            let params = mood_params(editorial, category, context).await?;
+            editorial
+                .mood_playlists(&params, context)
+                .await
+                .map_err(provider_failure)?
+                .into_iter()
+                .next()
+                .ok_or_else(|| RefreshError::Failed("the mood has no playlists".to_owned()))?
+                .source
+        }
+        EditorialOrigin::Search { query, scope } => {
+            let search = PlaylistSearch::new(query, ORIGIN_SEARCH_LIMIT, (*scope).into())
+                .map_err(|error| RefreshError::Failed(error.to_string()))?;
+            editorial
+                .search_playlists(&search, context)
+                .await
+                .map_err(provider_failure)?
+                .into_iter()
+                .next()
+                .ok_or_else(|| {
+                    RefreshError::Failed("the playlist search found nothing".to_owned())
+                })?
+                .source
+        }
+        EditorialOrigin::Playlist { playlist_id } => SourceIdentity::new(
+            ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned())
+                .map_err(|error| RefreshError::Failed(error.to_string()))?,
+            SourceScope::Global,
+            playlist_id.clone(),
+        )
+        .map_err(|error| RefreshError::Failed(error.to_string()))?,
+    };
+
+    // Read past the kept count, since unplayable and repeated rows drop.
+    let limit = spec.max_tracks.saturating_mul(2).min(MAX_PLAYLIST_TRACKS);
+    let limit =
+        PlaylistTrackLimit::new(limit).map_err(|error| RefreshError::Failed(error.to_string()))?;
+    editorial
+        .fetch_playlist(&source, limit, context)
+        .await
+        .map_err(provider_failure)
+}
+
+async fn mood_params(
+    editorial: &dyn EditorialCatalogue,
+    category: &str,
+    context: &RequestContext,
+) -> Result<MoodParams, RefreshError> {
+    editorial
+        .mood_categories(context)
+        .await
+        .map_err(provider_failure)?
+        .into_iter()
+        .flat_map(|section| section.categories)
+        .find(|candidate| candidate.title.eq_ignore_ascii_case(category.trim()))
+        .map(|found| found.params)
+        .ok_or_else(|| RefreshError::Failed(format!("no mood category is named {category}")))
 }
 
 pub fn is_editorial(kind: ManagedPlaylistKind) -> bool {

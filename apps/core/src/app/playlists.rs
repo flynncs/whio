@@ -14,6 +14,7 @@ use crate::{
         },
         music_library::{
             catalogue::{CatalogueMaterializer, CatalogueProvider},
+            playlists::curators::PersonalizedRefresher,
             taste::TasteProfileService,
         },
     },
@@ -24,15 +25,37 @@ use crate::{
     platform::clock::Clock,
 };
 
-/// What the playlist jobs need: the refresher, the taste service, and the pool they enqueue on.
+/// What the playlist jobs need: the editorial & personalized refreshers, the
+/// taste service, and the pool they enqueue on.
 pub(crate) struct PlaylistJobs {
     pub(crate) refresher: Arc<EditorialRefresher>,
+    pub(crate) personalized: Arc<PersonalizedRefresher>,
     pub(crate) taste: Arc<TasteProfileService>,
     pub(crate) pool: PgPool,
 }
 
 pub(crate) fn taste_service(pool: PgPool) -> Arc<TasteProfileService> {
     Arc::new(TasteProfileService::from_pool(pool, Clock::system()))
+}
+
+pub(crate) fn personalized_refresher(
+    pool: PgPool,
+    transport: &Arc<Configuration>,
+    materializer: Arc<CatalogueMaterializer>,
+    taste: Arc<TasteProfileService>,
+) -> Arc<PersonalizedRefresher> {
+    Arc::new(
+        PersonalizedRefresher::new(pool.clone(), service(pool), taste, Clock::system())
+            .with_editorial(
+                Arc::new(YtmEditorial::new(
+                    Some(Arc::clone(transport)),
+                    DEFAULT_EDITORIAL_CONCURRENCY,
+                )),
+                materializer,
+            )
+            .with_song_search(Arc::new(YtmCatalogue::new(Some(Arc::clone(transport))))
+                as Arc<dyn CatalogueProvider>),
+    )
 }
 
 pub(crate) fn service(pool: PgPool) -> Arc<ManagedPlaylistService> {

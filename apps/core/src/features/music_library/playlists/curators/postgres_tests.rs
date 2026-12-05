@@ -1,0 +1,602 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use chrono::{DateTime, TimeDelta, Utc};
+use serde_json::json;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::{
+    features::{
+        managed_playlists::{
+            ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService, ManagedTags,
+            NamingGroup, PostgresManagedPlaylistStore, RefreshCadence, RefreshRunStatus,
+            TemplateKey, TrackMaterializer,
+            editorial::{
+                ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist,
+                EditorialPlaylistTracks, EditorialTrack, MoodCategory, MoodParams, MoodSection,
+                PlaylistSearch, PlaylistTrackLimit, VideoType, WatchRadioLimit,
+            },
+        },
+        music_library::{
+            LibraryWiring, PostgresTrackRepository, W4Dependencies,
+            catalogue::{CatalogueCandidate, DedupMode, ProviderError},
+            construct,
+            domain::{
+                ArtistCredit, LOCAL_PROVIDER_ID, ListenExtent, ListenOrigin, ListenSessionId,
+                ListenSubmission, ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata,
+                YOUTUBE_MUSIC_PROVIDER_ID,
+            },
+            storage::contracts::{CatalogueWrite, ListenStore},
+            taste::TasteProfileService,
+        },
+    },
+    platform::{clock::Clock, request::RequestContext},
+};
+
+use super::PersonalizedRefresher;
+
+fn ts(raw: &str) -> DateTime<Utc> {
+    raw.parse().unwrap()
+}
+
+async fn insert_user(pool: &PgPool, id: Uuid, username: &str) {
+    sqlx::query("INSERT INTO users (id, username, display_name) VALUES ($1, $2, $3)")
+        .bind(id)
+        .bind(username)
+        .bind(username)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+async fn create_track(
+    repo: &PostgresTrackRepository,
+    provider: &str,
+    scope: SourceScope,
+    external_id: &str,
+    title: &str,
+    artist: &str,
+) -> Track {
+    let source = SourceIdentity::new(
+        ProviderId::new(provider.to_owned()).unwrap(),
+        scope,
+        external_id.to_owned(),
+    )
+    .unwrap();
+    let meta = TrackMetadata::from_names(title.to_owned(), vec![artist.to_owned()], Some(200_000))
+        .unwrap();
+    repo.get_or_create(source, meta).await.unwrap()
+}
+
+fn ytm_candidate(ext: &str, title: &str, artist: &str) -> EditorialTrack {
+    let source = SourceIdentity::new(
+        ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned()).unwrap(),
+        SourceScope::Global,
+        ext.to_owned(),
+    )
+    .unwrap();
+    let candidate = CatalogueCandidate::new(
+        source,
+        TrackMetadata::new(
+            title.to_owned(),
+            vec![ArtistCredit::new(artist.to_owned(), None).unwrap()],
+            Some(210_000),
+        )
+        .unwrap(),
+    );
+    EditorialTrack {
+        candidate,
+        video_type: Some(VideoType::Atv),
+    }
+}
+
+struct FakeEditorial {
+    playlist_tracks: Vec<EditorialTrack>,
+    radio_tracks: Vec<EditorialTrack>,
+}
+
+#[async_trait]
+impl EditorialCatalogue for FakeEditorial {
+    async fn charts(
+        &self,
+        _country: &ChartCountry,
+        _context: &RequestContext,
+    ) -> Result<Charts, ProviderError> {
+        unreachable!()
+    }
+
+    async fn mood_categories(
+        &self,
+        _context: &RequestContext,
+    ) -> Result<Vec<MoodSection>, ProviderError> {
+        Ok(vec![MoodSection {
+            title: "Moods".to_owned(),
+            categories: vec![MoodCategory {
+                title: "Workout".to_owned(),
+                params: MoodParams::new("ggMPworkout".to_owned()).unwrap(),
+            }],
+        }])
+    }
+
+    async fn mood_playlists(
+        &self,
+        _params: &MoodParams,
+        _context: &RequestContext,
+    ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
+        Ok(vec![EditorialPlaylist {
+            source: SourceIdentity::new(
+                ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned()).unwrap(),
+                SourceScope::Global,
+                "RDCLAK5uy_gym".to_owned(),
+            )
+            .unwrap(),
+            title: "Gym Music".to_owned(),
+            author: Some("YouTube Music".to_owned()),
+            item_count: Some(self.playlist_tracks.len() as u32),
+            artwork: None,
+        }])
+    }
+
+    async fn search_playlists(
+        &self,
+        _search: &PlaylistSearch,
+        _context: &RequestContext,
+    ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
+        unreachable!()
+    }
+
+    async fn fetch_playlist(
+        &self,
+        source: &SourceIdentity,
+        _limit: PlaylistTrackLimit,
+        _context: &RequestContext,
+    ) -> Result<EditorialPlaylistTracks, ProviderError> {
+        Ok(EditorialPlaylistTracks {
+            playlist: EditorialPlaylist {
+                source: source.clone(),
+                title: "Gym Music".to_owned(),
+                author: Some("YouTube Music".to_owned()),
+                item_count: Some(self.playlist_tracks.len() as u32),
+                artwork: None,
+            },
+            tracks: self.playlist_tracks.clone(),
+        })
+    }
+
+    async fn watch_radio(
+        &self,
+        _seed: &SourceIdentity,
+        _limit: WatchRadioLimit,
+        _context: &RequestContext,
+    ) -> Result<Vec<EditorialTrack>, ProviderError> {
+        Ok(self.radio_tracks.clone())
+    }
+}
+
+#[sqlx::test]
+async fn on_repeat_produces_deterministic_ordered_output_without_network(pool: PgPool) {
+    let now = ts("2026-11-15T12:00:00Z");
+    let user_id = Uuid::now_v7();
+    insert_user(&pool, user_id, "repeat_user").await;
+
+    let music = construct(LibraryWiring {
+        pool: pool.clone(),
+        providers: Vec::new(),
+        enabled_providers: Vec::new(),
+        dedup_mode: DedupMode::Off,
+        search_response_budget: std::time::Duration::from_secs(2),
+        media_roots: Vec::new(),
+        artwork_host_suffixes: Vec::new(),
+        w4: W4Dependencies {
+            metadata: None,
+            artwork_cache: None,
+            delivery: None,
+        },
+    });
+    let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
+    let mut tracks = Vec::new();
+    for i in 1..=7 {
+        tracks.push(
+            create_track(
+                &repo,
+                LOCAL_PROVIDER_ID,
+                SourceScope::Named("/music".to_owned()),
+                &format!("track-{i}.flac"),
+                &format!("Song {i}"),
+                &format!("Artist {i}"),
+            )
+            .await,
+        );
+    }
+
+    // Track 0: 5 recent qualified plays (highest)
+    for d in 0..5 {
+        repo.submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::Native,
+            tracks[0].id().clone(),
+            now - TimeDelta::days(d),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
+    }
+    // Tracks 1..5: 2 recent plays each; Track 5 gets rating 1 (suppressed); Track 6 gets cooldown.
+    for (idx, track) in tracks.iter().enumerate().skip(1) {
+        for h in 1..=2 {
+            repo.submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::Native,
+                track.id().clone(),
+                now - TimeDelta::hours(h + idx as i64 * 3),
+                None,
+                Some(ListenExtent::new(0, 180_000, true)),
+            ))
+            .await
+            .unwrap();
+        }
+    }
+    sqlx::query("INSERT INTO track_ratings (user_id, track_id, rating) VALUES ($1, $2, 1)")
+        .bind(user_id)
+        .bind(tracks[5].id().as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // Two skips -> Track 6 enters cooldown_track_ids via TasteProfileService.
+    for idx in 0..2 {
+        repo.submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::ReportPlayback,
+            tracks[6].id().clone(),
+            now - TimeDelta::hours(idx + 1),
+            Some(ListenSessionId::new(format!("skip-{idx}")).unwrap()),
+            Some(ListenExtent::new(0, 10_000, false)),
+        ))
+        .await
+        .unwrap();
+    }
+    let taste = Arc::new(TasteProfileService::from_pool(
+        pool.clone(),
+        Clock::from_fn(move || now),
+    ));
+    taste.recompute_for_user(user_id).await.unwrap();
+
+    let playlists_svc = Arc::new(ManagedPlaylistService::new(
+        Arc::new(PostgresManagedPlaylistStore::new(pool.clone())),
+        Clock::from_fn(move || now),
+    ));
+    let provisioned = playlists_svc
+        .provision(&ManagedPlaylistProvision {
+            owner_id: user_id,
+            template_key: TemplateKey::new("personal.on_repeat").unwrap(),
+            kind: ManagedPlaylistKind::OnRepeat,
+            name: "On Repeat".to_owned(),
+            comment: Some("Heavy rotation".to_owned()),
+            naming_group: NamingGroup::optional(Some("Made for You")).unwrap(),
+            tags: ManagedTags::from_raw(&["repeat".to_owned()]),
+            source_spec: json!({"window_days": 30, "max_tracks": 10, "min_tracks": 5}),
+            cadence: RefreshCadence::from_seconds(86_400).unwrap(),
+            next_refresh_at: now,
+            readonly: true,
+            public: false,
+        })
+        .await
+        .unwrap();
+
+    let refresher = PersonalizedRefresher::new(
+        pool.clone(),
+        Arc::clone(&playlists_svc),
+        taste,
+        Clock::from_fn(move || now),
+    );
+    let outcome1 = refresher.refresh(&provisioned.playlist_id).await.unwrap();
+    assert!(matches!(
+        outcome1,
+        crate::features::managed_playlists::RefreshOutcome::Refreshed {
+            tracks: 5,
+            status: RefreshRunStatus::Succeeded
+        }
+    ));
+
+    let detail1 = music
+        .playlists
+        .detail(user_id, &provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let ids1: Vec<_> = detail1
+        .entries
+        .iter()
+        .map(|e| e.track().track().id().clone())
+        .collect();
+    assert_eq!(ids1[0], *tracks[0].id());
+    assert!(!ids1.contains(tracks[5].id()));
+    assert!(!ids1.contains(tracks[6].id()));
+
+    // Deterministic second refresh preserves PlaylistId and track order.
+    refresher.refresh(&provisioned.playlist_id).await.unwrap();
+    let detail2 = music
+        .playlists
+        .detail(user_id, &provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let ids2: Vec<_> = detail2
+        .entries
+        .iter()
+        .map(|e| e.track().track().id().clone())
+        .collect();
+    assert_eq!(ids1, ids2);
+}
+
+#[sqlx::test]
+async fn discover_weekly_contains_zero_played_starred_or_cooldown_tracks(pool: PgPool) {
+    let now = ts("2026-11-15T12:00:00Z");
+    let user_id = Uuid::now_v7();
+    insert_user(&pool, user_id, "discover_user").await;
+
+    let music = construct(LibraryWiring {
+        pool: pool.clone(),
+        providers: Vec::new(),
+        enabled_providers: vec![YOUTUBE_MUSIC_PROVIDER_ID],
+        dedup_mode: DedupMode::Off,
+        search_response_budget: std::time::Duration::from_secs(2),
+        media_roots: Vec::new(),
+        artwork_host_suffixes: Vec::new(),
+        w4: W4Dependencies {
+            metadata: None,
+            artwork_cache: None,
+            delivery: None,
+        },
+    });
+    let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
+
+    let played_seed = create_track(
+        &repo,
+        YOUTUBE_MUSIC_PROVIDER_ID,
+        SourceScope::Global,
+        "YTM_SEED_1",
+        "Already Played",
+        "Seed Artist",
+    )
+    .await;
+    let starred_track = create_track(
+        &repo,
+        LOCAL_PROVIDER_ID,
+        SourceScope::Named("/music".to_owned()),
+        "starred.flac",
+        "Starred Song",
+        "Other Artist",
+    )
+    .await;
+    let cooldown_track = create_track(
+        &repo,
+        LOCAL_PROVIDER_ID,
+        SourceScope::Named("/music".to_owned()),
+        "cooldown.flac",
+        "Cooldown Song",
+        "Cooldown Artist",
+    )
+    .await;
+    let unplayed_local = create_track(
+        &repo,
+        LOCAL_PROVIDER_ID,
+        SourceScope::Named("/music".to_owned()),
+        "fresh.flac",
+        "Fresh Local",
+        "Seed Artist",
+    )
+    .await;
+
+    repo.submit_listen(&ListenSubmission::new(
+        user_id,
+        ListenOrigin::Native,
+        played_seed.id().clone(),
+        now - TimeDelta::days(1),
+        None,
+        Some(ListenExtent::new(0, 180_000, true)),
+    ))
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO track_favorites (user_id, track_id) VALUES ($1, $2)")
+        .bind(user_id)
+        .bind(starred_track.id().as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    for idx in 0..2 {
+        repo.submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::ReportPlayback,
+            cooldown_track.id().clone(),
+            now - TimeDelta::hours(idx + 1),
+            Some(ListenSessionId::new(format!("cd-{idx}")).unwrap()),
+            Some(ListenExtent::new(0, 8_000, false)),
+        ))
+        .await
+        .unwrap();
+    }
+
+    let taste = Arc::new(TasteProfileService::from_pool(
+        pool.clone(),
+        Clock::from_fn(move || now),
+    ));
+    taste.recompute_for_user(user_id).await.unwrap();
+
+    let fake_editorial = Arc::new(FakeEditorial {
+        playlist_tracks: Vec::new(),
+        radio_tracks: vec![
+            ytm_candidate("YTM_DUP", "Already Played", "Seed Artist"),
+            ytm_candidate("YTM_NEW_1", "Radio Gem 1", "Radio Artist 1"),
+            ytm_candidate("YTM_NEW_2", "Radio Gem 2", "Radio Artist 2"),
+            ytm_candidate("YTM_NEW_3", "Radio Gem 3", "Radio Artist 3"),
+            ytm_candidate("YTM_NEW_4", "Radio Gem 4", "Radio Artist 4"),
+        ],
+    });
+
+    let playlists_svc = Arc::new(ManagedPlaylistService::new(
+        Arc::new(PostgresManagedPlaylistStore::new(pool.clone())),
+        Clock::from_fn(move || now),
+    ));
+    let provisioned = playlists_svc
+        .provision(&ManagedPlaylistProvision {
+            owner_id: user_id,
+            template_key: TemplateKey::new("personal.discover_weekly").unwrap(),
+            kind: ManagedPlaylistKind::DiscoverWeekly,
+            name: "Discover Weekly".to_owned(),
+            comment: None,
+            naming_group: NamingGroup::optional(Some("Made for You")).unwrap(),
+            tags: ManagedTags::from_raw(&["discovery".to_owned()]),
+            source_spec: json!({"max_tracks": 10, "min_tracks": 5}),
+            cadence: RefreshCadence::from_seconds(604_800).unwrap(),
+            next_refresh_at: now,
+            readonly: true,
+            public: false,
+        })
+        .await
+        .unwrap();
+
+    let refresher = PersonalizedRefresher::new(
+        pool.clone(),
+        Arc::clone(&playlists_svc),
+        taste,
+        Clock::from_fn(move || now),
+    )
+    .with_editorial(
+        fake_editorial,
+        Arc::clone(&music.materializer) as Arc<dyn TrackMaterializer>,
+    );
+
+    refresher.refresh(&provisioned.playlist_id).await.unwrap();
+
+    let detail = music
+        .playlists
+        .detail(user_id, &provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(detail.entries.len(), 5);
+    let result_ids: Vec<_> = detail
+        .entries
+        .iter()
+        .map(|e| e.track().track().id().clone())
+        .collect();
+    assert!(!result_ids.contains(played_seed.id()));
+    assert!(!result_ids.contains(starred_track.id()));
+    assert!(!result_ids.contains(cooldown_track.id()));
+    assert!(result_ids.contains(unplayed_local.id()));
+}
+
+#[sqlx::test]
+async fn algotorial_gym_retains_anchors_and_surfaces_user_affinities(pool: PgPool) {
+    let now = ts("2026-11-15T12:00:00Z");
+    let user_id = Uuid::now_v7();
+    insert_user(&pool, user_id, "gym_user").await;
+
+    let music = construct(LibraryWiring {
+        pool: pool.clone(),
+        providers: Vec::new(),
+        enabled_providers: vec![YOUTUBE_MUSIC_PROVIDER_ID],
+        dedup_mode: DedupMode::Off,
+        search_response_budget: std::time::Duration::from_secs(2),
+        media_roots: Vec::new(),
+        artwork_host_suffixes: Vec::new(),
+        w4: W4Dependencies {
+            metadata: None,
+            artwork_cache: None,
+            delivery: None,
+        },
+    });
+    let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
+
+    let owned_gym_track = create_track(
+        &repo,
+        LOCAL_PROVIDER_ID,
+        SourceScope::Named("/music".to_owned()),
+        "pump.flac",
+        "Pump It",
+        "Fav Gym Artist",
+    )
+    .await;
+    for _ in 0..4 {
+        repo.submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::Native,
+            owned_gym_track.id().clone(),
+            now - TimeDelta::hours(2),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
+    }
+
+    let taste = Arc::new(TasteProfileService::from_pool(
+        pool.clone(),
+        Clock::from_fn(move || now),
+    ));
+    taste.recompute_for_user(user_id).await.unwrap();
+
+    let fake_editorial = Arc::new(FakeEditorial {
+        playlist_tracks: vec![
+            ytm_candidate("ed0", "Anchor 1", "Anchor Artist 1"),
+            ytm_candidate("ed1", "Anchor 2", "Anchor Artist 2"),
+            ytm_candidate("ed2", "Anchor 3", "Anchor Artist 3"),
+            ytm_candidate("ed3", "Tail 1", "Unrelated Artist 1"),
+            ytm_candidate("ed4", "Tail 2", "Unrelated Artist 2"),
+        ],
+        radio_tracks: Vec::new(),
+    });
+
+    let playlists_svc = Arc::new(ManagedPlaylistService::new(
+        Arc::new(PostgresManagedPlaylistStore::new(pool.clone())),
+        Clock::from_fn(move || now),
+    ));
+    let provisioned = playlists_svc
+        .provision(&ManagedPlaylistProvision {
+            owner_id: user_id,
+            template_key: TemplateKey::new("algotorial.gym").unwrap(),
+            kind: ManagedPlaylistKind::Algotorial,
+            name: "Gym Music".to_owned(),
+            comment: None,
+            naming_group: NamingGroup::optional(Some("Moods")).unwrap(),
+            tags: ManagedTags::from_raw(&["gym".to_owned(), "workout".to_owned()]),
+            source_spec: json!({"origin": "mood", "category": "Workout", "max_tracks": 6, "min_tracks": 5, "anchor_count": 3}),
+            cadence: RefreshCadence::from_seconds(86_400).unwrap(),
+            next_refresh_at: now,
+            readonly: true,
+            public: false,
+        })
+        .await
+        .unwrap();
+
+    let refresher = PersonalizedRefresher::new(
+        pool.clone(),
+        Arc::clone(&playlists_svc),
+        taste,
+        Clock::from_fn(move || now),
+    )
+    .with_editorial(
+        fake_editorial,
+        Arc::clone(&music.materializer) as Arc<dyn TrackMaterializer>,
+    );
+
+    refresher.refresh(&provisioned.playlist_id).await.unwrap();
+
+    let detail = music
+        .playlists
+        .detail(user_id, &provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let titles: Vec<&str> = detail
+        .entries
+        .iter()
+        .map(|e| e.track().track().metadata().title())
+        .collect();
+    assert_eq!(&titles[..3], &["Anchor 1", "Anchor 2", "Anchor 3"]);
+    assert_eq!(titles[3], "Pump It");
+}

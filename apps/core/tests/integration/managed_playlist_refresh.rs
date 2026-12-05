@@ -26,17 +26,23 @@ use whio_core::{
     features::{
         managed_playlists::{
             EditorialRefresher, ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistProvision,
-            ManagedPlaylistService, PostgresManagedPlaylistStore, PostgresRecordingLookup,
-            RefreshError, RefreshOutcome, RefreshRunStatus,
+            ManagedPlaylistService, ManagedTags, NamingGroup, PostgresManagedPlaylistStore,
+            PostgresRecordingLookup, RefreshCadence, RefreshError, RefreshOutcome,
+            RefreshRunStatus, TemplateKey,
         },
         music_library::{
-            LibraryWiring, W4Dependencies,
+            LibraryWiring, PostgresTrackRepository, W4Dependencies,
             catalogue::{CatalogueProvider, DedupMode},
             construct,
+            domain::{
+                LOCAL_PROVIDER_ID, ListenExtent, ListenOrigin, ListenSubmission, ProviderId,
+                SourceIdentity, SourceScope, TrackMetadata,
+            },
+            test_support::{CatalogueWrite, ListenStore},
         },
     },
     integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport},
-    jobs::playlists::{PLAYLISTS_QUEUE, enqueue_refresh},
+    jobs::playlists::{PLAYLISTS_QUEUE, enqueue_personalized_refresh, enqueue_refresh},
     platform::clock::Clock,
 };
 use whio_resolver_api::apis::configuration::Configuration;
@@ -332,4 +338,104 @@ async fn the_worker_runs_a_queued_refresh(pool: PgPool) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(entries(&pool, &playlist).await.len(), 2);
+}
+
+#[sqlx::test]
+async fn the_worker_runs_a_queued_personalized_on_repeat_refresh(pool: PgPool) {
+    Database::connect(&crate::support::worker::database_url(&pool))
+        .await
+        .expect("the worker's own migrations");
+    let base = serve(Fake::default()).await;
+
+    let user_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO users (id, username, display_name) VALUES ($1, $2, $3)")
+        .bind(user_id)
+        .bind("worker_repeat")
+        .bind("Worker Repeat")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let repo = PostgresTrackRepository::new(pool.clone());
+    let now = Utc::now();
+    for i in 1..=5 {
+        let track = repo
+            .get_or_create(
+                SourceIdentity::new(
+                    ProviderId::new(LOCAL_PROVIDER_ID.to_owned()).unwrap(),
+                    SourceScope::Named("/music".to_owned()),
+                    format!("repeat-{i}.flac"),
+                )
+                .unwrap(),
+                TrackMetadata::from_names(
+                    format!("Repeat Song {i}"),
+                    vec![format!("Repeat Artist {i}")],
+                    Some(200_000),
+                )
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        repo.submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::Native,
+            track.id().clone(),
+            now - chrono::TimeDelta::hours(i),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
+    }
+
+    let playlists = service(&pool);
+    let playlist = playlists
+        .provision(&ManagedPlaylistProvision {
+            owner_id: user_id,
+            template_key: TemplateKey::new("personal.on_repeat").unwrap(),
+            kind: ManagedPlaylistKind::OnRepeat,
+            name: "On Repeat".to_owned(),
+            comment: None,
+            naming_group: NamingGroup::optional(Some("Made for You")).unwrap(),
+            tags: ManagedTags::from_raw(&["repeat".to_owned()]),
+            source_spec: json!({"max_tracks": 10, "min_tracks": 5}),
+            cadence: RefreshCadence::from_seconds(86_400).unwrap(),
+            next_refresh_at: now,
+            readonly: true,
+            public: false,
+        })
+        .await
+        .unwrap();
+
+    let mut worker = Worker::start_with(
+        &pool,
+        PLAYLISTS_QUEUE,
+        &[
+            ("WHIO_YOUTUBE_ENABLED", "true"),
+            ("WHIO_YOUTUBE_RESOLVER_URL", base.as_str()),
+        ],
+    );
+    worker.await_health("/health/ready", 200).await;
+    enqueue_personalized_refresh(&pool, *playlist.playlist_id.as_uuid())
+        .await
+        .unwrap();
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let runs = playlists.list_runs(&playlist.playlist_id, 5).await.unwrap();
+        if let Some(run) = runs.first()
+            && run.status != RefreshRunStatus::Running
+        {
+            assert_eq!(run.status, RefreshRunStatus::Succeeded, "{}", worker.log());
+            assert_eq!(run.tracks_written, Some(5));
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the personalized refresh never finished:\n{}",
+            worker.log()
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(entries(&pool, &playlist).await.len(), 5);
 }
