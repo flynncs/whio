@@ -141,7 +141,7 @@ pub(crate) fn failure(context: &RequestContext, error: PlaylistError) -> Playlis
                 field: entry_field(error),
             },
         ),
-        PlaylistError::Forbidden => forbidden(context),
+        PlaylistError::Forbidden | PlaylistError::Readonly => forbidden(context),
         PlaylistError::NotFound => not_found(context),
     }
 }

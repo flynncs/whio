@@ -1040,6 +1040,9 @@ fn song_error(error: SongError, context: &RequestContext) -> Response {
             errors::error(StatusCode::INTERNAL_SERVER_ERROR, "Internal error.")
         }
         SongError::Playlist(PlaylistError::Entry(error)) => playlist_entry_error(error),
+        SongError::Playlist(PlaylistError::Readonly) => {
+            errors::error(StatusCode::FORBIDDEN, "Playlist is read-only.")
+        }
         SongError::Playlist(error) => {
             tracing::error!(error = %error, request_id = context.request_id().as_str(), "playlist request failed");
             errors::error(StatusCode::INTERNAL_SERVER_ERROR, "Internal error.")

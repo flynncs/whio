@@ -1226,6 +1226,13 @@ fn playlist_failure(context: &RequestContext, error: PlaylistError) -> Response 
     if matches!(error, PlaylistError::Entry(_)) {
         return playlist_client_error("Invalid playlist edit.");
     }
+    if matches!(error, PlaylistError::Readonly) {
+        let mut response =
+            failed_response(models::error::Code::Variant50, "Playlist is read-only.")
+                .into_response();
+        *response.status_mut() = StatusCode::FORBIDDEN;
+        return response;
+    }
 
     tracing::warn!(
         error = %error,

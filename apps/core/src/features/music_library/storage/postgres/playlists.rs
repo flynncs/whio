@@ -18,9 +18,11 @@ const PLAYLIST_COLUMNS: &str = "p.id, p.user_id, u.username, p.name, p.comment, 
      p.created_at, p.updated_at, \
      (SELECT count(*) FROM playlist_entries AS e WHERE e.playlist_id = p.id)::BIGINT, \
      (SELECT COALESCE(SUM(t.duration_ms), 0)::BIGINT FROM playlist_entries AS e \
-      JOIN tracks AS t ON t.id = e.track_id WHERE e.playlist_id = p.id)";
+      JOIN tracks AS t ON t.id = e.track_id WHERE e.playlist_id = p.id), \
+     COALESCE(m.readonly, FALSE)";
 
-const PLAYLIST_SOURCE: &str = "FROM playlists AS p JOIN users AS u ON u.id = p.user_id";
+const PLAYLIST_SOURCE: &str = "FROM playlists AS p JOIN users AS u ON u.id = p.user_id \
+     LEFT JOIN managed_playlists AS m ON m.playlist_id = p.id";
 
 type PlaylistRow = (
     Uuid,
@@ -34,6 +36,7 @@ type PlaylistRow = (
     chrono::DateTime<chrono::Utc>,
     i64,
     i64,
+    bool,
 );
 
 enum EntriesApplied {
@@ -59,6 +62,7 @@ fn decode_playlist(row: PlaylistRow) -> Result<Playlist, TrackRepositoryError> {
         track_count,
         duration_ms,
     )
+    .map(|playlist| playlist.with_readonly(row.11))
     .map_err(|_| TrackRepositoryError::InvalidData)
 }
 

@@ -35,6 +35,9 @@ pub enum PlaylistError {
     #[error("only an admin may transfer playlist ownership")]
     Forbidden,
 
+    #[error("managed playlist is read-only")]
+    Readonly,
+
     #[error("playlist was not found")]
     NotFound,
 }
@@ -46,13 +49,26 @@ enum EditCaller<'a> {
 }
 
 impl EditCaller<'_> {
-    fn may_edit(&self, playlist: &Playlist) -> bool {
-        let (caller, admin) = match self {
-            Self::Owner(owner) => (*owner, false),
-            Self::Principal(principal) => (principal.user_id.as_uuid(), principal.is_admin()),
-        };
+    fn caller_uuid(&self) -> Uuid {
+        match self {
+            Self::Owner(owner) => *owner,
+            Self::Principal(principal) => principal.user_id.as_uuid(),
+        }
+    }
 
-        playlist.owner_id() == caller || admin
+    fn is_admin(&self) -> bool {
+        match self {
+            Self::Owner(_) => false,
+            Self::Principal(principal) => principal.is_admin(),
+        }
+    }
+
+    fn may_edit(&self, playlist: &Playlist) -> bool {
+        if playlist.is_readonly() {
+            return false;
+        }
+
+        playlist.owner_id() == self.caller_uuid() || self.is_admin()
     }
 }
 
@@ -247,7 +263,18 @@ impl PlaylistService {
         principal: Uuid,
         playlist_id: &PlaylistId,
     ) -> Result<bool, PlaylistError> {
-        self.store()?
+        let store = self.store()?;
+        if let Some(current) = store
+            .find_playlist(playlist_id)
+            .await
+            .map_err(PlaylistError::Repository)?
+            && current.is_readonly()
+            && Self::visible_to(principal, &current)
+        {
+            return Err(PlaylistError::Readonly);
+        }
+
+        store
             .delete_playlist(principal, playlist_id)
             .await
             .map_err(PlaylistError::Repository)
@@ -373,6 +400,9 @@ impl PlaylistService {
         else {
             return Err(PlaylistError::NotFound);
         };
+        if current.is_readonly() {
+            return Err(PlaylistError::Readonly);
+        }
         if current.owner_id() == new_owner.as_uuid() {
             return Ok(current);
         }
@@ -459,6 +489,47 @@ impl PlaylistService {
         self.detail(principal, &playlist_id).await
     }
 
+    pub async fn fork(
+        &self,
+        principal: Uuid,
+        source_id: &PlaylistId,
+        name: Option<&str>,
+    ) -> Result<Option<PlaylistDetail>, PlaylistError> {
+        let store = self.store()?;
+        let Some(source) = self.visible_playlist(principal, source_id).await? else {
+            return Ok(None);
+        };
+        let occurrences = store
+            .playlist_occurrences(source_id)
+            .await
+            .map_err(PlaylistError::Repository)?;
+        let track_ids: Vec<TrackId> = occurrences
+            .into_iter()
+            .map(|entry| entry.track_id().clone())
+            .collect();
+        let target_name = name.unwrap_or(source.name());
+        let created = store
+            .create_playlist(principal, target_name, source.comment())
+            .await
+            .map_err(PlaylistError::Repository)?;
+        if !track_ids.is_empty() {
+            applied(
+                store
+                    .write_playlist(PlaylistWrite {
+                        principal,
+                        playlist_id: created.id().clone(),
+                        expected_revision: None,
+                        metadata: PlaylistMetadataPatch::default(),
+                        entries: PlaylistEntryChange::Replace(track_ids),
+                    })
+                    .await
+                    .map_err(PlaylistError::Repository)?,
+            )?;
+        }
+
+        self.detail(principal, created.id()).await
+    }
+
     fn visible_to(principal: Uuid, playlist: &Playlist) -> bool {
         playlist.owner_id() == principal || playlist.is_public()
     }
@@ -494,6 +565,12 @@ impl PlaylistService {
         else {
             return Ok(PlaylistWriteOutcome::Missing);
         };
+        if current.is_readonly() {
+            if Self::visible_to(caller.caller_uuid(), &current) || caller.is_admin() {
+                return Err(PlaylistError::Readonly);
+            }
+            return Ok(PlaylistWriteOutcome::Missing);
+        }
         if !caller.may_edit(&current) {
             return Ok(PlaylistWriteOutcome::Missing);
         }

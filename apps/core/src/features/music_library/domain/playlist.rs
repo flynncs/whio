@@ -97,6 +97,7 @@ pub struct Playlist {
     updated_at: chrono::DateTime<chrono::Utc>,
     track_count: u32,
     duration_ms: u64,
+    readonly: bool,
 }
 
 impl Playlist {
@@ -126,7 +127,13 @@ impl Playlist {
             updated_at,
             track_count,
             duration_ms,
+            readonly: false,
         })
+    }
+
+    pub fn with_readonly(mut self, readonly: bool) -> Self {
+        self.readonly = readonly;
+        self
     }
 
     pub fn validated_name(name: &str) -> Result<String, ValidationError> {
@@ -187,6 +194,10 @@ impl Playlist {
 
     pub fn duration_ms(&self) -> u64 {
         self.duration_ms
+    }
+
+    pub fn is_readonly(&self) -> bool {
+        self.readonly
     }
 }
 
@@ -296,4 +307,32 @@ pub enum PlaylistWriteOutcome {
     Missing,
     RevisionConflict { current_revision: i64 },
     Rejected(PlaylistEntryError),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn playlist_readonly_defaults_false_and_reflects_with_readonly() {
+        let now = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let playlist = Playlist::new(
+            PlaylistId::new(),
+            Uuid::now_v7(),
+            "tester".to_owned(),
+            "Gym Music".to_owned(),
+            None,
+            true,
+            0,
+            now,
+            now,
+            0,
+            0,
+        )
+        .unwrap();
+
+        assert!(!playlist.is_readonly());
+        assert!(playlist.clone().with_readonly(true).is_readonly());
+        assert!(!playlist.with_readonly(false).is_readonly());
+    }
 }
