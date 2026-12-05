@@ -3,6 +3,7 @@ use std::env;
 use crate::{
     app::database::Database,
     features::identity::{api::cli as identity_cli, provisioning, secrets::CredentialKey},
+    features::managed_playlists::cli as playlists_cli,
     features::music_library::{api::cli as music_cli, maintenance::MaintenanceError},
 };
 use thiserror::Error;
@@ -41,6 +42,12 @@ pub enum CliError {
 
     #[error(transparent)]
     Provider(#[from] crate::features::playback::providers::ProviderError),
+
+    #[error(transparent)]
+    ManagedPlaylist(#[from] crate::features::managed_playlists::ManagedPlaylistError),
+
+    #[error(transparent)]
+    PlaylistRefresh(#[from] crate::features::managed_playlists::RefreshError),
 }
 
 impl From<crate::platform::config::ConfigError> for CliError {
@@ -144,6 +151,7 @@ pub async fn run() -> Result<(), CliError> {
             ensure_no_extra_args(&mut args)?;
             Operation::Retention { evict }
         }
+        "playlists" => parse_playlists(&mut args)?,
         _ => {
             return Err(CliError::Usage(format!(
                 "unknown command `{command}` (try --help)"
@@ -221,6 +229,36 @@ pub async fn run() -> Result<(), CliError> {
             )
             .await?
         }
+        Operation::ProvisionStarter => {
+            playlists_cli::provision_starter(&crate::app::playlists::service(database.pool()))
+                .await?
+        }
+        Operation::RefreshPlaylists { target } => {
+            let mut vars: crate::platform::config::Vars = dotenv.into_iter().collect();
+            vars.extend(env::vars());
+            vars.insert("WHIO_DATABASE_URL".to_owned(), database_url);
+            if let Some(key) = credential_key_flag {
+                vars.insert("WHIO_CREDENTIAL_KEY".to_owned(), key);
+            }
+            let config = crate::app::config::Config::from_map(&vars)?;
+            let jobs = crate::app::startup::worker_state(&config, database.pool())?
+                .playlists
+                .ok_or_else(|| {
+                    CliError::Usage(
+                        "refreshing playlists needs the YouTube Music resolver (WHIO_YOUTUBE_ENABLED)"
+                            .to_owned(),
+                    )
+                })?;
+            playlists_cli::refresh(&jobs.refresher, target).await?
+        }
+        Operation::PlaylistRuns { playlist_id, limit } => {
+            playlists_cli::runs(
+                &crate::app::playlists::service(database.pool()),
+                &playlist_id,
+                limit,
+            )
+            .await?
+        }
     }
 
     Ok(())
@@ -265,6 +303,51 @@ enum Operation {
     PruneProviderDuplicates {
         apply: bool,
     },
+    ProvisionStarter,
+    RefreshPlaylists {
+        target: playlists_cli::RefreshTarget,
+    },
+    PlaylistRuns {
+        playlist_id: crate::features::music_library::domain::PlaylistId,
+        limit: u32,
+    },
+}
+
+fn parse_playlists(args: &mut impl Iterator<Item = String>) -> Result<Operation, CliError> {
+    let subcommand = required_arg(
+        args,
+        "playlists requires provision-starter, refresh or runs",
+    )?;
+    let operation = match subcommand.as_str() {
+        "provision-starter" => Operation::ProvisionStarter,
+        "refresh" => {
+            let raw = required_arg(args, "playlists refresh requires a playlist id or `all`")?;
+            let target = playlists_cli::RefreshTarget::parse(&raw)
+                .ok_or_else(|| CliError::Usage(format!("`{raw}` is not a playlist id or `all`")))?;
+            Operation::RefreshPlaylists { target }
+        }
+        "runs" => {
+            let raw = required_arg(args, "playlists runs requires a playlist id")?;
+            let playlist_id = raw
+                .parse::<Uuid>()
+                .map(crate::features::music_library::domain::PlaylistId::from_uuid)
+                .map_err(|_| CliError::Usage(format!("`{raw}` is not a playlist id")))?;
+            let limit = match args.next() {
+                Some(raw) => raw
+                    .parse()
+                    .map_err(|_| CliError::Usage(format!("runs limit `{raw}` is not a number")))?,
+                None => playlists_cli::DEFAULT_RUNS,
+            };
+            Operation::PlaylistRuns { playlist_id, limit }
+        }
+        other => {
+            return Err(CliError::Usage(format!(
+                "unknown playlists command `{other}` (try provision-starter, refresh or runs)"
+            )));
+        }
+    };
+    ensure_no_extra_args(args)?;
+    Ok(operation)
 }
 
 fn load_dotenv() -> Result<Vec<(String, String)>, CliError> {
@@ -358,7 +441,10 @@ fn print_help() {
          \\twhio-cli [--database-url <url>] assign-admin <username>\n\
          \\twhio-cli [--database-url <url>] duplicates [limit]\n\
          \\twhio-cli [--database-url <url>] retention [--evict]\n\
-         \\twhio-cli [--database-url <url>] prune-provider-duplicates [--apply]\n\n\
+         \\twhio-cli [--database-url <url>] prune-provider-duplicates [--apply]\n\
+         \\twhio-cli [--database-url <url>] playlists provision-starter\n\
+         \\twhio-cli [--database-url <url>] playlists refresh <playlist-id|all>\n\
+         \\twhio-cli [--database-url <url>] playlists runs <playlist-id> [limit]\n\n\
          Configuration (first match wins):\n\
          \\t--database-url / --credential-key flags\n\
          \\tWHIO_DATABASE_URL / WHIO_CREDENTIAL_KEY environment variables\n\

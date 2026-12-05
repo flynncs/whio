@@ -307,3 +307,101 @@ async fn refresh_rejects_unknown_tracks_and_non_managed_playlists_without_mutati
         Err(ManagedPlaylistError::NotFound)
     ));
 }
+
+fn youtube_source(external_id: &str) -> SourceIdentity {
+    SourceIdentity::new(
+        ProviderId::new("youtube_music".to_owned()).unwrap(),
+        SourceScope::Global,
+        external_id.to_owned(),
+    )
+    .unwrap()
+}
+
+#[sqlx::test]
+async fn the_starter_catalog_provisions_once(pool: PgPool) {
+    use crate::features::managed_playlists::starter::STARTER_TEMPLATES;
+
+    let now = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+    let service = managed_service(pool, now);
+
+    let first = service.provision_starter().await.unwrap();
+    let second = service.provision_starter().await.unwrap();
+
+    assert_eq!(first.len(), STARTER_TEMPLATES.len());
+    let ids = |playlists: &[crate::features::managed_playlists::ManagedPlaylist]| {
+        playlists
+            .iter()
+            .map(|playlist| playlist.playlist_id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&first), ids(&second));
+    assert!(
+        first
+            .iter()
+            .all(|playlist| playlist.readonly && playlist.public)
+    );
+    assert!(first.iter().all(|playlist| playlist.next_refresh_at <= now));
+    assert_eq!(
+        service.list_due(100).await.unwrap().len(),
+        STARTER_TEMPLATES.len()
+    );
+}
+
+#[sqlx::test]
+async fn recordings_are_tracks_with_another_source_owned_first(pool: PgPool) {
+    use crate::features::managed_playlists::{PostgresRecordingLookup, RecordingLookup};
+
+    let tracks = PostgresTrackRepository::new(pool.clone());
+    let metadata = |title: &str, artists: &[&str]| {
+        TrackMetadata::from_names(
+            title.to_owned(),
+            artists.iter().map(|name| (*name).to_owned()).collect(),
+            Some(175_000),
+        )
+        .unwrap()
+    };
+    let streamed = tracks
+        .get_or_create(
+            youtube_source("ATV1"),
+            metadata("Espresso", &["Sabrina Carpenter"]),
+        )
+        .await
+        .unwrap();
+    let owned = tracks
+        .get_or_create(
+            local_source("espresso.flac"),
+            metadata("Espresso", &["Sabrina Carpenter", "Someone"]),
+        )
+        .await
+        .unwrap();
+    tracks
+        .get_or_create(
+            youtube_source("OMV1"),
+            metadata("Espresso (Official Video)", &["Sabrina Carpenter"]),
+        )
+        .await
+        .unwrap();
+    tracks
+        .get_or_create(
+            youtube_source("ATVother"),
+            metadata("Espresso", &["Another Artist"]),
+        )
+        .await
+        .unwrap();
+
+    let found = PostgresRecordingLookup::new(pool)
+        .recordings("sabrina CARPENTER", "ESPRESSO", &youtube_source("OMV1"), 10)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        found
+            .iter()
+            .map(|recording| (recording.track_id.clone(), recording.owned))
+            .collect::<Vec<_>>(),
+        vec![(owned.id().clone(), true), (streamed.id().clone(), false)],
+        "the video's own track and other artists' tracks are not recordings"
+    );
+    assert_eq!(found[0].artists, ["Sabrina Carpenter", "Someone"]);
+    assert_eq!(found[0].duration_ms, Some(175_000));
+}

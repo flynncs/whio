@@ -268,6 +268,7 @@ pub(crate) struct WorkerState {
     pub(crate) subjects: Option<Arc<dyn crate::features::metadata::SubjectSource>>,
     pub(crate) delivery: Option<Arc<crate::features::music_library::delivery::DeliveryService>>,
     pub(crate) acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
+    pub(crate) playlists: Option<Arc<crate::app::playlists::PlaylistJobs>>,
 }
 
 pub(crate) fn worker_state(
@@ -318,6 +319,16 @@ pub(crate) fn worker_state(
         artwork_host_suffixes: config.artwork_host_suffixes.clone(),
         w4,
     });
+    let playlists = youtube_transport.as_ref().map(|transport| {
+        Arc::new(crate::app::playlists::PlaylistJobs {
+            refresher: crate::app::playlists::refresher(
+                pool.clone(),
+                transport,
+                Arc::clone(&music.materializer),
+            ),
+            pool: pool.clone(),
+        })
+    });
     let acquisition = crate::app::acquisition::build(
         config,
         pool,
@@ -331,6 +342,7 @@ pub(crate) fn worker_state(
         subjects: Some(music.subjects),
         delivery: music.delivery,
         acquisition,
+        playlists,
     })
 }
 

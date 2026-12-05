@@ -5,7 +5,10 @@ use sqlx::PgPool;
 use super::super::{
     artwork::{ArtworkCache, ArtworkService},
     availability::ProviderRegistry,
-    catalogue::{CatalogueProvider, CompletionService, DedupMode, LibraryService, SearchService},
+    catalogue::{
+        CatalogueMaterializer, CatalogueProvider, CompletionService, DedupMode, LibraryService,
+        SearchService,
+    },
     delivery::{DeliveryDestinations, DeliveryService, ListenSender, ListenSource},
     discovery::DiscoveryService,
     history::ListenService,
@@ -68,6 +71,7 @@ pub struct MusicServices {
     pub search: Arc<SearchService>,
     pub library: Arc<LibraryService>,
     pub completion: Arc<CompletionService>,
+    pub materializer: Arc<CatalogueMaterializer>,
     pub playlists: Arc<PlaylistService>,
     pub queue: Arc<RestoreQueueService>,
     pub listen: Arc<ListenService>,
@@ -180,6 +184,10 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
     let queue = Arc::new(RestoreQueueService::new(
         Arc::clone(&store) as Arc<dyn RestoreQueueStore>
     ));
+    let materializer = Arc::new(CatalogueMaterializer::new(
+        Arc::clone(&writes),
+        Arc::clone(&sources),
+    ));
     let scanner = ScanService::new(writes, Arc::clone(&sources), media_roots);
     let artwork = Arc::new(
         ArtworkService::new(
@@ -210,6 +218,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         search,
         library: library_service,
         completion,
+        materializer,
         playlists,
         queue,
         listen,

@@ -50,6 +50,17 @@ impl ManagedPlaylistService {
         Ok(self.store.provision(spec).await?)
     }
 
+    /// Every starter playlist, owned by the system curator. Idempotent: a
+    /// template provisioned before is returned as it is.
+    pub async fn provision_starter(&self) -> Result<Vec<ManagedPlaylist>, ManagedPlaylistError> {
+        let curator = self.store.ensure_system_curator().await?;
+        let mut provisioned = Vec::new();
+        for spec in super::starter::starter_provisions(curator, self.clock.now())? {
+            provisioned.push(self.store.provision(&spec).await?);
+        }
+        Ok(provisioned)
+    }
+
     pub async fn find(
         &self,
         playlist_id: &PlaylistId,

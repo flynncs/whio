@@ -2,7 +2,10 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::features::music_library::domain::PlaylistId;
+use crate::features::music_library::{
+    catalogue::{CatalogueCandidate, CatalogueError, CatalogueMaterializer},
+    domain::{PlaylistId, SourceIdentity, TrackId},
+};
 
 use super::domain::{
     ManagedPlaylist, ManagedPlaylistProvision, ManagedPlaylistRefresh, ManagedRefreshOutcome,
@@ -68,4 +71,49 @@ pub trait ManagedPlaylistStore: Send + Sync {
         playlist_id: &PlaylistId,
         limit: u32,
     ) -> Result<Vec<RefreshRunRecord>, ManagedPlaylistStoreError>;
+}
+
+/// A library track that may be the studio recording of a music video.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryRecording {
+    pub track_id: TrackId,
+    pub title: String,
+    pub artists: Vec<String>,
+    pub duration_ms: Option<u64>,
+    /// The track has a local file, so it plays from the owned library.
+    pub owned: bool,
+}
+
+/// Library tracks a music video might be swapped for.
+#[async_trait]
+pub trait RecordingLookup: Send + Sync {
+    /// Tracks credited to `artist` whose title contains `title_word`, owned
+    /// tracks first. A track whose only source is `video` is the video
+    /// itself and is left out.
+    async fn recordings(
+        &self,
+        artist: &str,
+        title_word: &str,
+        video: &SourceIdentity,
+        limit: u32,
+    ) -> Result<Vec<LibraryRecording>, ManagedPlaylistStoreError>;
+}
+
+/// Turns provider candidates into library tracks, in order.
+#[async_trait]
+pub trait TrackMaterializer: Send + Sync {
+    async fn materialize(
+        &self,
+        candidates: Vec<CatalogueCandidate>,
+    ) -> Result<Vec<TrackId>, CatalogueError>;
+}
+
+#[async_trait]
+impl TrackMaterializer for CatalogueMaterializer {
+    async fn materialize(
+        &self,
+        candidates: Vec<CatalogueCandidate>,
+    ) -> Result<Vec<TrackId>, CatalogueError> {
+        CatalogueMaterializer::materialize(self, candidates).await
+    }
 }

@@ -3,7 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use crate::features::music_library::{
     domain::{
         Album, AlbumMetadata, AlbumTrack, Artist, ArtistCredit, ArtworkRef, SourceIdentity,
-        SourceKind, TrackHit,
+        SourceKind, TrackHit, TrackId,
     },
     storage::contracts::{CatalogueWrite, SourceLookup, TrackRepositoryError},
 };
@@ -80,6 +80,34 @@ async fn store_album_artwork(
     };
     if let Err(error) = sources.set_album_source_artwork(source, artwork).await {
         tracing::warn!(%error, "album artwork could not be stored");
+    }
+}
+
+/// Turns provider candidates into library tracks, for features outside the
+/// catalogue that hold candidates of their own, such as managed playlist
+/// refreshes. Idempotent: a candidate already in the library resolves to its
+/// existing track, and an alternate source a track already holds is moved
+/// onto the candidate's source.
+pub struct CatalogueMaterializer {
+    catalogue: Arc<dyn CatalogueWrite>,
+    sources: Arc<dyn SourceLookup>,
+}
+
+impl CatalogueMaterializer {
+    pub(crate) fn new(catalogue: Arc<dyn CatalogueWrite>, sources: Arc<dyn SourceLookup>) -> Self {
+        Self { catalogue, sources }
+    }
+
+    /// One track per candidate, in candidate order.
+    pub async fn materialize(
+        &self,
+        candidates: Vec<CatalogueCandidate>,
+    ) -> Result<Vec<TrackId>, CatalogueError> {
+        Ok(materialize(&self.catalogue, &self.sources, candidates)
+            .await?
+            .into_iter()
+            .map(|hit| hit.track().id().clone())
+            .collect())
     }
 }
 
