@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use axum::{
     Extension, Json,
+    body::Bytes,
     extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -10,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     features::identity::api::native::AuthenticatedPrincipal,
+    features::managed_playlists::ManagedPlaylistKind,
     features::music_library::{
         api::errors::ApiError,
         api::native::{TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected},
@@ -18,7 +20,13 @@ use crate::{
             CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
             PlaylistEntryError, PlaylistEntryId, PlaylistId, PlaylistMetadataPatch, TrackId,
         },
-        playlists::{PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService},
+        playlists::{
+            PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
+            managed::{
+                DiscoverFilter, DiscoverablePlaylist, GeneratePromptInput, ManagedControlError,
+                ManagedPlaylistControlService,
+            },
+        },
     },
     platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext},
 };
@@ -27,9 +35,11 @@ use crate::{
 pub(crate) struct PlaylistsState {
     pub(crate) playlists: Arc<PlaylistService>,
     pub(crate) library: Arc<LibraryService>,
+    pub(crate) managed: Option<Arc<ManagedPlaylistControlService>>,
 }
 
 const LIST_PARAMETERS: &[&str] = &["limit", "offset"];
+const DISCOVER_PARAMETERS: &[&str] = &["q", "kind", "subscribed", "limit", "offset"];
 
 pub(crate) enum PlaylistApiError {
     Native(ApiError),
@@ -144,6 +154,32 @@ pub(crate) fn failure(context: &RequestContext, error: PlaylistError) -> Playlis
         PlaylistError::Forbidden | PlaylistError::Readonly => forbidden(context),
         PlaylistError::NotFound => not_found(context),
     }
+}
+
+fn control_failure(context: &RequestContext, error: ManagedControlError) -> PlaylistApiError {
+    match error {
+        ManagedControlError::InvalidInput(field) => invalid_field(context, field),
+        ManagedControlError::NotFound => not_found(context),
+        ManagedControlError::Forbidden => forbidden(context),
+        ManagedControlError::Store(detail) => {
+            tracing::warn!(
+                request_id = context.request_id().as_str(),
+                %detail,
+                "managed playlist control failed"
+            );
+            PlaylistApiError::Unavailable(context.clone())
+        }
+    }
+}
+
+fn managed_service<'a>(
+    state: &'a PlaylistsState,
+    context: &RequestContext,
+) -> Result<&'a ManagedPlaylistControlService, PlaylistApiError> {
+    state
+        .managed
+        .as_deref()
+        .ok_or_else(|| PlaylistApiError::Unavailable(context.clone()))
 }
 
 #[derive(Serialize)]
@@ -501,4 +537,310 @@ pub(crate) async fn remove(
     }
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+struct DiscoverablePlaylistItem {
+    id: String,
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comment: Option<String>,
+    kind: &'static str,
+    template_key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    naming_group: Option<String>,
+    tags: Vec<String>,
+    public: bool,
+    readonly: bool,
+    owner: PlaylistOwner,
+    entry_count: u32,
+    subscribed: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_refreshed_at: Option<String>,
+    next_refresh_at: String,
+}
+
+impl From<DiscoverablePlaylist> for DiscoverablePlaylistItem {
+    fn from(value: DiscoverablePlaylist) -> Self {
+        Self {
+            id: value.playlist_id.to_string(),
+            name: value.name,
+            comment: value.comment,
+            kind: value.kind.as_str(),
+            template_key: value.template_key,
+            naming_group: value.naming_group,
+            tags: value.tags,
+            public: value.public,
+            readonly: value.readonly,
+            owner: PlaylistOwner {
+                id: value.owner_id.to_string(),
+                username: value.owner_username,
+            },
+            entry_count: value.entry_count,
+            subscribed: value.subscribed,
+            last_refreshed_at: value.last_refreshed_at.map(|ts| ts.to_rfc3339()),
+            next_refresh_at: value.next_refresh_at.to_rfc3339(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct GenerateRequest {
+    prompt: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    cadence_seconds: Option<u64>,
+    #[serde(default)]
+    max_tracks: Option<u16>,
+}
+
+#[derive(Serialize)]
+struct GenerateResponse {
+    id: String,
+    name: String,
+    kind: &'static str,
+    prompt: String,
+    cadence_seconds: u64,
+    max_tracks: u16,
+    status: &'static str,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ForkRequest {
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Serialize)]
+struct RefreshTriggeredResponse {
+    playlist_id: String,
+    queued: bool,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SubscriptionResponse {
+    playlist_id: String,
+    subscribed: bool,
+}
+
+fn parse_discover_filter(query: &RawQuery) -> Result<DiscoverFilter, ValidationError> {
+    reject_unknown(query, DISCOVER_PARAMETERS)?;
+    let offset = offset(query)?;
+    let limit = page_limit(query)?.get();
+    let kind = match query.get("kind") {
+        Some(raw) => Some(
+            ManagedPlaylistKind::parse(raw.trim())
+                .ok_or(ValidationError::Invalid { field: "kind" })?,
+        ),
+        None => None,
+    };
+    let subscribed = match query.get("subscribed") {
+        Some(raw) => match raw.trim().to_ascii_lowercase().as_str() {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => {
+                return Err(ValidationError::Invalid {
+                    field: "subscribed",
+                });
+            }
+        },
+        None => None,
+    };
+    Ok(DiscoverFilter {
+        query: query.get("q").map(str::to_owned),
+        kind,
+        subscribed,
+        limit,
+        offset,
+    })
+}
+
+fn parse_fork_request(body: &[u8]) -> Result<Option<String>, ValidationError> {
+    if body.iter().all(|b| b.is_ascii_whitespace()) {
+        return Ok(None);
+    }
+    let parsed: ForkRequest =
+        serde_json::from_slice(body).map_err(|_| ValidationError::Invalid { field: "name" })?;
+    match parsed.name {
+        Some(raw) => Playlist::validated_name(&raw)
+            .map(Some)
+            .map_err(|error| rejected(error, "name")),
+        None => Ok(None),
+    }
+}
+
+pub(crate) async fn discover(
+    State(state): State<PlaylistsState>,
+    Extension(context): Extension<RequestContext>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    query: RawQuery,
+) -> Result<Response, PlaylistApiError> {
+    let filter = parse_discover_filter(&query).map_err(|error| invalid(&context, error))?;
+    let managed = managed_service(&state, &context)?;
+    let (items, total) = managed
+        .discover(principal.user_id.as_uuid(), &filter)
+        .await
+        .map_err(|error| control_failure(&context, error))?;
+    let mapped: Vec<DiscoverablePlaylistItem> = items.into_iter().map(Into::into).collect();
+    Ok(page_response(mapped, total, None))
+}
+
+pub(crate) async fn generate(
+    State(state): State<PlaylistsState>,
+    Extension(context): Extension<RequestContext>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    payload: Result<Json<GenerateRequest>, JsonRejection>,
+) -> Result<Response, PlaylistApiError> {
+    let Json(request) = payload.map_err(|error| malformed(&context, error))?;
+    let managed = managed_service(&state, &context)?;
+    let created = managed
+        .generate_prompt_playlist(
+            principal.user_id.as_uuid(),
+            GeneratePromptInput {
+                prompt: request.prompt,
+                name: request.name,
+                cadence_seconds: request.cadence_seconds,
+                max_tracks: request.max_tracks,
+            },
+        )
+        .await
+        .map_err(|error| control_failure(&context, error))?;
+
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(GenerateResponse {
+            id: created.playlist_id.to_string(),
+            name: created.name,
+            kind: "prompt",
+            prompt: created.prompt,
+            cadence_seconds: created.cadence_seconds,
+            max_tracks: created.max_tracks,
+            status: "queued",
+        }),
+    )
+        .into_response())
+}
+
+pub(crate) async fn fork(
+    State(state): State<PlaylistsState>,
+    Extension(context): Extension<RequestContext>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path(raw_id): Path<String>,
+    body: Bytes,
+) -> Result<Response, PlaylistApiError> {
+    let source_id = playlist_id(&raw_id, &context)?;
+    let custom_name = parse_fork_request(&body).map_err(|error| invalid(&context, error))?;
+    let detail = state
+        .playlists
+        .fork(
+            principal.user_id.as_uuid(),
+            &source_id,
+            custom_name.as_deref(),
+        )
+        .await
+        .map_err(|error| failure(&context, error))?
+        .ok_or_else(|| not_found(&context))?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(PlaylistDetailResponse::from_detail(&state.library, &detail)),
+    )
+        .into_response())
+}
+
+pub(crate) async fn refresh(
+    State(state): State<PlaylistsState>,
+    Extension(context): Extension<RequestContext>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path(raw_id): Path<String>,
+) -> Result<Response, PlaylistApiError> {
+    let id = playlist_id(&raw_id, &context)?;
+    let managed = managed_service(&state, &context)?;
+    let queued = managed
+        .trigger_refresh(&principal, &id)
+        .await
+        .map_err(|error| control_failure(&context, error))?;
+
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(RefreshTriggeredResponse {
+            playlist_id: id.to_string(),
+            queued,
+        }),
+    )
+        .into_response())
+}
+
+pub(crate) async fn subscribe(
+    State(state): State<PlaylistsState>,
+    Extension(context): Extension<RequestContext>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path(raw_id): Path<String>,
+) -> Result<Json<SubscriptionResponse>, PlaylistApiError> {
+    set_subscription(state, context, principal, raw_id, true).await
+}
+
+pub(crate) async fn unsubscribe(
+    State(state): State<PlaylistsState>,
+    Extension(context): Extension<RequestContext>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Path(raw_id): Path<String>,
+) -> Result<Json<SubscriptionResponse>, PlaylistApiError> {
+    set_subscription(state, context, principal, raw_id, false).await
+}
+
+async fn set_subscription(
+    state: PlaylistsState,
+    context: RequestContext,
+    principal: crate::features::identity::domain::Principal,
+    raw_id: String,
+    subscribed: bool,
+) -> Result<Json<SubscriptionResponse>, PlaylistApiError> {
+    let id = playlist_id(&raw_id, &context)?;
+    let managed = managed_service(&state, &context)?;
+    let state_flag = managed
+        .set_subscription(principal.user_id.as_uuid(), &id, subscribed)
+        .await
+        .map_err(|error| control_failure(&context, error))?;
+
+    Ok(Json(SubscriptionResponse {
+        playlist_id: id.to_string(),
+        subscribed: state_flag,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discover_filter_validates_kind_and_subscribed() {
+        let q = RawQuery::parse("q=gym&kind=prompt&subscribed=true&limit=10&offset=5");
+        let filter = parse_discover_filter(&q).unwrap();
+        assert_eq!(filter.query.as_deref(), Some("gym"));
+        assert_eq!(filter.kind, Some(ManagedPlaylistKind::Prompt));
+        assert_eq!(filter.subscribed, Some(true));
+        assert_eq!(filter.limit, 10);
+        assert_eq!(filter.offset, 5);
+
+        assert!(parse_discover_filter(&RawQuery::parse("kind=bogus")).is_err());
+        assert!(parse_discover_filter(&RawQuery::parse("subscribed=maybe")).is_err());
+        assert!(parse_discover_filter(&RawQuery::parse("unknown=1")).is_err());
+    }
+
+    #[test]
+    fn fork_request_accepts_empty_body_or_custom_name() {
+        assert_eq!(parse_fork_request(b"").unwrap(), None);
+        assert_eq!(parse_fork_request(b"   ").unwrap(), None);
+        assert_eq!(parse_fork_request(b"{}").unwrap(), None);
+        assert_eq!(
+            parse_fork_request(br#"{"name":"My Editable Mix"}"#).unwrap(),
+            Some("My Editable Mix".to_owned())
+        );
+        assert!(parse_fork_request(br#"{"name":"   "}"#).is_err());
+        assert!(parse_fork_request(b"not json").is_err());
+    }
 }

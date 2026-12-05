@@ -25,7 +25,7 @@ use crate::{
     features::music_library::history::ListenService,
     features::music_library::library::{LibraryRegistry, ScanService},
     features::music_library::library_state::LibraryStateService,
-    features::music_library::playlists::PlaylistService,
+    features::music_library::playlists::{PlaylistService, managed::ManagedPlaylistControlService},
     features::music_library::queue::RestoreQueueService,
     features::playback::StreamingService,
     features::playback::activity::PlaybackActivityService,
@@ -39,6 +39,7 @@ pub struct AppState {
     library: Arc<LibraryService>,
     completion: Arc<CompletionService>,
     playlists: Arc<PlaylistService>,
+    managed_playlists: Option<Arc<ManagedPlaylistControlService>>,
     queue: Arc<RestoreQueueService>,
     listen: Arc<ListenService>,
     playback_activity: Arc<PlaybackActivityService>,
@@ -119,6 +120,14 @@ impl AppState {
 
     pub fn with_playlists(mut self, playlists: Arc<PlaylistService>) -> Self {
         self.playlists = playlists;
+        self
+    }
+
+    pub fn with_managed_playlists(
+        mut self,
+        managed_playlists: Arc<ManagedPlaylistControlService>,
+    ) -> Self {
+        self.managed_playlists = Some(managed_playlists);
         self
     }
 
@@ -246,6 +255,12 @@ impl AppState {
             Arc::clone(&search),
         ));
         let playlists = Arc::new(PlaylistService::disabled(Arc::clone(&library)));
+        let managed_playlists = database.as_ref().map(|db| {
+            Arc::new(ManagedPlaylistControlService::new(
+                db.pool(),
+                crate::platform::clock::Clock::system(),
+            ))
+        });
         let queue = Arc::new(RestoreQueueService::disabled());
         let listen = Arc::new(ListenService::disabled());
         let playback_activity = Arc::new(PlaybackActivityService::disabled(Arc::clone(&library)));
@@ -257,6 +272,7 @@ impl AppState {
             library,
             completion,
             playlists,
+            managed_playlists,
             queue,
             listen,
             playback_activity,
@@ -302,6 +318,7 @@ impl FromRef<AppState> for crate::features::music_library::api::playlists::Playl
         Self {
             playlists: Arc::clone(&state.playlists),
             library: Arc::clone(&state.library),
+            managed: state.managed_playlists.clone(),
         }
     }
 }

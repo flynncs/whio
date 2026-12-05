@@ -15,7 +15,9 @@ use super::retry::{RetryPolicy, RetryableWorker};
 use crate::{
     app::playlists::PlaylistJobs,
     features::{
-        managed_playlists::{RefreshError, RefreshOutcome, refresh::is_editorial},
+        managed_playlists::{
+            ManagedPlaylistKind, RefreshError, RefreshOutcome, refresh::is_editorial,
+        },
         music_library::{
             domain::PlaylistId, playlists::curators::is_personalized, taste::TasteError,
         },
@@ -27,6 +29,7 @@ pub const PLAYLISTS_QUEUE: &str = "whio.jobs.playlists";
 pub const SCHEDULE_DUE_KIND: &str = "whio.playlists.schedule_due.v1";
 pub const REFRESH_EDITORIAL_KIND: &str = "whio.playlists.refresh_editorial.v1";
 pub const REFRESH_PERSONALIZED_KIND: &str = "whio.playlists.refresh_personalized.v1";
+pub const GENERATE_PROMPT_KIND: &str = "whio.playlists.generate_prompt.v1";
 pub const RECOMPUTE_TASTE_PROFILE_KIND: &str = "whio.playlists.recompute_taste_profile.v1";
 pub const SCHEDULE_DUE_CRON: &str = "*/5 * * * *";
 pub const RECOMPUTE_TASTE_CRON: &str = "0 3 * * *";
@@ -66,6 +69,18 @@ pub struct RefreshPersonalizedV1 {
 impl JobArgs for RefreshPersonalizedV1 {
     fn kind() -> &'static str {
         REFRESH_PERSONALIZED_KIND
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GeneratePromptV1 {
+    pub playlist_id: Uuid,
+}
+
+impl JobArgs for GeneratePromptV1 {
+    fn kind() -> &'static str {
+        GENERATE_PROMPT_KIND
     }
 }
 
@@ -113,6 +128,11 @@ impl Worker for ScheduleDueWorker {
                 enqueue_refresh(&state.pool, id).await.map_err(|error| {
                     tracing::warn!(%error, "a playlist refresh could not be enqueued");
                     JobError::retryable_msg("a playlist refresh could not be enqueued")
+                })?;
+            } else if playlist.kind == ManagedPlaylistKind::Prompt {
+                enqueue_generate_prompt(&state.pool, id).await.map_err(|error| {
+                    tracing::warn!(%error, "a prompt playlist generation could not be enqueued");
+                    JobError::retryable_msg("a prompt playlist generation could not be enqueued")
                 })?;
             } else if is_personalized(playlist.kind) {
                 enqueue_personalized_refresh(&state.pool, id)
@@ -164,6 +184,33 @@ pub async fn enqueue_personalized_refresh(
 pub(crate) fn personalized_refresh_job(
     payload: &RefreshPersonalizedV1,
 ) -> PendingJob<'_, RefreshPersonalizedV1> {
+    PendingJob {
+        queue: PLAYLISTS_QUEUE,
+        payload,
+        priority: PRIORITY,
+        max_attempts: REFRESH_MAX_ATTEMPTS,
+        operation_id: payload.playlist_id,
+        coalesce: true,
+    }
+}
+
+/// Enqueues generation/refresh of a user prompt playlist, coalesced per playlist.
+pub async fn enqueue_generate_prompt(
+    pool: &sqlx::PgPool,
+    playlist_id: Uuid,
+) -> Result<jobs::Enqueued, jobs::JobsError> {
+    jobs::enqueue_coalesced(pool, generate_prompt_job(&GeneratePromptV1 { playlist_id })).await
+}
+
+/// Enqueues generation/refresh of a user prompt playlist within an open transaction.
+pub async fn enqueue_generate_prompt_in_tx(
+    tx: &mut sqlx::PgConnection,
+    playlist_id: Uuid,
+) -> Result<jobs::Enqueued, jobs::JobsError> {
+    jobs::enqueue(tx, generate_prompt_job(&GeneratePromptV1 { playlist_id })).await
+}
+
+pub(crate) fn generate_prompt_job(payload: &GeneratePromptV1) -> PendingJob<'_, GeneratePromptV1> {
     PendingJob {
         queue: PLAYLISTS_QUEUE,
         payload,
@@ -248,6 +295,60 @@ impl Worker for RefreshEditorialWorker {
     }
 }
 
+async fn run_personalized_job(
+    ctx: &JobContext,
+    playlist_id_raw: Uuid,
+    label: &'static str,
+) -> Result<JobResult, JobError> {
+    let state = state(ctx)?;
+    let playlist_id = PlaylistId::from_uuid(playlist_id_raw);
+
+    match state.personalized.refresh(&playlist_id).await {
+        Ok(RefreshOutcome::Refreshed { tracks, status }) => {
+            let latest = state
+                .personalized
+                .playlists()
+                .list_runs(&playlist_id, 1)
+                .await
+                .ok()
+                .and_then(|runs| runs.into_iter().next());
+            tracing::info!(
+                playlist_id = %playlist_id_raw,
+                tracks,
+                status = status.as_str(),
+                llm_model = latest.as_ref().and_then(|r| r.llm_model.as_deref()),
+                llm_tokens_in = latest.as_ref().and_then(|r| r.llm_tokens_in),
+                llm_tokens_out = latest.as_ref().and_then(|r| r.llm_tokens_out),
+                tool_calls_count = latest.as_ref().and_then(|r| r.tool_calls_count),
+                summary = latest
+                    .as_ref()
+                    .and_then(|r| r.summary_json.as_ref())
+                    .map(|v| v.to_string()),
+                "{label} finished"
+            );
+            Ok(JobResult::Completed)
+        }
+        Ok(RefreshOutcome::Skipped(reason)) => {
+            Ok(JobResult::Cancel(format!("refresh skipped: {reason:?}")))
+        }
+        Err(RefreshError::NotFound) => Ok(JobResult::Cancel(
+            "the playlist no longer exists".to_owned(),
+        )),
+        Err(error) if error.is_retryable() => {
+            tracing::warn!(%error, playlist_id = %playlist_id_raw, "{label} will retry");
+            Err(JobError::retryable_msg(
+                "the personalized playlist refresh failed and will retry",
+            ))
+        }
+        Err(error) => {
+            tracing::warn!(%error, playlist_id = %playlist_id_raw, "{label} failed");
+            Err(JobError::terminal(
+                "the personalized playlist refresh failed",
+            ))
+        }
+    }
+}
+
 struct RefreshPersonalizedWorker;
 
 #[async_trait::async_trait]
@@ -263,53 +364,26 @@ impl Worker for RefreshPersonalizedWorker {
                     "personalized playlist refresh payload is not applicable: {error}"
                 ))
             })?;
-        let state = state(ctx)?;
-        let playlist_id = PlaylistId::from_uuid(args.playlist_id);
+        run_personalized_job(ctx, args.playlist_id, "personalized playlist refreshed").await
+    }
+}
 
-        match state.personalized.refresh(&playlist_id).await {
-            Ok(RefreshOutcome::Refreshed { tracks, status }) => {
-                let latest = state
-                    .personalized
-                    .playlists()
-                    .list_runs(&playlist_id, 1)
-                    .await
-                    .ok()
-                    .and_then(|runs| runs.into_iter().next());
-                tracing::info!(
-                    playlist_id = %args.playlist_id,
-                    tracks,
-                    status = status.as_str(),
-                    llm_model = latest.as_ref().and_then(|r| r.llm_model.as_deref()),
-                    llm_tokens_in = latest.as_ref().and_then(|r| r.llm_tokens_in),
-                    llm_tokens_out = latest.as_ref().and_then(|r| r.llm_tokens_out),
-                    tool_calls_count = latest.as_ref().and_then(|r| r.tool_calls_count),
-                    summary = latest
-                        .as_ref()
-                        .and_then(|r| r.summary_json.as_ref())
-                        .map(|v| v.to_string()),
-                    "personalized playlist refreshed"
-                );
-                Ok(JobResult::Completed)
-            }
-            Ok(RefreshOutcome::Skipped(reason)) => {
-                Ok(JobResult::Cancel(format!("refresh skipped: {reason:?}")))
-            }
-            Err(RefreshError::NotFound) => Ok(JobResult::Cancel(
-                "the playlist no longer exists".to_owned(),
-            )),
-            Err(error) if error.is_retryable() => {
-                tracing::warn!(%error, playlist_id = %args.playlist_id, "personalized refresh will retry");
-                Err(JobError::retryable_msg(
-                    "the personalized playlist refresh failed and will retry",
+struct GeneratePromptWorker;
+
+#[async_trait::async_trait]
+impl Worker for GeneratePromptWorker {
+    fn kind(&self) -> &'static str {
+        GENERATE_PROMPT_KIND
+    }
+
+    async fn perform(&self, ctx: &JobContext) -> Result<JobResult, JobError> {
+        let args: GeneratePromptV1 =
+            serde_json::from_value(ctx.job.args.clone()).map_err(|error| {
+                JobError::Terminal(format!(
+                    "prompt playlist generation payload is not applicable: {error}"
                 ))
-            }
-            Err(error) => {
-                tracing::warn!(%error, playlist_id = %args.playlist_id, "personalized refresh failed");
-                Err(JobError::terminal(
-                    "the personalized playlist refresh failed",
-                ))
-            }
-        }
+            })?;
+        run_personalized_job(ctx, args.playlist_id, "prompt playlist generated").await
     }
 }
 
@@ -408,6 +482,7 @@ pub(crate) fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> Cli
             REFRESH_PERSONALIZED_KIND,
             descriptor(REFRESH_PERSONALIZED_KIND),
         )
+        .job_kind_descriptor_kind(GENERATE_PROMPT_KIND, descriptor(GENERATE_PROMPT_KIND))
         .job_kind_descriptor_kind(
             RECOMPUTE_TASTE_PROFILE_KIND,
             descriptor(RECOMPUTE_TASTE_PROFILE_KIND),
@@ -418,6 +493,7 @@ pub(crate) fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> Cli
             RefreshPersonalizedWorker,
             retry_policy,
         ))
+        .register_worker(RetryableWorker::new(GeneratePromptWorker, retry_policy))
         .register_worker(RetryableWorker::new(
             RecomputeTasteProfileWorker,
             retry_policy,
@@ -490,6 +566,22 @@ mod tests {
             playlist_id: Uuid::now_v7(),
         };
         let job = personalized_refresh_job(&payload);
+
+        assert!(job.coalesce);
+        assert_eq!(job.queue, PLAYLISTS_QUEUE);
+        assert_eq!(job.operation_id, payload.playlist_id);
+        assert_eq!(
+            serde_json::to_value(&payload).unwrap(),
+            serde_json::json!({"playlist_id": payload.playlist_id})
+        );
+    }
+
+    #[test]
+    fn prompt_generation_jobs_coalesce_per_playlist() {
+        let payload = GeneratePromptV1 {
+            playlist_id: Uuid::now_v7(),
+        };
+        let job = generate_prompt_job(&payload);
 
         assert!(job.coalesce);
         assert_eq!(job.queue, PLAYLISTS_QUEUE);

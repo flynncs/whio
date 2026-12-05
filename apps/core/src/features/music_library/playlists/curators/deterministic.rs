@@ -25,7 +25,9 @@ use crate::{
             studio_match::{normalize_name, normalize_title},
         },
         music_library::{
-            catalogue::{CatalogueCandidate, CatalogueProvider},
+            catalogue::{
+                CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery,
+            },
             domain::{
                 CommentPatch, LOCAL_PROVIDER_ID, PlaylistId, SourceIdentity, TrackId,
                 YOUTUBE_MUSIC_PROVIDER_ID,
@@ -41,7 +43,7 @@ use crate::{
                 },
                 radio::{RadioConfig, RadioExclusions, RadioSeed, expand_watch_radio},
                 templates::{DaylistContext, daylist_slot_from_local, deterministic_daylist_copy},
-                tools::PostgresPlaylistToolBackend,
+                tools::{PlaylistToolBackend, PostgresPlaylistToolBackend},
             },
             taste::{TasteCluster, TasteProfileService, UserTasteProfile},
         },
@@ -66,6 +68,7 @@ pub fn is_personalized(kind: ManagedPlaylistKind) -> bool {
             | ManagedPlaylistKind::Algotorial
             | ManagedPlaylistKind::DailyMix
             | ManagedPlaylistKind::Daylist
+            | ManagedPlaylistKind::Prompt
     )
 }
 
@@ -488,7 +491,8 @@ impl PersonalizedRefresher {
             ManagedPlaylistKind::DiscoverWeekly
             | ManagedPlaylistKind::Algotorial
             | ManagedPlaylistKind::DailyMix
-            | ManagedPlaylistKind::Daylist => {
+            | ManagedPlaylistKind::Daylist
+            | ManagedPlaylistKind::Prompt => {
                 if self.llm.is_some() {
                     RefreshStrategy::LlmCurated
                 } else {
@@ -522,7 +526,8 @@ impl PersonalizedRefresher {
             ManagedPlaylistKind::DiscoverWeekly
             | ManagedPlaylistKind::Algotorial
             | ManagedPlaylistKind::DailyMix
-            | ManagedPlaylistKind::Daylist => {
+            | ManagedPlaylistKind::Daylist
+            | ManagedPlaylistKind::Prompt => {
                 if let Some(llm) = &self.llm {
                     self.build_with_llm_and_fallback(&playlist, Arc::clone(llm), &context)
                         .await
@@ -664,6 +669,7 @@ impl PersonalizedRefresher {
             }
             ManagedPlaylistKind::DailyMix => self.build_daily_mix(playlist, context).await,
             ManagedPlaylistKind::Daylist => self.build_daylist(playlist, context).await,
+            ManagedPlaylistKind::Prompt => self.build_prompt(playlist, context).await,
             _ => Err(RefreshError::Failed(format!(
                 "unsupported deterministic kind {}",
                 playlist.kind.as_str()
@@ -870,6 +876,28 @@ impl PersonalizedRefresher {
                     primary_artist: c.primary_artist,
                     familiar: c.familiar,
                 });
+            }
+        } else if playlist.kind == ManagedPlaylistKind::Prompt {
+            let prompt_text = prompt.clone().unwrap_or_else(|| playlist.name.clone());
+            if let Ok(pool) = self
+                .load_prompt_pool(user_id, &prompt_text, profile.as_ref(), context)
+                .await
+            {
+                for c in pool.into_iter().take(40) {
+                    if let CuratedSlot::Provider(cand) = &c.slot
+                        && let Some(ext) = &c.external_id
+                    {
+                        provider_lookup.insert(ext.clone(), cand.as_ref().clone());
+                    }
+                    initial_crate.push(CuratedCandidateRef {
+                        handle: String::new(),
+                        track_id: c.track_id,
+                        external_id: c.external_id,
+                        title: c.title,
+                        primary_artist: c.primary_artist,
+                        familiar: c.familiar,
+                    });
+                }
             }
         }
 
@@ -1585,6 +1613,184 @@ impl PersonalizedRefresher {
         Ok(BuiltPlaylist {
             name: Some(title),
             comment: CommentPatch::Set(Some(comment)),
+            tracks,
+            artwork_url: None,
+            summary,
+            status: RefreshRunStatus::Succeeded,
+            strategy: RefreshStrategy::AlgotorialDeterministic,
+            metrics: None,
+        })
+    }
+
+    async fn load_prompt_pool(
+        &self,
+        user_id: Uuid,
+        prompt: &str,
+        profile: Option<&UserTasteProfile>,
+        context: &RequestContext,
+    ) -> Result<Vec<DailyMixCandidate>, RefreshError> {
+        let backend = PostgresPlaylistToolBackend::new(self.pool.clone());
+        let mut pool = Vec::new();
+        let mut seen_ids = HashSet::new();
+
+        for term in prompt
+            .split(|c: char| !c.is_alphanumeric())
+            .map(str::trim)
+            .filter(|w| w.len() >= 3)
+            .take(5)
+        {
+            if let Ok(hits) = backend
+                .search_local_library(user_id, Some(term), None, Some(term), 15)
+                .await
+            {
+                for item in hits {
+                    if seen_ids.insert(*item.track_id.as_uuid()) {
+                        pool.push(DailyMixCandidate {
+                            slot: CuratedSlot::Library(item.track_id.clone()),
+                            track_id: Some(item.track_id),
+                            external_id: None,
+                            title: item.title,
+                            primary_artist: item.primary_artist,
+                            familiar: item.familiar,
+                            score: 8.0 + if item.owned { 1.0 } else { 0.0 },
+                        });
+                    }
+                }
+            }
+        }
+
+        if let Some(songs) = &self.songs
+            && let Ok(query) = SearchQuery::new(prompt.to_owned())
+            && let Ok(limit) = SearchLimit::new(20)
+            && let Ok(candidates) = songs
+                .search_tracks(&CatalogueSearch::new(query, limit), context)
+                .await
+        {
+            for cand in candidates {
+                let ext = cand.source().external_id().to_owned();
+                let title = cand.title().to_owned();
+                let primary_artist = cand
+                    .artists()
+                    .first()
+                    .map(|a| a.name().to_owned())
+                    .unwrap_or_default();
+                pool.push(DailyMixCandidate {
+                    slot: CuratedSlot::Provider(Box::new(cand)),
+                    track_id: None,
+                    external_id: Some(ext),
+                    title,
+                    primary_artist,
+                    familiar: false,
+                    score: 6.0,
+                });
+            }
+        }
+
+        if let Some(p) = profile {
+            for t in p
+                .short_term
+                .top_tracks
+                .iter()
+                .chain(p.long_term.top_tracks.iter())
+            {
+                if seen_ids.insert(t.track_id) {
+                    let tid = TrackId::from_uuid(t.track_id);
+                    pool.push(DailyMixCandidate {
+                        slot: CuratedSlot::Library(tid.clone()),
+                        track_id: Some(tid),
+                        external_id: None,
+                        title: t.title.clone(),
+                        primary_artist: t.primary_artist.clone(),
+                        familiar: t.qualified_plays > 0 || t.starred,
+                        score: 2.0 + t.score * 0.1,
+                    });
+                }
+            }
+        }
+
+        if pool.len() < 10
+            && let Ok(extra) = backend
+                .search_local_library(user_id, None, None, None, 35)
+                .await
+        {
+            for item in extra {
+                if seen_ids.insert(*item.track_id.as_uuid()) {
+                    pool.push(DailyMixCandidate {
+                        slot: CuratedSlot::Library(item.track_id.clone()),
+                        track_id: Some(item.track_id),
+                        external_id: None,
+                        title: item.title,
+                        primary_artist: item.primary_artist,
+                        familiar: item.familiar,
+                        score: 1.0,
+                    });
+                }
+            }
+        }
+
+        Ok(pool)
+    }
+
+    async fn build_prompt(
+        &self,
+        playlist: &ManagedPlaylist,
+        context: &RequestContext,
+    ) -> Result<BuiltPlaylist, RefreshError> {
+        let user_id = playlist.owner_id;
+        let target_tracks = spec_max_tracks(&playlist.source_spec);
+        let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
+        let prompt = playlist
+            .source_spec
+            .get("prompt")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&playlist.name);
+
+        let profile = match self.taste.get_profile(user_id).await {
+            Ok(Some(p)) => Some(p),
+            Ok(None) => self.taste.recompute_for_user(user_id).await.ok(),
+            Err(_) => None,
+        };
+
+        let mut pool = self
+            .load_prompt_pool(user_id, prompt, profile.as_ref(), context)
+            .await?;
+        pool.sort_by(|a, b| b.score.total_cmp(&a.score));
+
+        let qc: Vec<QualityCandidate<DailyMixCandidate>> = pool
+            .into_iter()
+            .map(|c| QualityCandidate {
+                track_id: c.track_id.clone(),
+                external_id: c.external_id.clone(),
+                title: c.title.clone(),
+                primary_artist: c.primary_artist.clone(),
+                familiar: c.familiar,
+                pinned: false,
+                payload: c,
+            })
+            .collect();
+
+        let cfg = QualityGateConfig {
+            target_tracks,
+            min_tracks,
+            max_per_artist: 2,
+            no_back_to_back_artist: true,
+            familiarity_ratio: None,
+        };
+        let gated = apply_quality_gates(qc, &cfg)
+            .map_err(|error| RefreshError::Failed(error.to_string()))?;
+
+        let slots: Vec<CuratedSlot> = gated.items.into_iter().map(|i| i.payload.slot).collect();
+        let tracks = self.materialize_slots(slots).await?;
+
+        let summary = json!({
+            "kind": "prompt",
+            "prompt": prompt,
+            "tracks": tracks.len(),
+        });
+
+        Ok(BuiltPlaylist {
+            name: None,
+            comment: CommentPatch::Keep,
             tracks,
             artwork_url: None,
             summary,

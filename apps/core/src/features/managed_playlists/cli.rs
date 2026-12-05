@@ -1,9 +1,29 @@
 //! `whio-cli playlists ...`: provision the starter catalog, refresh managed
 //! playlists now, and show a playlist's refresh runs.
 
-use chrono::{TimeDelta, Utc};
+use std::time::Duration;
 
-use crate::features::music_library::domain::PlaylistId;
+use chrono::{TimeDelta, Utc};
+use sqlx::PgPool;
+
+use crate::{
+    features::music_library::{
+        LibraryWiring, W4Dependencies,
+        catalogue::DedupMode,
+        construct,
+        domain::PlaylistId,
+        playlists::{
+            PlaylistError,
+            curators::{PersonalizedRefresher, is_personalized},
+            managed::{
+                DiscoverFilter, GeneratePromptInput, ManagedControlError,
+                ManagedPlaylistControlService,
+            },
+        },
+        taste::{TasteError, TasteProfileService},
+    },
+    platform::clock::Clock,
+};
 
 use super::{
     EditorialRefresher, ManagedPlaylistError, ManagedPlaylistService, RefreshError, RefreshOutcome,
@@ -52,6 +72,7 @@ pub async fn provision_starter(
 /// playlist is attempted; the error is the last one, after all have run.
 pub async fn refresh(
     refresher: &EditorialRefresher,
+    personalized: Option<&PersonalizedRefresher>,
     target: RefreshTarget,
 ) -> Result<(), RefreshError> {
     let ids = match target {
@@ -61,14 +82,29 @@ pub async fn refresh(
             .list_due_at(Utc::now() + TimeDelta::days(36_500), REFRESH_ALL_LIMIT)
             .await?
             .into_iter()
-            .filter(|playlist| is_editorial(playlist.kind))
+            .filter(|playlist| {
+                is_editorial(playlist.kind)
+                    || (personalized.is_some() && is_personalized(playlist.kind))
+            })
             .map(|playlist| playlist.playlist_id)
             .collect(),
     };
 
     let mut failure = None;
     for id in ids {
-        match refresher.refresh(&id).await {
+        let managed = refresher.playlists().find(&id).await?;
+        let use_personalized = managed.as_ref().is_some_and(|p| is_personalized(p.kind));
+        let result = if use_personalized {
+            match personalized {
+                Some(p) => p.refresh(&id).await,
+                None => Err(RefreshError::Failed(
+                    "personalized refresher is not configured".to_owned(),
+                )),
+            }
+        } else {
+            refresher.refresh(&id).await
+        };
+        match result {
             Ok(RefreshOutcome::Refreshed { tracks, status }) => {
                 println!("{id}\t{}\t{tracks} tracks", status.as_str());
             }
@@ -80,6 +116,140 @@ pub async fn refresh(
         }
     }
     failure.map_or(Ok(()), Err)
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum PlaylistControlCliError {
+    #[error(transparent)]
+    Taste(#[from] TasteError),
+
+    #[error(transparent)]
+    Control(#[from] ManagedControlError),
+
+    #[error(transparent)]
+    Playlist(#[from] PlaylistError),
+
+    #[error("playlist `{0}` was not found")]
+    NotFound(String),
+}
+
+pub async fn discover(
+    pool: &PgPool,
+    user: &str,
+    query: Option<&str>,
+) -> Result<(), PlaylistControlCliError> {
+    let user_id = TasteProfileService::from_pool(pool.clone(), Clock::system())
+        .resolve_user_id(user)
+        .await?;
+    let svc = ManagedPlaylistControlService::new(pool.clone(), Clock::system());
+    let (items, total) = svc
+        .discover(
+            user_id,
+            &DiscoverFilter {
+                query: query.map(str::to_owned),
+                kind: None,
+                subscribed: None,
+                limit: 50,
+                offset: 0,
+            },
+        )
+        .await?;
+    println!("total={total}");
+    for item in items {
+        println!(
+            "{}\t{}\t{}\ttracks={}\tsubscribed={}",
+            item.playlist_id,
+            item.kind.as_str(),
+            item.name,
+            item.entry_count,
+            item.subscribed
+        );
+    }
+    Ok(())
+}
+
+pub async fn generate(
+    pool: &PgPool,
+    user: &str,
+    prompt: &str,
+    name: Option<&str>,
+    cadence_seconds: Option<u64>,
+) -> Result<(), PlaylistControlCliError> {
+    let user_id = TasteProfileService::from_pool(pool.clone(), Clock::system())
+        .resolve_user_id(user)
+        .await?;
+    let svc = ManagedPlaylistControlService::new(pool.clone(), Clock::system());
+    let created = svc
+        .generate_prompt_playlist(
+            user_id,
+            GeneratePromptInput {
+                prompt: prompt.to_owned(),
+                name: name.map(str::to_owned),
+                cadence_seconds,
+                max_tracks: None,
+            },
+        )
+        .await?;
+    println!(
+        "{}\t{}\tcadence={}s\tqueued",
+        created.playlist_id, created.name, created.cadence_seconds
+    );
+    Ok(())
+}
+
+pub async fn fork(
+    pool: &PgPool,
+    user: &str,
+    source_id: &PlaylistId,
+    name: Option<&str>,
+) -> Result<(), PlaylistControlCliError> {
+    let user_id = TasteProfileService::from_pool(pool.clone(), Clock::system())
+        .resolve_user_id(user)
+        .await?;
+    let music = construct(LibraryWiring {
+        pool: pool.clone(),
+        providers: Vec::new(),
+        enabled_providers: Vec::new(),
+        dedup_mode: DedupMode::Off,
+        search_response_budget: Duration::from_secs(2),
+        media_roots: Vec::new(),
+        artwork_host_suffixes: Vec::new(),
+        w4: W4Dependencies {
+            metadata: None,
+            artwork_cache: None,
+            delivery: None,
+        },
+    });
+    let detail = music
+        .playlists
+        .fork(user_id, source_id, name)
+        .await?
+        .ok_or_else(|| PlaylistControlCliError::NotFound(source_id.to_string()))?;
+    println!(
+        "{}\t{}\ttracks={}\teditable={}",
+        detail.playlist.id(),
+        detail.playlist.name(),
+        detail.entries.len(),
+        detail.editable
+    );
+    Ok(())
+}
+
+pub async fn subscribe(
+    pool: &PgPool,
+    user: &str,
+    playlist_id: &PlaylistId,
+    subscribed: bool,
+) -> Result<(), PlaylistControlCliError> {
+    let user_id = TasteProfileService::from_pool(pool.clone(), Clock::system())
+        .resolve_user_id(user)
+        .await?;
+    let svc = ManagedPlaylistControlService::new(pool.clone(), Clock::system());
+    let updated = svc
+        .set_subscription(user_id, playlist_id, subscribed)
+        .await?;
+    println!("{playlist_id}\tsubscribed={updated}");
+    Ok(())
 }
 
 pub async fn runs(

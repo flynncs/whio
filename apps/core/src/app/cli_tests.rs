@@ -69,3 +69,78 @@ fn parse_taste_supports_recompute_show_and_import_history() {
         Err(CliError::Usage(_))
     ));
 }
+
+#[test]
+fn parse_playlists_supports_generate_fork_discover_and_subscriptions() {
+    let pid = Uuid::now_v7().to_string();
+    assert!(matches!(
+        parse_playlists(
+            &mut [
+                "generate".to_owned(),
+                "flynn".to_owned(),
+                "90s boom bap gym session".to_owned(),
+                "--name".to_owned(),
+                "Gym Boom Bap".to_owned(),
+                "--cadence".to_owned(),
+                "86400".to_owned(),
+            ]
+            .into_iter()
+        ),
+        Ok(Operation::PlaylistsGenerate { .. })
+    ));
+    assert!(matches!(
+        parse_playlists(
+            &mut [
+                "fork".to_owned(),
+                "flynn".to_owned(),
+                pid.clone(),
+                "My Copy".to_owned()
+            ]
+            .into_iter()
+        ),
+        Ok(Operation::PlaylistsFork { .. })
+    ));
+    assert!(matches!(
+        parse_playlists(
+            &mut ["discover".to_owned(), "flynn".to_owned(), "gym".to_owned()].into_iter()
+        ),
+        Ok(Operation::PlaylistsDiscover { .. })
+    ));
+    assert!(matches!(
+        parse_playlists(&mut ["subscribe".to_owned(), "flynn".to_owned(), pid.clone()].into_iter()),
+        Ok(Operation::PlaylistsSubscribe {
+            subscribed: true,
+            ..
+        })
+    ));
+    assert!(matches!(
+        parse_playlists(&mut ["unsubscribe".to_owned(), "flynn".to_owned(), pid].into_iter()),
+        Ok(Operation::PlaylistsSubscribe {
+            subscribed: false,
+            ..
+        })
+    ));
+    assert!(matches!(
+        parse_playlists(
+            &mut [
+                "generate".to_owned(),
+                "flynn".to_owned(),
+                "x".to_owned(),
+                "--bad".to_owned()
+            ]
+            .into_iter()
+        ),
+        Err(CliError::Usage(_))
+    ));
+    assert!(matches!(
+        parse_playlists(
+            &mut [
+                "fork".to_owned(),
+                "flynn".to_owned(),
+                "not-a-uuid".to_owned()
+            ]
+            .into_iter()
+        ),
+        Err(CliError::Usage(_))
+    ));
+}
