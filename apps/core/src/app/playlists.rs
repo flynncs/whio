@@ -12,7 +12,10 @@ use crate::{
             EditorialRefresher, ManagedPlaylistService, PostgresManagedPlaylistStore,
             PostgresRecordingLookup,
         },
-        music_library::catalogue::{CatalogueMaterializer, CatalogueProvider},
+        music_library::{
+            catalogue::{CatalogueMaterializer, CatalogueProvider},
+            taste::TasteProfileService,
+        },
     },
     integrations::ytm::{
         catalogue::YtmCatalogue,
@@ -21,10 +24,15 @@ use crate::{
     platform::clock::Clock,
 };
 
-/// What the playlist jobs need: the refresher and the pool they enqueue on.
+/// What the playlist jobs need: the refresher, the taste service, and the pool they enqueue on.
 pub(crate) struct PlaylistJobs {
     pub(crate) refresher: Arc<EditorialRefresher>,
+    pub(crate) taste: Arc<TasteProfileService>,
     pub(crate) pool: PgPool,
+}
+
+pub(crate) fn taste_service(pool: PgPool) -> Arc<TasteProfileService> {
+    Arc::new(TasteProfileService::from_pool(pool, Clock::system()))
 }
 
 pub(crate) fn service(pool: PgPool) -> Arc<ManagedPlaylistService> {

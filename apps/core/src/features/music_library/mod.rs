@@ -33,6 +33,7 @@ pub mod maintenance;
 pub mod playlists;
 pub mod providers;
 pub mod queue;
+pub mod taste;
 
 pub(crate) use storage::maintenance;
 pub mod sources;

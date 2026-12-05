@@ -662,7 +662,7 @@ pub(crate) async fn scrobble(
             PlaybackRate::default(),
             entry.listened_at,
         )
-        .with_ignored_scrobble(true);
+        .with_now_playing_only();
 
         activity.report(&report).await.map_err(reporting_failure)?;
     }

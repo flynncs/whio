@@ -16,7 +16,7 @@ use crate::features::music_library::{
 };
 
 use crate::features::playback::domain::{
-    ActivitySession, PlaybackClient, PlaybackReport, PlaybackState,
+    ActivitySession, PlaybackClient, PlaybackReport, PlaybackState, ScrobbleMode,
 };
 
 use super::{MAX_LIVE_SESSIONS_PER_PRINCIPAL, QUALIFICATION_LIMIT_MS, SESSION_IDLE_TTL_MS};
@@ -84,13 +84,19 @@ impl PlaybackActivityService {
         let threshold = qualification_threshold(track.duration_ms());
         let key = (report.principal(), report.client().clone());
 
-        let (snapshot, submission) = {
+        let (snapshot, skip_submission, submission) = {
             let mut sessions = self.sessions.lock();
             sessions.expire(report.listen_at());
 
-            let session = sessions.session_for(report)?;
-            let qualified = !report.ignore_scrobble() && session.listened_ms() >= threshold;
-            let submitting = qualified && !session.submitted();
+            let (session, skip_submission) = sessions.session_for(report, threshold)?;
+            let is_standard = report.scrobble_mode() == ScrobbleMode::Standard;
+            let qualified = is_standard && session.listened_ms() >= threshold;
+            let early_stop_skip = report.state() == PlaybackState::Stopped
+                && is_standard
+                && !qualified
+                && !session.submitted()
+                && session.listened_ms() > 0;
+            let submitting = (qualified || early_stop_skip) && !session.submitted();
 
             if submitting {
                 session.mark_submitted();
@@ -113,8 +119,15 @@ impl PlaybackActivityService {
 
             let snapshot = session.clone();
 
-            (snapshot, submission)
+            (snapshot, skip_submission, submission)
         };
+
+        if let Some(skip) = skip_submission {
+            self.listens
+                .submit_listen(&skip)
+                .await
+                .map_err(ActivityError::Submission)?;
+        }
 
         let Some(submission) = submission else {
             self.sessions.lock().close_stopped(&key);
@@ -169,7 +182,10 @@ impl PlaybackActivityService {
         );
 
         match self.listens.submit_listen(&submission).await {
-            Ok(outcome) => Ok(outcome),
+            Ok(outcome) => {
+                self.sessions.lock().mark_scrobbled(principal, track_id);
+                Ok(outcome)
+            }
             Err(ListenError::UnknownTrack) => Err(ActivityError::UnknownTrack),
             Err(error) => Err(ActivityError::Submission(error)),
         }
@@ -185,7 +201,8 @@ impl LiveSessions {
     fn session_for(
         &mut self,
         report: &PlaybackReport,
-    ) -> Result<&mut ActivitySession, ActivityError> {
+        threshold: u64,
+    ) -> Result<(&mut ActivitySession, Option<ListenSubmission>), ActivityError> {
         let key = (report.principal(), report.client().clone());
         let continuing = self.entries.get(&key).is_some_and(|session| {
             session.track_id() == report.track_id() && report.state() != PlaybackState::Starting
@@ -202,16 +219,35 @@ impl LiveSessions {
                         report.state(),
                         report.position_ms(),
                         report.playback_rate(),
+                        report.scrobble_mode(),
                         report.listen_at(),
                     );
+                    Ok((occupied.into_mut(), None))
                 } else {
-                    occupied.insert(ActivitySession::start(report, session_identity()?));
+                    let skip = replaced_skip_submission(occupied.get(), report);
+                    occupied.insert(ActivitySession::start(
+                        report,
+                        session_identity()?,
+                        threshold,
+                    ));
+                    Ok((occupied.into_mut(), skip))
                 }
-
-                Ok(occupied.into_mut())
             }
-            Entry::Vacant(vacant) => {
-                Ok(vacant.insert(ActivitySession::start(report, session_identity()?)))
+            Entry::Vacant(vacant) => Ok((
+                vacant.insert(ActivitySession::start(
+                    report,
+                    session_identity()?,
+                    threshold,
+                )),
+                None,
+            )),
+        }
+    }
+
+    fn mark_scrobbled(&mut self, principal: Uuid, track_id: &TrackId) {
+        for ((session_principal, _), session) in &mut self.entries {
+            if *session_principal == principal && session.track_id() == track_id {
+                session.mark_already_submitted();
             }
         }
     }
@@ -279,6 +315,41 @@ impl LiveSessions {
             session.principal() == principal && session.state() != PlaybackState::Stopped
         })
     }
+}
+
+fn replaced_skip_submission(
+    prev: &ActivitySession,
+    report: &PlaybackReport,
+) -> Option<ListenSubmission> {
+    if prev.track_id() == report.track_id()
+        || prev.submitted()
+        || prev.scrobble_mode() == ScrobbleMode::Ignored
+    {
+        return None;
+    }
+
+    let effective_listened_ms = prev.effective_listened_ms(report.listen_at());
+    if effective_listened_ms == 0 || effective_listened_ms >= prev.qualification_threshold_ms() {
+        return None;
+    }
+
+    let origin = match prev.scrobble_mode() {
+        ScrobbleMode::NowPlayingOnly => ListenOrigin::SubsonicScrobble,
+        ScrobbleMode::Standard | ScrobbleMode::Ignored => ListenOrigin::ReportPlayback,
+    };
+
+    Some(ListenSubmission::new(
+        report.principal(),
+        origin,
+        prev.track_id().clone(),
+        report.listen_at(),
+        Some(prev.session_id().clone()),
+        Some(ListenExtent::new(
+            prev.start_position_ms(),
+            effective_listened_ms,
+            false,
+        )),
+    ))
 }
 
 fn qualification_threshold(duration_ms: Option<u64>) -> u64 {

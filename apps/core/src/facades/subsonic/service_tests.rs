@@ -2135,7 +2135,16 @@ async fn a_report_sequence_below_the_threshold_is_present_and_uncounted(pool: sq
     .await
     .unwrap();
 
-    assert!(recorded_listens(&fixture.pool).await.is_empty());
+    assert_eq!(
+        recorded_listens(&fixture.pool).await,
+        [(
+            "report_playback".to_owned(),
+            Some(600),
+            Some(0),
+            Some(false)
+        )],
+        "an early stop records an unqualified skip without counting a play"
+    );
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 0);
     assert!(
         fixture.activity.now_playing(user, at(600)).is_empty(),

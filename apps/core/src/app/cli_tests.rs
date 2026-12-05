@@ -42,3 +42,30 @@ fn an_unknown_prune_flag_is_rejected() {
     let result = parse_prune_provider_duplicates(&mut ["--wrong".to_owned()].into_iter());
     assert!(matches!(result, Err(CliError::Usage(_))));
 }
+
+#[test]
+fn parse_taste_supports_recompute_show_and_import_history() {
+    assert!(matches!(
+        parse_taste(&mut ["recompute".to_owned(), "flynn".to_owned()].into_iter()),
+        Ok(Operation::TasteRecompute { .. })
+    ));
+    assert!(matches!(
+        parse_taste(&mut ["show".to_owned(), "flynn".to_owned()].into_iter()),
+        Ok(Operation::TasteShow { .. })
+    ));
+    assert!(matches!(
+        parse_taste(
+            &mut [
+                "import-history".to_owned(),
+                "flynn".to_owned(),
+                "history.json".to_owned()
+            ]
+            .into_iter()
+        ),
+        Ok(Operation::TasteImportHistory { .. })
+    ));
+    assert!(matches!(
+        parse_taste(&mut ["unknown".to_owned()].into_iter()),
+        Err(CliError::Usage(_))
+    ));
+}

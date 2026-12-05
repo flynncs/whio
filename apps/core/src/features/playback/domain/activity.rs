@@ -69,6 +69,14 @@ pub enum PlaybackState {
     Stopped,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScrobbleMode {
+    #[default]
+    Standard,
+    NowPlayingOnly,
+    Ignored,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlaybackReport {
     principal: Uuid,
@@ -78,7 +86,7 @@ pub struct PlaybackReport {
     position_ms: u64,
     playback_rate: PlaybackRate,
     listen_at: DateTime<Utc>,
-    ignore_scrobble: bool,
+    scrobble_mode: ScrobbleMode,
 }
 
 impl PlaybackReport {
@@ -99,12 +107,21 @@ impl PlaybackReport {
             position_ms,
             playback_rate,
             listen_at,
-            ignore_scrobble: false,
+            scrobble_mode: ScrobbleMode::Standard,
         }
     }
 
     pub fn with_ignored_scrobble(mut self, ignore_scrobble: bool) -> Self {
-        self.ignore_scrobble = ignore_scrobble;
+        self.scrobble_mode = if ignore_scrobble {
+            ScrobbleMode::Ignored
+        } else {
+            ScrobbleMode::Standard
+        };
+        self
+    }
+
+    pub fn with_now_playing_only(mut self) -> Self {
+        self.scrobble_mode = ScrobbleMode::NowPlayingOnly;
         self
     }
 
@@ -137,7 +154,11 @@ impl PlaybackReport {
     }
 
     pub fn ignore_scrobble(&self) -> bool {
-        self.ignore_scrobble
+        self.scrobble_mode != ScrobbleMode::Standard
+    }
+
+    pub fn scrobble_mode(&self) -> ScrobbleMode {
+        self.scrobble_mode
     }
 }
 
@@ -152,6 +173,8 @@ pub struct ActivitySession {
     start_position_ms: u64,
     playback_rate: PlaybackRate,
     listened_ms: u64,
+    qualification_threshold_ms: u64,
+    scrobble_mode: ScrobbleMode,
     started_at: DateTime<Utc>,
     last_event_at: DateTime<Utc>,
     submitted: bool,
@@ -159,7 +182,11 @@ pub struct ActivitySession {
 }
 
 impl ActivitySession {
-    pub(crate) fn start(report: &PlaybackReport, session_id: ListenSessionId) -> Self {
+    pub(crate) fn start(
+        report: &PlaybackReport,
+        session_id: ListenSessionId,
+        qualification_threshold_ms: u64,
+    ) -> Self {
         Self {
             principal: report.principal(),
             client: report.client().clone(),
@@ -170,6 +197,8 @@ impl ActivitySession {
             start_position_ms: report.position_ms(),
             playback_rate: report.playback_rate(),
             listened_ms: 0,
+            qualification_threshold_ms,
+            scrobble_mode: report.scrobble_mode(),
             started_at: report.listen_at(),
             last_event_at: report.listen_at(),
             submitted: false,
@@ -211,6 +240,25 @@ impl ActivitySession {
 
     pub fn listened_ms(&self) -> u64 {
         self.listened_ms
+    }
+
+    pub fn qualification_threshold_ms(&self) -> u64 {
+        self.qualification_threshold_ms
+    }
+
+    pub fn scrobble_mode(&self) -> ScrobbleMode {
+        self.scrobble_mode
+    }
+
+    pub(crate) fn effective_listened_ms(&self, at: DateTime<Utc>) -> u64 {
+        if self.state == PlaybackState::Playing {
+            self.listened_ms.saturating_add(played_ms(
+                elapsed_ms(self.last_event_at, at),
+                self.playback_rate,
+            ))
+        } else {
+            self.listened_ms
+        }
     }
 
     pub fn started_at(&self) -> DateTime<Utc> {
@@ -259,6 +307,7 @@ impl ActivitySession {
         state: PlaybackState,
         position_ms: u64,
         playback_rate: PlaybackRate,
+        scrobble_mode: ScrobbleMode,
         at: DateTime<Utc>,
     ) {
         if self.state == PlaybackState::Playing {
@@ -271,6 +320,7 @@ impl ActivitySession {
         self.state = state;
         self.position_ms = position_ms;
         self.playback_rate = playback_rate;
+        self.scrobble_mode = scrobble_mode;
 
         if at > self.last_event_at {
             self.last_event_at = at;
@@ -280,6 +330,10 @@ impl ActivitySession {
     pub(crate) fn mark_submitted(&mut self) {
         self.submitted = true;
         self.submitting = true;
+    }
+
+    pub(crate) fn mark_already_submitted(&mut self) {
+        self.submitted = true;
     }
 
     pub(crate) fn finish_submission(&mut self) {

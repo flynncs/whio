@@ -4,7 +4,9 @@ use crate::{
     app::database::Database,
     features::identity::{api::cli as identity_cli, provisioning, secrets::CredentialKey},
     features::managed_playlists::cli as playlists_cli,
-    features::music_library::{api::cli as music_cli, maintenance::MaintenanceError},
+    features::music_library::{
+        api::cli as music_cli, maintenance::MaintenanceError, taste as taste_cli,
+    },
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -48,6 +50,9 @@ pub enum CliError {
 
     #[error(transparent)]
     PlaylistRefresh(#[from] crate::features::managed_playlists::RefreshError),
+
+    #[error(transparent)]
+    Taste(#[from] taste_cli::TasteError),
 }
 
 impl From<crate::platform::config::ConfigError> for CliError {
@@ -152,6 +157,7 @@ pub async fn run() -> Result<(), CliError> {
             Operation::Retention { evict }
         }
         "playlists" => parse_playlists(&mut args)?,
+        "taste" => parse_taste(&mut args)?,
         _ => {
             return Err(CliError::Usage(format!(
                 "unknown command `{command}` (try --help)"
@@ -259,6 +265,11 @@ pub async fn run() -> Result<(), CliError> {
             )
             .await?
         }
+        Operation::TasteRecompute { user } => taste_cli::recompute(&database.pool(), &user).await?,
+        Operation::TasteShow { user } => taste_cli::show(&database.pool(), &user).await?,
+        Operation::TasteImportHistory { user, file } => {
+            taste_cli::import_history(&database.pool(), &user, &file).await?
+        }
     }
 
     Ok(())
@@ -311,6 +322,48 @@ enum Operation {
         playlist_id: crate::features::music_library::domain::PlaylistId,
         limit: u32,
     },
+    TasteRecompute {
+        user: String,
+    },
+    TasteShow {
+        user: String,
+    },
+    TasteImportHistory {
+        user: String,
+        file: std::path::PathBuf,
+    },
+}
+
+fn parse_taste(args: &mut impl Iterator<Item = String>) -> Result<Operation, CliError> {
+    let subcommand = required_arg(args, "taste requires recompute, show or import-history")?;
+    let operation = match subcommand.as_str() {
+        "recompute" => {
+            let user = required_arg(args, "taste recompute requires a user (id or username)")?;
+            Operation::TasteRecompute { user }
+        }
+        "show" => {
+            let user = required_arg(args, "taste show requires a user (id or username)")?;
+            Operation::TasteShow { user }
+        }
+        "import-history" => {
+            let user = required_arg(
+                args,
+                "taste import-history requires a user (id or username)",
+            )?;
+            let file = required_arg(args, "taste import-history requires a JSON file path")?;
+            Operation::TasteImportHistory {
+                user,
+                file: std::path::PathBuf::from(file),
+            }
+        }
+        other => {
+            return Err(CliError::Usage(format!(
+                "unknown taste command `{other}` (try recompute, show or import-history)"
+            )));
+        }
+    };
+    ensure_no_extra_args(args)?;
+    Ok(operation)
 }
 
 fn parse_playlists(args: &mut impl Iterator<Item = String>) -> Result<Operation, CliError> {
@@ -444,7 +497,10 @@ fn print_help() {
          \\twhio-cli [--database-url <url>] prune-provider-duplicates [--apply]\n\
          \\twhio-cli [--database-url <url>] playlists provision-starter\n\
          \\twhio-cli [--database-url <url>] playlists refresh <playlist-id|all>\n\
-         \\twhio-cli [--database-url <url>] playlists runs <playlist-id> [limit]\n\n\
+         \twhio-cli [--database-url <url>] playlists runs <playlist-id> [limit]\n\
+         \twhio-cli [--database-url <url>] taste recompute <user>\n\
+         \twhio-cli [--database-url <url>] taste show <user>\n\
+         \twhio-cli [--database-url <url>] taste import-history <user> <file>\n\n\
          Configuration (first match wins):\n\
          \\t--database-url / --credential-key flags\n\
          \\tWHIO_DATABASE_URL / WHIO_CREDENTIAL_KEY environment variables\n\

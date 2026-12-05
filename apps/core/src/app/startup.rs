@@ -326,6 +326,7 @@ pub(crate) fn worker_state(
                 transport,
                 Arc::clone(&music.materializer),
             ),
+            taste: crate::app::playlists::taste_service(pool.clone()),
             pool: pool.clone(),
         })
     });
