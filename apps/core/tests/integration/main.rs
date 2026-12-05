@@ -49,6 +49,8 @@ mod navidrome_playlist_http;
 mod navidrome_song_http;
 #[cfg(feature = "postgres-integration")]
 mod playback_http;
+#[cfg(feature = "postgres-integration")]
+mod playlist_artwork_http;
 mod resolver;
 #[cfg(feature = "postgres-integration")]
 mod rest_http;

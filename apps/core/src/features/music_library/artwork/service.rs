@@ -9,10 +9,10 @@ use crate::{
     },
     features::music_library::{
         domain::{
-            AlbumEntry, AlbumId, ArtistId, ProviderKind, SourceIdentity, SourceKind, SourceScope,
-            TrackId,
+            AlbumEntry, AlbumId, ArtistId, PlaylistId, ProviderKind, SourceIdentity, SourceKind,
+            SourceScope, TrackId,
         },
-        storage::contracts::{LibraryRead, SourceLookup, TrackRepositoryError},
+        storage::contracts::{LibraryRead, PlaylistCovers, SourceLookup, TrackRepositoryError},
     },
     platform::http::{self as media, FetchError as MediaFetchError},
     platform::source_path::local_path,
@@ -101,6 +101,7 @@ pub struct ArtworkService {
     client: reqwest::Client,
     host_suffixes: Vec<String>,
     cache: Option<Arc<ArtworkCache>>,
+    playlists: Option<Arc<dyn PlaylistCovers>>,
 }
 
 impl ArtworkService {
@@ -116,6 +117,7 @@ impl ArtworkService {
             client,
             host_suffixes,
             cache: None,
+            playlists: None,
         }
     }
 
@@ -128,11 +130,17 @@ impl ArtworkService {
             client,
             host_suffixes,
             cache: None,
+            playlists: None,
         }
     }
 
     pub fn with_cache(mut self, cache: Arc<ArtworkCache>) -> Self {
         self.cache = Some(cache);
+        self
+    }
+
+    pub fn with_playlist_covers(mut self, playlists: Arc<dyn PlaylistCovers>) -> Self {
+        self.playlists = Some(playlists);
         self
     }
 
@@ -193,8 +201,20 @@ impl ArtworkService {
         if_none_match: Option<&str>,
         size: Option<u32>,
     ) -> Result<ArtworkOutcome, ArtworkError> {
+        if let CoverArtTarget::Playlist { id, .. } = &target {
+            return self.load_playlist(id, if_none_match, size).await;
+        }
+        // A bare id is tried as a track first; clients that only know a
+        // playlist's id (Feishin in Navidrome mode) send it bare too.
+        let bare_playlist = match &target {
+            CoverArtTarget::Track(id) => Some(PlaylistId::from_uuid(*id.as_uuid())),
+            _ => None,
+        };
         let Some(resolved) = self.resolve_sized(target, size).await? else {
-            return Ok(ArtworkOutcome::Missing);
+            return match bare_playlist {
+                Some(playlist_id) => self.load_playlist(&playlist_id, if_none_match, size).await,
+                None => Ok(ArtworkOutcome::Missing),
+            };
         };
 
         match resolved {
@@ -289,6 +309,7 @@ impl ArtworkService {
                 self.album_artwork(library, sources, &album_id).await
             }
             CoverArtTarget::Artist(artist_id) => self.artist_resolution(&artist_id, size).await,
+            CoverArtTarget::Playlist { .. } => Ok(None),
         }
     }
 
@@ -803,6 +824,9 @@ mod local_picture_tests {
         assert_eq!(selected, Some((folder_path, folder_picture)));
     }
 }
+
+#[path = "playlist_cover.rs"]
+mod playlist_cover;
 
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "service_tests.rs"]

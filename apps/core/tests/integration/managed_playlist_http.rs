@@ -26,7 +26,7 @@ use whio_core::{
         catalogue::{LibraryService, SearchService},
         domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
         playlists::PlaylistService,
-        test_support::{CatalogueWrite, PlaylistStore},
+        test_support::PlaylistStore,
     },
 };
 
@@ -242,6 +242,13 @@ async fn opensubsonic_reports_readonly_and_valid_until_only_for_curated_playlist
         "flat mode keeps stored names"
     );
     assert_eq!(listed[0]["readonly"], json!(true));
+    assert!(
+        listed[0]["coverArt"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("pl-{gym}-r")),
+        "every playlist names its revisioned cover"
+    );
     assert_eq!(valid_until(&listed[0]["validUntil"]), next_refresh_at);
     assert!(listed[1].get("readonly").is_none());
     assert!(listed[1].get("validUntil").is_none());

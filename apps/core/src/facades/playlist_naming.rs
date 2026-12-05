@@ -56,6 +56,7 @@ mod tests {
             readonly: true,
             valid_until: None,
             folder: folder.map(str::to_owned),
+            artwork_revision: 0,
         })
     }
 

@@ -47,9 +47,9 @@ pub use history::{
 pub use metadata::TrackMetadata;
 pub use page::{MAX_PAGE_LIMIT, PageLimit, TrackListFilter, TrackListScope, TrackOrder, TrackPage};
 pub use playlist::{
-    CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistCuration, PlaylistEntryChange,
-    PlaylistEntryError, PlaylistEntryId, PlaylistId, PlaylistMetadataPatch, PlaylistOccurrence,
-    PlaylistOrder, PlaylistSearch, PlaylistWrite, PlaylistWriteOutcome,
+    CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistCoverSource, PlaylistCuration,
+    PlaylistEntryChange, PlaylistEntryError, PlaylistEntryId, PlaylistId, PlaylistMetadataPatch,
+    PlaylistOccurrence, PlaylistOrder, PlaylistSearch, PlaylistWrite, PlaylistWriteOutcome,
 };
 pub use provider_state::ProviderEntityState;
 pub use query::{

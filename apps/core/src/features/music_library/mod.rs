@@ -13,8 +13,8 @@ mod storage;
 pub mod test_support {
     pub use super::storage::contracts::{
         CatalogueWrite, DeliveryStore, DuplicateReport, LibraryRead, LibraryStore, ListenStore,
-        PlaylistStore, RestoreQueueStore, Retention, SourceFileFacts, SourceLookup, StateStore,
-        TrackRepositoryError,
+        PlaylistCovers, PlaylistStore, RestoreQueueStore, Retention, SourceFileFacts, SourceLookup,
+        StateStore, TrackRepositoryError,
     };
     #[cfg(feature = "postgres-integration")]
     pub use super::storage::postgres::{PostgresLibraryStore, PostgresTrackRepository};

@@ -16,7 +16,7 @@ use super::super::{
     sources::SourceQueries,
     storage::contracts::{
         ArtworkStore, CatalogueWrite, DeliveryStore, LibraryRead, LibraryStore, ListenStore,
-        PlaylistStore, RestoreQueueStore, SourceLookup, StateStore,
+        PlaylistCovers, PlaylistStore, RestoreQueueStore, SourceLookup, StateStore,
     },
     storage::postgres::{PostgresLibraryStore, PostgresTrackRepository},
 };
@@ -181,11 +181,14 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Arc::clone(&store) as Arc<dyn RestoreQueueStore>
     ));
     let scanner = ScanService::new(writes, Arc::clone(&sources), media_roots);
-    let artwork = Arc::new(ArtworkService::new(
-        Arc::clone(&library),
-        Arc::clone(&sources),
-        artwork_host_suffixes,
-    ));
+    let artwork = Arc::new(
+        ArtworkService::new(
+            Arc::clone(&library),
+            Arc::clone(&sources),
+            artwork_host_suffixes,
+        )
+        .with_playlist_covers(Arc::clone(&store) as Arc<dyn PlaylistCovers>),
+    );
     let activity = Arc::new(LibraryStateService::new(
         Arc::clone(&state),
         Arc::clone(&library),

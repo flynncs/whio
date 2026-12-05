@@ -1,5 +1,6 @@
 mod cache;
 mod domain;
+mod mosaic;
 pub(crate) mod remote;
 pub(crate) mod response;
 mod service;

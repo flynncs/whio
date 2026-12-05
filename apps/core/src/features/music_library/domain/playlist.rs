@@ -110,6 +110,18 @@ pub struct PlaylistCuration {
     pub readonly: bool,
     pub valid_until: Option<chrono::DateTime<chrono::Utc>>,
     pub folder: Option<String>,
+    /// Bumped by the curator when the playlist's own artwork changes.
+    pub artwork_revision: i64,
+}
+
+/// What a playlist's cover is made from: the curator's artwork reference
+/// when there is one, otherwise the covers of its first tracks, at most one
+/// track per album, in playlist order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistCoverSource {
+    pub cover_revision: i64,
+    pub reference: Option<String>,
+    pub tracks: Vec<TrackId>,
 }
 
 impl Playlist {
@@ -218,6 +230,12 @@ impl Playlist {
 
     pub fn folder(&self) -> Option<&str> {
         self.curation.folder.as_deref()
+    }
+
+    /// Changes whenever the cover may change: on every edit (the tracks a
+    /// mosaic is drawn from) and whenever the curator replaces the artwork.
+    pub fn cover_revision(&self) -> i64 {
+        self.revision.saturating_add(self.curation.artwork_revision)
     }
 }
 
@@ -401,8 +419,10 @@ mod tests {
             readonly: true,
             valid_until: Some(now),
             folder: Some("Moods".to_owned()),
+            artwork_revision: 2,
         });
         assert!(curated.is_readonly());
+        assert_eq!(curated.cover_revision(), curated.revision() + 2);
         assert_eq!(curated.valid_until(), Some(now));
         assert_eq!(curated.folder(), Some("Moods"));
     }
