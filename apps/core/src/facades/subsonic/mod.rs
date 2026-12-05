@@ -1296,7 +1296,7 @@ pub(crate) async fn get_playlists(
         Ok(playlists) => Json(playlists_envelope(
             playlists
                 .iter()
-                .map(mapping::playlist_from_domain)
+                .map(|playlist| mapping::playlist_from_domain(playlist, state.playlist_naming()))
                 .collect(),
         ))
         .into_response(),
@@ -1324,6 +1324,7 @@ pub(crate) async fn get_playlist(
     match state.playlists().detail(user, &playlist_id).await {
         Ok(Some(detail)) => Json(playlist_envelope(mapping::playlist_with_songs(
             &detail,
+            state.playlist_naming(),
             payload_context(&state, &query),
         )))
         .into_response(),
@@ -1350,10 +1351,14 @@ pub(crate) async fn create_playlist(
     };
 
     match service::create_playlist(state.playlists(), user, request).await {
-        Ok(service::PlaylistCreated::Created(detail)) => Json(create_playlist_envelope(
-            mapping::playlist_with_songs(&detail, payload_context(&state, &query)),
-        ))
-        .into_response(),
+        Ok(service::PlaylistCreated::Created(detail)) => {
+            Json(create_playlist_envelope(mapping::playlist_with_songs(
+                &detail,
+                state.playlist_naming(),
+                payload_context(&state, &query),
+            )))
+            .into_response()
+        }
         Ok(service::PlaylistCreated::Forbidden) => playlist_forbidden(),
         Ok(service::PlaylistCreated::NotFound) => playlist_not_found(),
         Err(error) => playlist_failure(&context, error),

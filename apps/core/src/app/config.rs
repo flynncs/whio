@@ -5,7 +5,7 @@ use std::{
     time::Duration,
 };
 
-use crate::facades::SourceTags;
+use crate::facades::{PlaylistNaming, SourceTags};
 use crate::features::identity::secrets;
 use crate::features::metadata::{
     ARTIST_DISPLAY_PROFILE, MetadataProfile, domain::FieldId, selection::FieldOrder,
@@ -68,6 +68,7 @@ const MAX_PLAYBACK_SPOOL_IDLE_SECONDS: u64 = 86_400;
 const YOUTUBE_MEDIA_SUFFIX: &str = "WHIO_YOUTUBE_MEDIA_SUFFIX";
 const ARTWORK_HOST_SUFFIXES: &str = "WHIO_ARTWORK_HOST_SUFFIXES";
 const SOURCE_TAGS: &str = "WHIO_SOURCE_TAGS";
+const PLAYLIST_NAMING: &str = "WHIO_PLAYLIST_NAMING";
 const MEDIA_ROOTS: &str = "WHIO_MEDIA_ROOTS";
 const SEARCH_RESPONSE_BUDGET_MS: &str = "WHIO_SEARCH_RESPONSE_BUDGET_MS";
 const DEFAULT_SEARCH_RESPONSE_BUDGET_MS: u64 = 3_000;
@@ -127,6 +128,7 @@ pub(crate) struct Config {
     pub(crate) youtube_media_suffix: String,
     pub(crate) artwork_host_suffixes: Vec<String>,
     pub(crate) source_tags: SourceTags,
+    pub(crate) playlist_naming: PlaylistNaming,
     pub(crate) dedup_mode: crate::features::music_library::catalogue::DedupMode,
     pub(crate) search_response_budget: Duration,
     pub(crate) libraries: Vec<crate::features::music_library::library::LibraryRegistration>,
@@ -458,6 +460,12 @@ impl Config {
                 .ok_or_else(|| invalid(SOURCE_TAGS, raw, "must be `off` or `artist`"))?,
         };
 
+        let playlist_naming = match vars.get(PLAYLIST_NAMING) {
+            None => PlaylistNaming::Flat,
+            Some(raw) => PlaylistNaming::parse(raw)
+                .ok_or_else(|| invalid(PLAYLIST_NAMING, raw, "must be `flat` or `grouped`"))?,
+        };
+
         let libraries = match vars.get(MEDIA_ROOTS) {
             None => Vec::new(),
             Some(raw) => parse_media_roots(raw)?,
@@ -614,6 +622,7 @@ impl Config {
             youtube_media_suffix,
             artwork_host_suffixes,
             source_tags,
+            playlist_naming,
             libraries,
             search_response_budget,
             acquisition,
@@ -1035,6 +1044,21 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn playlist_naming_defaults_flat_and_rejects_unknown_modes() {
+        assert_eq!(
+            parse_config(&[]).unwrap().playlist_naming,
+            PlaylistNaming::Flat
+        );
+        assert_eq!(
+            parse_config(&[(PLAYLIST_NAMING, " Grouped ")])
+                .unwrap()
+                .playlist_naming,
+            PlaylistNaming::Grouped
+        );
+        assert!(parse_config(&[(PLAYLIST_NAMING, "folders")]).is_err());
     }
 
     #[test]

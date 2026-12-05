@@ -28,6 +28,8 @@ mod listen_delivery_http;
 #[cfg(feature = "postgres-integration")]
 mod local_playback;
 #[cfg(feature = "postgres-integration")]
+mod managed_playlist_http;
+#[cfg(feature = "postgres-integration")]
 mod native_artist_info_http;
 #[cfg(feature = "postgres-integration")]
 mod native_destinations_http;

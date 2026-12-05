@@ -13,7 +13,7 @@ use std::sync::Arc;
 use axum::{Router, extract::FromRef};
 
 use crate::{
-    facades::SourceTags,
+    facades::{PlaylistNaming, SourceTags},
     features::identity::destinations::DestinationService,
     features::identity::service::CredentialService,
     features::metadata::MetadataService,
@@ -54,6 +54,7 @@ pub struct AppState {
     metadata_profile: crate::features::metadata::MetadataProfile,
     metadata_language: String,
     source_tags: SourceTags,
+    playlist_naming: PlaylistNaming,
     client_formats: crate::features::playback::ClientFormats,
     transcode_signer: Arc<crate::features::playback::TranscodeSigner>,
     acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
@@ -179,6 +180,11 @@ impl AppState {
         self
     }
 
+    pub fn with_playlist_naming(mut self, naming: PlaylistNaming) -> Self {
+        self.playlist_naming = naming;
+        self
+    }
+
     pub fn with_acquisition(
         mut self,
         acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
@@ -265,6 +271,7 @@ impl AppState {
             metadata_profile: crate::features::metadata::MetadataProfile::artist_display(),
             metadata_language: "en".to_owned(),
             source_tags: SourceTags::Off,
+            playlist_naming: PlaylistNaming::Flat,
             client_formats: crate::features::playback::ClientFormats::default(),
             transcode_signer: Arc::new(crate::features::playback::TranscodeSigner::ephemeral()),
             acquisition: None,
@@ -354,6 +361,7 @@ impl FromRef<AppState> for crate::facades::subsonic::state::SubsonicState {
             streaming: Arc::clone(&state.streaming),
             discovery: state.discovery.clone(),
             source_tags: state.source_tags,
+            playlist_naming: state.playlist_naming,
             client_formats: state.client_formats.clone(),
             transcode_signer: Arc::clone(&state.transcode_signer),
         }
@@ -369,6 +377,7 @@ impl FromRef<AppState> for crate::facades::navidrome::state::NavidromeState {
             completion: Arc::clone(&state.completion),
             playlists: Arc::clone(&state.playlists),
             source_tags: state.source_tags,
+            playlist_naming: state.playlist_naming,
         }
     }
 }

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
-    facades::SourceTags,
+    facades::{PlaylistNaming, SourceTags},
     features::{
         identity::service::CredentialService,
         music_library::{
@@ -21,6 +21,7 @@ pub(crate) struct NavidromeState {
     pub(crate) completion: Arc<CompletionService>,
     pub(crate) playlists: Arc<PlaylistService>,
     pub(crate) source_tags: SourceTags,
+    pub(crate) playlist_naming: PlaylistNaming,
 }
 
 impl NavidromeState {
@@ -41,6 +42,9 @@ impl NavidromeState {
     }
     pub(crate) fn source_tags(&self) -> SourceTags {
         self.source_tags
+    }
+    pub(crate) fn playlist_naming(&self) -> PlaylistNaming {
+        self.playlist_naming
     }
 }
 

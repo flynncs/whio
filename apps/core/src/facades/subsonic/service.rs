@@ -1424,7 +1424,7 @@ pub(crate) struct PlaylistUpdate {
 }
 
 pub(crate) enum PlaylistCreated {
-    Created(PlaylistDetail),
+    Created(Box<PlaylistDetail>),
     Forbidden,
     NotFound,
 }
@@ -1540,7 +1540,7 @@ pub(crate) async fn create_playlist(
         .create_or_append(user, request.playlist_id, &request.name, &request.additions)
         .await?
     {
-        Some(detail) => Ok(PlaylistCreated::Created(detail)),
+        Some(detail) => Ok(PlaylistCreated::Created(Box::new(detail))),
         None => match requested {
             Some(playlist_id) if forbidden(service, user, &playlist_id).await? => {
                 Ok(PlaylistCreated::Forbidden)

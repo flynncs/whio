@@ -70,6 +70,7 @@ keep container mount paths stable between restarts.
 | `WHIO_DEDUP_MODE` | `suppress` | substitute conservative local matches; `shadow` logs, `off` skips |
 | `WHIO_SEARCH_RESPONSE_BUDGET_MS` | `3000` | response budget for provider discovery; between `100` and `60000` milliseconds |
 | `WHIO_SOURCE_TAGS` | `off` | `artist` adds provider prefixes to search display; no stored changes |
+| `WHIO_PLAYLIST_NAMING` | `flat` | `grouped` shows curated playlists as `Folder/Name` (for example `Moods/Gym Music`) on Subsonic and Navidrome; no stored changes |
 | `WHIO_PLAYBACK_MAX_SESSIONS` | `16` | concurrent spool playbacks before overload |
 | `WHIO_PLAYBACK_MAX_CONVERSIONS` | `4` | concurrent progressive and HLS ffmpeg jobs before overload (`1..=32`) |
 | `WHIO_PLAYBACK_CLIENT_FORMATS` | empty | comma-separated `<client>=<format>` overrides matched case-insensitively on Subsonic `c` (`raw`, `aac`, `m4a`, `mp3`, `opus`, `flac`, `alac`); lossless targets preserve lossless sources without inflating lossy sources |

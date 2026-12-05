@@ -232,6 +232,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             )
             .with_destinations(destinations)
             .with_source_tags(config.source_tags)
+            .with_playlist_naming(config.playlist_naming)
             .with_client_formats(config.client_formats.clone())
             .with_transcode_signer(transcode_signer)
             .with_acquisition(acquisition)

@@ -4,9 +4,10 @@ use uuid::Uuid;
 
 use crate::features::music_library::{
     domain::{
-        CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
-        PlaylistEntryError, PlaylistEntryId, PlaylistId, PlaylistMetadataPatch, PlaylistOccurrence,
-        PlaylistWrite, PlaylistWriteOutcome, TrackId,
+        CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistCuration,
+        PlaylistEntryChange, PlaylistEntryError, PlaylistEntryId, PlaylistId,
+        PlaylistMetadataPatch, PlaylistOccurrence, PlaylistSearch, PlaylistWrite,
+        PlaylistWriteOutcome, TrackId,
     },
     storage::contracts::{PlaylistStore, TrackRepositoryError},
 };
@@ -19,7 +20,7 @@ const PLAYLIST_COLUMNS: &str = "p.id, p.user_id, u.username, p.name, p.comment, 
      (SELECT count(*) FROM playlist_entries AS e WHERE e.playlist_id = p.id)::BIGINT, \
      (SELECT COALESCE(SUM(t.duration_ms), 0)::BIGINT FROM playlist_entries AS e \
       JOIN tracks AS t ON t.id = e.track_id WHERE e.playlist_id = p.id), \
-     COALESCE(m.readonly, FALSE)";
+     COALESCE(m.readonly, FALSE), m.next_refresh_at, m.naming_group";
 
 const PLAYLIST_SOURCE: &str = "FROM playlists AS p JOIN users AS u ON u.id = p.user_id \
      LEFT JOIN managed_playlists AS m ON m.playlist_id = p.id";
@@ -37,6 +38,8 @@ type PlaylistRow = (
     i64,
     i64,
     bool,
+    Option<chrono::DateTime<chrono::Utc>>,
+    Option<String>,
 );
 
 enum EntriesApplied {
@@ -62,8 +65,28 @@ fn decode_playlist(row: PlaylistRow) -> Result<Playlist, TrackRepositoryError> {
         track_count,
         duration_ms,
     )
-    .map(|playlist| playlist.with_readonly(row.11))
+    .map(|playlist| {
+        playlist.with_curation(PlaylistCuration {
+            readonly: row.11,
+            valid_until: row.12,
+            folder: row.13,
+        })
+    })
     .map_err(|_| TrackRepositoryError::InvalidData)
+}
+
+/// A `LIKE` pattern matching `term` anywhere, with its wildcards escaped.
+fn contains_pattern(term: &str) -> String {
+    let mut pattern = String::with_capacity(term.len() + 2);
+    pattern.push('%');
+    for character in term.chars() {
+        if matches!(character, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push('%');
+    pattern
 }
 
 fn decode_occurrence(row: (Uuid, i32, Uuid)) -> Result<PlaylistOccurrence, TrackRepositoryError> {
@@ -375,6 +398,29 @@ impl PlaylistStore for PgStore {
         rows.into_iter().map(decode_playlist).collect()
     }
 
+    async fn search_playlists(
+        &self,
+        principal: Uuid,
+        search: &PlaylistSearch,
+    ) -> Result<Vec<Playlist>, TrackRepositoryError> {
+        let rows = sqlx::query_as::<_, PlaylistRow>(&format!(
+            "SELECT {PLAYLIST_COLUMNS} {PLAYLIST_SOURCE} \
+             WHERE (p.user_id = $1 OR p.public) \
+               AND (lower(p.name) LIKE $2 ESCAPE '\\' \
+                    OR lower(COALESCE(p.comment, '')) LIKE $2 ESCAPE '\\' \
+                    OR COALESCE(m.tags @> ARRAY[$3]::TEXT[], FALSE)) \
+             ORDER BY lower(p.name), p.id"
+        ))
+        .bind(principal)
+        .bind(contains_pattern(search.as_str()))
+        .bind(search.as_str())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(repository_error)?;
+
+        rows.into_iter().map(decode_playlist).collect()
+    }
+
     async fn delete_playlist(
         &self,
         owner: Uuid,
@@ -532,5 +578,16 @@ impl PlaylistStore for PgStore {
             }
             PlaylistWriteOutcome::Rejected(_) => Err(TrackRepositoryError::InvalidData),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::contains_pattern;
+
+    #[test]
+    fn contains_pattern_escapes_like_wildcards() {
+        assert_eq!(contains_pattern("gym"), "%gym%");
+        assert_eq!(contains_pattern(r"100%_\x"), r"%100\%\_\\x%");
     }
 }

@@ -3,8 +3,8 @@ use crate::features::music_library::domain::{
     AlbumListFilter, AlbumMetadata, AlbumOrder, AlbumTrack, ArtistListFilter, ArtistSort,
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
     PlaylistEntryError, PlaylistEntryId, PlaylistId, PlaylistMetadataPatch, PlaylistOccurrence,
-    PlaylistWrite, PlaylistWriteOutcome, ProviderId, SourceIdentity, SourceScope, TrackId,
-    TrackMetadata,
+    PlaylistSearch, PlaylistWrite, PlaylistWriteOutcome, ProviderId, SourceIdentity, SourceScope,
+    TrackId, TrackMetadata,
 };
 use crate::features::music_library::storage::contracts::{
     CatalogueWrite, LibraryRead, PlaylistStore, SourceLookup, StateStore,
@@ -1179,4 +1179,145 @@ async fn concurrent_edits_serialise(pool: PgPool) {
     let entries = occurrences(&service, owner, playlist.id()).await;
     assert_eq!(entries.len(), 3, "only the applied conditional edit landed");
     assert_eq!(positions(&entries), vec![0, 1, 2]);
+}
+
+async fn curate(
+    pool: &PgPool,
+    playlist_id: &PlaylistId,
+    owner: Uuid,
+    folder: &str,
+    tags: &[&str],
+    next_refresh_at: chrono::DateTime<chrono::Utc>,
+) {
+    sqlx::query(
+        "INSERT INTO managed_playlists \
+         (playlist_id, owner_id, template_key, kind, naming_group, tags, \
+          refresh_cadence_seconds, next_refresh_at) \
+         VALUES ($1, $2, $3, 'algotorial', $4, $5, 86400, $6)",
+    )
+    .bind(playlist_id.as_uuid())
+    .bind(owner)
+    .bind(format!("test:{}", playlist_id.as_uuid()))
+    .bind(folder)
+    .bind(tags.iter().map(|tag| (*tag).to_owned()).collect::<Vec<_>>())
+    .bind(next_refresh_at)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+fn names(playlists: &[Playlist]) -> Vec<&str> {
+    playlists.iter().map(Playlist::name).collect()
+}
+
+#[sqlx::test]
+async fn curated_playlists_carry_their_expiry_and_folder(pool: PgPool) {
+    let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
+    let owner = Uuid::now_v7();
+    insert_user(&pool, owner, "curation-owner").await;
+    let service = service(&store);
+    let next_refresh_at = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+
+    let plain = service.create(owner, "Mine", None).await.unwrap();
+    let curated = service.create(owner, "Gym Music", None).await.unwrap();
+    curate(
+        &pool,
+        curated.id(),
+        owner,
+        "Moods",
+        &["gym"],
+        next_refresh_at,
+    )
+    .await;
+
+    let plain = store.find_playlist(plain.id()).await.unwrap().unwrap();
+    assert!(!plain.is_readonly());
+    assert_eq!(plain.valid_until(), None);
+    assert_eq!(plain.folder(), None);
+
+    let curated = store.find_playlist(curated.id()).await.unwrap().unwrap();
+    assert!(curated.is_readonly());
+    assert_eq!(curated.valid_until(), Some(next_refresh_at));
+    assert_eq!(curated.folder(), Some("Moods"));
+}
+
+#[sqlx::test]
+async fn search_matches_name_comment_and_exact_tags_within_visibility(pool: PgPool) {
+    let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
+    let owner = Uuid::now_v7();
+    let stranger = Uuid::now_v7();
+    insert_user(&pool, owner, "search-owner").await;
+    insert_user(&pool, stranger, "search-stranger").await;
+    let service = service(&store);
+    let next_refresh_at = chrono::DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+
+    let gym = service.create(owner, "Gym Music", None).await.unwrap();
+    service
+        .update(owner, gym.id(), "Gym Music", None, true)
+        .await
+        .unwrap()
+        .unwrap();
+    curate(
+        &pool,
+        gym.id(),
+        owner,
+        "Moods",
+        &["gym", "workout"],
+        next_refresh_at,
+    )
+    .await;
+    service
+        .create(owner, "Cardio", Some("Morning WORKOUT warmup"))
+        .await
+        .unwrap();
+    service.create(owner, "Sunday Drive", None).await.unwrap();
+    service.create(owner, "100%_done", None).await.unwrap();
+    service.create(owner, "1000 done", None).await.unwrap();
+
+    let search = |raw: &str| PlaylistSearch::new(raw).unwrap();
+
+    assert_eq!(
+        names(
+            &store
+                .search_playlists(owner, &search("WorkOut"))
+                .await
+                .unwrap()
+        ),
+        vec!["Cardio", "Gym Music"],
+        "a comment substring and an exact tag both match, case-insensitively"
+    );
+    assert_eq!(
+        names(
+            &store
+                .search_playlists(owner, &search("drive"))
+                .await
+                .unwrap()
+        ),
+        vec!["Sunday Drive"]
+    );
+    assert_eq!(
+        names(
+            &store
+                .search_playlists(owner, &search("work"))
+                .await
+                .unwrap()
+        ),
+        vec!["Cardio"],
+        "tags match whole, not as substrings"
+    );
+    assert_eq!(
+        names(&store.search_playlists(owner, &search("0%_")).await.unwrap()),
+        vec!["100%_done"],
+        "LIKE wildcards in the term match literally"
+    );
+    assert_eq!(
+        names(
+            &store
+                .search_playlists(stranger, &search("workout"))
+                .await
+                .unwrap()
+        ),
+        vec!["Gym Music"],
+        "a non-owner finds only public playlists"
+    );
 }

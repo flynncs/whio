@@ -12,8 +12,8 @@ use crate::{
     features::music_library::domain::{
         AlbumId, AlbumListFilter, ArtistId, ArtistListFilter, CommentPatch, FullTextSelector,
         IdSet, MAX_PAGE_LIMIT, OccurrenceSelector, PageLimit, Playlist, PlaylistEntryChange,
-        PlaylistEntryError, PlaylistMetadataPatch, PlaylistOrder, Range, RoleSelector, RoleSet,
-        SelectorText, SortDirection, TrackId, TrackListFilter, TrackOrder,
+        PlaylistEntryError, PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch, Range,
+        RoleSelector, RoleSet, SelectorText, SortDirection, TrackId, TrackListFilter, TrackOrder,
     },
     features::music_library::library::{LibraryId, LibraryRegistry},
     features::music_library::playlists::PlaylistError,
@@ -506,7 +506,8 @@ fn list_response<T: serde::Serialize>(items: &[T], total: u32) -> Response {
     response
 }
 
-const PLAYLIST_LIST_PARAMETERS: &[&str] = &["_start", "_end", "_sort", "_order", "smart"];
+const PLAYLIST_LIST_PARAMETERS: &[&str] =
+    &["_start", "_end", "_sort", "_order", "smart", "q", "name"];
 const PLAYLIST_TRACK_PARAMETERS: &[&str] = &["_start", "_end", "_sort", "_order", "missing"];
 const PLAYLIST_ITEM_SORTS: &[&str] = &["id"];
 const PLAYLIST_LIST_SORTS: &[(&str, PlaylistOrder)] = &[
@@ -536,15 +537,45 @@ fn playlist_order(sort: Option<&str>) -> Result<PlaylistOrder, SongError> {
     }
 }
 
-fn playlist_list_query(query: &RawQuery) -> Result<(PlaylistOrder, SortDirection), SongError> {
+struct PlaylistListParams {
+    search: Option<PlaylistSearch>,
+    order: PlaylistOrder,
+    direction: SortDirection,
+}
+
+/// `q` (Navidrome's free-text filter) and `name` both narrow the list; a
+/// blank value means no filter, as Navidrome treats it.
+fn playlist_search(query: &RawQuery) -> Result<Option<PlaylistSearch>, SongError> {
+    let raw = match (query.get("q"), query.get("name")) {
+        (Some(q), Some(name)) if q.trim() != name.trim() => {
+            return Err(SongError::InvalidRequest);
+        }
+        (Some(raw), _) | (None, Some(raw)) => raw,
+        (None, None) => return Ok(None),
+    };
+    if raw.trim().is_empty() {
+        return Ok(None);
+    }
+
+    PlaylistSearch::new(raw)
+        .map(Some)
+        .map_err(|_| SongError::InvalidRequest)
+}
+
+fn playlist_list_query(query: &RawQuery) -> Result<PlaylistListParams, SongError> {
     reject_unknown(query, PLAYLIST_LIST_PARAMETERS)?;
 
     let order = playlist_order(query.get("_sort"))?;
     let direction =
         service::sort_direction(query.get("_order"))?.unwrap_or(SortDirection::Ascending);
+    let search = playlist_search(query)?;
 
     match query.get("smart") {
-        None | Some("false") => Ok((order, direction)),
+        None | Some("false") => Ok(PlaylistListParams {
+            search,
+            order,
+            direction,
+        }),
         Some(_) => Err(SongError::InvalidRequest),
     }
 }
@@ -677,7 +708,7 @@ pub(crate) async fn playlist_list(
     token: NdToken,
     query: RawQuery,
 ) -> Response {
-    let (order, direction) = match playlist_list_query(&query) {
+    let params = match playlist_list_query(&query) {
         Ok(parsed) => parsed,
         Err(error) => return song_error(error, &context),
     };
@@ -691,12 +722,14 @@ pub(crate) async fn playlist_list(
         state.credential(),
         &token.0,
         service::PlaylistListQuery {
-            order,
-            direction,
+            search: params.search,
+            order: params.order,
+            direction: params.direction,
             start,
             end,
         },
         state.source_tags(),
+        state.playlist_naming(),
     )
     .await
     {
@@ -747,6 +780,7 @@ pub(crate) async fn playlist_detail(
         &token.0,
         &id,
         state.source_tags(),
+        state.playlist_naming(),
     )
     .await
     {
@@ -786,7 +820,9 @@ pub(crate) async fn playlist_update(
     )
     .await
     {
-        Ok(playlist) => Json(playlist).into_response(),
+        Ok(playlist) => {
+            Json(service::playlist_from(&playlist, state.playlist_naming())).into_response()
+        }
         Err(error) => song_error(error, &context),
     }
 }

@@ -10,7 +10,8 @@ use crate::features::music_library::{
     domain::{
         CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
         PlaylistEntryError, PlaylistEntryId, PlaylistId, PlaylistMetadataPatch, PlaylistOccurrence,
-        PlaylistOrder, PlaylistWrite, PlaylistWriteOutcome, SortDirection, TrackId, TrackView,
+        PlaylistOrder, PlaylistSearch, PlaylistWrite, PlaylistWriteOutcome, SortDirection, TrackId,
+        TrackView,
     },
     storage::contracts::{PlaylistStore, TrackRepositoryError},
 };
@@ -145,11 +146,23 @@ impl PlaylistService {
         order: PlaylistOrder,
         direction: SortDirection,
     ) -> Result<Vec<Playlist>, PlaylistError> {
-        let mut playlists = self
-            .store()?
-            .list_playlists(principal)
-            .await
-            .map_err(PlaylistError::Repository)?;
+        self.search_ordered(principal, None, order, direction).await
+    }
+
+    /// Visible playlists, optionally narrowed to those matching `search`.
+    pub async fn search_ordered(
+        &self,
+        principal: Uuid,
+        search: Option<&PlaylistSearch>,
+        order: PlaylistOrder,
+        direction: SortDirection,
+    ) -> Result<Vec<Playlist>, PlaylistError> {
+        let store = self.store()?;
+        let mut playlists = match search {
+            Some(search) => store.search_playlists(principal, search).await,
+            None => store.list_playlists(principal).await,
+        }
+        .map_err(PlaylistError::Repository)?;
         playlists.sort_by(|left, right| compare_playlists(left, right, order, direction));
 
         Ok(playlists)

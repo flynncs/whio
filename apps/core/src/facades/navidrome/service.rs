@@ -4,7 +4,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::{
-    facades::SourceTags,
+    facades::{PlaylistNaming, SourceTags},
     features::identity::service::{AuthError, CredentialService},
     features::music_library::artwork::CoverArtTarget,
     features::music_library::catalogue::{CatalogueError, CompletionService, LibraryService},
@@ -12,8 +12,8 @@ use crate::{
         AlbumId, AlbumListFilter, AlbumOrder, AlbumSummary, ArtistId, ArtistListFilter, ArtistSort,
         ArtistSummary, CommentPatch, GenreSummary, IdSet, MAX_PAGE_LIMIT, MoveTarget,
         OccurrenceSelector, PageLimit, Playlist as PlaylistRecord, PlaylistEntryChange, PlaylistId,
-        PlaylistMetadataPatch, PlaylistOrder, RestoreQueueSnapshot, SortDirection, TrackId,
-        TrackListFilter, TrackOrder, TrackView,
+        PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch, RestoreQueueSnapshot, SortDirection,
+        TrackId, TrackListFilter, TrackOrder, TrackView,
     },
     features::music_library::library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
     features::music_library::playlists::{
@@ -323,10 +323,10 @@ fn playlist_song(playlist: &PlaylistId, entry: &PlaylistEntry, tags: SourceTags)
     }
 }
 
-fn playlist_from(playlist: &PlaylistRecord) -> Playlist {
+pub(crate) fn playlist_from(playlist: &PlaylistRecord, naming: PlaylistNaming) -> Playlist {
     Playlist {
         id: playlist.id().to_string(),
-        name: playlist.name().to_owned(),
+        name: naming.display_name(playlist).into_owned(),
         comment: playlist.comment().map(str::to_owned),
         owner_id: playlist.owner_id().to_string(),
         owner_name: playlist.owner_username().to_owned(),
@@ -339,8 +339,12 @@ fn playlist_from(playlist: &PlaylistRecord) -> Playlist {
     }
 }
 
-fn playlist_with_songs(detail: &PlaylistDetail, tags: SourceTags) -> Playlist {
-    let mut playlist = playlist_from(&detail.playlist);
+fn playlist_with_songs(
+    detail: &PlaylistDetail,
+    tags: SourceTags,
+    naming: PlaylistNaming,
+) -> Playlist {
+    let mut playlist = playlist_from(&detail.playlist, naming);
     playlist.songs = Some(
         detail
             .entries
@@ -387,6 +391,7 @@ fn owner_claim(user: Uuid, owner_id: Option<Uuid>) -> Result<(), SongError> {
 }
 
 pub(crate) struct PlaylistListQuery {
+    pub search: Option<PlaylistSearch>,
     pub order: PlaylistOrder,
     pub direction: SortDirection,
     pub start: u32,
@@ -399,10 +404,11 @@ pub(crate) async fn playlist_list(
     token: &str,
     query: PlaylistListQuery,
     tags: SourceTags,
+    naming: PlaylistNaming,
 ) -> Result<(Vec<Playlist>, u32), SongError> {
     let user = authorize(credential, token).await?;
     let summaries = playlists
-        .list_ordered(user, query.order, query.direction)
+        .search_ordered(user, query.search.as_ref(), query.order, query.direction)
         .await
         .map_err(SongError::Playlist)?;
     let total = u32::try_from(summaries.len()).unwrap_or(u32::MAX);
@@ -415,7 +421,7 @@ pub(crate) async fn playlist_list(
             .await
             .map_err(SongError::Playlist)?
         {
-            result.push(playlist_with_songs(&detail, tags));
+            result.push(playlist_with_songs(&detail, tags, naming));
         }
     }
 
@@ -428,12 +434,14 @@ pub(crate) async fn playlist_detail(
     token: &str,
     raw_id: &str,
     tags: SourceTags,
+    naming: PlaylistNaming,
 ) -> Result<Playlist, SongError> {
     let user = authorize(credential, token).await?;
 
     Ok(playlist_with_songs(
         &visible_detail(playlists, user, raw_id).await?,
         tags,
+        naming,
     ))
 }
 
@@ -534,7 +542,7 @@ pub(crate) async fn playlist_edit(
     owner_id: Option<Uuid>,
     metadata: PlaylistMetadataPatch,
     entries: PlaylistEntryChange,
-) -> Result<Playlist, SongError> {
+) -> Result<PlaylistRecord, SongError> {
     let user = authorize(credential, token).await?;
     owner_claim(user, owner_id)?;
     let playlist_id = playlist_id(raw_id)?;
@@ -544,7 +552,7 @@ pub(crate) async fn playlist_edit(
         .await
         .map_err(SongError::Playlist)?
     {
-        Some(playlist) => Ok(playlist_from(&playlist)),
+        Some(playlist) => Ok(playlist),
         None => Err(refuse(playlists, user, &playlist_id).await),
     }
 }

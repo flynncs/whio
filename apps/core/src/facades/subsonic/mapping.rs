@@ -1,6 +1,7 @@
 use whio_subsonic_api::models;
 
 use crate::{
+    facades::PlaylistNaming,
     features::metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence},
     features::music_library::artwork::CoverArtTarget,
     features::music_library::catalogue::{AlbumDetail, ArtistDetail},
@@ -352,10 +353,13 @@ pub(crate) fn album_artist(artist: &Artist) -> models::ArtistId3 {
     artist_id3(artist, None, LibraryState::default())
 }
 
-pub(crate) fn playlist_from_domain(playlist: &Playlist) -> models::Playlist {
+pub(crate) fn playlist_from_domain(
+    playlist: &Playlist,
+    naming: PlaylistNaming,
+) -> models::Playlist {
     models::Playlist {
         id: playlist.id().to_string(),
-        name: playlist.name().to_owned(),
+        name: naming.display_name(playlist).into_owned(),
         comment: playlist.comment().map(str::to_owned),
         owner: Some(playlist.owner_username().to_owned()),
         public: Some(playlist.is_public()),
@@ -365,16 +369,19 @@ pub(crate) fn playlist_from_domain(playlist: &Playlist) -> models::Playlist {
         changed: playlist.updated_at().fixed_offset(),
         cover_art: None,
         allowed_user: None,
-        readonly: None,
-        valid_until: None,
+        readonly: playlist.is_readonly().then_some(true),
+        valid_until: playlist
+            .valid_until()
+            .map(|valid_until| valid_until.fixed_offset()),
     }
 }
 
 pub(crate) fn playlist_with_songs(
     detail: &PlaylistDetail,
+    naming: PlaylistNaming,
     tags: PayloadContext,
 ) -> models::PlaylistWithSongs {
-    let playlist = playlist_from_domain(&detail.playlist);
+    let playlist = playlist_from_domain(&detail.playlist, naming);
 
     models::PlaylistWithSongs {
         id: playlist.id,

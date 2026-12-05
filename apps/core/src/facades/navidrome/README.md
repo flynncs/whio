@@ -57,6 +57,11 @@ state the bound, so the reference's code is the authority.
   artist routes: also end-exclusive, but it falls back to the default page
   instead of to no bound when `_end <= _start`, which is observably the same
   because the cap is `MAX_PAGE_LIMIT` anyway.
+- `GET /api/playlist?q=` (and `name=`) narrows the list before the window, so
+  `x-total-count` counts matches. it matches a case-insensitive substring of the
+  name or comment, or a curated playlist's tag exactly (`q=workout` finds a
+  `Gym Music` playlist tagged `workout`). a blank value means no filter, as in
+  the reference; `q` and `name` that disagree are a client error.
 
 ## positional item ids
 
@@ -162,7 +167,11 @@ were read. the client also reads `dominantColor`, `evaluatedAt`, `rules`, `size`
 `sync`, `thumbHash`, `uploadedImage` and `path`; no operation sources them, so
 they are absent rather than defaulted. `updatedAt` **is** sourced and emitted.
 
-errors are `403` for a non-owner editing a visible playlist, `404` for an
+a curated playlist's `name` follows `WHIO_PLAYLIST_NAMING`: its stored name in
+`flat` mode, `Folder/Name` in `grouped` mode. the stored name never changes.
+
+errors are `403` for a non-owner editing a visible playlist or anyone editing a
+read-only curated playlist, `404` for an
 unknown or invisible playlist and for an unresolvable positional id, `422` for a
 malformed coordinate, an invalid name or comment, or an unsupported
 selector/owner, and `500` for a repository failure.

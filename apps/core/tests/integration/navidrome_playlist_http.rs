@@ -425,10 +425,12 @@ async fn navidrome_playlist_list_and_detail_report_the_real_owner(pool: PgPool) 
         None,
     )
     .await;
+    assert_eq!(response.headers()["x-total-count"], "1");
+    let found = ok_body(response).await;
     assert_eq!(
-        response.status(),
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "an unsupported playlist search is refused rather than ignored"
+        found.as_array().unwrap()[0]["name"],
+        json!("Mine"),
+        "a playlist search narrows the list rather than being ignored"
     );
 
     let seen = detail(&fixture.app, &fixture.stranger, &shared).await;
