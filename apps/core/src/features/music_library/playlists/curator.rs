@@ -1,10 +1,13 @@
 //! Port for LLM-assisted or deterministic playlist curation.
 
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use thiserror::Error;
 use uuid::Uuid;
 
 use crate::features::managed_playlists::ManagedPlaylistKind;
+use crate::features::music_library::catalogue::CatalogueCandidate;
 use crate::features::music_library::domain::TrackId;
 use crate::features::music_library::taste::UserTasteProfile;
 
@@ -44,6 +47,7 @@ pub struct CurationResult {
     pub title: Option<String>,
     pub description: Option<String>,
     pub selected: Vec<CuratedCandidateRef>,
+    pub provider_candidates: HashMap<String, CatalogueCandidate>,
     pub metrics: CurationMetrics,
     pub rationale: serde_json::Value,
 }

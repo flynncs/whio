@@ -600,3 +600,328 @@ async fn algotorial_gym_retains_anchors_and_surfaces_user_affinities(pool: PgPoo
     assert_eq!(&titles[..3], &["Anchor 1", "Anchor 2", "Anchor 3"]);
     assert_eq!(titles[3], "Pump It");
 }
+
+#[sqlx::test]
+async fn llm_timeout_and_500_record_degraded_fallback_and_refresh_via_deterministic_curator(
+    pool: PgPool,
+) {
+    use crate::integrations::llm::{
+        client::LlmChatClient,
+        types::{ChatRequest, ChatResponse, LlmError},
+    };
+
+    struct FailingLlm(LlmError);
+
+    #[async_trait]
+    impl LlmChatClient for FailingLlm {
+        async fn complete(&self, _request: &ChatRequest) -> Result<ChatResponse, LlmError> {
+            Err(self.0.clone())
+        }
+
+        fn model(&self) -> &str {
+            "failing-mock"
+        }
+
+        fn max_turns(&self) -> u32 {
+            2
+        }
+
+        fn max_tokens(&self) -> u32 {
+            1024
+        }
+    }
+
+    let now = ts("2026-10-20T12:00:00Z");
+    let user_id = Uuid::now_v7();
+    insert_user(&pool, user_id, "fallback_user").await;
+
+    let music = construct(LibraryWiring {
+        pool: pool.clone(),
+        providers: Vec::new(),
+        enabled_providers: vec![YOUTUBE_MUSIC_PROVIDER_ID],
+        dedup_mode: DedupMode::Off,
+        search_response_budget: std::time::Duration::from_secs(2),
+        media_roots: Vec::new(),
+        artwork_host_suffixes: Vec::new(),
+        w4: W4Dependencies {
+            metadata: None,
+            artwork_cache: None,
+            delivery: None,
+        },
+    });
+    let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
+
+    let taste_track = create_track(
+        &repo,
+        LOCAL_PROVIDER_ID,
+        SourceScope::Named("/music".to_owned()),
+        "seed.flac",
+        "Seed Favorite",
+        "Taste Artist",
+    )
+    .await;
+    repo.submit_listen(&ListenSubmission::new(
+        user_id,
+        ListenOrigin::Native,
+        taste_track.id().clone(),
+        now - TimeDelta::hours(2),
+        None,
+        Some(ListenExtent::new(0, 180_000, true)),
+    ))
+    .await
+    .unwrap();
+
+    for i in 1..=6 {
+        create_track(
+            &repo,
+            LOCAL_PROVIDER_ID,
+            SourceScope::Named("/music".to_owned()),
+            &format!("unplayed_{i}.flac"),
+            &format!("Fresh Pick {i}"),
+            &format!("Fresh Artist {i}"),
+        )
+        .await;
+    }
+
+    let taste = Arc::new(TasteProfileService::from_pool(
+        pool.clone(),
+        Clock::from_fn(move || now),
+    ));
+    taste.recompute_for_user(user_id).await.unwrap();
+
+    let playlists_svc = Arc::new(ManagedPlaylistService::new(
+        Arc::new(PostgresManagedPlaylistStore::new(pool.clone())),
+        Clock::from_fn(move || now),
+    ));
+    let provisioned = playlists_svc
+        .provision(&ManagedPlaylistProvision {
+            owner_id: user_id,
+            template_key: TemplateKey::new("discover_weekly").unwrap(),
+            kind: ManagedPlaylistKind::DiscoverWeekly,
+            name: "Discover Weekly".to_owned(),
+            comment: None,
+            naming_group: None,
+            tags: ManagedTags::default(),
+            source_spec: json!({"max_tracks": 5, "min_tracks": 5}),
+            cadence: RefreshCadence::from_seconds(604_800).unwrap(),
+            next_refresh_at: now,
+            readonly: true,
+            public: false,
+        })
+        .await
+        .unwrap();
+
+    // 1. Timeout triggers degraded_fallback and populates tracks deterministically.
+    let timeout_refresher = PersonalizedRefresher::new(
+        pool.clone(),
+        Arc::clone(&playlists_svc),
+        Arc::clone(&taste),
+        Clock::from_fn(move || now),
+    )
+    .with_llm(Arc::new(FailingLlm(LlmError::Timeout)));
+
+    timeout_refresher
+        .refresh(&provisioned.playlist_id)
+        .await
+        .unwrap();
+
+    let runs_after_timeout = playlists_svc
+        .list_runs(&provisioned.playlist_id, 5)
+        .await
+        .unwrap();
+    assert_eq!(
+        runs_after_timeout[0].status,
+        RefreshRunStatus::DegradedFallback
+    );
+    assert_eq!(runs_after_timeout[0].tracks_written, Some(5));
+
+    let detail = music
+        .playlists
+        .detail(user_id, &provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(detail.entries.len(), 5);
+
+    // 2. Upstream HTTP 500 also triggers degraded_fallback cleanly.
+    let server_500_refresher = PersonalizedRefresher::new(
+        pool.clone(),
+        Arc::clone(&playlists_svc),
+        taste,
+        Clock::from_fn(move || now),
+    )
+    .with_llm(Arc::new(FailingLlm(LlmError::UpstreamStatus {
+        status: 500,
+    })));
+
+    server_500_refresher
+        .refresh(&provisioned.playlist_id)
+        .await
+        .unwrap();
+
+    let runs_after_500 = playlists_svc
+        .list_runs(&provisioned.playlist_id, 5)
+        .await
+        .unwrap();
+    assert_eq!(runs_after_500[0].status, RefreshRunStatus::DegradedFallback);
+    assert_eq!(runs_after_500[0].tracks_written, Some(5));
+}
+
+#[sqlx::test]
+async fn llm_happy_path_curates_via_tools_and_records_token_metrics(pool: PgPool) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use crate::integrations::llm::{
+        client::LlmChatClient,
+        types::{ChatMessage, ChatRequest, ChatResponse, LlmError, TokenUsage, ToolCall},
+    };
+
+    struct ToolUsingLlm(AtomicUsize);
+
+    #[async_trait]
+    impl LlmChatClient for ToolUsingLlm {
+        async fn complete(&self, _request: &ChatRequest) -> Result<ChatResponse, LlmError> {
+            let turn = self.0.fetch_add(1, Ordering::SeqCst);
+            if turn == 0 {
+                Ok(ChatResponse {
+                    model: "gpt-curator-test".to_owned(),
+                    message: ChatMessage::assistant(
+                        None,
+                        vec![ToolCall {
+                            id: "call_1".to_owned(),
+                            name: "search_local_library".to_owned(),
+                            arguments: json!({ "limit": 10 }),
+                        }],
+                    ),
+                    finish_reason: Some("tool_calls".to_owned()),
+                    usage: TokenUsage {
+                        prompt_tokens: 120,
+                        completion_tokens: 25,
+                        total_tokens: 145,
+                    },
+                })
+            } else {
+                Ok(ChatResponse {
+                    model: "gpt-curator-test".to_owned(),
+                    message: ChatMessage::assistant(
+                        None,
+                        vec![ToolCall {
+                            id: "call_2".to_owned(),
+                            name: "finalize_playlist".to_owned(),
+                            arguments: json!({
+                                "handles": ["c_01", "c_02", "c_03", "c_04", "c_05"],
+                                "rationale": "Selected fresh local discoveries"
+                            }),
+                        }],
+                    ),
+                    finish_reason: Some("tool_calls".to_owned()),
+                    usage: TokenUsage {
+                        prompt_tokens: 180,
+                        completion_tokens: 35,
+                        total_tokens: 215,
+                    },
+                })
+            }
+        }
+
+        fn model(&self) -> &str {
+            "gpt-curator-test"
+        }
+
+        fn max_turns(&self) -> u32 {
+            4
+        }
+
+        fn max_tokens(&self) -> u32 {
+            1024
+        }
+    }
+
+    let now = ts("2026-10-20T12:00:00Z");
+    let user_id = Uuid::now_v7();
+    insert_user(&pool, user_id, "llm_happy_user").await;
+
+    let music = construct(LibraryWiring {
+        pool: pool.clone(),
+        providers: Vec::new(),
+        enabled_providers: vec![YOUTUBE_MUSIC_PROVIDER_ID],
+        dedup_mode: DedupMode::Off,
+        search_response_budget: std::time::Duration::from_secs(2),
+        media_roots: Vec::new(),
+        artwork_host_suffixes: Vec::new(),
+        w4: W4Dependencies {
+            metadata: None,
+            artwork_cache: None,
+            delivery: None,
+        },
+    });
+    let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
+
+    for i in 1..=6 {
+        create_track(
+            &repo,
+            LOCAL_PROVIDER_ID,
+            SourceScope::Named("/music".to_owned()),
+            &format!("happy_{i}.flac"),
+            &format!("Happy Fresh {i}"),
+            &format!("Happy Artist {i}"),
+        )
+        .await;
+    }
+
+    let taste = Arc::new(TasteProfileService::from_pool(
+        pool.clone(),
+        Clock::from_fn(move || now),
+    ));
+    taste.recompute_for_user(user_id).await.unwrap();
+
+    let playlists_svc = Arc::new(ManagedPlaylistService::new(
+        Arc::new(PostgresManagedPlaylistStore::new(pool.clone())),
+        Clock::from_fn(move || now),
+    ));
+    let provisioned = playlists_svc
+        .provision(&ManagedPlaylistProvision {
+            owner_id: user_id,
+            template_key: TemplateKey::new("discover_weekly").unwrap(),
+            kind: ManagedPlaylistKind::DiscoverWeekly,
+            name: "Discover Weekly".to_owned(),
+            comment: None,
+            naming_group: None,
+            tags: ManagedTags::default(),
+            source_spec: json!({"max_tracks": 5, "min_tracks": 5}),
+            cadence: RefreshCadence::from_seconds(604_800).unwrap(),
+            next_refresh_at: now,
+            readonly: true,
+            public: false,
+        })
+        .await
+        .unwrap();
+
+    let refresher = PersonalizedRefresher::new(
+        pool.clone(),
+        Arc::clone(&playlists_svc),
+        taste,
+        Clock::from_fn(move || now),
+    )
+    .with_llm(Arc::new(ToolUsingLlm(AtomicUsize::new(0))));
+
+    refresher.refresh(&provisioned.playlist_id).await.unwrap();
+
+    let runs = playlists_svc
+        .list_runs(&provisioned.playlist_id, 5)
+        .await
+        .unwrap();
+    assert_eq!(runs[0].status, RefreshRunStatus::Succeeded);
+    assert_eq!(runs[0].llm_model.as_deref(), Some("gpt-curator-test"));
+    assert_eq!(runs[0].llm_tokens_in, Some(300));
+    assert_eq!(runs[0].llm_tokens_out, Some(60));
+    assert_eq!(runs[0].tool_calls_count, Some(2));
+
+    let detail = music
+        .playlists
+        .detail(user_id, &provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(detail.entries.len(), 5);
+}

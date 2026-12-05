@@ -10,8 +10,10 @@ use crate::features::music_library::{
     domain::{ListenExtent, ListenOrigin, ListenOutcome, ListenSubmission, TrackId},
     storage::contracts::ListenStore,
 };
+use crate::integrations::llm::client::LlmChatClient;
 use crate::platform::clock::Clock;
 
+use super::clusters::{TasteCluster, synthesize_clusters};
 use super::domain::{HistoryImportSummary, TasteError, UserTasteProfile};
 use super::scoring::compute_profile;
 use super::store::PostgresTasteStore;
@@ -20,6 +22,7 @@ pub struct TasteProfileService {
     store: Arc<PostgresTasteStore>,
     listens: Arc<dyn ListenStore>,
     clock: Clock,
+    llm: Option<Arc<dyn LlmChatClient>>,
 }
 
 impl TasteProfileService {
@@ -32,6 +35,7 @@ impl TasteProfileService {
             store,
             listens,
             clock,
+            llm: None,
         }
     }
 
@@ -42,7 +46,13 @@ impl TasteProfileService {
             store,
             listens,
             clock,
+            llm: None,
         }
+    }
+
+    pub fn with_llm(mut self, llm: Arc<dyn LlmChatClient>) -> Self {
+        self.llm = Some(llm);
+        self
     }
 
     pub async fn resolve_user_id(&self, user: &str) -> Result<Uuid, TasteError> {
@@ -52,9 +62,46 @@ impl TasteProfileService {
     pub async fn recompute_for_user(&self, user_id: Uuid) -> Result<UserTasteProfile, TasteError> {
         let now = self.clock.now();
         let signals = self.store.load_signals(user_id, now).await?;
-        let profile = compute_profile(&signals);
+        let mut profile = compute_profile(&signals);
+        let clusters_empty = !profile
+            .clusters_json
+            .as_array()
+            .is_some_and(|items| !items.is_empty());
+        if clusters_empty {
+            let track_genres = signals
+                .tracks
+                .iter()
+                .map(|(&id, meta)| (id, meta.genres.clone()))
+                .collect();
+            let clusters = synthesize_clusters(&profile, &track_genres, self.llm.as_deref()).await;
+            if !clusters.is_empty() {
+                profile.clusters_json = serde_json::to_value(&clusters)
+                    .map_err(|error| TasteError::Store(error.to_string()))?;
+            }
+        }
         self.store.save_profile(&profile).await?;
         Ok(profile)
+    }
+
+    /// Unconditionally recomputes and persists weekly artist/vibe clusters in
+    /// `user_taste_profiles.clusters_json`.
+    pub async fn recompute_clusters_for_user(
+        &self,
+        user_id: Uuid,
+    ) -> Result<Vec<TasteCluster>, TasteError> {
+        let now = self.clock.now();
+        let signals = self.store.load_signals(user_id, now).await?;
+        let mut profile = compute_profile(&signals);
+        let track_genres = signals
+            .tracks
+            .iter()
+            .map(|(&id, meta)| (id, meta.genres.clone()))
+            .collect();
+        let clusters = synthesize_clusters(&profile, &track_genres, self.llm.as_deref()).await;
+        profile.clusters_json = serde_json::to_value(&clusters)
+            .map_err(|error| TasteError::Store(error.to_string()))?;
+        self.store.save_profile(&profile).await?;
+        Ok(clusters)
     }
 
     pub async fn recompute_all(&self) -> Result<Vec<UserTasteProfile>, TasteError> {

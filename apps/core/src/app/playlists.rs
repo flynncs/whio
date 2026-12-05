@@ -18,9 +18,12 @@ use crate::{
             taste::TasteProfileService,
         },
     },
-    integrations::ytm::{
-        catalogue::YtmCatalogue,
-        editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
+    integrations::{
+        llm::client::LlmChatClient,
+        ytm::{
+            catalogue::YtmCatalogue,
+            editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
+        },
     },
     platform::clock::Clock,
 };
@@ -34,8 +37,15 @@ pub(crate) struct PlaylistJobs {
     pub(crate) pool: PgPool,
 }
 
-pub(crate) fn taste_service(pool: PgPool) -> Arc<TasteProfileService> {
-    Arc::new(TasteProfileService::from_pool(pool, Clock::system()))
+pub(crate) fn taste_service(
+    pool: PgPool,
+    llm: Option<Arc<dyn LlmChatClient>>,
+) -> Arc<TasteProfileService> {
+    let mut service = TasteProfileService::from_pool(pool, Clock::system());
+    if let Some(client) = llm {
+        service = service.with_llm(client);
+    }
+    Arc::new(service)
 }
 
 pub(crate) fn personalized_refresher(
@@ -43,8 +53,9 @@ pub(crate) fn personalized_refresher(
     transport: &Arc<Configuration>,
     materializer: Arc<CatalogueMaterializer>,
     taste: Arc<TasteProfileService>,
+    llm: Option<Arc<dyn LlmChatClient>>,
 ) -> Arc<PersonalizedRefresher> {
-    Arc::new(
+    let mut refresher =
         PersonalizedRefresher::new(pool.clone(), service(pool), taste, Clock::system())
             .with_editorial(
                 Arc::new(YtmEditorial::new(
@@ -54,8 +65,11 @@ pub(crate) fn personalized_refresher(
                 materializer,
             )
             .with_song_search(Arc::new(YtmCatalogue::new(Some(Arc::clone(transport))))
-                as Arc<dyn CatalogueProvider>),
-    )
+                as Arc<dyn CatalogueProvider>);
+    if let Some(client) = llm {
+        refresher = refresher.with_llm(client);
+    }
+    Arc::new(refresher)
 }
 
 pub(crate) fn service(pool: PgPool) -> Arc<ManagedPlaylistService> {

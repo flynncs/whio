@@ -31,14 +31,20 @@ use crate::{
                 YOUTUBE_MUSIC_PROVIDER_ID,
             },
             playlists::{
+                curator::{
+                    CuratedCandidateRef, CurationMetrics, CurationRequest, PlaylistCuratorPort,
+                },
+                curators::llm::LlmPlaylistCurator,
                 quality_gates::{
                     QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates,
                 },
                 radio::{RadioConfig, RadioExclusions, RadioSeed, expand_watch_radio},
+                tools::PostgresPlaylistToolBackend,
             },
             taste::{TasteProfileService, UserTasteProfile},
         },
     },
+    integrations::llm::client::LlmChatClient,
     platform::{
         clock::Clock,
         request::{RequestContext, RequestId},
@@ -320,7 +326,17 @@ pub struct PersonalizedRefresher {
     editorial: Option<Arc<dyn EditorialCatalogue>>,
     songs: Option<Arc<dyn CatalogueProvider>>,
     materializer: Option<Arc<dyn TrackMaterializer>>,
+    llm: Option<Arc<dyn LlmChatClient>>,
     clock: Clock,
+}
+
+struct BuiltPlaylist {
+    tracks: Vec<TrackId>,
+    artwork_url: Option<String>,
+    summary: serde_json::Value,
+    status: RefreshRunStatus,
+    strategy: RefreshStrategy,
+    metrics: Option<CurationMetrics>,
 }
 
 impl PersonalizedRefresher {
@@ -337,6 +353,7 @@ impl PersonalizedRefresher {
             editorial: None,
             songs: None,
             materializer: None,
+            llm: None,
             clock,
         }
     }
@@ -353,6 +370,11 @@ impl PersonalizedRefresher {
 
     pub fn with_song_search(mut self, songs: Arc<dyn CatalogueProvider>) -> Self {
         self.songs = Some(songs);
+        self
+    }
+
+    pub fn with_llm(mut self, llm: Arc<dyn LlmChatClient>) -> Self {
+        self.llm = Some(llm);
         self
     }
 
@@ -374,52 +396,99 @@ impl PersonalizedRefresher {
             return Ok(RefreshOutcome::Skipped(SkipReason::NotPersonalized));
         }
 
-        let strategy = match playlist.kind {
+        let initial_strategy = match playlist.kind {
             ManagedPlaylistKind::OnRepeat => RefreshStrategy::SqlStats,
             ManagedPlaylistKind::DiscoverWeekly | ManagedPlaylistKind::Algotorial => {
-                RefreshStrategy::AlgotorialDeterministic
+                if self.llm.is_some() {
+                    RefreshStrategy::LlmCurated
+                } else {
+                    RefreshStrategy::AlgotorialDeterministic
+                }
             }
             _ => unreachable!("is_personalized checked above"),
         };
 
         let run_id = self
             .playlists
-            .start_run_at(playlist_id, strategy, self.clock.now())
+            .start_run_at(playlist_id, initial_strategy, self.clock.now())
             .await?;
         let context = RequestContext::new(RequestId::generate());
 
-        let result = match playlist.kind {
-            ManagedPlaylistKind::OnRepeat => self.build_on_repeat(&playlist).await,
-            ManagedPlaylistKind::DiscoverWeekly => {
-                self.build_discover_weekly(&playlist, &context).await
+        let result: Result<BuiltPlaylist, RefreshError> = match playlist.kind {
+            ManagedPlaylistKind::OnRepeat => {
+                self.build_on_repeat(&playlist)
+                    .await
+                    .map(|(tracks, artwork_url, summary)| BuiltPlaylist {
+                        tracks,
+                        artwork_url,
+                        summary,
+                        status: RefreshRunStatus::Succeeded,
+                        strategy: RefreshStrategy::SqlStats,
+                        metrics: None,
+                    })
             }
-            ManagedPlaylistKind::Algotorial => self.build_algotorial(&playlist, &context).await,
+            ManagedPlaylistKind::DiscoverWeekly | ManagedPlaylistKind::Algotorial => {
+                if let Some(llm) = &self.llm {
+                    self.build_with_llm_and_fallback(&playlist, Arc::clone(llm), &context)
+                        .await
+                } else {
+                    self.build_deterministic_for_kind(&playlist, &context)
+                        .await
+                        .map(|(tracks, artwork_url, summary)| BuiltPlaylist {
+                            tracks,
+                            artwork_url,
+                            summary,
+                            status: RefreshRunStatus::Succeeded,
+                            strategy: RefreshStrategy::AlgotorialDeterministic,
+                            metrics: None,
+                        })
+                }
+            }
             _ => unreachable!("is_personalized checked above"),
         };
 
         let applied = match result {
-            Ok((tracks, artwork_url, summary)) => {
-                self.apply_tracks(&playlist, tracks, artwork_url, summary)
-                    .await
-            }
+            Ok(built) => self
+                .apply_tracks(&playlist, built.tracks, built.artwork_url, built.summary)
+                .await
+                .map(|(tracks_written, summary)| {
+                    (
+                        tracks_written,
+                        summary,
+                        built.status,
+                        built.strategy,
+                        built.metrics,
+                    )
+                }),
             Err(error) => Err(error),
         };
 
         match applied {
-            Ok((tracks_written, summary)) => {
+            Ok((tracks_written, summary, final_status, final_strategy, metrics)) => {
+                let (llm_model, llm_tokens_in, llm_tokens_out, tool_calls_count) =
+                    if let Some(m) = metrics {
+                        (
+                            m.llm_model,
+                            Some(m.llm_tokens_in),
+                            Some(m.llm_tokens_out),
+                            Some(m.tool_calls_count),
+                        )
+                    } else {
+                        (None, None, None, None)
+                    };
                 self.playlists
                     .finish_run(
                         run_id,
                         &RefreshRunFinish {
                             finished_at: self.clock.now(),
-                            status: RefreshRunStatus::Succeeded,
-                            strategy,
+                            status: final_status,
+                            strategy: final_strategy,
                             tracks_written: Some(tracks_written),
                             tracks_retained: None,
-                            llm_model: None,
-                            llm_tokens_in: None,
-                            llm_tokens_out: None,
-                            tool_calls_count: None,
+                            llm_model,
+                            llm_tokens_in,
+                            llm_tokens_out,
+                            tool_calls_count,
                             summary_json: Some(summary),
                             error_message: None,
                         },
@@ -427,7 +496,7 @@ impl PersonalizedRefresher {
                     .await?;
                 Ok(RefreshOutcome::Refreshed {
                     tracks: tracks_written,
-                    status: RefreshRunStatus::Succeeded,
+                    status: final_status,
                 })
             }
             Err(error) => {
@@ -438,7 +507,7 @@ impl PersonalizedRefresher {
                         &RefreshRunFinish {
                             finished_at: self.clock.now(),
                             status: RefreshRunStatus::Failed,
-                            strategy,
+                            strategy: initial_strategy,
                             tracks_written: None,
                             tracks_retained: None,
                             llm_model: None,
@@ -456,6 +525,242 @@ impl PersonalizedRefresher {
                 Err(error)
             }
         }
+    }
+
+    async fn build_deterministic_for_kind(
+        &self,
+        playlist: &ManagedPlaylist,
+        context: &RequestContext,
+    ) -> Result<(Vec<TrackId>, Option<String>, serde_json::Value), RefreshError> {
+        match playlist.kind {
+            ManagedPlaylistKind::DiscoverWeekly => {
+                self.build_discover_weekly(playlist, context).await
+            }
+            ManagedPlaylistKind::Algotorial => self.build_algotorial(playlist, context).await,
+            _ => Err(RefreshError::Failed(format!(
+                "unsupported deterministic kind {}",
+                playlist.kind.as_str()
+            ))),
+        }
+    }
+
+    async fn build_with_llm_and_fallback(
+        &self,
+        playlist: &ManagedPlaylist,
+        llm: Arc<dyn LlmChatClient>,
+        context: &RequestContext,
+    ) -> Result<BuiltPlaylist, RefreshError> {
+        let user_id = playlist.owner_id;
+        let target_tracks = spec_max_tracks(&playlist.source_spec);
+        let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
+
+        let profile = match self.taste.get_profile(user_id).await {
+            Ok(Some(p)) => Some(p),
+            Ok(None) => self.taste.recompute_for_user(user_id).await.ok(),
+            Err(_) => None,
+        };
+
+        let mut excluded_ids = HashSet::new();
+        let mut initial_crate = Vec::new();
+        let mut provider_lookup: HashMap<String, CatalogueCandidate> = HashMap::new();
+        let mut artwork_url = None;
+
+        if playlist.kind == ManagedPlaylistKind::DiscoverWeekly {
+            if let Some(ref p) = profile
+                && let Ok((ex_ids, ex_ta)) = self.load_discover_exclusions(user_id, p).await
+            {
+                excluded_ids = ex_ids;
+                if let Some(editorial) = &self.editorial
+                    && let Ok(seeds) = self.load_radio_seeds(user_id, p).await
+                    && !seeds.is_empty()
+                {
+                    let mut radio_ex = RadioExclusions::default();
+                    for (t, a) in ex_ta {
+                        radio_ex.normalized_title_artists.insert((t, a));
+                    }
+                    let exp = expand_watch_radio(
+                        editorial.as_ref(),
+                        self.songs.as_deref(),
+                        &seeds,
+                        &radio_ex,
+                        RadioConfig::default(),
+                        context,
+                    )
+                    .await;
+                    for item in exp.candidates.into_iter().take(25) {
+                        let cand = item.track.candidate;
+                        let ext = cand.source().external_id().to_owned();
+                        let title = cand.title().to_owned();
+                        let primary_artist = cand
+                            .artists()
+                            .first()
+                            .map(|a| a.name().to_owned())
+                            .unwrap_or_default();
+                        provider_lookup.insert(ext.clone(), cand);
+                        initial_crate.push(CuratedCandidateRef {
+                            handle: String::new(),
+                            track_id: None,
+                            external_id: Some(ext),
+                            title,
+                            primary_artist,
+                            familiar: false,
+                        });
+                    }
+                }
+                if let Ok(local_cands) = self
+                    .load_unplayed_library_candidates(user_id, p, &excluded_ids)
+                    .await
+                {
+                    for c in local_cands.into_iter().take(25) {
+                        initial_crate.push(CuratedCandidateRef {
+                            handle: String::new(),
+                            track_id: c.track_id,
+                            external_id: c.external_id,
+                            title: c.title,
+                            primary_artist: c.primary_artist,
+                            familiar: false,
+                        });
+                    }
+                }
+            }
+        } else if playlist.kind == ManagedPlaylistKind::Algotorial {
+            if let Some(editorial) = self.editorial.as_deref() {
+                let mut clean_spec = playlist.source_spec.clone();
+                if let Some(obj) = clean_spec.as_object_mut() {
+                    obj.remove("anchor_count");
+                    obj.remove("min_tracks");
+                }
+                if let Ok(spec) = EditorialSourceSpec::parse(&clean_spec)
+                    && let Ok(fetched) = fetch_editorial_tracks(editorial, &spec, context).await
+                {
+                    artwork_url = fetched
+                        .playlist
+                        .artwork
+                        .map(|art| art.reference().to_owned());
+                    for t in fetched.tracks.into_iter().take(25) {
+                        let cand = t.candidate;
+                        let ext = cand.source().external_id().to_owned();
+                        let title = cand.title().to_owned();
+                        let primary_artist = cand
+                            .artists()
+                            .first()
+                            .map(|a| a.name().to_owned())
+                            .unwrap_or_default();
+                        provider_lookup.insert(ext.clone(), cand);
+                        initial_crate.push(CuratedCandidateRef {
+                            handle: String::new(),
+                            track_id: None,
+                            external_id: Some(ext),
+                            title,
+                            primary_artist,
+                            familiar: false,
+                        });
+                    }
+                }
+            }
+            if let Ok(personal) = self
+                .load_algotorial_personal_pool(playlist, profile.as_ref())
+                .await
+            {
+                for c in personal.into_iter().take(25) {
+                    initial_crate.push(CuratedCandidateRef {
+                        handle: String::new(),
+                        track_id: c.track_id,
+                        external_id: c.external_id,
+                        title: c.title,
+                        primary_artist: c.primary_artist,
+                        familiar: c.familiar,
+                    });
+                }
+            }
+        }
+
+        let backend = Arc::new(PostgresPlaylistToolBackend::new(self.pool.clone()));
+        let mut curator = LlmPlaylistCurator::new(llm).with_backend(backend);
+        if let Some(editorial) = &self.editorial {
+            curator = curator.with_editorial(Arc::clone(editorial));
+        }
+        if let Some(songs) = &self.songs {
+            curator = curator.with_songs(Arc::clone(songs));
+        }
+
+        let prompt = playlist
+            .source_spec
+            .get("prompt")
+            .and_then(|v| v.as_str())
+            .map(str::to_owned);
+
+        let request = CurationRequest {
+            user_id,
+            playlist_name: playlist.name.clone(),
+            kind: playlist.kind,
+            prompt,
+            target_tracks,
+            min_tracks,
+            taste_profile: profile,
+            initial_crate,
+        };
+
+        let mut recorded_metrics: Option<CurationMetrics> = None;
+        if let Ok(mut result) = curator.curate(&request).await {
+            recorded_metrics = Some(result.metrics.clone());
+            if !result.metrics.degraded_to_fallback {
+                let mut slots = Vec::with_capacity(result.selected.len());
+                for item in result.selected {
+                    if let Some(tid) = item.track_id {
+                        if playlist.kind == ManagedPlaylistKind::DiscoverWeekly
+                            && excluded_ids.contains(tid.as_uuid())
+                        {
+                            continue;
+                        }
+                        slots.push(CuratedSlot::Library(tid));
+                    } else if let Some(cand) =
+                        result.provider_candidates.remove(&item.handle).or_else(|| {
+                            item.external_id
+                                .as_deref()
+                                .and_then(|ext| provider_lookup.get(ext).cloned())
+                        })
+                    {
+                        slots.push(CuratedSlot::Provider(Box::new(cand)));
+                    }
+                }
+
+                if let Ok(mut tracks) = self.materialize_slots(slots).await {
+                    if playlist.kind == ManagedPlaylistKind::DiscoverWeekly {
+                        tracks.retain(|id| !excluded_ids.contains(id.as_uuid()));
+                    }
+                    if tracks.len() >= min_tracks {
+                        return Ok(BuiltPlaylist {
+                            tracks,
+                            artwork_url,
+                            summary: result.rationale,
+                            status: RefreshRunStatus::Succeeded,
+                            strategy: RefreshStrategy::LlmCurated,
+                            metrics: Some(result.metrics),
+                        });
+                    }
+                }
+            }
+        }
+
+        let (tracks, det_artwork, mut summary) =
+            self.build_deterministic_for_kind(playlist, context).await?;
+        if let Some(obj) = summary.as_object_mut() {
+            obj.insert("degraded_fallback".to_owned(), json!(true));
+        }
+        let metrics = recorded_metrics.map(|mut m| {
+            m.degraded_to_fallback = true;
+            m
+        });
+
+        Ok(BuiltPlaylist {
+            tracks,
+            artwork_url: det_artwork,
+            summary,
+            status: RefreshRunStatus::DegradedFallback,
+            strategy: RefreshStrategy::AlgotorialDeterministic,
+            metrics,
+        })
     }
 
     async fn apply_tracks(

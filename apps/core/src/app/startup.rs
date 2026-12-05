@@ -319,8 +319,9 @@ pub(crate) fn worker_state(
         artwork_host_suffixes: config.artwork_host_suffixes.clone(),
         w4,
     });
+    let llm_client = llm_client(config)?;
     let playlists = youtube_transport.as_ref().map(|transport| {
-        let taste = crate::app::playlists::taste_service(pool.clone());
+        let taste = crate::app::playlists::taste_service(pool.clone(), llm_client.clone());
         Arc::new(crate::app::playlists::PlaylistJobs {
             refresher: crate::app::playlists::refresher(
                 pool.clone(),
@@ -332,6 +333,7 @@ pub(crate) fn worker_state(
                 transport,
                 Arc::clone(&music.materializer),
                 Arc::clone(&taste),
+                llm_client.clone(),
             ),
             taste,
             pool: pool.clone(),
@@ -377,6 +379,23 @@ fn ytm_transport(
                 ytm.connect_timeout,
                 ytm.total_timeout,
             )
+        })
+        .transpose()
+}
+
+fn llm_client(
+    config: &Config,
+) -> Result<Option<Arc<dyn crate::integrations::llm::client::LlmChatClient>>, ProviderError> {
+    config
+        .integrations
+        .llm
+        .as_ref()
+        .map(|llm_cfg| {
+            crate::integrations::llm::client::OpenAiCompatClient::new(llm_cfg.clone())
+                .map(|client| {
+                    Arc::new(client) as Arc<dyn crate::integrations::llm::client::LlmChatClient>
+                })
+                .map_err(ProviderError::request)
         })
         .transpose()
 }

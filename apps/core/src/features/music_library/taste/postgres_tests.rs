@@ -263,3 +263,113 @@ async fn import_history_backfills_listens_idempotently(pool: PgPool) {
     assert_eq!(second.duplicates, 2);
     assert_eq!(second.unmatched, 1);
 }
+
+#[sqlx::test]
+async fn weekly_clusters_populate_3_to_6_non_overlapping_artist_groups(pool: PgPool) {
+    use std::collections::HashSet;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use async_trait::async_trait;
+
+    use crate::features::managed_playlists::studio_match::normalize_name;
+    use crate::features::music_library::taste::TasteCluster;
+    use crate::integrations::llm::{
+        client::LlmChatClient,
+        types::{ChatMessage, ChatRequest, ChatResponse, LlmError, TokenUsage, ToolCall},
+    };
+
+    struct MockLlm(AtomicUsize);
+
+    #[async_trait]
+    impl LlmChatClient for MockLlm {
+        async fn complete(&self, _request: &ChatRequest) -> Result<ChatResponse, LlmError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(ChatResponse {
+                model: "mock-cluster-model".to_owned(),
+                message: ChatMessage::assistant(
+                    None,
+                    vec![ToolCall {
+                        id: "tc_1".to_owned(),
+                        name: "submit_taste_clusters".to_owned(),
+                        arguments: serde_json::json!({
+                            "clusters": [
+                                { "name": "Wave One", "vibe_tags": ["indie"], "artists": ["Cluster Artist 1", "Cluster Artist 2"] },
+                                { "name": "Wave Two", "vibe_tags": ["synth"], "artists": ["Cluster Artist 3", "Cluster Artist 4"] },
+                                { "name": "Wave Three", "vibe_tags": ["jazz"], "artists": ["Cluster Artist 5", "Cluster Artist 6"] }
+                            ]
+                        }),
+                    }],
+                ),
+                finish_reason: Some("tool_calls".to_owned()),
+                usage: TokenUsage::default(),
+            })
+        }
+
+        fn model(&self) -> &str {
+            "mock-cluster-model"
+        }
+
+        fn max_turns(&self) -> u32 {
+            1
+        }
+
+        fn max_tokens(&self) -> u32 {
+            1024
+        }
+    }
+
+    let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
+    let user_id = Uuid::now_v7();
+    insert_user(&pool, user_id, "cluster_user", "UTC").await;
+    let now = ts("2026-10-20T12:00:00Z");
+
+    for i in 1..=6 {
+        let track = create_track(
+            &repo,
+            &format!("Cluster Song {i}"),
+            &format!("Cluster Artist {i}"),
+        )
+        .await;
+        repo.submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::Native,
+            track.id().clone(),
+            now - TimeDelta::hours(i as i64),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
+    }
+
+    // 1. Deterministic cluster synthesis on initial recompute
+    let det_service = TasteProfileService::from_pool(pool.clone(), Clock::from_fn(move || now));
+    let profile = det_service.recompute_for_user(user_id).await.unwrap();
+    let det_clusters: Vec<TasteCluster> =
+        serde_json::from_value(profile.clusters_json.clone()).unwrap();
+    assert!((3..=6).contains(&det_clusters.len()));
+
+    // 2. LLM-assisted weekly recompute_clusters_for_user respects max_turns=1 and updates clusters_json
+    let llm = Arc::new(MockLlm(AtomicUsize::new(0)));
+    let llm_service = TasteProfileService::from_pool(pool.clone(), Clock::from_fn(move || now))
+        .with_llm(Arc::clone(&llm) as Arc<dyn LlmChatClient>);
+    let clusters = llm_service
+        .recompute_clusters_for_user(user_id)
+        .await
+        .unwrap();
+    assert_eq!(llm.0.load(Ordering::SeqCst), 1);
+    assert_eq!(clusters.len(), 3);
+
+    let mut seen = HashSet::new();
+    for cluster in &clusters {
+        assert!(!cluster.artists.is_empty());
+        assert!(!cluster.seed_track_ids.is_empty());
+        for a in &cluster.artists {
+            assert!(seen.insert(normalize_name(a)));
+        }
+    }
+
+    let loaded = llm_service.get_profile(user_id).await.unwrap().unwrap();
+    let persisted: Vec<TasteCluster> = serde_json::from_value(loaded.clusters_json).unwrap();
+    assert_eq!(persisted, clusters);
+}

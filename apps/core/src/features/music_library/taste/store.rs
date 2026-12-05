@@ -356,6 +356,7 @@ impl PostgresTasteStore {
                  short_term_json = EXCLUDED.short_term_json,
                  long_term_json = EXCLUDED.long_term_json,
                  time_buckets_json = EXCLUDED.time_buckets_json,
+                 clusters_json = EXCLUDED.clusters_json,
                  cooldown_track_ids = EXCLUDED.cooldown_track_ids,
                  suppressed_track_ids = EXCLUDED.suppressed_track_ids,
                  source_stats_json = EXCLUDED.source_stats_json",
