@@ -1,2 +1,4 @@
 # vendored contract files must stay byte-identical to upstream
 contracts/subsonic/** -text
+# sqlx embeds migrations by checksum; CRLF checkouts break deployed databases.
+*.sql text eol=lf
