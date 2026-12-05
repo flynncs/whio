@@ -49,6 +49,48 @@ pub enum FetchCatalogueArtistError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`fetch_catalogue_charts`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FetchCatalogueChartsError {
+    Status400(models::ErrorResponse),
+    Status500(models::ErrorResponse),
+    Status503(models::ErrorResponse),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`fetch_catalogue_mood_categories`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FetchCatalogueMoodCategoriesError {
+    Status500(models::ErrorResponse),
+    Status503(models::ErrorResponse),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`fetch_catalogue_mood_playlists`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FetchCatalogueMoodPlaylistsError {
+    Status400(models::ErrorResponse),
+    Status404(models::ErrorResponse),
+    Status500(models::ErrorResponse),
+    Status503(models::ErrorResponse),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`fetch_catalogue_playlist`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FetchCataloguePlaylistError {
+    Status400(models::ErrorResponse),
+    Status404(models::ErrorResponse),
+    Status422(models::ErrorResponse),
+    Status500(models::ErrorResponse),
+    Status503(models::ErrorResponse),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`get_capabilities`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -110,6 +152,16 @@ pub enum SearchCatalogueAlbumsError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum SearchCatalogueArtistsError {
+    Status400(models::ErrorResponse),
+    Status500(models::ErrorResponse),
+    Status503(models::ErrorResponse),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`search_catalogue_playlists`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SearchCataloguePlaylistsError {
     Status400(models::ErrorResponse),
     Status500(models::ErrorResponse),
     Status503(models::ErrorResponse),
@@ -262,6 +314,205 @@ pub async fn fetch_catalogue_artist(
     } else {
         let content = resp.text().await?;
         let entity: Option<FetchCatalogueArtistError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn fetch_catalogue_charts(
+    configuration: &configuration::Configuration,
+    catalogue_charts_request: models::CatalogueChartsRequest,
+    x_request_id: Option<&str>,
+) -> Result<models::CatalogueChartsResponse, Error<FetchCatalogueChartsError>> {
+    // add a prefix to parameters to efficiently prevent name collisions
+    let p_body_catalogue_charts_request = catalogue_charts_request;
+    let p_header_x_request_id = x_request_id;
+
+    let uri_str = format!("{}/v1/catalogue/charts", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(param_value) = p_header_x_request_id {
+        req_builder = req_builder.header("X-Request-ID", param_value.to_string());
+    }
+    req_builder = req_builder.json(&p_body_catalogue_charts_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(&content)).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CatalogueChartsResponse`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CatalogueChartsResponse`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<FetchCatalogueChartsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn fetch_catalogue_mood_categories(
+    configuration: &configuration::Configuration,
+    x_request_id: Option<&str>,
+) -> Result<models::CatalogueMoodCategoriesResponse, Error<FetchCatalogueMoodCategoriesError>> {
+    // add a prefix to parameters to efficiently prevent name collisions
+    let p_header_x_request_id = x_request_id;
+
+    let uri_str = format!("{}/v1/catalogue/mood-categories", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(param_value) = p_header_x_request_id {
+        req_builder = req_builder.header("X-Request-ID", param_value.to_string());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(&content)).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CatalogueMoodCategoriesResponse`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CatalogueMoodCategoriesResponse`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<FetchCatalogueMoodCategoriesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn fetch_catalogue_mood_playlists(
+    configuration: &configuration::Configuration,
+    catalogue_mood_playlists_request: models::CatalogueMoodPlaylistsRequest,
+    x_request_id: Option<&str>,
+) -> Result<models::CataloguePlaylistsResponse, Error<FetchCatalogueMoodPlaylistsError>> {
+    // add a prefix to parameters to efficiently prevent name collisions
+    let p_body_catalogue_mood_playlists_request = catalogue_mood_playlists_request;
+    let p_header_x_request_id = x_request_id;
+
+    let uri_str = format!("{}/v1/catalogue/mood-playlists", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(param_value) = p_header_x_request_id {
+        req_builder = req_builder.header("X-Request-ID", param_value.to_string());
+    }
+    req_builder = req_builder.json(&p_body_catalogue_mood_playlists_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(&content)).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CataloguePlaylistsResponse`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CataloguePlaylistsResponse`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<FetchCatalogueMoodPlaylistsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn fetch_catalogue_playlist(
+    configuration: &configuration::Configuration,
+    catalogue_playlist_request: models::CataloguePlaylistRequest,
+    x_request_id: Option<&str>,
+) -> Result<models::CataloguePlaylistTracksResponse, Error<FetchCataloguePlaylistError>> {
+    // add a prefix to parameters to efficiently prevent name collisions
+    let p_body_catalogue_playlist_request = catalogue_playlist_request;
+    let p_header_x_request_id = x_request_id;
+
+    let uri_str = format!("{}/v1/catalogue/playlist", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(param_value) = p_header_x_request_id {
+        req_builder = req_builder.header("X-Request-ID", param_value.to_string());
+    }
+    req_builder = req_builder.json(&p_body_catalogue_playlist_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(&content)).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CataloguePlaylistTracksResponse`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CataloguePlaylistTracksResponse`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<FetchCataloguePlaylistError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -604,6 +855,57 @@ pub async fn search_catalogue_artists(
     } else {
         let content = resp.text().await?;
         let entity: Option<SearchCatalogueArtistsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn search_catalogue_playlists(
+    configuration: &configuration::Configuration,
+    catalogue_playlist_search_request: models::CataloguePlaylistSearchRequest,
+    x_request_id: Option<&str>,
+) -> Result<models::CataloguePlaylistsResponse, Error<SearchCataloguePlaylistsError>> {
+    // add a prefix to parameters to efficiently prevent name collisions
+    let p_body_catalogue_playlist_search_request = catalogue_playlist_search_request;
+    let p_header_x_request_id = x_request_id;
+
+    let uri_str = format!("{}/v1/catalogue/playlist-search", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(param_value) = p_header_x_request_id {
+        req_builder = req_builder.header("X-Request-ID", param_value.to_string());
+    }
+    req_builder = req_builder.json(&p_body_catalogue_playlist_search_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_path_to_error::deserialize(&mut serde_json::Deserializer::from_str(&content)).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CataloguePlaylistsResponse`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CataloguePlaylistsResponse`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<SearchCataloguePlaylistsError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

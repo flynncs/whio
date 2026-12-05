@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
-from app.api import catalogue, health, playback
+from app.api import catalogue, editorial, health, playback
 from app.api.capabilities import build_capability_router
 from app.api.errors import (
     request_validation_exception_handler,
@@ -32,6 +32,7 @@ YOUTUBE_MUSIC_CAPABILITIES: Mapping[str, tuple[CapabilityId, ...]] = {
         CapabilityId("catalogue.album-search"),
         CapabilityId("catalogue.artist-search"),
         CapabilityId("catalogue.artist"),
+        *editorial.EDITORIAL_CAPABILITIES,
         CapabilityId("playback.resolve"),
         METADATA_ARTIST_DISPLAY,
     )
@@ -56,6 +57,7 @@ def build_app() -> FastAPI:
         build_capability_router(YOUTUBE_MUSIC_CAPABILITIES, YOUTUBE_MUSIC_HANDLERS)
     )
     app.include_router(catalogue.catalogue_router)
+    app.include_router(editorial.editorial_router)
     app.include_router(
         build_metadata_router(
             sources=YOUTUBE_MUSIC_HANDLERS,

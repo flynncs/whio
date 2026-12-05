@@ -53,6 +53,9 @@ pub struct CatalogueCandidate {
     /// Other provider identities of the same recording, such as the album track's music-video id. The candidate's source is the identity to play.
     #[serde(rename = "alternate_sources", skip_serializing_if = "Option::is_none")]
     pub alternate_sources: Option<Vec<models::SourceIdentity>>,
+    /// The provider's kind of track, when it reports one.
+    #[serde(rename = "video_type", skip_serializing_if = "Option::is_none")]
+    pub video_type: Option<models::CatalogueVideoType>,
 }
 
 impl CatalogueCandidate {
@@ -71,6 +74,7 @@ impl CatalogueCandidate {
             album: None,
             artwork_url: None,
             alternate_sources: None,
+            video_type: None,
         }
     }
 }

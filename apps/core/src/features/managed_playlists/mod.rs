@@ -1,4 +1,5 @@
 pub mod domain;
+pub mod editorial;
 pub mod ports;
 pub mod service;
 pub(crate) mod storage;

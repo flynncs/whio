@@ -1,0 +1,62 @@
+{
+  "owned": false,
+  "id": "RDCLAK5uy_mfut9V_o1n9nVG_m5yZ3ztCif29AHUffI",
+  "privacy": "PUBLIC",
+  "title": "Gym Music",
+  "thumbnails": [{"url": "https://art.test/gym.jpg", "width": 544, "height": 544}],
+  "description": "Pump up the volume.",
+  "author": {"name": "YouTube Music", "id": null},
+  "year": "2026",
+  "trackCount": 6,
+  "tracks": [
+    {
+      "videoId": "ATVtrack001",
+      "title": "Studio Track",
+      "artists": [{"name": "Doechii", "id": "UCdoechii"}],
+      "album": {"name": "Alligator Bites Never Heal", "id": "MPREb_abnh"},
+      "duration": "3:12",
+      "duration_seconds": 192,
+      "isAvailable": true,
+      "isExplicit": true,
+      "videoType": "MUSIC_VIDEO_TYPE_ATV",
+      "thumbnails": [{"url": "https://art.test/studio.jpg", "width": 120, "height": 120}]
+    },
+    {
+      "videoId": "OMVtrack002",
+      "title": "Official Video",
+      "artists": [{"name": "Kendrick Lamar", "id": "UCkendrick"}, {"name": "SZA", "id": null}],
+      "album": null,
+      "isAvailable": true,
+      "videoType": "MUSIC_VIDEO_TYPE_OMV"
+    },
+    {
+      "videoId": "UGCtrack003",
+      "title": "Fan Upload",
+      "artists": [{"name": "Someone", "id": null}],
+      "duration_seconds": 200,
+      "isAvailable": true,
+      "videoType": "MUSIC_VIDEO_TYPE_UGC"
+    },
+    {
+      "videoId": "NONEtrack04",
+      "title": "Unknown Type",
+      "artists": [{"name": "Someone", "id": null}],
+      "isAvailable": true,
+      "videoType": null
+    },
+    {
+      "videoId": "GONEtrack05",
+      "title": "Removed Track",
+      "artists": [{"name": "Someone", "id": null}],
+      "isAvailable": false,
+      "videoType": "MUSIC_VIDEO_TYPE_ATV"
+    },
+    {
+      "videoId": "NOARTIST006",
+      "title": "No Credit",
+      "artists": [],
+      "isAvailable": true,
+      "videoType": "MUSIC_VIDEO_TYPE_ATV"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "countries": {
+    "selected": {"text": "United States"},
+    "options": ["ZZ", "US", "NZ"]
+  },
+  "videos": [
+    {
+      "title": "Top 100 Music Videos United States",
+      "playlistId": "PL4fGSI1pDJn69On1f-8NAvX_CYlx7QyZc",
+      "thumbnails": [
+        {"url": "https://art.test/top-videos-small.jpg", "width": 60, "height": 60},
+        {"url": "https://art.test/top-videos.jpg", "width": 544, "height": 544}
+      ]
+    },
+    {
+      "title": "Chart with no identity",
+      "thumbnails": []
+    }
+  ],
+  "genres": [
+    {
+      "title": "Hip Hop",
+      "playlistId": "PL4fGSI1pDJn6sMPCoD7PdSlEgyUylgxuT"
+    }
+  ],
+  "artists": [
+    {
+      "title": "Sabrina Carpenter",
+      "browseId": "UCPKWE1H6xhxwPlqUlKgHb_w",
+      "subscribers": "11.2M",
+      "thumbnails": [{"url": "https://art.test/sabrina.jpg", "width": 226, "height": 226}],
+      "rank": "1",
+      "trend": "neutral"
+    },
+    {
+      "title": "Artist with no channel",
+      "rank": "2",
+      "trend": "up"
+    }
+  ]
+}

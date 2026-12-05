@@ -28,6 +28,11 @@ YOUTUBE_MUSIC_CAPABILITIES = [
     "catalogue.album-search",
     "catalogue.artist-search",
     "catalogue.artist",
+    "catalogue.charts",
+    "catalogue.mood-categories",
+    "catalogue.mood-playlists",
+    "catalogue.playlist-search",
+    "catalogue.playlist",
     "playback.resolve",
     "metadata.artist.display",
 ]

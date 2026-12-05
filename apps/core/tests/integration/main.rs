@@ -19,6 +19,7 @@ mod dedup_parity;
 mod dedup_search;
 #[cfg(feature = "postgres-integration")]
 mod disabled_provider_http;
+mod editorial_resolver;
 #[cfg(feature = "postgres-integration")]
 mod health;
 #[cfg(feature = "postgres-integration")]
