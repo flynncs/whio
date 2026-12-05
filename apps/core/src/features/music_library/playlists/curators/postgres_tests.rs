@@ -925,3 +925,428 @@ async fn llm_happy_path_curates_via_tools_and_records_token_metrics(pool: PgPool
         .unwrap();
     assert_eq!(detail.entries.len(), 5);
 }
+
+#[sqlx::test]
+async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh_ratio(
+    pool: PgPool,
+) {
+    use std::collections::HashSet;
+
+    use crate::features::music_library::{
+        playlists::templates::personalized_provisions_for_user, taste::TasteCluster,
+    };
+
+    let now = ts("2026-10-20T12:00:00Z");
+    let user_id = Uuid::now_v7();
+    insert_user(&pool, user_id, "daily_mix_user").await;
+
+    let music = construct(LibraryWiring {
+        pool: pool.clone(),
+        providers: Vec::new(),
+        enabled_providers: vec![YOUTUBE_MUSIC_PROVIDER_ID],
+        dedup_mode: DedupMode::Off,
+        search_response_budget: std::time::Duration::from_secs(2),
+        media_roots: Vec::new(),
+        artwork_host_suffixes: Vec::new(),
+        w4: W4Dependencies {
+            metadata: None,
+            artwork_cache: None,
+            delivery: None,
+        },
+    });
+    let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
+
+    let mut cluster1_familiar_ids = Vec::new();
+    for i in 1..=8 {
+        let artist = format!("Rock C1 Artist {i}");
+        let t = create_track(
+            &repo,
+            LOCAL_PROVIDER_ID,
+            SourceScope::Named("/music".to_owned()),
+            &format!("c1_fam_{i}.flac"),
+            &format!("C1 Familiar {i}"),
+            &artist,
+        )
+        .await;
+        repo.submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::Native,
+            t.id().clone(),
+            now - TimeDelta::hours(i),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
+        cluster1_familiar_ids.push(*t.id().as_uuid());
+    }
+    let mut cluster1_fresh_ids = Vec::new();
+    for i in 1..=4 {
+        let t = create_track(
+            &repo,
+            LOCAL_PROVIDER_ID,
+            SourceScope::Named("/music".to_owned()),
+            &format!("c1_fresh_{i}.flac"),
+            &format!("C1 Fresh {i}"),
+            &format!("Rock C1 Artist {i}"),
+        )
+        .await;
+        cluster1_fresh_ids.push(*t.id().as_uuid());
+    }
+
+    let mut cluster2_familiar_ids = Vec::new();
+    for i in 1..=8 {
+        let artist = format!("Synth C2 Artist {i}");
+        let t = create_track(
+            &repo,
+            LOCAL_PROVIDER_ID,
+            SourceScope::Named("/music".to_owned()),
+            &format!("c2_fam_{i}.flac"),
+            &format!("C2 Familiar {i}"),
+            &artist,
+        )
+        .await;
+        repo.submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::Native,
+            t.id().clone(),
+            now - TimeDelta::hours(i),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
+        cluster2_familiar_ids.push(*t.id().as_uuid());
+    }
+    let mut cluster2_fresh_ids = Vec::new();
+    for i in 1..=4 {
+        let t = create_track(
+            &repo,
+            LOCAL_PROVIDER_ID,
+            SourceScope::Named("/music".to_owned()),
+            &format!("c2_fresh_{i}.flac"),
+            &format!("C2 Fresh {i}"),
+            &format!("Synth C2 Artist {i}"),
+        )
+        .await;
+        cluster2_fresh_ids.push(*t.id().as_uuid());
+    }
+
+    let taste = Arc::new(TasteProfileService::from_pool(
+        pool.clone(),
+        Clock::from_fn(move || now),
+    ));
+    let mut profile = taste.recompute_for_user(user_id).await.unwrap();
+    let clusters = vec![
+        TasteCluster {
+            id: "cluster_1".to_owned(),
+            name: "Rock C1".to_owned(),
+            vibe_tags: vec!["rock".to_owned()],
+            artists: (1..=8).map(|i| format!("Rock C1 Artist {i}")).collect(),
+            seed_track_ids: cluster1_familiar_ids[..2].to_vec(),
+        },
+        TasteCluster {
+            id: "cluster_2".to_owned(),
+            name: "Synth C2".to_owned(),
+            vibe_tags: vec!["synth".to_owned()],
+            artists: (1..=8).map(|i| format!("Synth C2 Artist {i}")).collect(),
+            seed_track_ids: cluster2_familiar_ids[..2].to_vec(),
+        },
+    ];
+    profile.clusters_json = serde_json::to_value(&clusters).unwrap();
+    sqlx::query("UPDATE user_taste_profiles SET clusters_json = $2 WHERE user_id = $1")
+        .bind(user_id)
+        .bind(&profile.clusters_json)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let playlists_svc = Arc::new(ManagedPlaylistService::new(
+        Arc::new(PostgresManagedPlaylistStore::new(pool.clone())),
+        Clock::from_fn(move || now),
+    ));
+    let provisions = personalized_provisions_for_user(user_id, Some(&profile), now).unwrap();
+    let dm1_prov = provisions
+        .into_iter()
+        .filter(|p| p.kind == ManagedPlaylistKind::DailyMix)
+        .map(|mut p| {
+            p.source_spec["max_tracks"] = json!(10);
+            p
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(dm1_prov.len(), 2);
+
+    let dm1 = playlists_svc.provision(&dm1_prov[0]).await.unwrap();
+    let dm2 = playlists_svc.provision(&dm1_prov[1]).await.unwrap();
+
+    let refresher = PersonalizedRefresher::new(
+        pool.clone(),
+        Arc::clone(&playlists_svc),
+        taste,
+        Clock::from_fn(move || now),
+    );
+    refresher.refresh(&dm1.playlist_id).await.unwrap();
+    refresher.refresh(&dm2.playlist_id).await.unwrap();
+
+    let detail1 = music
+        .playlists
+        .detail(user_id, &dm1.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let detail2 = music
+        .playlists
+        .detail(user_id, &dm2.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(detail1.entries.len(), 10);
+    assert_eq!(detail2.entries.len(), 10);
+
+    let ids1: HashSet<Uuid> = detail1
+        .entries
+        .iter()
+        .map(|e| *e.track().track().id().as_uuid())
+        .collect();
+    let ids2: HashSet<Uuid> = detail2
+        .entries
+        .iter()
+        .map(|e| *e.track().track().id().as_uuid())
+        .collect();
+    assert!(
+        ids1.is_disjoint(&ids2),
+        "Daily Mix 1 and 2 must be disjoint"
+    );
+
+    let fam1: HashSet<Uuid> = cluster1_familiar_ids.into_iter().collect();
+    let dm1_fam_count = ids1.intersection(&fam1).count();
+    assert!(
+        (6..=8).contains(&dm1_fam_count),
+        "expected ~70% familiar in Daily Mix 1, got {dm1_fam_count}/10"
+    );
+
+    let fam2: HashSet<Uuid> = cluster2_familiar_ids.into_iter().collect();
+    let dm2_fam_count = ids2.intersection(&fam2).count();
+    assert!(
+        (6..=8).contains(&dm2_fam_count),
+        "expected ~70% familiar in Daily Mix 2, got {dm2_fam_count}/10"
+    );
+}
+
+#[sqlx::test]
+async fn daylist_updates_title_comment_and_artwork_in_place_across_simulated_hours(pool: PgPool) {
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use crate::facades::PlaylistNaming;
+    use crate::features::music_library::playlists::templates::daylist_provision;
+    use crate::integrations::llm::{
+        client::LlmChatClient,
+        types::{ChatMessage, ChatRequest, ChatResponse, LlmError, TokenUsage, ToolCall},
+    };
+
+    struct DaylistMockLlm(AtomicUsize);
+
+    #[async_trait]
+    impl LlmChatClient for DaylistMockLlm {
+        async fn complete(&self, request: &ChatRequest) -> Result<ChatResponse, LlmError> {
+            let turn = self.0.fetch_add(1, Ordering::SeqCst);
+            let prompt_text = request
+                .messages
+                .iter()
+                .filter_map(|m| m.content.as_deref())
+                .collect::<Vec<_>>()
+                .join("\n");
+            let (title, comment) = if prompt_text.contains("Sunday afternoon") {
+                (
+                    "Made for You/Lush Sunday afternoon",
+                    "Warm jazz and down-tempo picks for Sunday.",
+                )
+            } else {
+                (
+                    "Bright Tuesday morning",
+                    "High-spirit indie tracks for Tuesday morning.",
+                )
+            };
+            let _ = turn;
+            Ok(ChatResponse {
+                model: "gpt-daylist-mock".to_owned(),
+                message: ChatMessage::assistant(
+                    None,
+                    vec![ToolCall {
+                        id: "tc_daylist".to_owned(),
+                        name: "finalize_playlist".to_owned(),
+                        arguments: json!({
+                            "handles": ["c_01", "c_02", "c_03", "c_04", "c_05"],
+                            "title": title,
+                            "description": comment,
+                            "rationale": "matched local time bucket"
+                        }),
+                    }],
+                ),
+                finish_reason: Some("tool_calls".to_owned()),
+                usage: TokenUsage {
+                    prompt_tokens: 90,
+                    completion_tokens: 20,
+                    total_tokens: 110,
+                },
+            })
+        }
+
+        fn model(&self) -> &str {
+            "gpt-daylist-mock"
+        }
+
+        fn max_turns(&self) -> u32 {
+            2
+        }
+
+        fn max_tokens(&self) -> u32 {
+            1024
+        }
+    }
+
+    let tue_utc = ts("2026-09-07T20:00:00Z"); // Tue 08:00 Pacific/Auckland (+12h)
+    let sun_utc = ts("2026-09-13T02:00:00Z"); // Sun 14:00 Pacific/Auckland (+12h)
+    let current_time = Arc::new(Mutex::new(tue_utc));
+    let clock = {
+        let shared = Arc::clone(&current_time);
+        Clock::from_fn(move || *shared.lock().unwrap())
+    };
+
+    let user_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO users (id, username, display_name, timezone) VALUES ($1, $2, $3, $4)")
+        .bind(user_id)
+        .bind("daylist_user")
+        .bind("Daylist User")
+        .bind("Pacific/Auckland")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let music = construct(LibraryWiring {
+        pool: pool.clone(),
+        providers: Vec::new(),
+        enabled_providers: vec![YOUTUBE_MUSIC_PROVIDER_ID],
+        dedup_mode: DedupMode::Off,
+        search_response_budget: std::time::Duration::from_secs(2),
+        media_roots: Vec::new(),
+        artwork_host_suffixes: Vec::new(),
+        w4: W4Dependencies {
+            metadata: None,
+            artwork_cache: None,
+            delivery: None,
+        },
+    });
+    let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
+
+    for i in 1..=6 {
+        let t = create_track(
+            &repo,
+            LOCAL_PROVIDER_ID,
+            SourceScope::Named("/music".to_owned()),
+            &format!("daylist_{i}.flac"),
+            &format!("Daylist Cut {i}"),
+            &format!("Daylist Artist {i}"),
+        )
+        .await;
+        repo.submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::Native,
+            t.id().clone(),
+            if i <= 3 { tue_utc } else { sun_utc } - TimeDelta::minutes(10),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
+    }
+
+    let taste = Arc::new(TasteProfileService::from_pool(pool.clone(), clock.clone()));
+    taste.recompute_for_user(user_id).await.unwrap();
+
+    let playlists_svc = Arc::new(ManagedPlaylistService::new(
+        Arc::new(PostgresManagedPlaylistStore::new(pool.clone())),
+        clock.clone(),
+    ));
+    let provisioned = playlists_svc
+        .provision(&daylist_provision(user_id, tue_utc).unwrap())
+        .await
+        .unwrap();
+
+    let refresher =
+        PersonalizedRefresher::new(pool.clone(), Arc::clone(&playlists_svc), taste, clock)
+            .with_llm(Arc::new(DaylistMockLlm(AtomicUsize::new(0))));
+
+    // 1. Refresh at Tuesday 08:00 local
+    refresher.refresh(&provisioned.playlist_id).await.unwrap();
+
+    let after_tue = playlists_svc
+        .find(&provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let detail_tue = music
+        .playlists
+        .detail(user_id, &provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after_tue.playlist_id, provisioned.playlist_id);
+    assert_eq!(detail_tue.playlist.name(), "Bright Tuesday morning");
+    assert_eq!(
+        PlaylistNaming::Flat.display_name(&detail_tue.playlist),
+        "Bright Tuesday morning"
+    );
+    assert_eq!(
+        PlaylistNaming::Grouped.display_name(&detail_tue.playlist),
+        "Made for You/Bright Tuesday morning"
+    );
+    let rev_after_tue = after_tue.artwork_revision;
+    let valid_tue = after_tue.next_refresh_at;
+
+    // 2. Advance simulated clock to Sunday 14:00 local and refresh again
+    *current_time.lock().unwrap() = sun_utc;
+    refresher.refresh(&provisioned.playlist_id).await.unwrap();
+
+    let after_sun = playlists_svc
+        .find(&provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    let detail_sun = music
+        .playlists
+        .detail(user_id, &provisioned.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(after_sun.playlist_id, provisioned.playlist_id);
+    // Strip accidental folder prefix while keeping naming_group = "Made for You"
+    assert_eq!(detail_sun.playlist.name(), "Lush Sunday afternoon");
+    assert_eq!(
+        PlaylistNaming::Grouped.display_name(&detail_sun.playlist),
+        "Made for You/Lush Sunday afternoon"
+    );
+    assert_eq!(after_sun.artwork_revision, rev_after_tue + 1);
+    assert!(after_sun.next_refresh_at > valid_tue);
+
+    let runs = playlists_svc
+        .list_runs(&provisioned.playlist_id, 5)
+        .await
+        .unwrap();
+    assert_eq!(runs[0].status, RefreshRunStatus::Succeeded);
+    assert_eq!(runs[0].llm_model.as_deref(), Some("gpt-daylist-mock"));
+    assert_eq!(runs[0].llm_tokens_in, Some(90));
+    assert_eq!(runs[0].llm_tokens_out, Some(20));
+    assert_eq!(runs[0].tool_calls_count, Some(1));
+    assert_eq!(
+        runs[0]
+            .summary_json
+            .as_ref()
+            .and_then(|v| v["bucket"].as_str()),
+        Some("weekend_afternoon")
+    );
+}

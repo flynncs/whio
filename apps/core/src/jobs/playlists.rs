@@ -268,10 +268,25 @@ impl Worker for RefreshPersonalizedWorker {
 
         match state.personalized.refresh(&playlist_id).await {
             Ok(RefreshOutcome::Refreshed { tracks, status }) => {
+                let latest = state
+                    .personalized
+                    .playlists()
+                    .list_runs(&playlist_id, 1)
+                    .await
+                    .ok()
+                    .and_then(|runs| runs.into_iter().next());
                 tracing::info!(
                     playlist_id = %args.playlist_id,
                     tracks,
                     status = status.as_str(),
+                    llm_model = latest.as_ref().and_then(|r| r.llm_model.as_deref()),
+                    llm_tokens_in = latest.as_ref().and_then(|r| r.llm_tokens_in),
+                    llm_tokens_out = latest.as_ref().and_then(|r| r.llm_tokens_out),
+                    tool_calls_count = latest.as_ref().and_then(|r| r.tool_calls_count),
+                    summary = latest
+                        .as_ref()
+                        .and_then(|r| r.summary_json.as_ref())
+                        .map(|v| v.to_string()),
                     "personalized playlist refreshed"
                 );
                 Ok(JobResult::Completed)

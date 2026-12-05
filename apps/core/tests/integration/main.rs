@@ -70,3 +70,5 @@ mod worker_binary;
 mod worker_job;
 #[cfg(feature = "postgres-integration")]
 mod worker_jobs;
+#[cfg(feature = "postgres-integration")]
+mod worker_playlists;

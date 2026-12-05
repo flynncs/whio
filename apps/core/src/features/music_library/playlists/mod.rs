@@ -1,8 +1,10 @@
 pub mod curator;
 pub mod curators;
+pub mod managed;
 pub mod quality_gates;
 pub mod radio;
 mod service;
+pub mod templates;
 pub mod tools;
 
 #[cfg(all(test, feature = "postgres-integration"))]
