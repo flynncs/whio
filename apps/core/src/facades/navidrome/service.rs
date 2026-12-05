@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use thiserror::Error;
 use uuid::Uuid;
@@ -6,6 +6,10 @@ use uuid::Uuid;
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::identity::service::{AuthError, CredentialService},
+    features::managed_playlists::editorial::{
+        EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
+        PlaylistSearchScope,
+    },
     features::music_library::artwork::CoverArtTarget,
     features::music_library::catalogue::{CatalogueError, CompletionService, LibraryService},
     features::music_library::domain::{
@@ -398,6 +402,10 @@ pub(crate) struct PlaylistListQuery {
     pub end: u32,
 }
 
+pub(crate) const LIVE_PLAYLIST_SEARCH_BUDGET: Duration = Duration::from_millis(600);
+const LIVE_PLAYLIST_SEARCH_LIMIT: u8 = 5;
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn playlist_list(
     playlists: &PlaylistService,
     credential: &CredentialService,
@@ -405,14 +413,49 @@ pub(crate) async fn playlist_list(
     query: PlaylistListQuery,
     tags: SourceTags,
     naming: PlaylistNaming,
+    editorial: Option<&dyn EditorialCatalogue>,
+    context: &RequestContext,
+    live_budget: Duration,
 ) -> Result<(Vec<Playlist>, u32), SongError> {
     let user = authorize(credential, token).await?;
     let summaries = playlists
         .search_ordered(user, query.search.as_ref(), query.order, query.direction)
         .await
         .map_err(SongError::Playlist)?;
-    let total = u32::try_from(summaries.len()).unwrap_or(u32::MAX);
     let (offset, limit) = page(query.start, query.end)?;
+
+    if summaries.is_empty()
+        && let Some(search) = query.search.as_ref()
+        && let Some(cat) = editorial
+        && let Ok(ep_search) = EditorialPlaylistSearch::new(
+            search.as_str(),
+            LIVE_PLAYLIST_SEARCH_LIMIT,
+            PlaylistSearchScope::Featured,
+        )
+    {
+        match tokio::time::timeout(live_budget, cat.search_playlists(&ep_search, context)).await {
+            Ok(Ok(live)) if !live.is_empty() => {
+                let total = u32::try_from(live.len()).unwrap_or(u32::MAX);
+                let items = live
+                    .into_iter()
+                    .skip(offset as usize)
+                    .take(limit as usize)
+                    .map(|ep| preview_playlist(&ep, naming))
+                    .collect();
+                return Ok((items, total));
+            }
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => {
+                tracing::debug!(%error, "live navidrome playlist search failed; degrading to empty");
+            }
+            Err(_) => {
+                tracing::debug!("live navidrome playlist search timed out; degrading to empty");
+            }
+        }
+        return Ok((Vec::new(), 0));
+    }
+
+    let total = u32::try_from(summaries.len()).unwrap_or(u32::MAX);
     let mut result = Vec::new();
 
     for summary in summaries.iter().skip(offset as usize).take(limit as usize) {
@@ -426,6 +469,30 @@ pub(crate) async fn playlist_list(
     }
 
     Ok((result, total))
+}
+
+fn preview_playlist(ep: &EditorialPlaylist, naming: PlaylistNaming) -> Playlist {
+    let now = chrono::Utc::now().to_rfc3339();
+    let name = match naming {
+        PlaylistNaming::Grouped => format!("Discover/{}", ep.title),
+        PlaylistNaming::Flat => ep.title.clone(),
+    };
+    Playlist {
+        id: format!("ytm:{}", ep.source.external_id()),
+        name,
+        comment: Some("YouTube Music preview playlist".to_owned()),
+        owner_id: "youtube_music".to_owned(),
+        owner_name: ep
+            .author
+            .clone()
+            .unwrap_or_else(|| "YouTube Music".to_owned()),
+        public: true,
+        song_count: ep.item_count.unwrap_or(0),
+        duration: 0.0,
+        created_at: now.clone(),
+        updated_at: now,
+        songs: None,
+    }
 }
 
 pub(crate) async fn playlist_detail(

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use thiserror::Error;
@@ -22,9 +22,9 @@ use crate::{
     },
     features::music_library::domain::{
         AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistInformation,
-        ArtistListFilter, ArtistSort, IdSet, Playlist, PlaylistId, RandomSeed, Range,
-        RefreshDemand, RestoreQueueValidationError, RoleSelector, RoleSet, SelectorText,
-        SortDirection, StateTarget, TrackId, TrackView, ValidationError,
+        ArtistListFilter, ArtistSort, IdSet, Playlist, PlaylistId, PlaylistOrder, PlaylistSearch,
+        RandomSeed, Range, RefreshDemand, RestoreQueueValidationError, RoleSelector, RoleSet,
+        SelectorText, SortDirection, StateTarget, TrackId, TrackView, ValidationError,
     },
     features::music_library::library::{
         LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService,
@@ -59,9 +59,11 @@ pub(crate) struct SearchResult {
     pub(crate) artists: Vec<models::ArtistId3>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn search(
     search_service: &SearchService,
     library: &LibraryService,
+    playlists: Option<&PlaylistService>,
     context: &RequestContext,
     user: Option<&uuid::Uuid>,
     query: &str,
@@ -82,8 +84,25 @@ pub(crate) async fn search(
         .await
         .map_err(SearchError::Catalogue)?;
 
+    let boosted = boosted_playlist_views(playlists, user, query, windows).await;
+    let song_cap = windows
+        .tracks()
+        .map(|w| usize::from(w.limit().get()))
+        .unwrap_or(0);
+    let mut merged_views = Vec::with_capacity(views.len().max(boosted.len()).min(song_cap));
+    let mut seen_track_ids = HashSet::new();
+
+    for view in boosted.into_iter().chain(views) {
+        if merged_views.len() >= song_cap {
+            break;
+        }
+        if seen_track_ids.insert(view.track().id().clone()) {
+            merged_views.push(view);
+        }
+    }
+
     Ok(SearchResult {
-        songs: views
+        songs: merged_views
             .iter()
             .map(|view| mapping::child_from_view(view, tags))
             .collect(),
@@ -98,6 +117,65 @@ pub(crate) async fn search(
             .map(mapping::artist_from_summary)
             .collect(),
     })
+}
+
+async fn boosted_playlist_views(
+    playlists: Option<&PlaylistService>,
+    user: Option<&Uuid>,
+    query: &str,
+    windows: &SearchWindows,
+) -> Vec<TrackView> {
+    let (Some(svc), Some(&user_id)) = (playlists, user) else {
+        return Vec::new();
+    };
+    let Some(track_win) = windows.tracks() else {
+        return Vec::new();
+    };
+    if track_win.offset().get() > 0 || track_win.limit().get() == 0 {
+        return Vec::new();
+    }
+    let Ok(pl_search) = PlaylistSearch::new(query) else {
+        return Vec::new();
+    };
+    let Ok(mut matched) = svc
+        .search_ordered(
+            user_id,
+            Some(&pl_search),
+            PlaylistOrder::Name,
+            SortDirection::Ascending,
+        )
+        .await
+    else {
+        return Vec::new();
+    };
+    if matched.is_empty() {
+        return Vec::new();
+    }
+
+    // Prefer managed playlists ahead of manual playlists when boosting.
+    matched.sort_by_key(|pl| !pl.is_readonly());
+
+    let boost_cap = usize::from(track_win.limit().get()).min(10);
+    let mut views = Vec::new();
+    let mut seen = HashSet::new();
+    for pl in matched.into_iter().take(2) {
+        if views.len() >= boost_cap {
+            break;
+        }
+        let Ok(Some(detail)) = svc.detail(user_id, pl.id()).await else {
+            continue;
+        };
+        for entry in detail.entries {
+            if views.len() >= boost_cap {
+                break;
+            }
+            let view = entry.track();
+            if seen.insert(view.track().id().clone()) {
+                views.push(view.clone());
+            }
+        }
+    }
+    views
 }
 
 async fn views_for_hits(

@@ -251,6 +251,7 @@ pub(crate) async fn search3(
                 service::search(
                     state.search(),
                     state.library(),
+                    Some(state.playlists()),
                     &context,
                     Some(&user_uuid),
                     q,

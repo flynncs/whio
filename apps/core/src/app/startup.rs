@@ -25,7 +25,11 @@ use crate::{
     integrations::{
         listenbrainz::ListenBrainzAdapter,
         musicbrainz::client::MusicBrainzClient,
-        ytm::{catalogue::YtmCatalogue, playback::YtmPlayback},
+        ytm::{
+            catalogue::YtmCatalogue,
+            editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
+            playback::YtmPlayback,
+        },
     },
 };
 
@@ -245,6 +249,12 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     }
     if let Some(metadata) = music.metadata.as_ref() {
         state = state.with_metadata_service(Arc::clone(metadata));
+    }
+    if let Some(t) = transport.as_ref() {
+        state = state.with_editorial(Arc::new(YtmEditorial::new(
+            Some(Arc::clone(t)),
+            DEFAULT_EDITORIAL_CONCURRENCY,
+        )));
     }
 
     Ok(state)

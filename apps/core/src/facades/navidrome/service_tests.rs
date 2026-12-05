@@ -586,3 +586,209 @@ fn the_order_parameter_is_an_explicit_direction() {
         ));
     }
 }
+
+#[sqlx::test]
+async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_local(
+    pool: sqlx::PgPool,
+) {
+    use crate::features::{
+        managed_playlists::editorial::{
+            ChartCountry, Charts, EditorialPlaylistTracks, EditorialTrack, MoodParams, MoodSection,
+            PlaylistSearch as EdSearch, PlaylistTrackLimit, WatchRadioLimit,
+        },
+        music_library::{
+            catalogue::ProviderError, domain::YOUTUBE_MUSIC_PROVIDER_ID,
+            test_support::PlaylistStore,
+        },
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct StubEditorial {
+        delay: Duration,
+        calls: AtomicUsize,
+        results: Vec<EditorialPlaylist>,
+    }
+
+    #[async_trait]
+    impl EditorialCatalogue for StubEditorial {
+        async fn charts(
+            &self,
+            _country: &ChartCountry,
+            _context: &RequestContext,
+        ) -> Result<Charts, ProviderError> {
+            unreachable!()
+        }
+        async fn mood_categories(
+            &self,
+            _context: &RequestContext,
+        ) -> Result<Vec<MoodSection>, ProviderError> {
+            unreachable!()
+        }
+        async fn mood_playlists(
+            &self,
+            _params: &MoodParams,
+            _context: &RequestContext,
+        ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
+            unreachable!()
+        }
+        async fn search_playlists(
+            &self,
+            _search: &EdSearch,
+            _context: &RequestContext,
+        ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            if !self.delay.is_zero() {
+                tokio::time::sleep(self.delay).await;
+            }
+            Ok(self.results.clone())
+        }
+        async fn fetch_playlist(
+            &self,
+            _source: &SourceIdentity,
+            _limit: PlaylistTrackLimit,
+            _context: &RequestContext,
+        ) -> Result<EditorialPlaylistTracks, ProviderError> {
+            unreachable!()
+        }
+        async fn watch_radio(
+            &self,
+            _seed: &SourceIdentity,
+            _limit: WatchRadioLimit,
+            _context: &RequestContext,
+        ) -> Result<Vec<EditorialTrack>, ProviderError> {
+            unreachable!()
+        }
+    }
+
+    let user_id = Uuid::now_v7();
+    let cred_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO users (id, username, display_name) VALUES ($1, $2, $3)")
+        .bind(user_id)
+        .bind("nd_tester")
+        .bind("ND Tester")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let key = key();
+    let cred_svc = Arc::new(CredentialService::new(
+        Arc::new(StubCredentialStore {
+            user: UserId::from_uuid(user_id),
+            credential: cred_id,
+        }),
+        key.clone(),
+        crate::features::identity::LoginThrottleConfig::default(),
+    ));
+    let token = session::mint(UserId::from_uuid(user_id), cred_id, &key);
+
+    let store = Arc::new(PostgresTrackRepository::new(pool));
+    let library = Arc::new(LibraryService::new(
+        Arc::clone(&store) as Arc<dyn LibraryRead>,
+        Arc::clone(&store) as Arc<dyn SourceLookup>,
+        Arc::clone(&store) as Arc<dyn StateStore>,
+    ));
+    let playlists = Arc::new(PlaylistService::new(
+        Arc::clone(&store) as Arc<dyn PlaylistStore>,
+        library,
+    ));
+
+    playlists
+        .create(user_id, "Gym Music", Some("Workout"))
+        .await
+        .unwrap();
+    let ctx = RequestContext::new(RequestId::generate());
+
+    // 1. Local match short-circuits editorial calls
+    let fast_ed = StubEditorial {
+        delay: Duration::ZERO,
+        calls: AtomicUsize::new(0),
+        results: vec![EditorialPlaylist {
+            source: SourceIdentity::new(
+                ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned()).unwrap(),
+                SourceScope::Global,
+                "PL_YTM_1".to_owned(),
+            )
+            .unwrap(),
+            title: "Live Chill Mix".to_owned(),
+            author: Some("YouTube Music".to_owned()),
+            item_count: Some(25),
+            artwork: None,
+        }],
+    };
+
+    let (local_hits, total) = playlist_list(
+        &playlists,
+        &cred_svc,
+        &token,
+        PlaylistListQuery {
+            search: Some(PlaylistSearch::new("gym").unwrap()),
+            order: PlaylistOrder::Name,
+            direction: SortDirection::Ascending,
+            start: 0,
+            end: 50,
+        },
+        SourceTags::Off,
+        PlaylistNaming::Flat,
+        Some(&fast_ed),
+        &ctx,
+        Duration::from_millis(600),
+    )
+    .await
+    .unwrap();
+    assert_eq!(total, 1);
+    assert_eq!(local_hits[0].name, "Gym Music");
+    assert_eq!(fast_ed.calls.load(Ordering::SeqCst), 0);
+
+    // 2. Zero local matches returns live preview playlists
+    let (live_hits, live_total) = playlist_list(
+        &playlists,
+        &cred_svc,
+        &token,
+        PlaylistListQuery {
+            search: Some(PlaylistSearch::new("chill vibe").unwrap()),
+            order: PlaylistOrder::Name,
+            direction: SortDirection::Ascending,
+            start: 0,
+            end: 50,
+        },
+        SourceTags::Off,
+        PlaylistNaming::Grouped,
+        Some(&fast_ed),
+        &ctx,
+        Duration::from_millis(600),
+    )
+    .await
+    .unwrap();
+    assert_eq!(live_total, 1);
+    assert_eq!(live_hits[0].name, "Discover/Live Chill Mix");
+    assert_eq!(fast_ed.calls.load(Ordering::SeqCst), 1);
+
+    // 3. Slow editorial degrades cleanly to [] within budget
+    let slow_ed = StubEditorial {
+        delay: Duration::from_secs(3),
+        calls: AtomicUsize::new(0),
+        results: Vec::new(),
+    };
+    let started = std::time::Instant::now();
+    let (degraded, degraded_total) = playlist_list(
+        &playlists,
+        &cred_svc,
+        &token,
+        PlaylistListQuery {
+            search: Some(PlaylistSearch::new("obscure vibe").unwrap()),
+            order: PlaylistOrder::Name,
+            direction: SortDirection::Ascending,
+            start: 0,
+            end: 50,
+        },
+        SourceTags::Off,
+        PlaylistNaming::Flat,
+        Some(&slow_ed),
+        &ctx,
+        Duration::from_millis(150),
+    )
+    .await
+    .unwrap();
+    assert!(started.elapsed() < Duration::from_millis(500));
+    assert_eq!(degraded_total, 0);
+    assert!(degraded.is_empty());
+}

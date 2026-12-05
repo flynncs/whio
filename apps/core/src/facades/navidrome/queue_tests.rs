@@ -267,6 +267,7 @@ mod persistence {
                 library: Arc::clone(&music.library),
                 source_tags: SourceTags::Off,
                 playlist_naming: crate::facades::PlaylistNaming::Flat,
+                editorial: None,
             },
             queue: Arc::clone(&music.queue),
         };

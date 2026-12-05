@@ -730,6 +730,9 @@ pub(crate) async fn playlist_list(
         },
         state.source_tags(),
         state.playlist_naming(),
+        state.editorial(),
+        &context,
+        service::LIVE_PLAYLIST_SEARCH_BUDGET,
     )
     .await
     {

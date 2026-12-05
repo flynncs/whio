@@ -17,6 +17,7 @@ use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::identity::destinations::DestinationService,
     features::identity::service::CredentialService,
+    features::managed_playlists::editorial::EditorialCatalogue,
     features::metadata::MetadataService,
     features::music_library::artwork::ArtworkService,
     features::music_library::catalogue::{CompletionService, LibraryService, SearchService},
@@ -40,6 +41,7 @@ pub struct AppState {
     completion: Arc<CompletionService>,
     playlists: Arc<PlaylistService>,
     managed_playlists: Option<Arc<ManagedPlaylistControlService>>,
+    editorial: Option<Arc<dyn EditorialCatalogue>>,
     queue: Arc<RestoreQueueService>,
     listen: Arc<ListenService>,
     playback_activity: Arc<PlaybackActivityService>,
@@ -128,6 +130,11 @@ impl AppState {
         managed_playlists: Arc<ManagedPlaylistControlService>,
     ) -> Self {
         self.managed_playlists = Some(managed_playlists);
+        self
+    }
+
+    pub fn with_editorial(mut self, editorial: Arc<dyn EditorialCatalogue>) -> Self {
+        self.editorial = Some(editorial);
         self
     }
 
@@ -273,6 +280,7 @@ impl AppState {
             completion,
             playlists,
             managed_playlists,
+            editorial: None,
             queue,
             listen,
             playback_activity,
@@ -394,6 +402,7 @@ impl FromRef<AppState> for crate::facades::navidrome::state::NavidromeState {
             libraries: Arc::clone(&state.library_registry),
             completion: Arc::clone(&state.completion),
             playlists: Arc::clone(&state.playlists),
+            editorial: state.editorial.clone(),
             source_tags: state.source_tags,
             playlist_naming: state.playlist_naming,
         }

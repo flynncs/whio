@@ -3964,7 +3964,11 @@ async fn subsonic_report_playback_below_the_threshold_counts_nothing(pool: PgPoo
     )
     .await;
 
-    assert!(recorded_listens(&fixture.pool).await.is_empty());
+    assert_eq!(
+        recorded_listens(&fixture.pool).await,
+        [("report_playback".to_owned(), Some(false))],
+        "an early stop records an unqualified skip without counting a play"
+    );
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 0);
     assert!(
         now_playing_entries(fixture.app.clone(), &auth)
