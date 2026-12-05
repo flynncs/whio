@@ -11,7 +11,7 @@ use tokio_stream::{StreamExt, wrappers::ReceiverStream};
 use tracing::Instrument;
 
 use crate::features::playback::{
-    AudioCodec, Container, DeliveryError, Representation,
+    AudioCodec, Container, DeliveryError, Representation, TranscodeSpec,
     transcode::{
         DEFAULT_AAC_BITRATE_KBPS, DEFAULT_MP3_BITRATE_KBPS, DEFAULT_OPUS_BITRATE_KBPS,
         DEFAULT_VORBIS_BITRATE_KBPS,
@@ -22,13 +22,14 @@ use super::MediaFetchError;
 use super::ports::{ConversionByteStream, ConversionInput, ConversionTarget, Converter, MediaBody};
 
 pub const DEFAULT_FFMPEG_MAX_CONVERSIONS: usize = 4;
-const READ_CHUNK_BYTES: usize = 64 * 1024;
+pub(super) const READ_CHUNK_BYTES: usize = 64 * 1024;
 const STDERR_TAIL_BYTES: usize = 4 * 1024;
-const OUTPUT_QUEUE_CHUNKS: usize = 4;
+pub(super) const OUTPUT_QUEUE_CHUNKS: usize = 4;
 const REDACTED: &str = "<redacted>";
 
 pub struct FfmpegConverter {
     binary: PathBuf,
+    work_dir: PathBuf,
     available: bool,
     conversions: Arc<Semaphore>,
     #[cfg(test)]
@@ -52,11 +53,17 @@ impl FfmpegConverter {
 
         Self {
             binary,
+            work_dir: std::env::temp_dir(),
             available,
             conversions: Arc::new(Semaphore::new(max_conversions.max(1))),
             #[cfg(test)]
             stdout_eof: None,
         }
+    }
+
+    pub fn with_work_dir(mut self, work_dir: PathBuf) -> Self {
+        self.work_dir = work_dir;
+        self
     }
 
     pub fn hls_segmenter(&self) -> Arc<super::ffmpeg_hls::FfmpegHlsSegmenter> {
@@ -89,7 +96,21 @@ impl Converter for FfmpegConverter {
             .try_acquire_owned()
             .map_err(|_| DeliveryError::Overloaded)?;
 
-        let mut child = match self.spawn(&input, target) {
+        let Representation::Transcoded(spec) = target.representation else {
+            unreachable!("the converter only receives converted representations")
+        };
+        if spec.container == Container::Mp4 {
+            return super::ffmpeg_mp4::start_faststart_mp4(
+                &self.binary,
+                &self.work_dir,
+                input,
+                target,
+                spec,
+                permit,
+            );
+        }
+
+        let mut child = match self.spawn(&input, target, spec) {
             Ok(child) => child,
             Err(error) => {
                 log_failure(target.representation, None, &error.to_string());
@@ -126,117 +147,119 @@ impl Converter for FfmpegConverter {
             .instrument(span),
         );
 
-        Ok(MediaBody {
-            content_length: None,
-            chunks: Box::pin(ConversionStream {
-                inner: ReceiverStream::new(receiver),
-                cancel,
-            }),
-        })
+        Ok(conversion_body(receiver, cancel))
+    }
+}
+
+pub(super) fn conversion_body(
+    receiver: mpsc::Receiver<Result<Bytes, MediaFetchError>>,
+    cancel: Arc<Notify>,
+) -> MediaBody {
+    MediaBody {
+        content_length: None,
+        chunks: Box::pin(ConversionStream {
+            inner: ReceiverStream::new(receiver),
+            cancel,
+        }),
+    }
+}
+
+pub(super) fn apply_common_ffmpeg_args(
+    command: &mut Command,
+    input: &ConversionInput,
+    target: ConversionTarget,
+    spec: TranscodeSpec,
+) {
+    let offset = target.time_offset_seconds.filter(|seconds| *seconds > 0);
+    command.args(["-nostdin", "-v", "error"]);
+    match input {
+        ConversionInput::Stream(_) => {
+            command.args(["-i", "pipe:0"]);
+            if let Some(seconds) = offset {
+                command.args(["-ss", &seconds.to_string()]);
+            }
+        }
+        ConversionInput::Path(path) => {
+            if let Some(seconds) = offset {
+                command.args(["-ss", &seconds.to_string()]);
+            }
+            command.arg("-i").arg(path);
+        }
+    }
+    command.args(["-map", "0:a:0", "-vn"]);
+    if spec.codec != AudioCodec::Copy {
+        if let Some(channels) = spec.max_channels {
+            command.args(["-ac", &channels.to_string()]);
+        }
+        if let Some(rate) = spec.sample_rate_hz {
+            command.args(["-ar", &rate.to_string()]);
+        }
+    }
+    match spec.codec {
+        AudioCodec::Copy => {
+            command.args(["-c:a", "copy"]);
+        }
+        AudioCodec::Aac => {
+            let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_AAC_BITRATE_KBPS);
+            command.args(["-c:a", "aac", "-b:a", &format!("{kbps}k")]);
+            if target.rate_constrained {
+                command.args([
+                    "-maxrate",
+                    &format!("{kbps}k"),
+                    "-bufsize",
+                    &format!("{}k", kbps.saturating_mul(2)),
+                ]);
+            }
+        }
+        AudioCodec::Mp3 => {
+            let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_MP3_BITRATE_KBPS);
+            command.args(["-c:a", "libmp3lame", "-b:a", &format!("{kbps}k")]);
+            if target.rate_constrained {
+                command.args([
+                    "-maxrate",
+                    &format!("{kbps}k"),
+                    "-bufsize",
+                    &format!("{}k", kbps.saturating_mul(2)),
+                ]);
+            }
+        }
+        AudioCodec::Opus => {
+            let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_OPUS_BITRATE_KBPS);
+            command.args(["-c:a", "libopus", "-b:a", &format!("{kbps}k")]);
+            if target.rate_constrained {
+                command.args(["-vbr", "off"]);
+            }
+        }
+        AudioCodec::Vorbis => {
+            let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_VORBIS_BITRATE_KBPS);
+            command.args(["-c:a", "libvorbis", "-b:a", &format!("{kbps}k")]);
+        }
+        AudioCodec::Flac => {
+            command.args(["-c:a", "flac"]);
+        }
+        AudioCodec::Alac => {
+            command.args(["-c:a", "alac"]);
+        }
     }
 }
 
 impl FfmpegConverter {
-    fn spawn(&self, input: &ConversionInput, target: ConversionTarget) -> std::io::Result<Child> {
-        let Representation::Transcoded(spec) = target.representation else {
-            unreachable!("the converter only receives converted representations")
-        };
-        let offset = target.time_offset_seconds.filter(|seconds| *seconds > 0);
-
+    fn spawn(
+        &self,
+        input: &ConversionInput,
+        target: ConversionTarget,
+        spec: TranscodeSpec,
+    ) -> std::io::Result<Child> {
         let mut command = Command::new(&self.binary);
-        command.args(["-nostdin", "-v", "error"]);
-        match input {
-            ConversionInput::Stream(_) => {
-                command.args(["-i", "pipe:0"]);
-                if let Some(seconds) = offset {
-                    command.args(["-ss", &seconds.to_string()]);
-                }
-            }
-            ConversionInput::Path(path) => {
-                if let Some(seconds) = offset {
-                    command.args(["-ss", &seconds.to_string()]);
-                }
-                command.arg("-i").arg(path);
-            }
-        }
-        command.args(["-map", "0:a:0", "-vn"]);
-        if spec.codec != AudioCodec::Copy {
-            if let Some(channels) = spec.max_channels {
-                command.args(["-ac", &channels.to_string()]);
-            }
-            if let Some(rate) = spec.sample_rate_hz {
-                command.args(["-ar", &rate.to_string()]);
-            }
-        }
-        match spec.codec {
-            AudioCodec::Copy => {
-                command.args(["-c:a", "copy"]);
-            }
-            AudioCodec::Aac => {
-                let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_AAC_BITRATE_KBPS);
-                command.args(["-c:a", "aac", "-b:a", &format!("{kbps}k")]);
-                if target.rate_constrained {
-                    command.args([
-                        "-maxrate",
-                        &format!("{kbps}k"),
-                        "-bufsize",
-                        &format!("{}k", kbps.saturating_mul(2)),
-                    ]);
-                }
-            }
-            AudioCodec::Mp3 => {
-                let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_MP3_BITRATE_KBPS);
-                command.args(["-c:a", "libmp3lame", "-b:a", &format!("{kbps}k")]);
-                if target.rate_constrained {
-                    command.args([
-                        "-maxrate",
-                        &format!("{kbps}k"),
-                        "-bufsize",
-                        &format!("{}k", kbps.saturating_mul(2)),
-                    ]);
-                }
-            }
-            AudioCodec::Opus => {
-                let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_OPUS_BITRATE_KBPS);
-                command.args(["-c:a", "libopus", "-b:a", &format!("{kbps}k")]);
-                if target.rate_constrained {
-                    command.args(["-vbr", "off"]);
-                }
-            }
-            AudioCodec::Vorbis => {
-                let kbps = spec.bitrate_kbps.unwrap_or(DEFAULT_VORBIS_BITRATE_KBPS);
-                command.args(["-c:a", "libvorbis", "-b:a", &format!("{kbps}k")]);
-            }
-            AudioCodec::Flac => {
-                command.args(["-c:a", "flac"]);
-            }
-            AudioCodec::Alac => {
-                command.args(["-c:a", "alac"]);
-            }
-        }
-        match spec.container {
-            Container::Adts => {
-                command.args(["-f", "adts"]);
-            }
-            Container::Mp4 => {
-                command.args([
-                    "-f",
-                    "mp4",
-                    "-movflags",
-                    "frag_keyframe+empty_moov+default_base_moof",
-                ]);
-            }
-            Container::Mp3 => {
-                command.args(["-f", "mp3"]);
-            }
-            Container::Ogg => {
-                command.args(["-f", "ogg"]);
-            }
-            Container::Flac => {
-                command.args(["-f", "flac"]);
-            }
-        }
-        command.arg("pipe:1");
+        apply_common_ffmpeg_args(&mut command, input, target, spec);
+        let container_format = match spec.container {
+            Container::Adts => "adts",
+            Container::Mp3 => "mp3",
+            Container::Ogg => "ogg",
+            Container::Flac => "flac",
+            Container::Mp4 => unreachable!("Container::Mp4 uses ffmpeg_mp4"),
+        };
+        command.args(["-f", container_format, "pipe:1"]);
         command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -401,13 +424,13 @@ async fn supervise(process: ConversionProcess) {
     }
 }
 
-struct ConversionOutcome {
-    failed: bool,
-    code: Option<i32>,
-    detail: String,
+pub(super) struct ConversionOutcome {
+    pub(super) failed: bool,
+    pub(super) code: Option<i32>,
+    pub(super) detail: String,
 }
 
-fn conversion_outcome(
+pub(super) fn conversion_outcome(
     feeder_error: Option<&FeederError>,
     read_error: Option<&std::io::Error>,
     waited: bool,
@@ -796,8 +819,43 @@ mod tests {
         tokio::fs::remove_file(output).await.unwrap();
     }
 
+    fn assert_faststart_non_fragmented_mp4(path: &std::path::Path) {
+        let bytes = std::fs::read(path).unwrap();
+        let mut offset = 0usize;
+        let mut boxes = Vec::new();
+        while offset + 8 <= bytes.len() {
+            let size32 = u32::from_be_bytes(bytes[offset..offset + 4].try_into().unwrap()) as u64;
+            let fourcc = std::str::from_utf8(&bytes[offset + 4..offset + 8])
+                .unwrap_or("????")
+                .to_owned();
+            let size = if size32 == 1 && offset + 16 <= bytes.len() {
+                u64::from_be_bytes(bytes[offset + 8..offset + 16].try_into().unwrap()) as usize
+            } else if size32 == 0 {
+                bytes.len() - offset
+            } else {
+                size32 as usize
+            };
+            assert!(size >= 8, "invalid mp4 box size {size} at {offset}");
+            boxes.push(fourcc);
+            offset = offset.saturating_add(size);
+        }
+        assert_eq!(offset, bytes.len(), "truncated mp4 boxes: {boxes:?}");
+        let moov = boxes.iter().position(|b| b == "moov");
+        let mdat = boxes.iter().position(|b| b == "mdat");
+        assert!(moov.is_some(), "missing moov box: {boxes:?}");
+        assert!(mdat.is_some(), "missing mdat box: {boxes:?}");
+        assert!(
+            moov.unwrap() < mdat.unwrap(),
+            "moov must precede mdat: {boxes:?}"
+        );
+        assert!(
+            !boxes.iter().any(|b| b == "moof"),
+            "unexpected moof fragment: {boxes:?}"
+        );
+    }
+
     #[tokio::test]
-    async fn a_real_ffmpeg_encodes_a_lossless_source_to_fmp4_aac() {
+    async fn a_real_ffmpeg_encodes_a_lossless_source_to_faststart_mp4_aac() {
         let source = fixture("lossless.flac");
         let output = convert_to_file(
             &source,
@@ -805,6 +863,20 @@ mod tests {
         )
         .await;
 
+        assert_faststart_non_fragmented_mp4(&output);
+        let expected = duration_seconds(&source);
+        let actual = duration_seconds(&output);
+        assert!((expected - actual).abs() < 0.1, "{expected} vs {actual}");
+
+        tokio::fs::remove_file(output).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_real_ffmpeg_remuxes_aac_to_faststart_mp4() {
+        let source = fixture("aac.m4a");
+        let output = convert_to_file(&source, TranscodeSpec::mp4_copy()).await;
+
+        assert_faststart_non_fragmented_mp4(&output);
         let expected = duration_seconds(&source);
         let actual = duration_seconds(&output);
         assert!((expected - actual).abs() < 0.1, "{expected} vs {actual}");
@@ -845,7 +917,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_real_ffmpeg_encodes_a_lossless_source_to_fmp4_alac() {
+    async fn a_real_ffmpeg_encodes_a_lossless_source_to_faststart_mp4_alac() {
         let source = fixture("lossless.flac");
         let output = convert_to_file(
             &source,
@@ -853,6 +925,7 @@ mod tests {
         )
         .await;
 
+        assert_faststart_non_fragmented_mp4(&output);
         let stderr = probe_stderr(&output);
         assert!(stderr.contains("Audio: alac"), "{stderr}");
         let expected = duration_seconds(&source);
@@ -1140,6 +1213,7 @@ mod tests {
     fn converter_for_with(script: PathBuf, stdout_eof: Option<Arc<Notify>>) -> FfmpegConverter {
         FfmpegConverter {
             binary: script,
+            work_dir: std::env::temp_dir(),
             available: true,
             conversions: Arc::new(Semaphore::new(1)),
             stdout_eof,
@@ -1378,6 +1452,7 @@ mod tests {
 
         let converter = FfmpegConverter {
             binary: PathBuf::from("/nonexistent/whio-ffmpeg"),
+            work_dir: std::env::temp_dir(),
             available: true,
             conversions: Arc::new(Semaphore::new(1)),
             stdout_eof: None,

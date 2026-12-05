@@ -6,6 +6,7 @@ mod response;
 mod response_stream;
 mod service;
 mod session;
+mod source_audio;
 mod spool;
 mod spool_cache;
 mod spool_file;

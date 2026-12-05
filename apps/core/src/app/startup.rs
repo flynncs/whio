@@ -163,7 +163,8 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             config.ffmpeg_binary.clone(),
             config.max_playback_conversions,
         )
-        .await,
+        .await
+        .with_work_dir(config.spool_dir.clone()),
     );
     let delivery = Arc::new(
         StreamDelivery::new(

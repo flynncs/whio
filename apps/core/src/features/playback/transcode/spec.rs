@@ -34,6 +34,12 @@ pub struct SourceAudio {
     pub fragmented_mp4: bool,
 }
 
+impl SourceAudio {
+    pub fn needs_mp4_container_repair(&self) -> bool {
+        self.fragmented_mp4 && source_is_aac(self)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DeliveryProtocol {
@@ -158,6 +164,10 @@ impl TranscodeSpec {
 
     pub fn aac_copy() -> Self {
         Self::new(Container::Adts, AudioCodec::Copy, None)
+    }
+
+    pub fn mp4_copy() -> Self {
+        Self::new(Container::Mp4, AudioCodec::Copy, None)
     }
 
     pub fn aac_encode(bitrate_kbps: u32) -> Self {

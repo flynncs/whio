@@ -407,7 +407,11 @@ impl StreamingService {
         range: Option<String>,
     ) -> Result<Option<DeliveryResult>, PlaybackError> {
         let key = SourceKey::new(source);
-        if let Some(delivery) = self.delivery.cached(&key, request, range.clone()).await {
+        if let Some(delivery) = self
+            .delivery
+            .cached(&key, request, track_id, range.clone())
+            .await
+        {
             let delivery = delivery.map_err(playback_delivery_error)?;
             self.prefetch_next(track_id, user, context);
             return Ok(Some(delivery));

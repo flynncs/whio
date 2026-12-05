@@ -8,15 +8,17 @@ use tokio_stream::StreamExt;
 
 use super::{
     spool::{SpoolStrategy, failure_error},
-    spool_cache::SpoolKey,
+    spool_cache::{Cached, SpoolKey},
 };
 use crate::features::playback::{
-    DeliveryError, DeliveryResult, Representation, SourceAudio, SourceKey, StreamRequest,
+    AudioCodec, Container, DeliveryError, DeliveryResult, Representation, SourceAudio, SourceKey,
+    StreamRequest,
     media::{ConversionInput, ConversionTarget, Converter, MediaInfo},
 };
 
-pub const DEFAULT_EXACT_LENGTH_WAIT_MS: u64 = 400;
-pub const MAX_EXACT_LENGTH_WAIT_MS: u64 = 5_000;
+pub const DEFAULT_EXACT_LENGTH_WAIT_MS: u64 = 3_000;
+pub const MAX_EXACT_LENGTH_WAIT_MS: u64 = 30_000;
+const MP4_FINALIZE_WAIT: Duration = Duration::from_secs(30);
 const MIN_RESERVE_BYTES: u64 = 4 * 1024 * 1024;
 const FALLBACK_RESERVE_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -71,6 +73,71 @@ where
     })
 }
 
+fn wait_window_for(
+    representation: Representation,
+    input_is_local_disk: bool,
+    exact_length_wait: Duration,
+) -> Option<Duration> {
+    let is_mp4 = matches!(
+        representation,
+        Representation::Transcoded(spec) if spec.container == Container::Mp4
+    );
+    let is_copy = matches!(
+        representation,
+        Representation::Transcoded(spec) if spec.codec == AudioCodec::Copy
+    );
+    if is_mp4 {
+        Some(exact_length_wait.max(MP4_FINALIZE_WAIT))
+    } else if input_is_local_disk || is_copy {
+        Some(exact_length_wait)
+    } else {
+        None
+    }
+}
+
+pub(super) fn needs_length(request: &StreamRequest, client_range: Option<&str>) -> bool {
+    client_range.is_some() || request.estimate_content_length
+}
+
+pub(super) async fn serve_existing_converted(
+    spool: &SpoolStrategy,
+    exact_length_wait: Duration,
+    request: ProgressiveRequest<'_>,
+    cached: &Cached,
+) -> Result<DeliveryResult, DeliveryError> {
+    let needs_length = needs_length(request.request, request.client_range);
+    let spool_key = SpoolKey::new(request.key, request.representation);
+    if needs_length {
+        if let Some(wait) = wait_window_for(
+            request.representation,
+            request.input_is_local_disk,
+            exact_length_wait,
+        ) && !cached.spool.is_complete()
+        {
+            let _ = cached.spool.wait_complete(wait).await;
+        }
+        if cached.failed() {
+            spool.invalidate(&spool_key, cached);
+            return Err(failure_error(cached.spool.failure()));
+        }
+        if let Some(error) = request.duration_error
+            && cached.advertised_length.get().is_none()
+            && cached.spool.complete_length().is_none()
+        {
+            return Err(error);
+        }
+        let estimate = request.duration_ms.map(|ms| {
+            request
+                .representation
+                .estimate_bytes(ms, request.source.bitrate_kbps)
+        });
+        return spool
+            .serve_ranged(&spool_key, cached, estimate, request.client_range)
+            .await;
+    }
+    spool.serve_chunked(&spool_key, cached).await
+}
+
 pub(super) async fn deliver_converted<F, Fut>(
     spool: &SpoolStrategy,
     converter: Option<&dyn Converter>,
@@ -83,36 +150,29 @@ where
     Fut: Future<Output = Result<ConversionInput, DeliveryError>>,
 {
     let needs_length = request.client_range.is_some() || request.request.estimate_content_length;
+    let is_mp4 = matches!(
+        request.representation,
+        Representation::Transcoded(spec) if spec.container == Container::Mp4
+    );
+    let wait_window = wait_window_for(
+        request.representation,
+        request.input_is_local_disk,
+        exact_length_wait,
+    );
     let spool_key = SpoolKey::new(request.key, request.representation);
 
     if let Some(cached) = spool.lookup(&spool_key) {
-        if needs_length {
-            if request.input_is_local_disk && !cached.spool.is_complete() {
-                let _ = cached.spool.wait_complete(exact_length_wait).await;
-            }
-            if let Some(error) = request.duration_error
-                && cached.advertised_length.get().is_none()
-                && cached.spool.complete_length().is_none()
-            {
-                return Err(error);
-            }
-            let estimate = request.duration_ms.map(|ms| {
-                request
-                    .representation
-                    .estimate_bytes(ms, request.source.bitrate_kbps)
-            });
-            return spool
-                .serve_ranged(&spool_key, &cached, estimate, request.client_range)
-                .await;
-        }
-        return spool.serve_chunked(&spool_key, &cached).await;
+        return serve_existing_converted(spool, exact_length_wait, request, &cached).await;
     }
 
     let Some(converter) = converter.filter(|converter| converter.available()) else {
         return Err(DeliveryError::ConversionUnavailable);
     };
 
-    if needs_length && let Some(error) = request.duration_error {
+    if needs_length
+        && !is_mp4
+        && let Some(error) = request.duration_error
+    {
         return Err(error);
     }
 
@@ -124,7 +184,7 @@ where
     let content_type = request.representation.content_type().map(str::to_owned);
 
     if needs_length {
-        if !request.input_is_local_disk && estimate.is_none() {
+        if !is_mp4 && !request.input_is_local_disk && estimate.is_none() {
             return Err(DeliveryError::MissingDuration);
         }
         if let Some(est) = estimate {
@@ -143,7 +203,7 @@ where
         .map(|est| est.saturating_mul(2).clamp(min_reserve, max_spool))
         .unwrap_or_else(|| FALLBACK_RESERVE_BYTES.min(max_spool));
 
-    let rate_constrained = needs_length && !request.input_is_local_disk;
+    let rate_constrained = needs_length && !is_mp4;
     let target = ConversionTarget {
         representation: request.representation,
         time_offset_seconds: None,
@@ -165,12 +225,17 @@ where
         return spool.serve_chunked(&spool_key, &cached).await;
     }
 
-    if request.input_is_local_disk {
-        let _ = cached.spool.wait_complete(exact_length_wait).await;
+    if let Some(wait) = wait_window {
+        let _ = cached.spool.wait_complete(wait).await;
     }
     if cached.failed() {
         spool.invalidate(&spool_key, &cached);
         return Err(failure_error(cached.spool.failure()));
+    }
+    if let Some(error) = request.duration_error
+        && cached.spool.complete_length().is_none()
+    {
+        return Err(error);
     }
 
     spool

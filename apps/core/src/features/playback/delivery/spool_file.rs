@@ -237,7 +237,10 @@ async fn purge_stale(directory: &std::path::Path) -> usize {
             }
             continue;
         }
-        if !name.starts_with("whio-") || !name.ends_with(".part") {
+        let stale_file = name.starts_with("whio-")
+            && (name.ends_with(".part")
+                || (name.starts_with("whio-mp4-") && name.ends_with(".m4a")));
+        if !stale_file {
             continue;
         }
         match tokio::fs::remove_file(entry.path()).await {

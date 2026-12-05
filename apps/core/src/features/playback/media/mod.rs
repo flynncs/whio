@@ -1,8 +1,10 @@
 mod ffmpeg;
 mod ffmpeg_hls;
+mod ffmpeg_mp4;
 mod http_client;
 mod ports;
 mod range;
+mod resuming_stream;
 
 pub const DEFAULT_YOUTUBE_MEDIA_SUFFIX: &str = "googlevideo.com";
 

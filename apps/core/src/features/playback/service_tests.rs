@@ -118,6 +118,7 @@ impl PlaybackDelivery for FakeDelivery {
         &self,
         _key: &SourceKey,
         _request: &StreamRequest,
+        _track: &TrackId,
         _client_range: Option<String>,
     ) -> Option<Result<DeliveryResult, DeliveryError>> {
         *self.cached_attempts.lock() += 1;

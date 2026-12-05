@@ -24,7 +24,7 @@ pub const HLS_PLAYLIST_CONTENT_TYPE: &str = "application/vnd.apple.mpegurl";
 pub const HLS_SEGMENT_CONTENT_TYPE: &str = "audio/mp4";
 
 const DEFAULT_MAX_HLS_SESSIONS: usize = 16;
-const HLS_REUSE_WINDOW_SEGMENTS: u32 = 3;
+const HLS_REUSE_WINDOW_SEGMENTS: u32 = 12;
 const HLS_WAIT_TIMEOUT: Duration = Duration::from_secs(15);
 const HLS_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
