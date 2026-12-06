@@ -55,19 +55,27 @@ async fn fixture(pool: PgPool) -> Fixture {
     let provisioning = whio_core::features::identity::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
     let stranger_id = provisioning.create_user("other", "Other").await.unwrap();
-    let (_, owner_secret) = provisioning
-        .mint_app_password(&key, "flynn", "integration")
-        .await
-        .unwrap();
-    let (_, stranger_secret) = provisioning
-        .mint_app_password(&key, "other", "integration")
-        .await
-        .unwrap();
-    let credential = Arc::new(whio_core::features::identity::credentials(
+    let (_, owner_secret) = whio_core::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "flynn",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let (_, stranger_secret) = whio_core::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "other",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let credential = whio_core::features::facade_access::test_support::database_access(
         pool.clone(),
         key,
         whio_core::features::identity::LoginThrottleConfig::default(),
-    ));
+    );
     let ports = StorePorts::new(pool);
     let library = Arc::new(LibraryService::new(
         ports.library(),

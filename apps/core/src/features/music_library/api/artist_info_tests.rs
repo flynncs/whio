@@ -21,11 +21,9 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
 
 use crate::features::identity::api::native::AuthenticatedPrincipal;
-use crate::features::identity::domain::{
-    ApiKeyCredential, AppPasswordCredential, Principal, User, UserId, UserRole,
-};
+use crate::features::identity::domain::{Principal, User, UserId, UserRole};
 use crate::features::identity::secrets::CredentialKey;
-use crate::features::identity::service::CredentialService;
+use crate::features::identity::service::UserDirectory;
 use crate::features::identity::test_support::{CredentialRepository, CredentialStoreError};
 use crate::features::metadata::capabilities::{
     CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
@@ -130,38 +128,59 @@ impl CredentialRepository for UnavailableCredentials {
     async fn find_user_by_id(&self, _id: UserId) -> Result<Option<User>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
+}
 
-    async fn find_active_api_key_by_digest(
+#[async_trait]
+impl crate::features::facade_access::test_support::FacadeAccountRepository
+    for UnavailableCredentials
+{
+    async fn find_active_account(
         &self,
-        _digest: [u8; 32],
-    ) -> Result<Option<ApiKeyCredential>, CredentialStoreError> {
+        _facade: crate::features::facade_access::Facade,
+        _username: &str,
+    ) -> Result<Option<crate::features::facade_access::FacadeAccount>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
 
     async fn list_active_app_passwords(
         &self,
-        _user_id: UserId,
-    ) -> Result<Vec<AppPasswordCredential>, CredentialStoreError> {
+        _account: crate::features::facade_access::FacadeAccountId,
+    ) -> Result<
+        Vec<crate::features::facade_access::test_support::StoredAppPassword>,
+        CredentialStoreError,
+    > {
         Err(CredentialStoreError::Unavailable)
     }
 
-    async fn find_active_app_password(
+    async fn find_account_by_app_password(
         &self,
         _credential_id: Uuid,
-    ) -> Result<Option<AppPasswordCredential>, CredentialStoreError> {
+    ) -> Result<Option<crate::features::facade_access::FacadeAccount>, CredentialStoreError> {
+        Err(CredentialStoreError::Unavailable)
+    }
+
+    async fn find_account_by_api_key(
+        &self,
+        _digest: [u8; 32],
+    ) -> Result<Option<crate::features::facade_access::FacadeAccount>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
 }
 
-fn credential_service() -> Arc<CredentialService> {
+fn credential_service() -> crate::app::Access {
     let encoded = STANDARD_NO_PAD.encode([9u8; 32]);
     let key = CredentialKey::from_base64(&encoded).expect("a credential key");
 
-    Arc::new(CredentialService::new(
-        Arc::new(UnavailableCredentials),
-        key,
-        crate::features::identity::LoginThrottleConfig::default(),
-    ))
+    crate::app::Access {
+        directory: Arc::new(UserDirectory::new(Arc::new(UnavailableCredentials))),
+        facades: Arc::new(
+            crate::features::facade_access::FacadeCredentialService::new(
+                Arc::new(UnavailableCredentials),
+                key,
+                crate::features::identity::LoginThrottleConfig::default(),
+            ),
+        ),
+    }
 }
 
 struct FakeStore {

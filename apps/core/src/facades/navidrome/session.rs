@@ -1,6 +1,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
+use crate::features::facade_access::Facade;
 use crate::features::identity::domain::UserId;
 use crate::features::identity::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
 
@@ -39,8 +40,10 @@ pub(crate) fn verify(token: &str, key: &CredentialKey) -> Option<(UserId, uuid::
     ))
 }
 
+/// The user behind a session token whose credential is still an active
+/// app password of an active navidrome-bound facade account.
 pub(crate) async fn authorize(
-    credential: &crate::features::identity::service::CredentialService,
+    credential: &crate::features::facade_access::FacadeCredentialService,
     token: &str,
 ) -> Result<Option<UserId>, crate::features::identity::service::AuthError> {
     let Some((user, credential_id)) = verify(token, credential.key()) else {
@@ -48,19 +51,20 @@ pub(crate) async fn authorize(
     };
 
     Ok(credential
-        .app_password_active(credential_id)
+        .active_credential(Facade::Navidrome, credential_id)
         .await?
-        .then_some(user))
+        .filter(|principal| principal.user_id == user)
+        .map(|principal| principal.user_id))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::identity::{
-        domain::{ApiKeyCredential, AppPasswordCredential, User, UserId},
-        service::AuthError,
-        test_support::{CredentialRepository, CredentialStoreError},
+    use crate::features::facade_access::{
+        FacadeAccount, FacadeAccountId,
+        test_support::{CredentialStoreError, FacadeAccountRepository, StoredAppPassword},
     };
+    use crate::features::identity::{domain::UserId, service::AuthError};
     use async_trait::async_trait;
     use std::sync::Arc;
     use uuid::Uuid;
@@ -117,40 +121,33 @@ mod tests {
     struct UnavailableCredentialStore;
 
     #[async_trait]
-    impl CredentialRepository for UnavailableCredentialStore {
-        async fn find_user_by_username(
+    impl FacadeAccountRepository for UnavailableCredentialStore {
+        async fn find_active_account(
             &self,
+            _facade: Facade,
             _username: &str,
-        ) -> Result<Option<User>, CredentialStoreError> {
-            Err(CredentialStoreError::Unavailable)
-        }
-
-        async fn find_active_api_key_by_digest(
-            &self,
-            _digest: [u8; 32],
-        ) -> Result<Option<ApiKeyCredential>, CredentialStoreError> {
-            Err(CredentialStoreError::Unavailable)
-        }
-
-        async fn list_users(&self) -> Result<Vec<User>, CredentialStoreError> {
-            Err(CredentialStoreError::Unavailable)
-        }
-
-        async fn find_user_by_id(&self, _id: UserId) -> Result<Option<User>, CredentialStoreError> {
+        ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
             Err(CredentialStoreError::Unavailable)
         }
 
         async fn list_active_app_passwords(
             &self,
-            _user_id: UserId,
-        ) -> Result<Vec<AppPasswordCredential>, CredentialStoreError> {
+            _account: FacadeAccountId,
+        ) -> Result<Vec<StoredAppPassword>, CredentialStoreError> {
             Err(CredentialStoreError::Unavailable)
         }
 
-        async fn find_active_app_password(
+        async fn find_account_by_app_password(
             &self,
             _credential_id: Uuid,
-        ) -> Result<Option<AppPasswordCredential>, CredentialStoreError> {
+        ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
+            Err(CredentialStoreError::Unavailable)
+        }
+
+        async fn find_account_by_api_key(
+            &self,
+            _digest: [u8; 32],
+        ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
             Err(CredentialStoreError::Unavailable)
         }
     }
@@ -160,7 +157,7 @@ mod tests {
         let user = UserId::from_uuid(Uuid::now_v7());
         let credential_id = Uuid::now_v7();
         let key = key();
-        let credential = crate::features::identity::service::CredentialService::new(
+        let credential = crate::features::facade_access::FacadeCredentialService::new(
             Arc::new(UnavailableCredentialStore),
             key.clone(),
             crate::features::identity::LoginThrottleConfig::default(),

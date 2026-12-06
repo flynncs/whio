@@ -103,11 +103,14 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     let ytm_playback = Arc::new(YtmPlayback::new(transport.clone()));
     let ytm_catalogue = Arc::new(YtmCatalogue::new(transport.clone()));
 
-    let credential = Arc::new(identity::credentials(
-        database.pool(),
-        config.credential_key.clone(),
-        config.auth_failure_throttle,
-    ));
+    let access = crate::app::Access {
+        directory: Arc::new(identity::directory(database.pool())),
+        facades: Arc::new(crate::features::facade_access::credentials(
+            database.pool(),
+            config.credential_key.clone(),
+            config.auth_failure_throttle,
+        )),
+    };
     let (catalogue_providers, enabled_providers): (
         Vec<Arc<dyn CatalogueProvider>>,
         Vec<&'static str>,
@@ -221,7 +224,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             .derive_subkey(b"whio-transcode-token-v1"),
     ));
     let mut state =
-        AppState::with_database(credential, music.search, music.library, streaming, database)
+        AppState::with_database(access, music.search, music.library, streaming, database)
             .with_completion(music.completion)
             .with_playlists(music.playlists)
             .with_queue(music.queue)

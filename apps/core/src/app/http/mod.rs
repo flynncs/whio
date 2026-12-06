@@ -6,13 +6,14 @@ use axum::{
     routing::{get, post},
 };
 
+use crate::features::facade_access::Facade;
 use crate::{
     app::AppState,
     facades,
     features::identity,
     features::{music_library, playback},
 };
-use axum::middleware::from_fn;
+use axum::{Extension, middleware::from_fn};
 
 struct UnconstructedValidator;
 
@@ -94,14 +95,23 @@ pub(crate) fn router(state: AppState) -> Router {
             "/playback/tracks/{track_id}/artwork",
             get(music_library::api::native::artwork),
         )
-        .nest("/rest", facades::subsonic::router())
         .nest(
-            "/compat/subsonic/rest",
-            facades::subsonic::router().layer(from_fn(facades::cors)),
+            "/rest",
+            facades::subsonic::router().layer(Extension(Facade::Subsonic)),
         )
         .nest(
+            "/compat/subsonic/rest",
+            facades::subsonic::router()
+                .layer(Extension(Facade::Subsonic))
+                .layer(from_fn(facades::cors)),
+        )
+        // the navidrome client reaches its Subsonic surface here, with the
+        // navidrome-bound account it signed in with
+        .nest(
             "/compat/navidrome/rest",
-            facades::subsonic::router().layer(from_fn(facades::cors)),
+            facades::subsonic::router()
+                .layer(Extension(Facade::Navidrome))
+                .layer(from_fn(facades::cors)),
         )
         .nest(
             "/compat/navidrome",
@@ -110,19 +120,19 @@ pub(crate) fn router(state: AppState) -> Router {
         .merge(music_library::api::admin::routes().with_state(
             music_library::api::admin::AdminState {
                 playlists: std::sync::Arc::clone(&state.playlists),
-                credential: std::sync::Arc::clone(&state.credential),
+                credential: state.access(),
             },
         ))
         .merge(crate::features::acquisition::api::routes().with_state(
             crate::features::acquisition::api::AcquisitionState {
                 service: state.acquisition(),
-                credential: std::sync::Arc::clone(&state.credential),
+                credential: state.access(),
             },
         ))
         .merge(music_library::api::artist_info::routes().with_state(
             music_library::api::artist_info::ArtistInfoState::with_defaults(
                 std::sync::Arc::clone(&state.library),
-                std::sync::Arc::clone(&state.credential),
+                state.access(),
                 state.metadata_profile().clone(),
                 state.metadata_language().to_owned(),
                 state.discovery_service(),
@@ -131,7 +141,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .merge(
             music_library::delivery_routes().with_state(music_library::ListenDeliveryState {
                 delivery: state.delivery(),
-                credential: std::sync::Arc::clone(&state.credential),
+                credential: state.access(),
             }),
         )
         .merge(
@@ -141,7 +151,7 @@ pub(crate) fn router(state: AppState) -> Router {
                         UnconstructedValidator,
                     )))
                 }),
-                std::sync::Arc::clone(&state.credential),
+                state.access(),
             )),
         )
         .fallback(routes::not_found)

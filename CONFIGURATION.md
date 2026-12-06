@@ -16,16 +16,29 @@ docker compose ps
 docker compose logs -f core
 ```
 
-create a user and issue a client password:
+create a user, then give them a login for each client app. client logins are
+facade accounts: each one works on one facade only (`subsonic` for `/rest`
+and `/compat/subsonic/rest`, `navidrome` for `/compat/navidrome`), has its own
+username, and never carries admin rights.
 
 ```sh
 docker compose exec core whio-cli create-user listener "listener"
-docker compose exec core whio-cli mint-app-password listener feishin
+docker compose exec core whio-cli create-facade-account listener subsonic listener-sub feishin
+docker compose exec core whio-cli create-facade-account listener navidrome listener-nd feishin
 ```
 
-use that username and the printed password in a Subsonic client at
-`http://localhost:3000`. the CLI also supports `revoke <credential-id>` and
-`assign-admin <username>`. to run the CLI on the host instead, install it with
+use the account username (`listener-sub` above) and the printed password in a
+Subsonic client at `http://localhost:3000`, or the Navidrome account in a
+Navidrome client at `http://localhost:3000/compat/navidrome`. the CLI also
+supports `list-facade-accounts <user>`, `add-facade-password <account-id>`
+to rotate a password, `revoke <account-or-credential-id>`, and
+`assign-admin <username>`. admin rights apply to native sessions only.
+
+upgrading from an earlier release turns every existing app password into a
+Subsonic and a Navidrome account named after its user, with the same password,
+so existing clients keep working.
+
+to run the CLI on the host instead, install it with
 `cargo install --path apps/core --bin whio-cli`; it reads the repository `.env`.
 `--database-url` and `--credential-key` override those values.
 

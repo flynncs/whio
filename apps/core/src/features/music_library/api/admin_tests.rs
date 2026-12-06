@@ -107,18 +107,30 @@ async fn fixture(pool: PgPool) -> Fixture {
         .unwrap();
     let admin = provision.create_user("admin-admin", "Admin").await.unwrap();
     provision.assign_admin("admin-admin").await.unwrap();
-    let (_, owner_secret) = provision
-        .mint_app_password(&key, "admin-owner", "integration")
-        .await
-        .unwrap();
-    let (_, target_secret) = provision
-        .mint_app_password(&key, "admin-target", "integration")
-        .await
-        .unwrap();
-    let (_, admin_secret) = provision
-        .mint_app_password(&key, "admin-admin", "integration")
-        .await
-        .unwrap();
+    let (_, owner_secret) = crate::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "admin-owner",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let (_, target_secret) = crate::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "admin-target",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let (_, admin_secret) = crate::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "admin-admin",
+        "integration",
+    )
+    .await
+    .unwrap();
 
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library = Arc::new(LibraryService::new(
@@ -130,11 +142,11 @@ async fn fixture(pool: PgPool) -> Fixture {
         Arc::clone(&store) as Arc<dyn PlaylistStore>,
         library,
     ));
-    let credential = Arc::new(crate::features::identity::credentials(
+    let credential = crate::features::facade_access::test_support::database_access(
         pool.clone(),
         key,
         crate::features::identity::LoginThrottleConfig::default(),
-    ));
+    );
     let app = app(AdminState {
         playlists: Arc::clone(&service),
         credential,

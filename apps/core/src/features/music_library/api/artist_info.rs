@@ -13,7 +13,6 @@ use uuid::Uuid;
 
 use crate::{
     features::identity::api::native::{AuthenticatedPrincipal, NativeState},
-    features::identity::service::CredentialService,
     features::metadata::domain::{
         AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
         FieldValue, Freshness, Presence, StoredFact,
@@ -37,7 +36,7 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct ArtistInfoState {
     pub(crate) library: Arc<LibraryService>,
-    pub(crate) credential: Arc<CredentialService>,
+    pub(crate) credential: crate::app::Access,
     pub(crate) profile: MetadataProfile,
     pub(crate) language: String,
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
@@ -46,7 +45,7 @@ pub(crate) struct ArtistInfoState {
 impl ArtistInfoState {
     pub(crate) fn with_defaults(
         library: Arc<LibraryService>,
-        credential: Arc<CredentialService>,
+        credential: crate::app::Access,
         profile: MetadataProfile,
         language: String,
         discovery: Option<Arc<DiscoveryService>>,
@@ -63,7 +62,7 @@ impl ArtistInfoState {
 
 impl FromRef<ArtistInfoState> for NativeState {
     fn from_ref(state: &ArtistInfoState) -> Self {
-        Self(Arc::clone(&state.credential))
+        NativeState::from(&state.credential)
     }
 }
 

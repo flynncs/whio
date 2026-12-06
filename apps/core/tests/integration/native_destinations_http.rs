@@ -30,7 +30,6 @@ use whio_core::{
         },
         domain::{User, UserId, UserRole},
         secrets::CredentialKey,
-        service::CredentialService,
     },
     integrations::listenbrainz::{ListenBrainzAdapter, SUBMIT_PATH, VALIDATE_PATH},
     platform::pacing::CallLimiter,
@@ -44,7 +43,7 @@ fn credential_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")
 }
 
-fn credential_service(users: &[(Uuid, &str)]) -> Arc<CredentialService> {
+fn credential_service(users: &[(Uuid, &str)]) -> whio_core::app::Access {
     let key = credential_key();
     let store = Arc::new(support::credentials::MemoryCredentialStore::new());
 
@@ -58,11 +57,11 @@ fn credential_service(users: &[(Uuid, &str)]) -> Arc<CredentialService> {
         store.insert_app_password(&key, PASSWORD, UserId::from_uuid(*principal));
     }
 
-    Arc::new(CredentialService::new(
+    support::credentials::memory_access(
         store,
         key,
         whio_core::features::identity::LoginThrottleConfig::default(),
-    ))
+    )
 }
 
 fn router(users: &[(Uuid, &str)], pool: &PgPool, destinations: Arc<DestinationService>) -> Router {

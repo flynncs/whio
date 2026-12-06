@@ -41,51 +41,6 @@ impl ProvisioningStore for PostgresProvisioningStore {
             .map_err(unavailable)
     }
 
-    async fn insert_password(
-        &self,
-        id: Uuid,
-        user_id: Uuid,
-        label: &str,
-        encrypted_secret: Vec<u8>,
-    ) -> Result<(), ProvisioningStoreError> {
-        sqlx::query(
-            r#"INSERT INTO subsonic_app_passwords
-               (id, user_id, label, encrypted_secret)
-               VALUES ($1, $2, $3, $4)"#,
-        )
-        .bind(id)
-        .bind(user_id)
-        .bind(label)
-        .bind(encrypted_secret)
-        .execute(&self.pool)
-        .await
-        .map_err(unavailable)?;
-        Ok(())
-    }
-
-    async fn revoke(&self, id: Uuid) -> Result<bool, ProvisioningStoreError> {
-        let result = sqlx::query(
-            "UPDATE subsonic_app_passwords SET revoked_at = CURRENT_TIMESTAMP WHERE id = $1 AND revoked_at IS NULL",
-        )
-        .bind(id)
-        .execute(&self.pool)
-        .await
-        .map_err(unavailable)?;
-
-        if result.rows_affected() > 0 {
-            return Ok(true);
-        }
-
-        let result = sqlx::query(
-            "UPDATE api_credentials SET revoked_at = CURRENT_TIMESTAMP WHERE id = $1 AND revoked_at IS NULL",
-        )
-        .bind(id)
-        .execute(&self.pool)
-        .await
-        .map_err(unavailable)?;
-        Ok(result.rows_affected() > 0)
-    }
-
     async fn set_role(
         &self,
         user_id: UserId,

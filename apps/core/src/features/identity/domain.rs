@@ -57,19 +57,6 @@ impl UserRole {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct ApiKeyCredential {
-    pub id: Uuid,
-    pub user_id: UserId,
-}
-
-#[derive(Debug, Clone)]
-pub struct AppPasswordCredential {
-    pub id: Uuid,
-    pub user_id: UserId,
-    pub encrypted_secret: Vec<u8>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
     pub user_id: UserId,

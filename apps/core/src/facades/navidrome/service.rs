@@ -5,7 +5,8 @@ use uuid::Uuid;
 
 use crate::{
     facades::SourceTags,
-    features::identity::service::{AuthError, CredentialService},
+    features::facade_access::FacadeCredentialService,
+    features::identity::service::AuthError,
     features::music_library::artwork::CoverArtTarget,
     features::music_library::catalogue::{CatalogueError, CompletionService, LibraryService},
     features::music_library::domain::{
@@ -176,7 +177,7 @@ pub(crate) struct SongListRequest {
 
 pub(crate) async fn song_list(
     completion: &CompletionService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     request: SongListRequest,
     tags: SourceTags,
@@ -208,7 +209,7 @@ pub(crate) async fn song_list(
 
 pub(crate) async fn song_detail(
     library: &LibraryService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     raw_id: &str,
     token: &str,
     tags: SourceTags,
@@ -236,7 +237,7 @@ pub(crate) struct AlbumListRequest {
 
 pub(crate) async fn album_list(
     completion: &CompletionService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     request: AlbumListRequest,
     context: &RequestContext,
@@ -264,7 +265,7 @@ pub(crate) async fn album_list(
 
 pub(crate) async fn album_detail(
     completion: &CompletionService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
 ) -> Result<Album, SongError> {
@@ -402,7 +403,7 @@ pub(crate) struct PlaylistListQuery {
 
 pub(crate) async fn playlist_list(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     query: PlaylistListQuery,
     tags: SourceTags,
@@ -431,7 +432,7 @@ pub(crate) async fn playlist_list(
 
 pub(crate) async fn playlist_detail(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
     tags: SourceTags,
@@ -446,7 +447,7 @@ pub(crate) async fn playlist_detail(
 
 pub(crate) async fn playlist_tracks(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
     start: u32,
@@ -475,7 +476,7 @@ pub(crate) async fn playlist_tracks(
 
 pub(crate) async fn playlist_create(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     request: PlaylistCreate,
 ) -> Result<String, SongError> {
@@ -535,7 +536,7 @@ pub(crate) async fn playlist_create(
 
 pub(crate) async fn playlist_edit(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
     owner_id: Option<Uuid>,
@@ -558,7 +559,7 @@ pub(crate) async fn playlist_edit(
 
 pub(crate) async fn playlist_move(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
     selector: OccurrenceSelector,
@@ -579,7 +580,7 @@ pub(crate) async fn playlist_move(
 
 pub(crate) async fn playlist_delete(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
 ) -> Result<(), SongError> {
@@ -605,7 +606,7 @@ pub(crate) struct ArtistListRequest {
 
 pub(crate) async fn artist_list(
     completion: &CompletionService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     request: ArtistListRequest,
     context: &RequestContext,
@@ -633,7 +634,7 @@ pub(crate) async fn artist_list(
 
 pub(crate) async fn artist_detail(
     completion: &CompletionService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
 ) -> Result<Artist, SongError> {
@@ -722,7 +723,7 @@ pub(crate) async fn canonical_libraries(
 
 pub(crate) async fn genre_list(
     library: &LibraryService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
 ) -> Result<Vec<Genre>, SongError> {
     authorize(credential, token).await?;
@@ -736,7 +737,7 @@ pub(crate) async fn genre_list(
 
 pub(crate) async fn queue_read(
     library: &LibraryService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     queue: &RestoreQueueService,
     tags: SourceTags,
@@ -778,7 +779,7 @@ pub(crate) async fn queue_read(
 }
 
 pub(crate) async fn queue_save(
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     queue: &RestoreQueueService,
     body: QueueSaveBody,
@@ -819,7 +820,7 @@ fn track_id(raw: &str) -> Result<TrackId, SongError> {
     raw.parse().map_err(|_| SongError::NotFound)
 }
 
-async fn authorize(credential: &CredentialService, token: &str) -> Result<Uuid, SongError> {
+async fn authorize(credential: &FacadeCredentialService, token: &str) -> Result<Uuid, SongError> {
     match session::authorize(credential, token).await {
         Ok(Some(user_id)) => Ok(user_id.as_uuid()),
         Ok(None) => Err(SongError::Unauthorized),

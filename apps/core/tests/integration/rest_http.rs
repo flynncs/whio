@@ -33,10 +33,7 @@ use whio_core::{
     integrations::ytm::playback::YtmPlayback,
 };
 
-fn app(
-    pool: PgPool,
-    credential: Arc<whio_core::features::identity::service::CredentialService>,
-) -> axum::Router {
+fn app(pool: PgPool, credential: whio_core::app::Access) -> axum::Router {
     let ports = StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();
     let playback = ports.streaming(vec![
@@ -278,22 +275,32 @@ async fn revoked_credentials_still_fail_authentication(pool: PgPool) {
     .expect("valid key");
     let provisioning = whio_core::features::identity::provision(pool.clone());
     provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (credential_id, secret) = provisioning
-        .mint_app_password(&key, "flynn", "integration")
+    let (credential_id, secret) =
+        whio_core::features::facade_access::test_support::mint_app_password(
+            &pool,
+            &key,
+            "flynn",
+            "integration",
+        )
         .await
         .unwrap();
-    let service = Arc::new(whio_core::features::identity::credentials(
+    let service = whio_core::features::facade_access::test_support::database_access(
         pool.clone(),
         key,
         whio_core::features::identity::LoginThrottleConfig::default(),
-    ));
-    let app = app(pool, service);
+    );
+    let app = app(pool.clone(), service);
     let auth = format!("u=flynn&v=1.16.1&c=test-client&p={secret}");
 
     let response = get(app.clone(), &format!("/rest/ping.view?{auth}")).await;
     assert_eq!(response["subsonic-response"]["status"], json!("ok"));
 
-    assert!(provisioning.revoke_credential(credential_id).await.unwrap());
+    assert!(
+        whio_core::features::facade_access::provision(pool.clone())
+            .revoke(credential_id)
+            .await
+            .unwrap()
+    );
 
     let response = get(app, &format!("/rest/ping.view?{auth}")).await;
     assert_eq!(response, failure(40));
