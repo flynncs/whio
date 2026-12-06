@@ -791,6 +791,7 @@ async fn llm_happy_path_curates_via_tools_and_records_token_metrics(pool: PgPool
                             id: "call_1".to_owned(),
                             name: "search_local_library".to_owned(),
                             arguments: json!({ "limit": 10 }),
+                            extra_content: None,
                         }],
                     ),
                     finish_reason: Some("tool_calls".to_owned()),
@@ -812,6 +813,7 @@ async fn llm_happy_path_curates_via_tools_and_records_token_metrics(pool: PgPool
                                 "handles": ["c_01", "c_02", "c_03", "c_04", "c_05"],
                                 "rationale": "Selected fresh local discoveries"
                             }),
+                            extra_content: None,
                         }],
                     ),
                     finish_reason: Some("tool_calls".to_owned()),
@@ -1185,6 +1187,7 @@ async fn daylist_updates_title_comment_and_artwork_in_place_across_simulated_hou
                             "description": comment,
                             "rationale": "matched local time bucket"
                         }),
+                        extra_content: None,
                     }],
                 ),
                 finish_reason: Some("tool_calls".to_owned()),

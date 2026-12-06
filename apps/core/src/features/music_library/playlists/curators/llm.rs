@@ -494,6 +494,7 @@ mod tests {
                         arguments: json!({
                             "handles": ["c_01", "c_999", "Bohemian Rhapsody"]
                         }),
+                        extra_content: None,
                     }],
                     100,
                     20,
@@ -507,6 +508,7 @@ mod tests {
                             "handles": ["c_01", "c_02", "c_03", "c_04"],
                             "rationale": "diverse indie discovery"
                         }),
+                        extra_content: None,
                     }],
                     150,
                     30,
@@ -548,6 +550,7 @@ mod tests {
                         id: "tc_1".to_owned(),
                         name: "finalize_playlist".to_owned(),
                         arguments: json!({ "handles": ["c_999"] }),
+                        extra_content: None,
                     }],
                     40,
                     10,
@@ -557,6 +560,7 @@ mod tests {
                         id: "tc_2".to_owned(),
                         name: "finalize_playlist".to_owned(),
                         arguments: json!({ "handles": ["Fake Title"] }),
+                        extra_content: None,
                     }],
                     50,
                     10,

@@ -298,6 +298,7 @@ async fn weekly_clusters_populate_3_to_6_non_overlapping_artist_groups(pool: PgP
                                 { "name": "Wave Three", "vibe_tags": ["jazz"], "artists": ["Cluster Artist 5", "Cluster Artist 6"] }
                             ]
                         }),
+                        extra_content: None,
                     }],
                 ),
                 finish_reason: Some("tool_calls".to_owned()),

@@ -282,13 +282,19 @@ class DockerTests(unittest.TestCase):
             docker.providers(self.path)
 
     def test_provider_settings_reach_api_and_worker_only(self):
-        (self.path / 'providers.env').write_text('WHIO_MUSICBRAINZ_ENABLED=true\nWHIO_AUDIODB_KEY=secret\n')
+        (self.path / 'providers.env').write_text(
+            'WHIO_MUSICBRAINZ_ENABLED=true\nWHIO_AUDIODB_KEY=secret\nWHIO_LLM_ENABLED=true\nWHIO_LLM_API_KEY=llm-secret\n'
+        )
         (self.path / 'providers.env').chmod(0o600)
         document = json.loads(docker.config(self.path, self.profile, True).read_text())
         for name in ('api', 'worker'):
             self.assertEqual(document['services'][name]['environment']['WHIO_MUSICBRAINZ_ENABLED'], 'true')
             self.assertEqual(document['services'][name]['environment']['WHIO_AUDIODB_KEY'], 'secret')
+            self.assertEqual(document['services'][name]['environment']['WHIO_LLM_ENABLED'], 'true')
+            self.assertEqual(document['services'][name]['environment']['WHIO_LLM_API_KEY'], 'llm-secret')
+        self.assertIn('whio.jobs.playlists', document['services']['worker']['environment']['WHIO_WORKER_QUEUES'])
         self.assertNotIn('WHIO_AUDIODB_KEY', document['services']['youtube']['environment'])
+        self.assertNotIn('WHIO_LLM_API_KEY', document['services']['youtube']['environment'])
 
     def test_failed_import_does_not_publish_or_stop_live_stack(self):
         with patch.object(docker, 'running', return_value=True), patch.object(dev, 'ready', return_value=True), \

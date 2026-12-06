@@ -738,6 +738,7 @@ mod tests {
                                 }
                             ]
                         }),
+                        extra_content: None,
                     }],
                 ),
                 finish_reason: Some("tool_calls".to_owned()),

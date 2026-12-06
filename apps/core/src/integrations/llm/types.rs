@@ -16,6 +16,8 @@ pub struct ToolCall {
     pub id: String,
     pub name: String,
     pub arguments: Value,
+    /// Provider-specific extension data (e.g. Gemini `thought_signature`) that must round-trip across turns.
+    pub extra_content: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +26,8 @@ pub struct ChatMessage {
     pub content: Option<String>,
     pub tool_calls: Vec<ToolCall>,
     pub tool_call_id: Option<String>,
+    /// Provider-specific extension data on the message itself that must round-trip across turns.
+    pub extra_content: Option<Value>,
 }
 
 impl ChatMessage {
@@ -33,6 +37,7 @@ impl ChatMessage {
             content: Some(content.into()),
             tool_calls: Vec::new(),
             tool_call_id: None,
+            extra_content: None,
         }
     }
 
@@ -42,15 +47,25 @@ impl ChatMessage {
             content: Some(content.into()),
             tool_calls: Vec::new(),
             tool_call_id: None,
+            extra_content: None,
         }
     }
 
     pub fn assistant(content: Option<String>, tool_calls: Vec<ToolCall>) -> Self {
+        Self::assistant_with_extra(content, tool_calls, None)
+    }
+
+    pub fn assistant_with_extra(
+        content: Option<String>,
+        tool_calls: Vec<ToolCall>,
+        extra_content: Option<Value>,
+    ) -> Self {
         Self {
             role: ChatRole::Assistant,
             content,
             tool_calls,
             tool_call_id: None,
+            extra_content,
         }
     }
 
@@ -60,6 +75,7 @@ impl ChatMessage {
             content: Some(content.into()),
             tool_calls: Vec::new(),
             tool_call_id: Some(tool_call_id.into()),
+            extra_content: None,
         }
     }
 }

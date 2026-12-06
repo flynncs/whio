@@ -98,6 +98,14 @@ impl LlmChatClient for OpenAiCompatClient {
             });
         }
         if !status.is_success() {
+            let err_bytes = response.bytes().await.unwrap_or_default();
+            let lossy = String::from_utf8_lossy(&err_bytes);
+            let snippet: String = lossy.chars().take(512).collect();
+            tracing::warn!(
+                status = status.as_u16(),
+                body = %snippet,
+                "llm upstream returned error status"
+            );
             return Err(LlmError::UpstreamStatus {
                 status: status.as_u16(),
             });
@@ -146,6 +154,8 @@ struct WireMessage<'a> {
     tool_calls: Vec<WireToolCallOut>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_call_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extra_content: Option<&'a Value>,
 }
 
 #[derive(Serialize)]
@@ -154,6 +164,8 @@ struct WireToolCallOut {
     #[serde(rename = "type")]
     kind: &'static str,
     function: WireFunctionOut,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    extra_content: Option<Value>,
 }
 
 #[derive(Serialize)]
@@ -197,9 +209,11 @@ fn build_wire_request<'a>(config: &'a Config, request: &'a ChatRequest) -> WireC
                         name: tc.name.clone(),
                         arguments: tc.arguments.to_string(),
                     },
+                    extra_content: tc.extra_content.clone(),
                 })
                 .collect(),
             tool_call_id: msg.tool_call_id.as_deref(),
+            extra_content: msg.extra_content.as_ref(),
         })
         .collect();
 
@@ -258,12 +272,16 @@ struct WireMessageIn {
     content: Option<String>,
     #[serde(default)]
     tool_calls: Option<Vec<WireToolCallIn>>,
+    #[serde(default)]
+    extra_content: Option<Value>,
 }
 
 #[derive(Deserialize)]
 struct WireToolCallIn {
     id: String,
     function: WireFunctionIn,
+    #[serde(default)]
+    extra_content: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -311,6 +329,7 @@ pub(crate) fn parse_wire_response(
                 id: call.id,
                 name: call.function.name,
                 arguments: args,
+                extra_content: call.extra_content,
             });
         }
     }
@@ -336,7 +355,11 @@ pub(crate) fn parse_wire_response(
             .model
             .filter(|m| !m.trim().is_empty())
             .unwrap_or_else(|| fallback_model.to_owned()),
-        message: ChatMessage::assistant(choice.message.content, tool_calls),
+        message: ChatMessage::assistant_with_extra(
+            choice.message.content,
+            tool_calls,
+            choice.message.extra_content,
+        ),
         finish_reason: choice.finish_reason,
         usage,
     })
@@ -449,5 +472,68 @@ mod tests {
             parse_wire_response(bad_args.to_string().as_bytes(), "fallback"),
             Err(LlmError::MalformedToolArguments { tool_name, .. }) if tool_name == "finalize_playlist"
         ));
+    }
+
+    #[test]
+    fn preserves_extra_content_across_tool_turns() {
+        let cfg = test_config();
+        let gem_resp = serde_json::json!({
+            "model": "gemini-4-hydrogen",
+            "choices": [{
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": null,
+                    "extra_content": { "google": { "trace_id": "msg_trace_1" } },
+                    "tool_calls": [{
+                        "id": "call_gem_1",
+                        "type": "function",
+                        "extra_content": { "google": { "thought_signature": "sig_abc_123" } },
+                        "function": {
+                            "name": "search_library",
+                            "arguments": "{\"query\":\"synth\"}"
+                        }
+                    }]
+                }
+            }]
+        });
+
+        let parsed =
+            parse_wire_response(gem_resp.to_string().as_bytes(), "gemini-4-hydrogen").unwrap();
+        assert_eq!(
+            parsed.message.extra_content,
+            Some(serde_json::json!({ "google": { "trace_id": "msg_trace_1" } }))
+        );
+        assert_eq!(
+            parsed.message.tool_calls[0].extra_content,
+            Some(serde_json::json!({ "google": { "thought_signature": "sig_abc_123" } }))
+        );
+
+        let next_req = ChatRequest {
+            messages: vec![
+                ChatMessage::user("late night synthwave"),
+                parsed.message,
+                ChatMessage::tool_result("call_gem_1", "{\"items\":[]}"),
+            ],
+            tools: Vec::new(),
+            tool_choice: None,
+            max_tokens: None,
+            temperature: None,
+        };
+        let wire_value = serde_json::to_value(build_wire_request(&cfg, &next_req)).unwrap();
+
+        // Standard messages without extra_content omit the field cleanly
+        assert!(wire_value["messages"][0].get("extra_content").is_none());
+        assert!(wire_value["messages"][2].get("extra_content").is_none());
+
+        // Assistant message and tool call echo back exact provider extra_content
+        assert_eq!(
+            wire_value["messages"][1]["extra_content"],
+            serde_json::json!({ "google": { "trace_id": "msg_trace_1" } })
+        );
+        assert_eq!(
+            wire_value["messages"][1]["tool_calls"][0]["extra_content"],
+            serde_json::json!({ "google": { "thought_signature": "sig_abc_123" } })
+        );
     }
 }

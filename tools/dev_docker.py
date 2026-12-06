@@ -193,8 +193,8 @@ def providers(path):
         if not line.strip() or line.lstrip().startswith('#'):
             continue
         key, separator, value = line.partition('=')
-        if not separator or not re.fullmatch(r'WHIO_(MUSICBRAINZ|WIKIMEDIA|AUDIODB|LISTENBRAINZ)_[A-Z0-9_]+', key.strip()):
-            raise RuntimeError('providers.env accepts only native metadata provider settings')
+        if not separator or not re.fullmatch(r'WHIO_(MUSICBRAINZ|WIKIMEDIA|AUDIODB|LISTENBRAINZ|LLM)_[A-Z0-9_]+', key.strip()):
+            raise RuntimeError('providers.env accepts only native metadata provider and LLM settings')
         import shlex
         words = shlex.split(value.strip()) if value.strip().startswith(('"', "'")) else [value.strip()]
         if len(words) != 1:

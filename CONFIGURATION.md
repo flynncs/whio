@@ -116,7 +116,7 @@ and lossless `alac`) via both `getTranscodeStream` and native
 core and worker share the database and credential key. metadata jobs require at
 least one enabled document provider, available by default through MusicBrainz.
 configured queues in Compose are
-`whio.jobs.probe,whio.metadata.refresh,whio.listening.delivery`.
+`whio.jobs.probe,whio.metadata.refresh,whio.listening.delivery,whio.jobs.playlists`.
 
 | variable | default | use |
 | --- | --- | --- |
@@ -155,6 +155,27 @@ to those services only. Every enabled variable accepts exactly `true` or
 | `WHIO_LISTENBRAINZ_ALGORITHM` | pinned session-based default | ListenBrainz similar-artist algorithm |
 
 core reads cached metadata; the worker runs provider refreshes.
+
+## llm playlist curator
+
+when `WHIO_LLM_ENABLED=true`, managed playlist curation, weekly taste clustering,
+and prompt playlists use an OpenAI-compatible chat completions endpoint with
+tool calling, degrading automatically to deterministic mixing on errors or timeouts.
+API keys can be supplied directly or through `WHIO_LLM_API_KEY_FILE`; do not set both.
+
+| variable | default / requirement | use |
+| --- | --- | --- |
+| `WHIO_LLM_ENABLED` | `false` | enable the OpenAI-compatible playlist curator |
+| `WHIO_LLM_BASE_URL` | required when enabled | absolute HTTP(S) base URL (for example `https://generativelanguage.googleapis.com/v1beta/openai`) |
+| `WHIO_LLM_MODEL` | required when enabled | model identifier, 1..=200 characters |
+| `WHIO_LLM_API_KEY` / `WHIO_LLM_API_KEY_FILE` | optional bearer token | bearer secret sent to the LLM endpoint |
+| `WHIO_LLM_TIMEOUT` | `30` | per-request timeout in seconds, 1..=300 |
+| `WHIO_LLM_MAX_TURNS` | `8` | maximum tool-calling turns per curation run, 1..=20 |
+| `WHIO_LLM_MAX_TOKENS` | `2048` | completion token cap per request, 64..=32768 |
+
+Reasoning/thinking models (such as Gemini 3/4 via `https://generativelanguage.googleapis.com/v1beta/openai`)
+share `WHIO_LLM_MAX_TOKENS` with internal thinking tokens, so `WHIO_LLM_MAX_TOKENS=8192`
+and `WHIO_LLM_TIMEOUT=60` are recommended when using thinking models.
 
 ## acquisition
 
