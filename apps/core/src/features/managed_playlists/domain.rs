@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Timelike, Utc};
 use uuid::Uuid;
 
 use crate::features::music_library::domain::{
@@ -426,6 +426,50 @@ pub enum ManagedRefreshOutcome {
     UnknownTrack { track_id: TrackId },
 }
 
+/// Computes the next refresh timestamp in UTC when no owner timezone is
+/// available (fallback for in-memory stores or sub-day rolling cadences).
+///
+/// Day-multiple cadences align to `00:00:00Z` `days` ahead; 12h `Daylist`
+/// aligns to the next `06:00:00Z` or `18:00:00Z` boundary; other cadences
+/// use `now + cadence_seconds`.
+pub fn next_refresh_at_utc(
+    kind: ManagedPlaylistKind,
+    now: DateTime<Utc>,
+    cadence_seconds: u64,
+) -> DateTime<Utc> {
+    const DAY_SECONDS: u64 = 24 * 60 * 60;
+    const DAYLIST_SLOT_CADENCE_SECONDS: u64 = 12 * 60 * 60;
+
+    if kind == ManagedPlaylistKind::Daylist && cadence_seconds == DAYLIST_SLOT_CADENCE_SECONDS {
+        let today = now.date_naive();
+        let naive = if now.hour() < 6 {
+            today.and_hms_opt(6, 0, 0)
+        } else if now.hour() < 18 {
+            today.and_hms_opt(18, 0, 0)
+        } else {
+            (today + TimeDelta::days(1)).and_hms_opt(6, 0, 0)
+        };
+        return naive
+            .map(|dt| DateTime::<Utc>::from_naive_utc_and_offset(dt, Utc))
+            .unwrap_or(DateTime::<Utc>::MAX_UTC);
+    }
+
+    if cadence_seconds >= DAY_SECONDS && cadence_seconds.is_multiple_of(DAY_SECONDS) {
+        return i64::try_from(cadence_seconds / DAY_SECONDS)
+            .ok()
+            .and_then(|days| now.date_naive().checked_add_signed(TimeDelta::days(days)))
+            .and_then(|date| date.and_hms_opt(0, 0, 0))
+            .map(|dt| DateTime::<Utc>::from_naive_utc_and_offset(dt, Utc))
+            .unwrap_or(DateTime::<Utc>::MAX_UTC);
+    }
+
+    i64::try_from(cadence_seconds)
+        .ok()
+        .and_then(TimeDelta::try_seconds)
+        .and_then(|cadence| now.checked_add_signed(cadence))
+        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -609,6 +653,91 @@ mod tests {
                 .and_then(|url| url.as_ref())
                 .map(ArtworkSourceUrl::as_str),
             Some("https://example.invalid/a.jpg")
+        );
+    }
+
+    #[test]
+    fn next_refresh_at_utc_aligns_wall_clock_boundaries() {
+        let ts = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+
+        // Daily: mid-day and exact midnight both advance to next 00:00Z.
+        assert_eq!(
+            next_refresh_at_utc(
+                ManagedPlaylistKind::DailyMix,
+                ts("2026-12-06T14:23:10Z"),
+                86_400
+            ),
+            ts("2026-12-07T00:00:00Z")
+        );
+        assert_eq!(
+            next_refresh_at_utc(
+                ManagedPlaylistKind::DailyMix,
+                ts("2026-12-06T00:00:00Z"),
+                86_400
+            ),
+            ts("2026-12-07T00:00:00Z")
+        );
+
+        // Weekly: 7 calendar days ahead at 00:00Z.
+        assert_eq!(
+            next_refresh_at_utc(
+                ManagedPlaylistKind::DiscoverWeekly,
+                ts("2026-12-06T14:23:10Z"),
+                604_800
+            ),
+            ts("2026-12-13T00:00:00Z")
+        );
+
+        // Daylist 12h: snaps to 06:00Z or 18:00Z boundaries.
+        assert_eq!(
+            next_refresh_at_utc(
+                ManagedPlaylistKind::Daylist,
+                ts("2026-12-06T03:30:00Z"),
+                43_200
+            ),
+            ts("2026-12-06T06:00:00Z")
+        );
+        assert_eq!(
+            next_refresh_at_utc(
+                ManagedPlaylistKind::Daylist,
+                ts("2026-12-06T06:00:00Z"),
+                43_200
+            ),
+            ts("2026-12-06T18:00:00Z")
+        );
+        assert_eq!(
+            next_refresh_at_utc(
+                ManagedPlaylistKind::Daylist,
+                ts("2026-12-06T15:00:00Z"),
+                43_200
+            ),
+            ts("2026-12-06T18:00:00Z")
+        );
+        assert_eq!(
+            next_refresh_at_utc(
+                ManagedPlaylistKind::Daylist,
+                ts("2026-12-06T18:00:00Z"),
+                43_200
+            ),
+            ts("2026-12-07T06:00:00Z")
+        );
+        assert_eq!(
+            next_refresh_at_utc(
+                ManagedPlaylistKind::Daylist,
+                ts("2026-12-06T21:00:00Z"),
+                43_200
+            ),
+            ts("2026-12-07T06:00:00Z")
+        );
+
+        // Sub-day rolling cadence (e.g. 1h prompt playlist) uses exact offset.
+        assert_eq!(
+            next_refresh_at_utc(
+                ManagedPlaylistKind::Prompt,
+                ts("2026-12-06T14:23:10Z"),
+                3_600
+            ),
+            ts("2026-12-06T15:23:10Z")
         );
     }
 }

@@ -7,7 +7,6 @@ use std::{
 };
 
 use async_trait::async_trait;
-use chrono::TimeDelta;
 use serde_json::json;
 use uuid::Uuid;
 
@@ -574,7 +573,18 @@ async fn music_videos_resolve_to_library_or_studio_tracks_and_the_rest_stay() {
     assert_eq!(*h.editorial.fetched_limits.lock().unwrap(), [10]);
 
     let playlist = h.store.playlist.lock().unwrap().clone();
-    assert_eq!(playlist.next_refresh_at, now() + TimeDelta::days(1));
+    assert_eq!(
+        playlist.next_refresh_at,
+        crate::features::managed_playlists::domain::next_refresh_at_utc(
+            ManagedPlaylistKind::EditorialMood,
+            now(),
+            86_400
+        )
+    );
+    assert_eq!(
+        playlist.next_refresh_at,
+        "2023-11-15T00:00:00Z".parse::<DateTime<Utc>>().unwrap()
+    );
     assert_eq!(
         playlist.artwork_source_url.as_ref().map(|url| url.as_str()),
         Some("https://art.test/RDCLAK5uy_gym.jpg")

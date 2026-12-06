@@ -2,7 +2,7 @@
 //! supporting dynamic *Daylist* titles/descriptions and respecting flat vs.
 //! grouped (`Made for You/`) naming.
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Utc};
 use serde_json::json;
 use sqlx::PgPool;
 use thiserror::Error;
@@ -71,11 +71,14 @@ pub async fn apply_in_place_refresh(
     update: InPlaceRefreshUpdate,
     now: DateTime<Utc>,
 ) -> Result<u32, RefreshError> {
-    let next = i64::try_from(playlist.cadence.seconds())
-        .ok()
-        .and_then(TimeDelta::try_seconds)
-        .and_then(|d| now.checked_add_signed(d))
-        .unwrap_or(DateTime::<Utc>::MAX_UTC);
+    let next = service
+        .next_refresh_at(
+            playlist.owner_id,
+            playlist.kind,
+            now,
+            playlist.cadence.seconds(),
+        )
+        .await?;
 
     let current = playlist.artwork_source_url.as_ref().map(|u| u.as_str());
     let artwork = match update.artwork_url.as_deref() {

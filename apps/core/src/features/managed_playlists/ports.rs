@@ -80,6 +80,21 @@ pub trait ManagedPlaylistStore: Send + Sync {
         playlist_id: &PlaylistId,
         limit: u32,
     ) -> Result<Vec<RefreshRunRecord>, ManagedPlaylistStoreError>;
+
+    async fn next_refresh_at(
+        &self,
+        owner_id: Uuid,
+        kind: super::domain::ManagedPlaylistKind,
+        now: DateTime<Utc>,
+        cadence_seconds: u64,
+    ) -> Result<DateTime<Utc>, ManagedPlaylistStoreError> {
+        let _ = owner_id;
+        Ok(super::domain::next_refresh_at_utc(
+            kind,
+            now,
+            cadence_seconds,
+        ))
+    }
 }
 
 /// A library track that may be the studio recording of a music video.

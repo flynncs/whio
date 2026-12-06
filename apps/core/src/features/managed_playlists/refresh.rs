@@ -233,7 +233,15 @@ impl EditorialRefresher {
         built: Built,
     ) -> Result<(u32, RefreshStats, SourceIdentity), RefreshError> {
         let now = self.clock.now();
-        let next = next_refresh(now, playlist.cadence.seconds());
+        let next = self
+            .playlists
+            .next_refresh_at(
+                playlist.owner_id,
+                playlist.kind,
+                now,
+                playlist.cadence.seconds(),
+            )
+            .await?;
         // New provider artwork replaces the stored one and bumps the cover
         // revision; artwork that vanished upstream keeps the last one.
         let current = playlist.artwork_source_url.as_ref().map(|url| url.as_str());
@@ -536,14 +544,6 @@ fn named(playlists: Vec<EditorialPlaylist>, title: &str) -> Option<EditorialPlay
 /// The word of a normalized title most likely to narrow a library lookup.
 fn longest_word(title: &str) -> Option<&str> {
     title.split(' ').max_by_key(|word| word.chars().count())
-}
-
-fn next_refresh(now: DateTime<Utc>, cadence_seconds: u64) -> DateTime<Utc> {
-    i64::try_from(cadence_seconds)
-        .ok()
-        .and_then(chrono::TimeDelta::try_seconds)
-        .and_then(|cadence| now.checked_add_signed(cadence))
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
 }
 
 fn provider_failure(error: ProviderError) -> RefreshError {

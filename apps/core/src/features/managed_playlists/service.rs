@@ -149,6 +149,19 @@ impl ManagedPlaylistService {
     ) -> Result<Vec<RefreshRunRecord>, ManagedPlaylistError> {
         Ok(self.store.list_runs(playlist_id, limit).await?)
     }
+
+    pub async fn next_refresh_at(
+        &self,
+        owner_id: Uuid,
+        kind: super::domain::ManagedPlaylistKind,
+        now: DateTime<Utc>,
+        cadence_seconds: u64,
+    ) -> Result<DateTime<Utc>, ManagedPlaylistError> {
+        Ok(self
+            .store
+            .next_refresh_at(owner_id, kind, now, cadence_seconds)
+            .await?)
+    }
 }
 
 #[cfg(test)]

@@ -10,8 +10,7 @@ use super::domain::{
     ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistValidationError,
 };
 
-const DAY_SECONDS: u64 = 24 * 60 * 60;
-const WEEK_SECONDS: u64 = 7 * DAY_SECONDS;
+const WEEK_SECONDS: u64 = 7 * 24 * 60 * 60;
 
 pub struct StarterTemplate {
     pub key: &'static str,
@@ -32,7 +31,7 @@ pub const STARTER_TEMPLATES: &[StarterTemplate] = &[
         kind: ManagedPlaylistKind::EditorialChart,
         group: "Charts",
         tags: &["chart", "global"],
-        cadence_seconds: DAY_SECONDS,
+        cadence_seconds: WEEK_SECONDS,
         source: || json!({"origin": "chart", "country": "ZZ", "max_tracks": 50}),
     },
     StarterTemplate {
@@ -42,7 +41,7 @@ pub const STARTER_TEMPLATES: &[StarterTemplate] = &[
         kind: ManagedPlaylistKind::EditorialChart,
         group: "Charts",
         tags: &["pop", "hits"],
-        cadence_seconds: DAY_SECONDS,
+        cadence_seconds: WEEK_SECONDS,
         source: || json!({"origin": "search", "query": "Hot Hits", "max_tracks": 50}),
     },
     StarterTemplate {
@@ -52,7 +51,7 @@ pub const STARTER_TEMPLATES: &[StarterTemplate] = &[
         kind: ManagedPlaylistKind::EditorialChart,
         group: "Charts",
         tags: &["rap", "hip-hop"],
-        cadence_seconds: DAY_SECONDS,
+        cadence_seconds: WEEK_SECONDS,
         source: || json!({"origin": "search", "query": "Hip-Hop Hits", "max_tracks": 50}),
     },
     StarterTemplate {
@@ -82,7 +81,7 @@ pub const STARTER_TEMPLATES: &[StarterTemplate] = &[
         kind: ManagedPlaylistKind::EditorialChart,
         group: "Charts",
         tags: &["new", "releases", "fresh"],
-        cadence_seconds: DAY_SECONDS,
+        cadence_seconds: WEEK_SECONDS,
         source: || json!({"origin": "search", "query": "RELEASED", "max_tracks": 50}),
     },
 ];

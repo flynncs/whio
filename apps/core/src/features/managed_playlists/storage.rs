@@ -453,6 +453,78 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
 
         rows.into_iter().map(decode_refresh_run).collect()
     }
+
+    async fn next_refresh_at(
+        &self,
+        owner_id: Uuid,
+        kind: ManagedPlaylistKind,
+        now: DateTime<Utc>,
+        cadence_seconds: u64,
+    ) -> Result<DateTime<Utc>, ManagedPlaylistStoreError> {
+        const DAY_SECONDS: u64 = 24 * 60 * 60;
+        const DAYLIST_SLOT_CADENCE_SECONDS: u64 = 12 * 60 * 60;
+
+        if kind == ManagedPlaylistKind::Daylist && cadence_seconds == DAYLIST_SLOT_CADENCE_SECONDS {
+            return sqlx::query_scalar::<_, DateTime<Utc>>(
+                "WITH tz_cte AS ( \
+                     SELECT COALESCE( \
+                         (SELECT u.timezone FROM users u \
+                          WHERE u.id = $1 \
+                            AND EXISTS (SELECT 1 FROM pg_timezone_names p WHERE p.name = u.timezone)), \
+                         'UTC' \
+                     ) AS tz \
+                 ), \
+                 local_now AS ( \
+                     SELECT ($2 AT TIME ZONE tz) AS ts, tz FROM tz_cte \
+                 ) \
+                 SELECT ( \
+                     CASE \
+                         WHEN EXTRACT(HOUR FROM ts) < 6 THEN date_trunc('day', ts) + INTERVAL '6 hours' \
+                         WHEN EXTRACT(HOUR FROM ts) < 18 THEN date_trunc('day', ts) + INTERVAL '18 hours' \
+                         ELSE date_trunc('day', ts) + INTERVAL '1 day 6 hours' \
+                     END \
+                 ) AT TIME ZONE tz \
+                 FROM local_now",
+            )
+            .bind(owner_id)
+            .bind(now)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(store_error);
+        }
+
+        if cadence_seconds >= DAY_SECONDS
+            && cadence_seconds.is_multiple_of(DAY_SECONDS)
+            && let Ok(days) = i32::try_from(cadence_seconds / DAY_SECONDS)
+        {
+            return sqlx::query_scalar::<_, DateTime<Utc>>(
+                "WITH tz_cte AS ( \
+                     SELECT COALESCE( \
+                         (SELECT u.timezone FROM users u \
+                          WHERE u.id = $1 \
+                            AND EXISTS (SELECT 1 FROM pg_timezone_names p WHERE p.name = u.timezone)), \
+                         'UTC' \
+                     ) AS tz \
+                 ) \
+                 SELECT ( \
+                     date_trunc('day', $2 AT TIME ZONE tz) + make_interval(days => $3) \
+                 ) AT TIME ZONE tz \
+                 FROM tz_cte",
+            )
+            .bind(owner_id)
+            .bind(now)
+            .bind(days)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(store_error);
+        }
+
+        Ok(super::domain::next_refresh_at_utc(
+            kind,
+            now,
+            cadence_seconds,
+        ))
+    }
 }
 
 async fn find_by_template(

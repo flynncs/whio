@@ -17,7 +17,7 @@ pub const ON_REPEAT_CADENCE_SECONDS: u64 = 24 * 60 * 60;
 pub const DISCOVER_WEEKLY_CADENCE_SECONDS: u64 = 7 * 24 * 60 * 60;
 pub const RELEASE_RADAR_CADENCE_SECONDS: u64 = 7 * 24 * 60 * 60;
 pub const DAILY_MIX_CADENCE_SECONDS: u64 = 24 * 60 * 60;
-pub const DAYLIST_CADENCE_SECONDS: u64 = 5 * 60 * 60;
+pub const DAYLIST_CADENCE_SECONDS: u64 = 12 * 60 * 60;
 pub const MAX_DAILY_MIXES: usize = 6;
 
 const DEFAULT_MAX_TRACKS: usize = 35;
@@ -77,7 +77,7 @@ pub fn daily_mix_provision(
     )
 }
 
-/// Builds the 4–6h adaptive `Daylist` provision for a user.
+/// Builds the 12h (06:00 & 18:00 local) adaptive `Daylist` provision for a user.
 pub fn daylist_provision(
     owner_id: Uuid,
     now: DateTime<Utc>,
