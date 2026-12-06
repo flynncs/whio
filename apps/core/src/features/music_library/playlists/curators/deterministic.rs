@@ -922,77 +922,104 @@ impl PersonalizedRefresher {
         };
 
         let mut recorded_metrics: Option<CurationMetrics> = None;
-        if let Ok(mut result) = curator.curate(&request).await {
-            recorded_metrics = Some(result.metrics.clone());
-            if !result.metrics.degraded_to_fallback {
-                let mut slots = Vec::with_capacity(result.selected.len());
-                for item in result.selected {
-                    if let Some(tid) = item.track_id {
-                        if playlist.kind == ManagedPlaylistKind::DiscoverWeekly
-                            && excluded_ids.contains(tid.as_uuid())
-                        {
-                            continue;
-                        }
-                        slots.push(CuratedSlot::Library(tid));
-                    } else if let Some(cand) =
-                        result.provider_candidates.remove(&item.handle).or_else(|| {
-                            item.external_id
-                                .as_deref()
-                                .and_then(|ext| provider_lookup.get(ext).cloned())
-                        })
-                    {
-                        slots.push(CuratedSlot::Provider(Box::new(cand)));
-                    }
-                }
-
-                if let Ok(mut tracks) = self.materialize_slots(slots).await {
-                    if playlist.kind == ManagedPlaylistKind::DiscoverWeekly {
-                        tracks.retain(|id| !excluded_ids.contains(id.as_uuid()));
-                    }
-                    if tracks.len() >= min_tracks {
-                        let (name, comment) = if playlist.kind == ManagedPlaylistKind::Daylist {
-                            let (fb_title, fb_comment, ctx) =
-                                fallback_daylist_copy.unwrap_or_else(|| {
-                                    let ctx = daylist_slot_from_local(1, 12, "UTC".to_owned());
-                                    let (t, c) = deterministic_daylist_copy(&ctx, &[], &[]);
-                                    (t, c, ctx)
-                                });
-                            let chosen_title = result
-                                .title
-                                .filter(|s| !s.trim().is_empty())
-                                .unwrap_or(fb_title);
-                            let chosen_comment = result
-                                .description
-                                .filter(|s| !s.trim().is_empty())
-                                .unwrap_or(fb_comment);
-                            if let Some(obj) = result.rationale.as_object_mut() {
-                                obj.insert("bucket".to_owned(), json!(ctx.bucket.as_str()));
-                                obj.insert("timezone".to_owned(), json!(ctx.timezone));
-                                obj.insert("title".to_owned(), json!(chosen_title));
+        let recorded_fallback_reason: Option<String>;
+        match curator.curate(&request).await {
+            Ok(mut result) => {
+                recorded_metrics = Some(result.metrics.clone());
+                if result.metrics.degraded_to_fallback {
+                    recorded_fallback_reason = result
+                        .rationale
+                        .get("reason")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_owned);
+                } else {
+                    let mut slots = Vec::with_capacity(result.selected.len());
+                    for item in result.selected {
+                        if let Some(tid) = item.track_id {
+                            if playlist.kind == ManagedPlaylistKind::DiscoverWeekly
+                                && excluded_ids.contains(tid.as_uuid())
+                            {
+                                continue;
                             }
-                            (Some(chosen_title), CommentPatch::Set(Some(chosen_comment)))
-                        } else {
-                            (None, CommentPatch::Keep)
-                        };
+                            slots.push(CuratedSlot::Library(tid));
+                        } else if let Some(cand) =
+                            result.provider_candidates.remove(&item.handle).or_else(|| {
+                                item.external_id
+                                    .as_deref()
+                                    .and_then(|ext| provider_lookup.get(ext).cloned())
+                            })
+                        {
+                            slots.push(CuratedSlot::Provider(Box::new(cand)));
+                        }
+                    }
 
-                        return Ok(BuiltPlaylist {
-                            name,
-                            comment,
-                            tracks,
-                            artwork_url,
-                            summary: result.rationale,
-                            status: RefreshRunStatus::Succeeded,
-                            strategy: RefreshStrategy::LlmCurated,
-                            metrics: Some(result.metrics),
-                        });
+                    match self.materialize_slots(slots).await {
+                        Ok(mut tracks) => {
+                            if playlist.kind == ManagedPlaylistKind::DiscoverWeekly {
+                                tracks.retain(|id| !excluded_ids.contains(id.as_uuid()));
+                            }
+                            if tracks.len() >= min_tracks {
+                                let (name, comment) = if playlist.kind
+                                    == ManagedPlaylistKind::Daylist
+                                {
+                                    let (fb_title, fb_comment, ctx) = fallback_daylist_copy
+                                        .unwrap_or_else(|| {
+                                            let ctx =
+                                                daylist_slot_from_local(1, 12, "UTC".to_owned());
+                                            let (t, c) = deterministic_daylist_copy(&ctx, &[], &[]);
+                                            (t, c, ctx)
+                                        });
+                                    let chosen_title = result
+                                        .title
+                                        .filter(|s| !s.trim().is_empty())
+                                        .unwrap_or(fb_title);
+                                    let chosen_comment = result
+                                        .description
+                                        .filter(|s| !s.trim().is_empty())
+                                        .unwrap_or(fb_comment);
+                                    if let Some(obj) = result.rationale.as_object_mut() {
+                                        obj.insert("bucket".to_owned(), json!(ctx.bucket.as_str()));
+                                        obj.insert("timezone".to_owned(), json!(ctx.timezone));
+                                        obj.insert("title".to_owned(), json!(chosen_title));
+                                    }
+                                    (Some(chosen_title), CommentPatch::Set(Some(chosen_comment)))
+                                } else {
+                                    (None, CommentPatch::Keep)
+                                };
+
+                                return Ok(BuiltPlaylist {
+                                    name,
+                                    comment,
+                                    tracks,
+                                    artwork_url,
+                                    summary: result.rationale,
+                                    status: RefreshRunStatus::Succeeded,
+                                    strategy: RefreshStrategy::LlmCurated,
+                                    metrics: Some(result.metrics),
+                                });
+                            }
+                            recorded_fallback_reason = Some(format!(
+                                "materialized only {} tracks (min {min_tracks})",
+                                tracks.len()
+                            ));
+                        }
+                        Err(err) => {
+                            recorded_fallback_reason = Some(format!("materialize failed: {err}"));
+                        }
                     }
                 }
+            }
+            Err(err) => {
+                recorded_fallback_reason = Some(err.to_string());
             }
         }
 
         let mut built = self.build_deterministic_for_kind(playlist, context).await?;
         if let Some(obj) = built.summary.as_object_mut() {
             obj.insert("degraded_fallback".to_owned(), json!(true));
+            if let Some(reason) = recorded_fallback_reason {
+                obj.insert("fallback_reason".to_owned(), json!(reason));
+            }
         }
         built.status = RefreshRunStatus::DegradedFallback;
         built.strategy = RefreshStrategy::AlgotorialDeterministic;

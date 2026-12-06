@@ -139,10 +139,20 @@ impl PlaylistCuratorPort for LlmPlaylistCurator {
         let max_turns = self.llm.max_turns().max(1);
 
         for turn in 0..max_turns {
+            let final_turn = turn + 1 == max_turns && max_turns > 1;
+            if final_turn && turn > 0 {
+                messages.push(ChatMessage::user(
+                    "This is your final turn. Call finalize_playlist now with the best registered c_XX handles from this session.",
+                ));
+            }
             let chat_req = ChatRequest {
                 messages: messages.clone(),
                 tools: tools.clone(),
-                tool_choice: Some(ToolChoice::Auto),
+                tool_choice: if final_turn {
+                    Some(ToolChoice::Function("finalize_playlist".to_owned()))
+                } else {
+                    Some(ToolChoice::Auto)
+                },
                 max_tokens: Some(self.llm.max_tokens()),
                 temperature: Some(0.4),
             };
@@ -361,6 +371,7 @@ fn build_system_prompt(request: &CurationRequest, gate: &QualityGateConfig) -> S
     format!(
         "You are Whio's music curator for a `{}` playlist. Select {} to {} tracks from this session's candidate crate or live read-only tools. \
          {novelty_rule}\
+         Use the supplied initial_crate first, keep any extra read-tool searches brief (typically 1-3 turns), and call finalize_playlist promptly once you have enough strong candidates. \
          CRITICAL: You MUST commit ONLY via `finalize_playlist` passing opaque candidate handles (`c_01`, `c_02`, ...). \
          Never invent handles or pass raw track titles. Limit to at most {} tracks per artist and avoid consecutive tracks by the same artist.",
         request.kind.as_str(),

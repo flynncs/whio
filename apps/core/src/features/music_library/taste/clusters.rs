@@ -312,7 +312,7 @@ pub async fn synthesize_clusters(
             } else {
                 Some(ToolChoice::Auto)
             },
-            max_tokens: Some(client.max_tokens().min(1200)),
+            max_tokens: Some(client.max_tokens()),
             temperature: Some(0.2),
         };
 
