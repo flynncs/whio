@@ -135,6 +135,12 @@ async fn an_identity_links_once_and_signs_in_as_its_user() {
         h.service.link("nobody", "https://idp", "other").await,
         Err(NativeAuthStoreError::UserNotFound)
     ));
+    for (issuer, subject) in [("", "sub"), ("https://idp", &"x".repeat(513))] {
+        assert!(matches!(
+            h.service.link("flynn", issuer, subject).await,
+            Err(NativeAuthStoreError::InvalidIdentity)
+        ));
+    }
     let signed_in = h
         .service
         .identity_sign_in("https://idp", "sub")

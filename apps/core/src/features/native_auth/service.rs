@@ -14,6 +14,7 @@ pub struct NativeAuthService {
     store: Arc<dyn NativeAuthStore>,
     clock: Clock,
     policy: SessionPolicy,
+    trusted_origin: Option<String>,
 }
 
 impl NativeAuthService {
@@ -22,7 +23,19 @@ impl NativeAuthService {
             store,
             clock,
             policy,
+            trusted_origin: None,
         }
+    }
+
+    /// The only origin cookie-authenticated writes may come from: whio's
+    /// public URL, when one is configured.
+    pub fn with_trusted_origin(mut self, public_url: &reqwest::Url) -> Self {
+        self.trusted_origin = Some(public_url.origin().ascii_serialization());
+        self
+    }
+
+    pub fn trusted_origin(&self) -> Option<&str> {
+        self.trusted_origin.as_deref()
     }
 
     pub fn policy(&self) -> SessionPolicy {
@@ -35,6 +48,10 @@ impl NativeAuthService {
         issuer: &str,
         subject: &str,
     ) -> Result<LinkedIdentity, NativeAuthStoreError> {
+        let valid = |value: &str| (1..=512).contains(&value.chars().count());
+        if !valid(issuer) || !valid(subject) {
+            return Err(NativeAuthStoreError::InvalidIdentity);
+        }
         self.store.link(username, issuer, subject).await
     }
 

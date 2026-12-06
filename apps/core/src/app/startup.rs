@@ -109,7 +109,11 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
 
     let access = crate::app::Access {
         directory: Arc::new(identity::directory(database.pool())),
-        native: Arc::new(crate::features::native_auth::service(database.pool())),
+        native: Arc::new(match &config.oidc {
+            Some(oidc) => crate::features::native_auth::service(database.pool())
+                .with_trusted_origin(&oidc.public_url),
+            None => crate::features::native_auth::service(database.pool()),
+        }),
         facades: Arc::new(crate::features::facade_access::credentials(
             database.pool(),
             config.credential_key.clone(),

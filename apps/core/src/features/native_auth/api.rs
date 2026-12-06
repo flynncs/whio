@@ -17,7 +17,6 @@ use crate::features::identity::api::native::AuthenticatedPrincipal;
 use crate::features::identity::service::UserDirectory;
 
 pub(crate) const SESSION_COOKIE: &str = "whio_session";
-const LOGIN_COOKIE: &str = "whio_oidc";
 
 #[derive(Clone)]
 pub(crate) struct WebAuthState {
@@ -53,8 +52,14 @@ pub(crate) fn session_token(headers: &HeaderMap) -> Option<SessionToken> {
 
 /// Cookie-authenticated writes must come from whio's own pages. SameSite=Lax
 /// already keeps the cookie off cross-site posts; this refuses what slips
-/// through (old browsers, same-site but cross-origin pages).
-pub(crate) fn same_origin_write(method: &Method, headers: &HeaderMap) -> bool {
+/// through (old browsers, same-site but cross-origin pages). With a public
+/// URL configured, `trusted_origin` is its origin and the browser's `Origin`
+/// must equal it; otherwise the origin's host must match the request's.
+pub(crate) fn same_origin_write(
+    method: &Method,
+    headers: &HeaderMap,
+    trusted_origin: Option<&str>,
+) -> bool {
     if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return true;
     }
@@ -65,13 +70,17 @@ pub(crate) fn same_origin_write(method: &Method, headers: &HeaderMap) -> bool {
     let Some(origin) = header("origin") else {
         return true;
     };
+    if let Some(trusted) = trusted_origin {
+        return origin.eq_ignore_ascii_case(trusted);
+    }
     let Some(authority) = origin.split_once("://").map(|(_, rest)| rest) else {
         return false;
     };
-    [header("x-forwarded-host"), header("host")]
+    let forwarded = header("x-forwarded-host").and_then(|hosts| hosts.split(',').next());
+    [forwarded, header("host")]
         .into_iter()
         .flatten()
-        .any(|host| host.eq_ignore_ascii_case(authority))
+        .any(|host| host.trim().eq_ignore_ascii_case(authority))
 }
 
 fn cookie(name: &str, value: &str, max_age: i64, secure: bool) -> HeaderValue {
@@ -90,7 +99,7 @@ fn redirect(location: &str) -> Response {
     let mut response = StatusCode::SEE_OTHER.into_response();
     response.headers_mut().insert(
         header::LOCATION,
-        HeaderValue::from_str(location).expect("redirect targets are header-safe"),
+        HeaderValue::from_str(location).unwrap_or_else(|_| HeaderValue::from_static("/")),
     );
     response
 }
@@ -123,7 +132,7 @@ pub(crate) async fn login(
             response.headers_mut().append(
                 header::SET_COOKIE,
                 cookie(
-                    LOGIN_COOKIE,
+                    &redirect_to.state_cookie_name,
                     &redirect_to.state_cookie,
                     STATE_TTL_SECS,
                     state.secure(),
@@ -159,8 +168,9 @@ pub(crate) async fn callback(
             None,
         );
     };
+    let state_cookie = OidcLogin::state_cookie_name(&flow_state);
     let result = login
-        .complete(&code, &flow_state, read_cookie(&headers, LOGIN_COOKIE))
+        .complete(&code, &flow_state, read_cookie(&headers, &state_cookie))
         .await;
     let mut response = match result {
         Ok(completed) => {
@@ -185,7 +195,7 @@ pub(crate) async fn callback(
     };
     response
         .headers_mut()
-        .append(header::SET_COOKIE, clear(LOGIN_COOKIE, secure));
+        .append(header::SET_COOKIE, clear(&state_cookie, secure));
     response
 }
 
@@ -194,7 +204,7 @@ pub(crate) async fn logout(
     method: Method,
     headers: HeaderMap,
 ) -> Response {
-    if !same_origin_write(&method, &headers) {
+    if !same_origin_write(&method, &headers, state.auth.trusted_origin()) {
         return error(
             StatusCode::FORBIDDEN,
             "cross_origin_request",
@@ -295,7 +305,11 @@ fn login_failure(failure: &LoginError) -> Response {
         } => {
             tracing::info!(%issuer, %subject, "sign-in by an unlinked identity");
             let who = preferred_username.as_deref().unwrap_or(subject);
-            let command = format!("whio-cli link-identity <whio-username> '{issuer}' '{subject}'");
+            let command = format!(
+                "whio-cli link-identity <whio-username> {} {}",
+                shell_quote(issuer),
+                shell_quote(subject)
+            );
             page(
                 StatusCode::FORBIDDEN,
                 "Account not linked",
@@ -326,11 +340,16 @@ fn page(status: StatusCode, title: &str, message: &str, code: Option<&str>) -> R
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <title>{title}</title></head><body><h1>{title}</h1><p>{message}</p>{code}\
-         <p><a href=\"/auth/login\">Sign in again</a></p></body></html>",
+         <p><a href=\"login\">Sign in again</a></p></body></html>",
         title = escape(title),
         message = escape(message),
     );
     (status, Html(body)).into_response()
+}
+
+/// One POSIX shell word, whatever the provider put in it.
+fn shell_quote(raw: &str) -> String {
+    format!("'{}'", raw.replace('\'', "'\\''"))
 }
 
 fn escape(raw: &str) -> String {
@@ -360,7 +379,7 @@ mod tests {
             ("cookie", "whio_oidc=\"xyz\""),
         ]);
         assert_eq!(read_cookie(&map, SESSION_COOKIE), Some("abc"));
-        assert_eq!(read_cookie(&map, LOGIN_COOKIE), Some("xyz"));
+        assert_eq!(read_cookie(&map, "whio_oidc"), Some("xyz"));
         assert_eq!(read_cookie(&map, "missing"), None);
         assert_eq!(
             read_cookie(&headers(&[("cookie", "whio_session=")]), SESSION_COOKIE),
@@ -371,35 +390,49 @@ mod tests {
     #[test]
     fn writes_must_come_from_the_same_origin() {
         let post = Method::POST;
+        let check =
+            |pairs: &[(&'static str, &str)]| same_origin_write(&post, &headers(pairs), None);
         assert!(same_origin_write(
             &Method::GET,
-            &headers(&[("origin", "https://evil.test")])
+            &headers(&[("origin", "https://evil.test")]),
+            None
         ));
+        assert!(check(&[
+            ("host", "whio.test"),
+            ("origin", "https://whio.test")
+        ]));
+        assert!(check(&[
+            ("host", "core:3000"),
+            ("x-forwarded-host", "whio.test, proxy.internal"),
+            ("origin", "https://whio.test"),
+        ]));
+        assert!(!check(&[
+            ("host", "whio.test"),
+            ("origin", "https://evil.test")
+        ]));
+        assert!(!check(&[
+            ("host", "whio.test"),
+            ("sec-fetch-site", "cross-site")
+        ]));
+        assert!(!check(&[("host", "whio.test"), ("origin", "null")]));
+        assert!(check(&[("host", "whio.test")]));
+    }
+
+    #[test]
+    fn a_configured_public_origin_is_the_only_accepted_origin() {
+        let trusted = Some("https://whio.test");
+        let post = Method::POST;
+        // the proxy rewrote Host, which no longer matters
         assert!(same_origin_write(
             &post,
-            &headers(&[("host", "whio.test"), ("origin", "https://whio.test")])
-        ));
-        assert!(same_origin_write(
-            &post,
-            &headers(&[
-                ("host", "core:3000"),
-                ("x-forwarded-host", "whio.test"),
-                ("origin", "https://whio.test"),
-            ])
+            &headers(&[("host", "core:3000"), ("origin", "https://whio.test")]),
+            trusted
         ));
         assert!(!same_origin_write(
             &post,
-            &headers(&[("host", "whio.test"), ("origin", "https://evil.test")])
+            &headers(&[("host", "whio.test"), ("origin", "http://whio.test")]),
+            trusted
         ));
-        assert!(!same_origin_write(
-            &post,
-            &headers(&[("host", "whio.test"), ("sec-fetch-site", "cross-site")])
-        ));
-        assert!(!same_origin_write(
-            &post,
-            &headers(&[("host", "whio.test"), ("origin", "null")])
-        ));
-        assert!(same_origin_write(&post, &headers(&[("host", "whio.test")])));
     }
 
     #[test]
@@ -415,6 +448,12 @@ mod tests {
                 .unwrap()
                 .contains("Secure")
         );
+    }
+
+    #[test]
+    fn provider_values_stay_one_shell_word() {
+        assert_eq!(shell_quote("plain"), "'plain'");
+        assert_eq!(shell_quote("a'; rm -rf ~; '"), "'a'\\''; rm -rf ~; '\\'''");
     }
 
     #[test]

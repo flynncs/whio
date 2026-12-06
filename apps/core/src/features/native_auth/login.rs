@@ -39,6 +39,7 @@ pub enum LoginError {
 
 pub struct LoginRedirect {
     pub location: Url,
+    pub state_cookie_name: String,
     /// Sealed flow state for the short-lived login cookie.
     pub state_cookie: String,
 }
@@ -83,6 +84,17 @@ impl OidcLogin {
         self.client.config().secure_cookies()
     }
 
+    /// The name of the cookie carrying one sign-in attempt's state. Keyed by
+    /// the attempt, so sign-ins started in two tabs do not clobber each other.
+    pub fn state_cookie_name(state: &str) -> String {
+        let key: String = state
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .take(12)
+            .collect();
+        format!("whio_oidc_{key}")
+    }
+
     pub async fn begin(&self, return_to: Option<&str>) -> Result<LoginRedirect, LoginError> {
         let request = self
             .client
@@ -93,13 +105,14 @@ impl OidcLogin {
             state: request.state,
             nonce: request.nonce,
             verifier: request.pkce_verifier,
-            return_to: safe_return_to(return_to),
+            return_to: safe_return_to(return_to, self.client.config().public_url.path()),
             expires: self.clock.now().timestamp() + STATE_TTL_SECS,
         };
         let plain = serde_json::to_vec(&flow).expect("flow state serialises");
         let sealed = encrypt_secret(&self.key, &plain, STATE_AAD).expect("flow state seals");
         Ok(LoginRedirect {
             location: request.url,
+            state_cookie_name: Self::state_cookie_name(&flow.state),
             state_cookie: URL_SAFE_NO_PAD.encode(sealed),
         })
     }
@@ -123,7 +136,9 @@ impl OidcLogin {
             .exchange(code, &flow.verifier, &flow.nonce)
             .await
             .map_err(|error| match error {
-                OidcError::Discovery(_) => LoginError::ProviderUnavailable(error),
+                OidcError::Discovery(_) | OidcError::Unreachable(_) => {
+                    LoginError::ProviderUnavailable(error)
+                }
                 other => LoginError::Rejected(other),
             })?;
         let Some(linked) = self
@@ -154,18 +169,19 @@ impl OidcLogin {
     }
 }
 
-/// Only same-site absolute paths; anything else lands on the home page.
-pub(crate) fn safe_return_to(raw: Option<&str>) -> String {
+/// Only same-site absolute paths of visible ASCII (they become a Location
+/// header); anything else lands on `home`, whio's own base path.
+pub(crate) fn safe_return_to(raw: Option<&str>, home: &str) -> String {
     match raw {
         Some(path)
             if path.starts_with('/')
                 && !path.starts_with("//")
                 && !path.starts_with("/\\")
-                && !path.chars().any(|c| c.is_control()) =>
+                && path.bytes().all(|b| b.is_ascii_graphic()) =>
         {
             path.to_owned()
         }
-        _ => "/".to_owned(),
+        _ => home.to_owned(),
     }
 }
 
@@ -179,17 +195,24 @@ mod tests {
 
     #[test]
     fn return_to_only_accepts_local_paths() {
-        assert_eq!(safe_return_to(Some("/albums/1?x=2")), "/albums/1?x=2");
+        assert_eq!(safe_return_to(Some("/albums/1?x=2"), "/"), "/albums/1?x=2");
+        assert_eq!(
+            safe_return_to(Some("/artists/Bj%C3%B6rk"), "/"),
+            "/artists/Bj%C3%B6rk"
+        );
         for hostile in [
             "https://evil.test/",
             "//evil.test",
             "/\\evil.test",
             "albums",
             "/a\nb",
+            "/a b",
+            "/é",
             "",
         ] {
-            assert_eq!(safe_return_to(Some(hostile)), "/", "{hostile:?}");
+            assert_eq!(safe_return_to(Some(hostile), "/"), "/", "{hostile:?}");
         }
-        assert_eq!(safe_return_to(None), "/");
+        assert_eq!(safe_return_to(None, "/"), "/");
+        assert_eq!(safe_return_to(None, "/whio/"), "/whio/");
     }
 }

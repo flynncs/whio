@@ -44,7 +44,7 @@ impl Config {
 }
 
 pub(crate) fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
-    let Some(raw_issuer) = vars.get(ISSUER_URL) else {
+    let Some(raw_issuer) = vars.get(ISSUER_URL).filter(|raw| !raw.trim().is_empty()) else {
         return Ok(None);
     };
     http_url(ISSUER_URL, raw_issuer)?;
@@ -113,8 +113,9 @@ mod tests {
     ];
 
     #[test]
-    fn absent_issuer_disables_sign_in() {
+    fn absent_or_blank_issuer_disables_sign_in() {
         assert!(from_vars(&vars(&[])).unwrap().is_none());
+        assert!(from_vars(&vars(&[(ISSUER_URL, " ")])).unwrap().is_none());
     }
 
     #[test]

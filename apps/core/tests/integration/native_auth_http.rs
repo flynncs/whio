@@ -43,6 +43,7 @@ use crate::support::{self, StorePorts};
 
 const CLIENT_ID: &str = "whio-test";
 const SIGNING_KEY: &str = include_str!("support/oidc_test_key.pem");
+const ROTATED_SIGNING_KEY: &str = include_str!("support/oidc_test_key_rotated.pem");
 
 /// What the fake provider will put in the ID token for an issued code.
 #[derive(Clone)]
@@ -55,11 +56,19 @@ struct Grant {
 struct Provider {
     issuer: String,
     grants: Arc<Mutex<HashMap<String, Grant>>>,
+    rotated: Arc<std::sync::atomic::AtomicBool>,
 }
 
-fn signing_key() -> CoreRsaPrivateSigningKey {
-    CoreRsaPrivateSigningKey::from_pem(SIGNING_KEY, Some(JsonWebKeyId::new("test".to_owned())))
-        .expect("test signing key")
+impl Provider {
+    fn signing_key(&self) -> CoreRsaPrivateSigningKey {
+        let (pem, kid) = if self.rotated.load(std::sync::atomic::Ordering::SeqCst) {
+            (ROTATED_SIGNING_KEY, "rotated")
+        } else {
+            (SIGNING_KEY, "test")
+        };
+        CoreRsaPrivateSigningKey::from_pem(pem, Some(JsonWebKeyId::new(kid.to_owned())))
+            .expect("test signing key")
+    }
 }
 
 async fn discovery(State(provider): State<Provider>) -> Json<Value> {
@@ -75,8 +84,8 @@ async fn discovery(State(provider): State<Provider>) -> Json<Value> {
     }))
 }
 
-async fn jwks() -> Json<Value> {
-    Json(json!({ "keys": [signing_key().as_verification_key()] }))
+async fn jwks(State(provider): State<Provider>) -> Json<Value> {
+    Json(json!({ "keys": [provider.signing_key().as_verification_key()] }))
 }
 
 async fn token(
@@ -104,7 +113,7 @@ async fn token(
     .set_nonce(Some(Nonce::new(grant.nonce)));
     let id_token = CoreIdToken::new(
         claims,
-        &signing_key(),
+        &provider.signing_key(),
         CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256,
         None,
         None,
@@ -123,6 +132,7 @@ async fn start_provider() -> Provider {
     let provider = Provider {
         issuer: format!("http://{}", listener.local_addr().unwrap()),
         grants: Arc::default(),
+        rotated: Arc::default(),
     };
     let app = Router::new()
         .route("/.well-known/openid-configuration", get(discovery))
@@ -196,6 +206,20 @@ impl Reply {
             })
     }
 
+    /// The per-attempt sign-in state cookie, as (name, value).
+    fn login_cookie(&self) -> Option<(String, String)> {
+        self.headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .find_map(|value| {
+                let (pair, _) = value.split_once(';').unwrap_or((value, ""));
+                let (key, val) = pair.split_once('=')?;
+                key.starts_with("whio_oidc_")
+                    .then(|| (key.to_owned(), val.to_owned()))
+            })
+    }
+
     fn location(&self) -> &str {
         self.headers[header::LOCATION].to_str().unwrap()
     }
@@ -236,7 +260,7 @@ fn request(method: &str, uri: &str, cookies: &[(&str, &str)]) -> Request<Body> {
 
 /// Starts a sign-in and plays the provider's part for `subject`: returns the
 /// callback query and the login cookie.
-async fn authorize(f: &Fixture, subject: &str, return_to: &str) -> (String, String) {
+async fn authorize(f: &Fixture, subject: &str, return_to: &str) -> (String, (String, String)) {
     let reply = send(
         &f.app,
         request("GET", &format!("/auth/login?return_to={return_to}"), &[]),
@@ -253,7 +277,7 @@ async fn authorize(f: &Fixture, subject: &str, return_to: &str) -> (String, Stri
     assert_eq!(params["client_id"], CLIENT_ID);
     assert_eq!(params["redirect_uri"], "http://whio.test/auth/callback");
     assert_eq!(params["code_challenge_method"], "S256");
-    let code = format!("code-{subject}");
+    let code = format!("code-{subject}-{}", &params["state"][..8]);
     f.provider.grants.lock().unwrap().insert(
         code.clone(),
         Grant {
@@ -263,7 +287,7 @@ async fn authorize(f: &Fixture, subject: &str, return_to: &str) -> (String, Stri
     );
     (
         format!("code={code}&state={}", params["state"]),
-        reply.cookie("whio_oidc").expect("login cookie"),
+        reply.login_cookie().expect("login cookie"),
     )
 }
 
@@ -274,7 +298,7 @@ async fn sign_in(f: &Fixture, subject: &str) -> Reply {
         request(
             "GET",
             &format!("/auth/callback?{query}"),
-            &[("whio_oidc", &login_cookie)],
+            &[(login_cookie.0.as_str(), login_cookie.1.as_str())],
         ),
     )
     .await
@@ -288,7 +312,10 @@ async fn a_linked_identity_signs_in_and_out(pool: PgPool) {
     assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
     assert_eq!(reply.location(), "/library");
     let session = reply.cookie("whio_session").expect("session cookie");
-    assert_eq!(reply.cookie("whio_oidc").as_deref(), Some(""));
+    assert_eq!(
+        reply.login_cookie().map(|(_, value)| value).as_deref(),
+        Some("")
+    );
     let set_cookie = reply.headers.get_all(header::SET_COOKIE);
     assert!(
         set_cookie
@@ -372,7 +399,7 @@ async fn a_callback_without_its_login_cookie_or_state_is_refused(pool: PgPool) {
         request(
             "GET",
             &format!("/auth/callback?{forged}"),
-            &[("whio_oidc", &login_cookie)],
+            &[(login_cookie.0.as_str(), login_cookie.1.as_str())],
         ),
     )
     .await;
@@ -401,7 +428,7 @@ async fn a_token_for_another_sign_in_attempt_is_rejected(pool: PgPool) {
         request(
             "GET",
             &format!("/auth/callback?{query}"),
-            &[("whio_oidc", &login_cookie)],
+            &[(login_cookie.0.as_str(), login_cookie.1.as_str())],
         ),
     )
     .await;
@@ -418,11 +445,68 @@ async fn return_to_never_leaves_the_site(pool: PgPool) {
         request(
             "GET",
             &format!("/auth/callback?{query}"),
-            &[("whio_oidc", &login_cookie)],
+            &[(login_cookie.0.as_str(), login_cookie.1.as_str())],
         ),
     )
     .await;
     assert_eq!(reply.location(), "/");
+}
+
+#[sqlx::test]
+async fn a_provider_key_rotation_heals_at_the_next_sign_in(pool: PgPool) {
+    let f = fixture(pool).await;
+    assert!(
+        sign_in(&f, "sub-flynn")
+            .await
+            .cookie("whio_session")
+            .is_some()
+    );
+
+    f.provider
+        .rotated
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let reply = sign_in(&f, "sub-flynn").await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER, "{}", reply.body);
+    assert!(reply.cookie("whio_session").is_some());
+}
+
+#[sqlx::test]
+async fn a_non_ascii_return_path_falls_back_home(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (query, login_cookie) = authorize(&f, "sub-flynn", "/%C3%A9").await;
+    let reply = send(
+        &f.app,
+        request(
+            "GET",
+            &format!("/auth/callback?{query}"),
+            &[(login_cookie.0.as_str(), login_cookie.1.as_str())],
+        ),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::SEE_OTHER);
+    assert_eq!(reply.location(), "/");
+    assert!(reply.cookie("whio_session").is_some());
+}
+
+#[sqlx::test]
+async fn sign_ins_started_in_two_tabs_both_complete(pool: PgPool) {
+    let f = fixture(pool).await;
+    let (first_query, first_cookie) = authorize(&f, "sub-flynn", "/one").await;
+    let (second_query, second_cookie) = authorize(&f, "sub-flynn", "/two").await;
+    assert_ne!(first_cookie.0, second_cookie.0);
+    let both = [
+        (first_cookie.0.as_str(), first_cookie.1.as_str()),
+        (second_cookie.0.as_str(), second_cookie.1.as_str()),
+    ];
+    for (query, expected) in [(first_query, "/one"), (second_query, "/two")] {
+        let reply = send(
+            &f.app,
+            request("GET", &format!("/auth/callback?{query}"), &both),
+        )
+        .await;
+        assert_eq!(reply.location(), expected);
+        assert!(reply.cookie("whio_session").is_some());
+    }
 }
 
 #[sqlx::test]
@@ -472,7 +556,10 @@ async fn a_new_sign_in_replaces_the_previous_session(pool: PgPool) {
         request(
             "GET",
             &format!("/auth/callback?{query}"),
-            &[("whio_oidc", &login_cookie), ("whio_session", &first)],
+            &[
+                (login_cookie.0.as_str(), login_cookie.1.as_str()),
+                ("whio_session", &first),
+            ],
         ),
     )
     .await

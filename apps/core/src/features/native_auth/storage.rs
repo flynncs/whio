@@ -14,6 +14,8 @@ pub enum NativeAuthStoreError {
     UserNotFound,
     #[error("that identity is already linked")]
     AlreadyLinked,
+    #[error("issuer and subject must each be 1 to 512 characters")]
+    InvalidIdentity,
 }
 
 #[async_trait]

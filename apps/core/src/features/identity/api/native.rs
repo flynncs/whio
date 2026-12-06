@@ -70,7 +70,11 @@ where
         let native = NativeState::from_ref(state);
         let session = match session_token(&parts.headers) {
             Some(token) => {
-                if !same_origin_write(&parts.method, &parts.headers) {
+                if !same_origin_write(
+                    &parts.method,
+                    &parts.headers,
+                    native.native.trusted_origin(),
+                ) {
                     return Err(auth_error_with(
                         StatusCode::FORBIDDEN,
                         "cross_origin_request",

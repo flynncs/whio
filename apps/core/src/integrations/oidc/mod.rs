@@ -21,7 +21,8 @@ use tokio::sync::RwLock;
 pub use config::Config;
 
 /// Provider metadata (and with it the signing keys) is refreshed after this,
-/// so a key rotation at the provider heals without a restart.
+/// and at once when an ID token fails verification, so a key rotation at the
+/// provider heals without a restart.
 const METADATA_TTL: Duration = Duration::from_secs(3600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -29,6 +30,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub enum OidcError {
     #[error("provider discovery failed: {0}")]
     Discovery(String),
+    #[error("the provider could not be reached: {0}")]
+    Unreachable(String),
     #[error("code exchange failed: {0}")]
     Exchange(String),
     #[error("the provider returned no ID token")]
@@ -82,7 +85,7 @@ impl OidcClient {
     }
 
     pub async fn authorize(&self) -> Result<AuthorizationRequest, OidcError> {
-        let client = self.client().await?;
+        let client = self.client(false).await?;
         let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
         let (url, state, nonce) = client
             .authorize_url(
@@ -107,7 +110,7 @@ impl OidcClient {
         pkce_verifier: &str,
         nonce: &str,
     ) -> Result<VerifiedIdentity, OidcError> {
-        let client = self.client().await?;
+        let client = self.client(false).await?;
         let http = self.http_client();
         let response = client
             .exchange_code(AuthorizationCode::new(code.to_owned()))
@@ -115,22 +118,35 @@ impl OidcClient {
             .set_pkce_verifier(PkceCodeVerifier::new(pkce_verifier.to_owned()))
             .request_async(&http)
             .await
-            .map_err(|error| OidcError::Exchange(error.to_string()))?;
+            .map_err(|error| match error {
+                openidconnect::RequestTokenError::Request(transport) => {
+                    OidcError::Unreachable(transport.to_string())
+                }
+                other => OidcError::Exchange(other.to_string()),
+            })?;
         let id_token = response.id_token().ok_or(OidcError::MissingIdToken)?;
-        let claims = id_token
-            .claims(&client.id_token_verifier(), &Nonce::new(nonce.to_owned()))
-            .map_err(|error| OidcError::InvalidIdToken(error.to_string()))?;
-        Ok(VerifiedIdentity {
-            issuer: claims.issuer().as_str().to_owned(),
-            subject: claims.subject().as_str().to_owned(),
-            preferred_username: claims
-                .preferred_username()
-                .map(|name| name.as_str().to_owned()),
-        })
+        let nonce = Nonce::new(nonce.to_owned());
+        let verify = |client: &ProviderClient| {
+            id_token
+                .claims(&client.id_token_verifier(), &nonce)
+                .map(|claims| VerifiedIdentity {
+                    issuer: claims.issuer().as_str().to_owned(),
+                    subject: claims.subject().as_str().to_owned(),
+                    preferred_username: claims
+                        .preferred_username()
+                        .map(|name| name.as_str().to_owned()),
+                })
+                .map_err(|error| OidcError::InvalidIdToken(error.to_string()))
+        };
+        match verify(&client) {
+            Ok(identity) => Ok(identity),
+            // the provider may have rotated its signing key since discovery
+            Err(_) => verify(&self.client(true).await?),
+        }
     }
 
-    async fn client(&self) -> Result<ProviderClient, OidcError> {
-        let metadata = self.metadata().await?;
+    async fn client(&self, refresh: bool) -> Result<ProviderClient, OidcError> {
+        let metadata = self.metadata(refresh).await?;
         let redirect = RedirectUrl::from_url(self.config.redirect_url());
         Ok(CoreClient::from_provider_metadata(
             metadata,
@@ -140,8 +156,9 @@ impl OidcClient {
         .set_redirect_uri(redirect))
     }
 
-    async fn metadata(&self) -> Result<CoreProviderMetadata, OidcError> {
-        if let Some((fetched, metadata)) = self.metadata.read().await.as_ref()
+    async fn metadata(&self, refresh: bool) -> Result<CoreProviderMetadata, OidcError> {
+        if !refresh
+            && let Some((fetched, metadata)) = self.metadata.read().await.as_ref()
             && fetched.elapsed() < METADATA_TTL
         {
             return Ok(metadata.clone());
