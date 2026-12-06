@@ -18,7 +18,11 @@ use axum::{
 use whio_subsonic_api::models;
 
 use crate::{
-    features::identity::{domain::Principal, service::AuthError},
+    features::facade_access::FacadePrincipal,
+    features::identity::{
+        domain::{Principal, UserRole},
+        service::AuthError,
+    },
     features::music_library::catalogue::{SearchLimit, SearchOffset, SearchWindow, SearchWindows},
     features::music_library::domain::{RandomSeed, Resource},
     features::music_library::library::{ScanMode, ScanRequestError},
@@ -191,15 +195,23 @@ pub(crate) async fn get_user(
     auth: SubsonicAuth,
     query: RawQuery,
 ) -> Response {
-    let principal = match authenticate(&state, &context, auth).await {
-        Ok(principal) => principal,
+    let account = match authenticate_account(&state, &context, auth).await {
+        Ok(account) => account,
         Err(response) => return response,
     };
     let Some(name) = query.get("username") else {
         return SubsonicError::MissingParameter.into_response();
     };
-    match state.credential().visible_user(&principal, name).await {
-        Ok(Some(user)) => Json(user_envelope(&user)).into_response(),
+    // a facade login sees only itself, under the name it signed in with
+    if !name.eq_ignore_ascii_case(&account.username) {
+        return failed_response(models::error::Code::Variant70, "User not found.").into_response();
+    }
+    match state.credential().user(account.user_id).await {
+        Ok(Some(mut user)) => {
+            user.username = account.username;
+            user.role = UserRole::Member;
+            Json(user_envelope(&user)).into_response()
+        }
         Ok(None) => {
             failed_response(models::error::Code::Variant70, "User not found.").into_response()
         }
@@ -1155,12 +1167,23 @@ where
     }
 }
 
+/// The member-level actor behind a facade login.
 pub(super) async fn authenticate(
     state: &SubsonicState,
     context: &RequestContext,
     auth: SubsonicAuth,
 ) -> Result<Principal, Response> {
-    match state.credential().authenticate(&auth.0, context).await {
+    authenticate_account(state, context, auth)
+        .await
+        .map(|account| account.actor())
+}
+
+pub(super) async fn authenticate_account(
+    state: &SubsonicState,
+    context: &RequestContext,
+    auth: SubsonicAuth,
+) -> Result<FacadePrincipal, Response> {
+    match state.facades().authenticate(auth.1, &auth.0, context).await {
         Ok(principal) => Ok(principal),
         Err(AuthError::InvalidCredentials) => Err(failed_response(
             models::error::Code::Variant40,

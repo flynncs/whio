@@ -13,7 +13,6 @@ use uuid::Uuid;
 
 use whio_core::{
     app::AppState,
-    features::identity::service::CredentialService,
     features::music_library::{
         domain::{
             AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ArtistId, ProviderId, SourceIdentity,
@@ -118,7 +117,7 @@ async fn fixture_with_providers(
 
 async fn app_with_libraries(
     pool: PgPool,
-    credential: Arc<CredentialService>,
+    credential: whio_core::app::Access,
     registry: Option<Arc<LibraryRegistry>>,
 ) -> axum::Router {
     let (search, library, playback) = services(pool, Vec::new());
@@ -1407,7 +1406,7 @@ async fn navidrome_song_list_is_unaffected(pool: PgPool) {
 #[sqlx::test]
 async fn navidrome_library_translation_failures_are_mapped(pool: PgPool) {
     let (credential, secret) = database_credential_service(pool.clone()).await;
-    let disabled = app_with_libraries(pool.clone(), Arc::clone(&credential), None).await;
+    let disabled = app_with_libraries(pool.clone(), credential.clone(), None).await;
     let failing = Arc::new(LibraryRegistry::new(Arc::new(FailingLibraryStore)));
     let broken = app_with_libraries(pool, credential, Some(failing)).await;
     let login = post_login(disabled.clone(), "flynn", &secret).await;

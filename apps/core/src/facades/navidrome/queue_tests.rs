@@ -137,10 +137,14 @@ mod persistence {
             state::{NavidromeQueueState, NavidromeState},
         },
         features::{
+            facade_access::{
+                Facade, FacadeAccount, FacadeAccountId, FacadeCredentialService,
+                test_support::{FacadeAccountRepository, StoredAppPassword},
+            },
             identity::{
-                domain::{ApiKeyCredential, AppPasswordCredential, User, UserId},
+                domain::{User, UserId},
                 secrets::CredentialKey,
-                service::CredentialService,
+                service::UserDirectory,
                 test_support::{CredentialRepository, CredentialStoreError},
             },
             music_library::{
@@ -174,34 +178,48 @@ mod persistence {
         async fn find_user_by_id(&self, _id: UserId) -> Result<Option<User>, CredentialStoreError> {
             Ok(None)
         }
+    }
 
-        async fn find_active_api_key_by_digest(
+    #[async_trait::async_trait]
+    impl FacadeAccountRepository for StubCredentials {
+        async fn find_active_account(
             &self,
-            _digest: [u8; 32],
-        ) -> Result<Option<ApiKeyCredential>, CredentialStoreError> {
+            _facade: Facade,
+            _username: &str,
+        ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
             Ok(None)
         }
 
         async fn list_active_app_passwords(
             &self,
-            _user_id: UserId,
-        ) -> Result<Vec<AppPasswordCredential>, CredentialStoreError> {
+            _account: FacadeAccountId,
+        ) -> Result<Vec<StoredAppPassword>, CredentialStoreError> {
             Ok(Vec::new())
         }
 
-        async fn find_active_app_password(
+        async fn find_account_by_app_password(
             &self,
             credential_id: Uuid,
-        ) -> Result<Option<AppPasswordCredential>, CredentialStoreError> {
+        ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
             Ok(self
                 .principals
                 .iter()
                 .find(|(_, credential)| *credential == credential_id)
-                .map(|(user, credential)| AppPasswordCredential {
-                    id: *credential,
+                .map(|(user, _)| FacadeAccount {
+                    id: FacadeAccountId::from_uuid(Uuid::now_v7()),
                     user_id: *user,
-                    encrypted_secret: Vec::new(),
+                    facade: Facade::Navidrome,
+                    username: user.to_string(),
+                    label: "test".to_owned(),
+                    migrated: false,
                 }))
+        }
+
+        async fn find_account_by_api_key(
+            &self,
+            _digest: [u8; 32],
+        ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
+            Ok(None)
         }
     }
 
@@ -253,14 +271,16 @@ mod persistence {
             .iter()
             .map(|(user, credential)| session::mint(*user, *credential, &key))
             .collect();
-        let credential = Arc::new(CredentialService::new(
-            Arc::new(StubCredentials { principals }),
+        let store_credentials = Arc::new(StubCredentials { principals });
+        let credential = Arc::new(FacadeCredentialService::new(
+            store_credentials.clone(),
             key,
             crate::features::identity::LoginThrottleConfig::default(),
         ));
         let state = NavidromeQueueState {
             navidrome: NavidromeState {
                 credential: Arc::clone(&credential),
+                directory: Arc::new(UserDirectory::new(store_credentials)),
                 libraries: Arc::clone(&music.library_registry),
                 completion: Arc::clone(&music.completion),
                 playlists: Arc::clone(&music.playlists),

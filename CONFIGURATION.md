@@ -16,16 +16,29 @@ docker compose ps
 docker compose logs -f core
 ```
 
-create a user and issue a client password:
+create a user, then give them a login for each client app. client logins are
+facade accounts: each one works on one facade only (`subsonic` for `/rest`
+and `/compat/subsonic/rest`, `navidrome` for `/compat/navidrome`), has its own
+username, and never carries admin rights.
 
 ```sh
 docker compose exec core whio-cli create-user listener "listener"
-docker compose exec core whio-cli mint-app-password listener feishin
+docker compose exec core whio-cli create-facade-account listener subsonic listener-sub feishin
+docker compose exec core whio-cli create-facade-account listener navidrome listener-nd feishin
 ```
 
-use that username and the printed password in a Subsonic client at
-`http://localhost:3000`. the CLI also supports `revoke <credential-id>` and
-`assign-admin <username>`. to run the CLI on the host instead, install it with
+use the account username (`listener-sub` above) and the printed password in a
+Subsonic client at `http://localhost:3000`, or the Navidrome account in a
+Navidrome client at `http://localhost:3000/compat/navidrome`. the CLI also
+supports `list-facade-accounts <user>`, `add-facade-password <account-id>`
+to rotate a password, `revoke <account-or-credential-id>`, and
+`assign-admin <username>`. admin rights apply to native sessions only.
+
+upgrading from an earlier release turns every existing app password into a
+Subsonic and a Navidrome account named after its user, with the same password,
+so existing clients keep working.
+
+to run the CLI on the host instead, install it with
 `cargo install --path apps/core --bin whio-cli`; it reads the repository `.env`.
 `--database-url` and `--credential-key` override those values.
 
@@ -74,7 +87,7 @@ keep container mount paths stable between restarts.
 | `WHIO_PLAYBACK_MAX_SESSIONS` | `16` | concurrent spool playbacks before overload |
 | `WHIO_PLAYBACK_MAX_CONVERSIONS` | `4` | concurrent progressive and HLS ffmpeg jobs before overload (`1..=32`) |
 | `WHIO_PLAYBACK_CLIENT_FORMATS` | empty | comma-separated `<client>=<format>` overrides matched case-insensitively on Subsonic `c` (`raw`, `aac`, `m4a`, `mp3`, `opus`, `flac`, `alac`); lossless targets preserve lossless sources without inflating lossy sources |
-| `WHIO_PLAYBACK_EXACT_LENGTH_WAIT_MS` | `400` | max milliseconds to wait for fast-finishing local or already-spooled transcodes on ranged probes (`0..=5000`); cold remote streams do not wait |
+| `WHIO_PLAYBACK_EXACT_LENGTH_WAIT_MS` | `3000` | max milliseconds to wait for fast-finishing local or already-spooled transcodes on ranged probes (`0..=30000`); cold remote streams do not wait |
 | `WHIO_FFMPEG` | `ffmpeg` | ffmpeg executable for live transcoding and HLS segmentation; when unavailable, direct play stays active and `transcoding`/`transcodeOffset` extensions are omitted |
 | `WHIO_PLAYBACK_PREFETCH_TRACKS` | `1` | next tracks warmed after a remote stream starts; `0` disables, maximum `3` |
 | `WHIO_PLAYBACK_SPOOL_IDLE_SECONDS` | `900` | idle time before an unread cached spool is evicted; `0` evicts as soon as it is unread, maximum `86400` |

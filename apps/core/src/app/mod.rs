@@ -15,8 +15,9 @@ use axum::{Router, extract::FromRef};
 
 use crate::{
     facades::{PlaylistNaming, SourceTags},
+    features::facade_access::FacadeCredentialService,
     features::identity::destinations::DestinationService,
-    features::identity::service::CredentialService,
+    features::identity::service::UserDirectory,
     features::managed_playlists::editorial::EditorialCatalogue,
     features::metadata::MetadataService,
     features::music_library::artwork::ArtworkService,
@@ -33,6 +34,14 @@ use crate::{
     platform::client_ip::ClientIpPolicy,
 };
 
+/// The two credential planes the HTTP layer needs: native users, and facade
+/// accounts that only the compatibility facades consult.
+#[derive(Clone)]
+pub struct Access {
+    pub directory: Arc<UserDirectory>,
+    pub facades: Arc<FacadeCredentialService>,
+}
+
 #[derive(Clone)]
 pub struct AppState {
     artwork: Arc<ArtworkService>,
@@ -45,7 +54,8 @@ pub struct AppState {
     queue: Arc<RestoreQueueService>,
     listen: Arc<ListenService>,
     playback_activity: Arc<PlaybackActivityService>,
-    credential: Arc<CredentialService>,
+    credential: Arc<UserDirectory>,
+    facades: Arc<FacadeCredentialService>,
     database: Option<Arc<database::Database>>,
     library_state: Arc<LibraryStateService>,
     streaming: Arc<StreamingService>,
@@ -67,22 +77,22 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(
-        credential: Arc<CredentialService>,
+        access: Access,
         search: Arc<SearchService>,
         library: Arc<LibraryService>,
         streaming: Arc<StreamingService>,
     ) -> Self {
-        Self::build(credential, search, library, streaming, None)
+        Self::build(access, search, library, streaming, None)
     }
 
     pub fn with_database(
-        credential: Arc<CredentialService>,
+        access: Access,
         search: Arc<SearchService>,
         library: Arc<LibraryService>,
         streaming: Arc<StreamingService>,
         database: Arc<database::Database>,
     ) -> Self {
-        Self::build(credential, search, library, streaming, Some(database))
+        Self::build(access, search, library, streaming, Some(database))
     }
 
     pub fn with_client_ip_policy(mut self, policy: ClientIpPolicy) -> Self {
@@ -251,7 +261,7 @@ impl AppState {
     }
 
     fn build(
-        credential: Arc<CredentialService>,
+        access: Access,
         search: Arc<SearchService>,
         library: Arc<LibraryService>,
         streaming: Arc<StreamingService>,
@@ -274,7 +284,8 @@ impl AppState {
 
         Self {
             artwork: Arc::new(ArtworkService::disabled()),
-            credential,
+            credential: access.directory,
+            facades: access.facades,
             search,
             library,
             completion,
@@ -303,6 +314,13 @@ impl AppState {
             client_ip_policy: Arc::new(ClientIpPolicy {
                 trusted_proxies: Vec::new(),
             }),
+        }
+    }
+
+    pub(crate) fn access(&self) -> Access {
+        Access {
+            directory: Arc::clone(&self.credential),
+            facades: Arc::clone(&self.facades),
         }
     }
 
@@ -357,7 +375,7 @@ impl FromRef<AppState> for crate::features::playback::api::native::NativeState {
 
 impl FromRef<AppState> for crate::features::identity::api::native::NativeState {
     fn from_ref(state: &AppState) -> Self {
-        Self(Arc::clone(&state.credential))
+        Self::from(&state.access())
     }
 }
 
@@ -365,7 +383,7 @@ impl FromRef<AppState> for crate::features::acquisition::api::AcquisitionState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             service: state.acquisition(),
-            credential: Arc::clone(&state.credential),
+            credential: state.access(),
         }
     }
 }
@@ -374,6 +392,7 @@ impl FromRef<AppState> for crate::facades::subsonic::state::SubsonicState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             credential: Arc::clone(&state.credential),
+            facades: Arc::clone(&state.facades),
             search: Arc::clone(&state.search),
             library: Arc::clone(&state.library),
             libraries: Arc::clone(&state.library_registry),
@@ -397,7 +416,8 @@ impl FromRef<AppState> for crate::facades::subsonic::state::SubsonicState {
 impl FromRef<AppState> for crate::facades::navidrome::state::NavidromeState {
     fn from_ref(state: &AppState) -> Self {
         Self {
-            credential: Arc::clone(&state.credential),
+            directory: Arc::clone(&state.credential),
+            credential: Arc::clone(&state.facades),
             library: Arc::clone(&state.library),
             libraries: Arc::clone(&state.library_registry),
             completion: Arc::clone(&state.completion),

@@ -453,7 +453,7 @@ async fn subsonic_state_list_types_filter_their_membership(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn subsonic_scan_status_reports_and_starts(pool: PgPool) {
+async fn subsonic_scan_status_reports_but_facades_cannot_start_a_scan(pool: PgPool) {
     let seeded = seeded_app(pool.clone()).await;
     whio_core::features::identity::provision(pool.clone())
         .assign_admin("flynn")
@@ -471,11 +471,10 @@ async fn subsonic_scan_status_reports_and_starts(pool: PgPool) {
         json!(false)
     );
 
-    let body = get(seeded.app, &format!("/rest/startScan.view?{auth}")).await;
-    assert_eq!(
-        body["subsonic-response"]["scanStatus"]["scanning"],
-        json!(true)
-    );
+    // Facade logins never carry admin rights, even for an admin user.
+    let (status, body) = get_status(seeded.app, &format!("/rest/startScan.view?{auth}")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["subsonic-response"]["error"]["code"], json!(50));
 }
 
 #[sqlx::test]

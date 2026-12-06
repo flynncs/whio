@@ -9,6 +9,7 @@ use axum::{
 use serde::Serialize;
 
 use crate::{
+    features::facade_access::{Facade, FacadeCredentialService},
     features::identity::api::query_auth,
     features::identity::{domain::Principal, service::AuthError},
     platform::raw_query::RawQuery,
@@ -16,11 +17,26 @@ use crate::{
 };
 
 #[derive(Clone)]
-pub(crate) struct NativeState(
-    pub(crate) Arc<crate::features::identity::service::CredentialService>,
-);
+pub(crate) struct NativeState {
+    pub(crate) directory: Arc<crate::features::identity::service::UserDirectory>,
+    pub(crate) facades: Arc<FacadeCredentialService>,
+}
 
-/// Native routes use the same application-password forms as Subsonic routes.
+impl From<&crate::app::Access> for NativeState {
+    fn from(access: &crate::app::Access) -> Self {
+        Self {
+            directory: Arc::clone(&access.directory),
+            facades: Arc::clone(&access.facades),
+        }
+    }
+}
+
+/// The caller of a native route.
+///
+/// Transitional: until native sessions land, native routes still accept the
+/// query credentials of the caller's Subsonic facade account and resolve them
+/// to the owning user with that user's role. Native sessions replace this
+/// bridge, after which no facade credential opens a native route.
 pub(crate) struct AuthenticatedPrincipal(pub(crate) Principal);
 
 #[derive(Serialize)]
@@ -58,11 +74,25 @@ where
         let context = context.unwrap_or_else(|| {
             RequestContext::new(RequestId::new(request_id.clone()).expect("validated request ID"))
         });
-        match NativeState::from_ref(state)
-            .0
-            .authenticate(&auth, &context)
+        let native = NativeState::from_ref(state);
+        let resolved = match native
+            .facades
+            .authenticate(Facade::Subsonic, &auth, &context)
             .await
         {
+            Ok(facade) => native
+                .directory
+                .user(facade.user_id)
+                .await
+                .map_err(AuthError::Storage)
+                .and_then(|user| user.ok_or(AuthError::InvalidCredentials))
+                .map(|user| Principal {
+                    user_id: user.id,
+                    role: user.role,
+                }),
+            Err(error) => Err(error),
+        };
+        match resolved {
             Ok(principal) => Ok(Self(principal)),
             Err(AuthError::InvalidCredentials) => Err(auth_error(
                 StatusCode::UNAUTHORIZED,

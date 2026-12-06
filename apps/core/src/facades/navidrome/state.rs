@@ -3,7 +3,8 @@ use std::sync::Arc;
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
-        identity::service::CredentialService,
+        facade_access::FacadeCredentialService,
+        identity::service::UserDirectory,
         managed_playlists::editorial::EditorialCatalogue,
         music_library::{
             catalogue::{CompletionService, LibraryService},
@@ -16,7 +17,10 @@ use crate::{
 
 #[derive(Clone)]
 pub(crate) struct NavidromeState {
-    pub(crate) credential: Arc<CredentialService>,
+    /// navidrome-bound facade accounts; the only credentials this facade takes
+    pub(crate) credential: Arc<FacadeCredentialService>,
+    /// native users, for display names only
+    pub(crate) directory: Arc<UserDirectory>,
     pub(crate) library: Arc<LibraryService>,
     pub(crate) libraries: Arc<LibraryRegistry>,
     pub(crate) completion: Arc<CompletionService>,
@@ -27,8 +31,11 @@ pub(crate) struct NavidromeState {
 }
 
 impl NavidromeState {
-    pub(crate) fn credential(&self) -> &CredentialService {
+    pub(crate) fn credential(&self) -> &FacadeCredentialService {
         &self.credential
+    }
+    pub(crate) fn directory(&self) -> &UserDirectory {
+        &self.directory
     }
     pub(crate) fn library(&self) -> &LibraryService {
         &self.library

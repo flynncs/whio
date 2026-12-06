@@ -7,7 +7,10 @@ use axum::{
 };
 use md5::{Digest, Md5};
 
-use crate::{features::identity::service::AuthError, platform::request::RequestContext};
+use crate::{
+    features::{facade_access::Facade, identity::service::AuthError},
+    platform::request::RequestContext,
+};
 
 use super::state::NavidromeState;
 use super::{
@@ -41,12 +44,12 @@ pub(crate) async fn login(
 ) -> Response {
     let result = state
         .credential()
-        .authenticate_password(&body.username, &body.password, &context)
+        .authenticate_password(Facade::Navidrome, &body.username, &body.password, &context)
         .await;
 
     match result {
         Ok((principal, credential_id)) => {
-            let user = match state.credential().find_user(&body.username).await {
+            let user = match state.directory().user(principal.user_id).await {
                 Ok(Some(user)) => user,
                 Ok(None) => {
                     return errors::error(StatusCode::UNAUTHORIZED, "Invalid username or password");
@@ -73,8 +76,9 @@ pub(crate) async fn login(
             Json(AuthPayload {
                 id: user.id.to_string(),
                 name: user.display_name,
-                username: user.username,
-                is_admin: principal.is_admin(),
+                username: principal.username,
+                // facade logins never carry admin rights
+                is_admin: false,
                 token: session::mint(principal.user_id, credential_id, state.credential().key()),
                 subsonic_salt: salt,
                 subsonic_token: token,

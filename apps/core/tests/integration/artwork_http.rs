@@ -21,7 +21,6 @@ use whio_core::{
     features::identity::{
         domain::{User, UserId, UserRole},
         secrets::CredentialKey,
-        service::CredentialService,
     },
     features::music_library::{
         ArtworkStore,
@@ -36,7 +35,7 @@ fn credential_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")
 }
 
-fn credentials() -> (Arc<CredentialService>, Uuid, CredentialKey) {
+fn credentials() -> (whio_core::app::Access, Uuid, CredentialKey) {
     let key = credential_key();
     let store = Arc::new(MemoryCredentialStore::new());
     let user_id = UserId::from_uuid(Uuid::now_v7());
@@ -50,11 +49,11 @@ fn credentials() -> (Arc<CredentialService>, Uuid, CredentialKey) {
     store.insert_app_password(&key, TEST_PASSWORD, user_id);
 
     (
-        Arc::new(CredentialService::new(
+        support::credentials::memory_access(
             store,
             key.clone(),
             whio_core::features::identity::LoginThrottleConfig::default(),
-        )),
+        ),
         user_uuid,
         key,
     )

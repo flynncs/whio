@@ -8,9 +8,15 @@ use whio_subsonic_api::models;
 use super::envelope::failed_response;
 use super::query_auth;
 
-use crate::{features::identity::service::PresentedAuth, platform::raw_query::RawQuery};
+use crate::{
+    features::facade_access::{Facade, PresentedAuth},
+    platform::raw_query::RawQuery,
+};
 
-pub(crate) struct SubsonicAuth(pub(crate) PresentedAuth);
+/// Query credentials plus the facade they were presented to. The Subsonic
+/// router is mounted for both facades; each mount tags its requests with an
+/// `Extension<Facade>`, and an untagged mount is the Subsonic facade.
+pub(crate) struct SubsonicAuth(pub(crate) PresentedAuth, pub(crate) Facade);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SubsonicError {
@@ -52,9 +58,14 @@ where
         let query = RawQuery::from_request_parts(parts, _state)
             .await
             .unwrap_or_else(|infallible| match infallible {});
+        let facade = parts
+            .extensions
+            .get::<Facade>()
+            .copied()
+            .unwrap_or(Facade::Subsonic);
 
         query_auth::presented(&query)
-            .map(Self)
+            .map(|presented| Self(presented, facade))
             .map_err(|error| match error {
                 query_auth::QueryAuthError::MissingParameter => SubsonicError::MissingParameter,
                 query_auth::QueryAuthError::ConflictingAuthMechanisms => {

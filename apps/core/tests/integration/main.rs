@@ -21,6 +21,8 @@ mod dedup_search;
 mod disabled_provider_http;
 mod editorial_resolver;
 #[cfg(feature = "postgres-integration")]
+mod facade_boundary_http;
+#[cfg(feature = "postgres-integration")]
 mod health;
 #[cfg(feature = "postgres-integration")]
 mod library_state_http;

@@ -580,7 +580,7 @@ async fn readonly_managed_playlists_reject_all_mutations_and_fork_into_editable_
             .edit(
                 fixture.owner,
                 &owned_managed.playlist_id,
-                edit(Some("Hacked"), &[t1.clone()])
+                edit(Some("Hacked"), std::slice::from_ref(&t1))
             )
             .await,
         Err(PlaylistError::Readonly)
@@ -618,7 +618,7 @@ async fn readonly_managed_playlists_reject_all_mutations_and_fork_into_editable_
                 fixture.owner,
                 Some(owned_managed.playlist_id.clone()),
                 "Replaced",
-                &[t1.clone()],
+                std::slice::from_ref(&t1),
             )
             .await,
         Err(PlaylistError::Readonly)

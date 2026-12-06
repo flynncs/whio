@@ -1859,7 +1859,7 @@ async fn subsonic_album_and_artist_details_use_the_shared_operations(pool: sqlx:
 struct ReportingFixture {
     activity: Arc<PlaybackActivityService>,
     library: Arc<LibraryService>,
-    credential: Arc<CredentialService>,
+    credential: Arc<UserDirectory>,
     principal: Principal,
     track: TrackId,
     pool: sqlx::PgPool,
@@ -1914,11 +1914,7 @@ async fn reporting_fixture(pool: sqlx::PgPool, duration_ms: Option<u64>) -> Repo
     ReportingFixture {
         activity,
         library,
-        credential: Arc::new(crate::features::identity::credentials(
-            pool.clone(),
-            reporting_key(),
-            crate::features::identity::LoginThrottleConfig::default(),
-        )),
+        credential: Arc::new(crate::features::identity::directory(pool.clone())),
         principal: Principal {
             user_id: UserId::from_uuid(user),
             role: UserRole::Member,
@@ -3289,11 +3285,11 @@ async fn the_native_route_and_the_subsonic_facade_observe_the_same_composed_resu
     let (library, discovery, counting, data) = shared_composition_catalogue(pool.clone()).await;
     let state = ArtistInfoState::with_defaults(
         Arc::clone(&library),
-        Arc::new(crate::features::identity::credentials(
+        crate::features::facade_access::test_support::database_access(
             pool.clone(),
             reporting_key(),
             crate::features::identity::LoginThrottleConfig::default(),
-        )),
+        ),
         MetadataProfile::artist_display(),
         "en".to_owned(),
         Some(Arc::clone(&discovery)),

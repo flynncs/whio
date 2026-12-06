@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use crate::{
     facades::{PlaylistNaming, SourceTags},
-    features::identity::service::{AuthError, CredentialService},
+    features::facade_access::FacadeCredentialService,
+    features::identity::service::AuthError,
     features::managed_playlists::editorial::{
         EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
         PlaylistSearchScope,
@@ -184,7 +185,7 @@ pub(crate) struct SongListRequest {
 pub(crate) async fn song_list(
     completion: &CompletionService,
     playlists: Option<&PlaylistService>,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     request: SongListRequest,
     tags: SourceTags,
@@ -323,7 +324,7 @@ async fn boosted_playlist_views(
 
 pub(crate) async fn song_detail(
     library: &LibraryService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     raw_id: &str,
     token: &str,
     tags: SourceTags,
@@ -351,7 +352,7 @@ pub(crate) struct AlbumListRequest {
 
 pub(crate) async fn album_list(
     completion: &CompletionService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     request: AlbumListRequest,
     context: &RequestContext,
@@ -379,7 +380,7 @@ pub(crate) async fn album_list(
 
 pub(crate) async fn album_detail(
     completion: &CompletionService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
 ) -> Result<Album, SongError> {
@@ -526,7 +527,7 @@ const LIVE_PLAYLIST_SEARCH_LIMIT: u8 = 5;
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn playlist_list(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     query: PlaylistListQuery,
     tags: SourceTags,
@@ -615,7 +616,7 @@ fn preview_playlist(ep: &EditorialPlaylist, naming: PlaylistNaming) -> Playlist 
 
 pub(crate) async fn playlist_detail(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
     tags: SourceTags,
@@ -632,7 +633,7 @@ pub(crate) async fn playlist_detail(
 
 pub(crate) async fn playlist_tracks(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
     start: u32,
@@ -661,7 +662,7 @@ pub(crate) async fn playlist_tracks(
 
 pub(crate) async fn playlist_create(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     request: PlaylistCreate,
 ) -> Result<String, SongError> {
@@ -721,7 +722,7 @@ pub(crate) async fn playlist_create(
 
 pub(crate) async fn playlist_edit(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
     owner_id: Option<Uuid>,
@@ -744,7 +745,7 @@ pub(crate) async fn playlist_edit(
 
 pub(crate) async fn playlist_move(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
     selector: OccurrenceSelector,
@@ -765,7 +766,7 @@ pub(crate) async fn playlist_move(
 
 pub(crate) async fn playlist_delete(
     playlists: &PlaylistService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
 ) -> Result<(), SongError> {
@@ -791,7 +792,7 @@ pub(crate) struct ArtistListRequest {
 
 pub(crate) async fn artist_list(
     completion: &CompletionService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     request: ArtistListRequest,
     context: &RequestContext,
@@ -819,7 +820,7 @@ pub(crate) async fn artist_list(
 
 pub(crate) async fn artist_detail(
     completion: &CompletionService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     raw_id: &str,
 ) -> Result<Artist, SongError> {
@@ -908,7 +909,7 @@ pub(crate) async fn canonical_libraries(
 
 pub(crate) async fn genre_list(
     library: &LibraryService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
 ) -> Result<Vec<Genre>, SongError> {
     authorize(credential, token).await?;
@@ -922,7 +923,7 @@ pub(crate) async fn genre_list(
 
 pub(crate) async fn queue_read(
     library: &LibraryService,
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     queue: &RestoreQueueService,
     tags: SourceTags,
@@ -964,7 +965,7 @@ pub(crate) async fn queue_read(
 }
 
 pub(crate) async fn queue_save(
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
     queue: &RestoreQueueService,
     body: QueueSaveBody,
@@ -1006,13 +1007,13 @@ fn track_id(raw: &str) -> Result<TrackId, SongError> {
 }
 
 pub(crate) async fn authorize_token(
-    credential: &CredentialService,
+    credential: &FacadeCredentialService,
     token: &str,
 ) -> Result<(), SongError> {
     authorize(credential, token).await.map(|_| ())
 }
 
-async fn authorize(credential: &CredentialService, token: &str) -> Result<Uuid, SongError> {
+async fn authorize(credential: &FacadeCredentialService, token: &str) -> Result<Uuid, SongError> {
     match session::authorize(credential, token).await {
         Ok(Some(user_id)) => Ok(user_id.as_uuid()),
         Ok(None) => Err(SongError::Unauthorized),

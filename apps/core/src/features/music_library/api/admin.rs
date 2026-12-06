@@ -12,7 +12,6 @@ use serde::Deserialize;
 use crate::{
     features::identity::api::native::{AuthenticatedPrincipal, NativeState},
     features::identity::domain::Principal,
-    features::identity::service::CredentialService,
     features::music_library::{
         api::errors::ApiError,
         api::native::rejected,
@@ -30,12 +29,12 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct AdminState {
     pub(crate) playlists: Arc<PlaylistService>,
-    pub(crate) credential: Arc<CredentialService>,
+    pub(crate) credential: crate::app::Access,
 }
 
 impl FromRef<AdminState> for NativeState {
     fn from_ref(state: &AdminState) -> Self {
-        Self(Arc::clone(&state.credential))
+        NativeState::from(&state.credential)
     }
 }
 
@@ -211,6 +210,7 @@ pub(crate) async fn transfer_owner(
 
     let Some(owner) = state
         .credential
+        .directory
         .visible_user(&principal, username)
         .await
         .map_err(|error| {

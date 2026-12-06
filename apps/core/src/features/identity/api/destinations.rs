@@ -14,7 +14,6 @@ use crate::{
         api::native::{AuthenticatedPrincipal, NativeState},
         destinations::{DestinationError, DestinationService, DestinationStatus},
         domain::Principal,
-        service::CredentialService,
     },
     platform::{
         http_response::{error_response, invalid_request_response},
@@ -26,11 +25,11 @@ use crate::{
 #[derive(Clone)]
 pub struct DestinationState {
     pub(crate) destinations: Arc<DestinationService>,
-    pub(crate) credential: Arc<CredentialService>,
+    pub(crate) credential: crate::app::Access,
 }
 
 impl DestinationState {
-    pub fn new(destinations: Arc<DestinationService>, credential: Arc<CredentialService>) -> Self {
+    pub fn new(destinations: Arc<DestinationService>, credential: crate::app::Access) -> Self {
         Self {
             destinations,
             credential,
@@ -40,7 +39,7 @@ impl DestinationState {
 
 impl FromRef<DestinationState> for NativeState {
     fn from_ref(state: &DestinationState) -> Self {
-        Self(Arc::clone(&state.credential))
+        NativeState::from(&state.credential)
     }
 }
 

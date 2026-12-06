@@ -12,10 +12,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    features::identity::{
-        api::native::{AuthenticatedPrincipal, NativeState},
-        service::CredentialService,
-    },
+    features::identity::api::native::{AuthenticatedPrincipal, NativeState},
     features::music_library::{
         api::errors::ApiError,
         api::native::{offset, page_limit, page_response, reject_unknown},
@@ -473,12 +470,12 @@ pub(crate) async fn read(
 #[derive(Clone)]
 pub struct ListenDeliveryState {
     pub delivery: Option<Arc<DeliveryService>>,
-    pub credential: Arc<CredentialService>,
+    pub credential: crate::app::Access,
 }
 
 impl FromRef<ListenDeliveryState> for NativeState {
     fn from_ref(state: &ListenDeliveryState) -> Self {
-        Self(Arc::clone(&state.credential))
+        NativeState::from(&state.credential)
     }
 }
 

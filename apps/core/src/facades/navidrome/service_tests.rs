@@ -1,4 +1,8 @@
 use super::*;
+use crate::features::facade_access::{
+    Facade, FacadeAccount, FacadeAccountId,
+    test_support::{CredentialStoreError, FacadeAccountRepository, StoredAppPassword},
+};
 use crate::features::identity::{domain::UserId, secrets::CredentialKey};
 use crate::features::music_library::catalogue::SearchService;
 use crate::features::music_library::domain::{
@@ -19,75 +23,46 @@ struct StubCredentialStore {
 }
 
 #[async_trait]
-impl crate::features::identity::test_support::CredentialRepository for StubCredentialStore {
-    async fn find_user_by_username(
+impl FacadeAccountRepository for StubCredentialStore {
+    async fn find_active_account(
         &self,
+        _facade: Facade,
         _username: &str,
-    ) -> Result<
-        Option<crate::features::identity::domain::User>,
-        crate::features::identity::test_support::CredentialStoreError,
-    > {
-        Ok(None)
-    }
-
-    async fn find_active_api_key_by_digest(
-        &self,
-        _digest: [u8; 32],
-    ) -> Result<
-        Option<crate::features::identity::domain::ApiKeyCredential>,
-        crate::features::identity::test_support::CredentialStoreError,
-    > {
-        Ok(None)
-    }
-
-    async fn list_users(
-        &self,
-    ) -> Result<
-        Vec<crate::features::identity::domain::User>,
-        crate::features::identity::test_support::CredentialStoreError,
-    > {
-        Err(crate::features::identity::test_support::CredentialStoreError::Unavailable)
-    }
-
-    async fn find_user_by_id(
-        &self,
-        _id: UserId,
-    ) -> Result<
-        Option<crate::features::identity::domain::User>,
-        crate::features::identity::test_support::CredentialStoreError,
-    > {
+    ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
         Ok(None)
     }
 
     async fn list_active_app_passwords(
         &self,
-        _user_id: UserId,
-    ) -> Result<
-        Vec<crate::features::identity::domain::AppPasswordCredential>,
-        crate::features::identity::test_support::CredentialStoreError,
-    > {
+        _account: FacadeAccountId,
+    ) -> Result<Vec<StoredAppPassword>, CredentialStoreError> {
         Ok(Vec::new())
     }
 
-    async fn find_active_app_password(
+    async fn find_account_by_app_password(
         &self,
         credential_id: Uuid,
-    ) -> Result<
-        Option<crate::features::identity::domain::AppPasswordCredential>,
-        crate::features::identity::test_support::CredentialStoreError,
-    > {
-        Ok((credential_id == self.credential).then(|| {
-            crate::features::identity::domain::AppPasswordCredential {
-                id: self.credential,
-                user_id: self.user,
-                encrypted_secret: Vec::new(),
-            }
+    ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
+        Ok((credential_id == self.credential).then(|| FacadeAccount {
+            id: FacadeAccountId::from_uuid(Uuid::now_v7()),
+            user_id: self.user,
+            facade: Facade::Navidrome,
+            username: "flynn".to_owned(),
+            label: "test".to_owned(),
+            migrated: false,
         }))
+    }
+
+    async fn find_account_by_api_key(
+        &self,
+        _digest: [u8; 32],
+    ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
+        Ok(None)
     }
 }
 
 struct TestAuth {
-    service: std::sync::Arc<CredentialService>,
+    service: std::sync::Arc<FacadeCredentialService>,
     search: Arc<SearchService>,
     context: RequestContext,
     token: String,
@@ -101,7 +76,7 @@ fn auth(pool: sqlx::PgPool) -> TestAuth {
     let key = key();
     let user = UserId::from_uuid(Uuid::now_v7());
     let credential = Uuid::now_v7();
-    let service = std::sync::Arc::new(CredentialService::new(
+    let service = std::sync::Arc::new(FacadeCredentialService::new(
         std::sync::Arc::new(StubCredentialStore { user, credential }),
         key.clone(),
         crate::features::identity::LoginThrottleConfig::default(),
@@ -673,7 +648,7 @@ async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_
         .await
         .unwrap();
     let key = key();
-    let cred_svc = Arc::new(CredentialService::new(
+    let cred_svc = Arc::new(FacadeCredentialService::new(
         Arc::new(StubCredentialStore {
             user: UserId::from_uuid(user_id),
             credential: cred_id,

@@ -17,21 +17,17 @@ mod native_library {
     use serde_json::{Value, json};
     use sqlx::PgPool;
     use std::collections::HashSet;
-    use std::sync::Arc;
     use tower::ServiceExt;
     use uuid::Uuid;
-    use whio_core::{
-        features::identity::service::CredentialService,
-        features::music_library::{
-            domain::{
-                AlbumId, AlbumListFilter, AlbumListScope, AlbumMetadata, AlbumTrack, ArtistCredit,
-                ArtistId, ArtistListFilter, CreditRole, ProviderId, RoleSelector, RoleSet,
-                SourceIdentity, SourceScope, StateTarget, TrackId, TrackMetadata,
-            },
-            library::LibraryId,
-            library_state::test_support::seed_play,
-            test_support::{CatalogueWrite, PostgresTrackRepository, SourceFileFacts},
+    use whio_core::features::music_library::{
+        domain::{
+            AlbumId, AlbumListFilter, AlbumListScope, AlbumMetadata, AlbumTrack, ArtistCredit,
+            ArtistId, ArtistListFilter, CreditRole, ProviderId, RoleSelector, RoleSet,
+            SourceIdentity, SourceScope, StateTarget, TrackId, TrackMetadata,
         },
+        library::LibraryId,
+        library_state::test_support::seed_play,
+        test_support::{CatalogueWrite, PostgresTrackRepository, SourceFileFacts},
     };
 
     fn source(provider: &str, external_id: &str) -> SourceIdentity {
@@ -81,7 +77,7 @@ mod native_library {
             .collect()
     }
 
-    fn router_for(pool: PgPool, credential: Arc<CredentialService>) -> Router {
+    fn router_for(pool: PgPool, credential: whio_core::app::Access) -> Router {
         let (search, library, playback) = services(pool, vec![]);
 
         router(credential, search, library, playback)

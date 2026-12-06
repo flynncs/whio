@@ -2,6 +2,9 @@ use std::env;
 
 use crate::{
     app::database::Database,
+    features::facade_access::{
+        Facade, FacadeAccountId, api::cli as facade_cli, provisioning::FacadeProvisioningError,
+    },
     features::identity::{api::cli as identity_cli, provisioning, secrets::CredentialKey},
     features::managed_playlists::cli as playlists_cli,
     features::music_library::{
@@ -33,7 +36,10 @@ pub enum CliError {
     #[error(transparent)]
     Provisioning(#[from] provisioning::ProvisioningError),
 
-    #[error("credential id is not a valid UUID")]
+    #[error(transparent)]
+    FacadeProvisioning(#[from] FacadeProvisioningError),
+
+    #[error("id is not a valid UUID")]
     InvalidCredentialId,
 
     #[error(transparent)]
@@ -115,14 +121,53 @@ pub async fn run() -> Result<(), CliError> {
                 display_name,
             }
         }
-        "mint-app-password" => {
-            let username = required_arg(&mut args, "mint-app-password requires a username")?;
-            let label = args.next().unwrap_or_else(|| "feishin".to_string());
+        "create-facade-account" => {
+            let owner = required_arg(&mut args, "create-facade-account requires a username")?;
+            let raw_facade = required_arg(
+                &mut args,
+                "create-facade-account requires a facade (subsonic or navidrome)",
+            )?;
+            let facade = Facade::parse(&raw_facade).ok_or_else(|| {
+                CliError::Usage(format!(
+                    "unknown facade `{raw_facade}` (try subsonic or navidrome)"
+                ))
+            })?;
+            let account_username = required_arg(
+                &mut args,
+                "create-facade-account requires the account's login username",
+            )?;
+            let label = args.next().unwrap_or_else(|| account_username.clone());
             ensure_no_extra_args(&mut args)?;
-            Operation::MintAppPassword { username, label }
+            Operation::CreateFacadeAccount {
+                owner,
+                facade,
+                account_username,
+                label,
+            }
+        }
+        "add-facade-password" => {
+            let raw_id = required_arg(&mut args, "add-facade-password requires an account id")?;
+            let label = args.next().unwrap_or_else(|| "rotated".to_string());
+            ensure_no_extra_args(&mut args)?;
+            let account = FacadeAccountId::from_uuid(
+                raw_id.parse().map_err(|_| CliError::InvalidCredentialId)?,
+            );
+            Operation::AddFacadePassword { account, label }
+        }
+        "list-facade-accounts" => {
+            let owner = required_arg(&mut args, "list-facade-accounts requires a username")?;
+            ensure_no_extra_args(&mut args)?;
+            Operation::ListFacadeAccounts { owner }
+        }
+        "mint-app-password" => {
+            return Err(CliError::Usage(
+                "mint-app-password was replaced by create-facade-account \
+                 <username> <subsonic|navidrome> <account-username> [label]"
+                    .to_owned(),
+            ));
         }
         "revoke" => {
-            let raw_id = required_arg(&mut args, "revoke requires a credential id")?;
+            let raw_id = required_arg(&mut args, "revoke requires an account or credential id")?;
             ensure_no_extra_args(&mut args)?;
             let id = raw_id.parse().map_err(|_| CliError::InvalidCredentialId)?;
             Operation::Revoke { id }
@@ -182,23 +227,51 @@ pub async fn run() -> Result<(), CliError> {
             )
             .await?;
         }
-        Operation::MintAppPassword { username, label } => {
+        Operation::CreateFacadeAccount {
+            owner,
+            facade,
+            account_username,
+            label,
+        } => {
             let raw_key = resolve_config(&dotenv, credential_key_flag, "WHIO_CREDENTIAL_KEY")?;
             let key = CredentialKey::from_base64(&raw_key)?;
-            identity_cli::mint_app_password(
-                &crate::features::identity::provision(database.pool()),
+            facade_cli::create_account(
+                &crate::features::facade_access::provision(database.pool()),
                 &key,
-                &username,
+                &owner,
+                facade,
+                &account_username,
                 &label,
             )
             .await?;
         }
+        Operation::AddFacadePassword { account, label } => {
+            let raw_key = resolve_config(&dotenv, credential_key_flag, "WHIO_CREDENTIAL_KEY")?;
+            let key = CredentialKey::from_base64(&raw_key)?;
+            facade_cli::add_password(
+                &crate::features::facade_access::provision(database.pool()),
+                &key,
+                account,
+                &label,
+            )
+            .await?;
+        }
+        Operation::ListFacadeAccounts { owner } => {
+            facade_cli::list_accounts(
+                &crate::features::facade_access::provision(database.pool()),
+                &owner,
+            )
+            .await?;
+        }
         Operation::Revoke { id } => {
-            if !identity_cli::revoke(&crate::features::identity::provision(database.pool()), id)
-                .await?
+            if !facade_cli::revoke(
+                &crate::features::facade_access::provision(database.pool()),
+                id,
+            )
+            .await?
             {
                 return Err(CliError::Usage(format!(
-                    "active credential {id} was not found"
+                    "active facade account or credential {id} was not found"
                 )));
             }
         }
@@ -341,9 +414,18 @@ enum Operation {
         username: String,
         display_name: String,
     },
-    MintAppPassword {
-        username: String,
+    CreateFacadeAccount {
+        owner: String,
+        facade: Facade,
+        account_username: String,
         label: String,
+    },
+    AddFacadePassword {
+        account: FacadeAccountId,
+        label: String,
+    },
+    ListFacadeAccounts {
+        owner: String,
     },
     Revoke {
         id: Uuid,
@@ -646,8 +728,10 @@ fn print_help() {
         "whio-cli\n\n\
          Usage:\n\
          \\twhio-cli [--database-url <url>] [--credential-key <key>] create-user <username> [display-name]\n\
-         \\twhio-cli [--database-url <url>] [--credential-key <key>] mint-app-password <username> [label]\n\
-         \\twhio-cli [--database-url <url>] revoke <credential-id>\n\
+         \\twhio-cli [--database-url <url>] [--credential-key <key>] create-facade-account <username> <subsonic|navidrome> <account-username> [label]\n\
+         \\twhio-cli [--database-url <url>] [--credential-key <key>] add-facade-password <account-id> [label]\n\
+         \\twhio-cli [--database-url <url>] list-facade-accounts <username>\n\
+         \\twhio-cli [--database-url <url>] revoke <account-or-credential-id>\n\
          \\twhio-cli [--database-url <url>] assign-admin <username>\n\
          \\twhio-cli [--database-url <url>] duplicates [limit]\n\
          \\twhio-cli [--database-url <url>] retention [--evict]\n\

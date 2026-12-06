@@ -9,7 +9,7 @@ use super::payload::PayloadContext;
 use uuid::Uuid;
 
 use crate::{
-    features::identity::{domain::Principal, service::CredentialService},
+    features::identity::{domain::Principal, service::UserDirectory},
     features::metadata::MetadataProfile,
     features::music_library::catalogue::{
         CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
@@ -857,7 +857,7 @@ pub(crate) async fn report_playback(
 pub(crate) async fn now_playing(
     activity: &PlaybackActivityService,
     library: &LibraryService,
-    credential: &CredentialService,
+    credential: &UserDirectory,
     principal: &Principal,
     tags: PayloadContext,
     at: DateTime<Utc>,
@@ -892,7 +892,7 @@ pub(crate) async fn now_playing(
 }
 
 async fn reporting_username(
-    credential: &CredentialService,
+    credential: &UserDirectory,
     principal: &Principal,
 ) -> Result<String, ReportingError> {
     credential
@@ -1831,7 +1831,7 @@ pub(crate) async fn save_play_queue(
 }
 
 pub(crate) async fn queue_owner_name(
-    credential: &CredentialService,
+    credential: &UserDirectory,
     principal: &Principal,
 ) -> Result<Option<String>, PlayQueueError> {
     let users = credential

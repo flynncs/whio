@@ -52,15 +52,19 @@ async fn fixture(pool: PgPool, naming: PlaylistNaming) -> Fixture {
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([13u8; 32])).unwrap();
     let provisioning = whio_core::features::identity::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (_, secret) = provisioning
-        .mint_app_password(&key, "flynn", "integration")
-        .await
-        .unwrap();
-    let credential = Arc::new(whio_core::features::identity::credentials(
+    let (_, secret) = whio_core::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "flynn",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let credential = whio_core::features::facade_access::test_support::database_access(
         pool.clone(),
         key,
         whio_core::features::identity::LoginThrottleConfig::default(),
-    ));
+    );
     let ports = StorePorts::new(pool.clone());
     let library = Arc::new(LibraryService::new(
         ports.library(),

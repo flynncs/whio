@@ -5,7 +5,6 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use super::domain::{UserId, UserRole};
-use super::secrets::{CredentialKey, SecretError, encrypt_secret, generate_app_secret};
 
 #[derive(Debug, Error)]
 pub enum ProvisioningError {
@@ -17,9 +16,6 @@ pub enum ProvisioningError {
 
     #[error("credential storage failed")]
     Storage(#[source] ProvisioningStoreError),
-
-    #[error("credential secret could not be encrypted")]
-    Secret(#[from] SecretError),
 }
 
 #[derive(Debug, Error)]
@@ -40,14 +36,6 @@ pub(crate) trait ProvisioningStore: Send + Sync {
         display_name: &str,
     ) -> Result<(), ProvisioningStoreError>;
     async fn user_id(&self, username: &str) -> Result<Option<Uuid>, ProvisioningStoreError>;
-    async fn insert_password(
-        &self,
-        id: Uuid,
-        user_id: Uuid,
-        label: &str,
-        encrypted_secret: Vec<u8>,
-    ) -> Result<(), ProvisioningStoreError>;
-    async fn revoke(&self, id: Uuid) -> Result<bool, ProvisioningStoreError>;
     async fn set_role(&self, user_id: UserId, role: UserRole)
     -> Result<(), ProvisioningStoreError>;
 }
@@ -72,32 +60,6 @@ impl ProvisioningService {
             .await
             .map_err(map_storage_error)?;
         Ok(id)
-    }
-
-    pub async fn mint_app_password(
-        &self,
-        key: &CredentialKey,
-        username: &str,
-        label: &str,
-    ) -> Result<(Uuid, String), ProvisioningError> {
-        let user_id = self
-            .store
-            .user_id(username)
-            .await
-            .map_err(map_storage_error)?
-            .ok_or(ProvisioningError::UserNotFound)?;
-        let id = Uuid::now_v7();
-        let secret = generate_app_secret();
-        let encrypted_secret = encrypt_secret(key, secret.as_bytes(), id.as_bytes())?;
-        self.store
-            .insert_password(id, user_id, label, encrypted_secret)
-            .await
-            .map_err(map_storage_error)?;
-        Ok((id, secret))
-    }
-
-    pub async fn revoke_credential(&self, id: Uuid) -> Result<bool, ProvisioningError> {
-        self.store.revoke(id).await.map_err(map_storage_error)
     }
 
     pub async fn assign_admin(&self, username: &str) -> Result<UserRole, ProvisioningError> {

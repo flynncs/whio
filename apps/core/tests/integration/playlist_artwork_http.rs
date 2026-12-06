@@ -19,7 +19,6 @@ use whio_core::{
     features::identity::{
         domain::{User, UserId, UserRole},
         secrets::CredentialKey,
-        service::CredentialService,
     },
     features::music_library::{
         artwork::{ArtworkService, CoverArtTarget, default_host_suffixes},
@@ -78,11 +77,11 @@ async fn fixture(pool: PgPool) -> Fixture {
         role: UserRole::Member,
     });
     store.insert_app_password(&key, TEST_PASSWORD, user_id);
-    let credential = Arc::new(CredentialService::new(
+    let credential = crate::support::credentials::memory_access(
         store,
         key,
         whio_core::features::identity::LoginThrottleConfig::default(),
-    ));
+    );
 
     let owner = user_id.as_uuid();
     sqlx::query("INSERT INTO users (id, username, display_name) VALUES ($1, $2, $2)")

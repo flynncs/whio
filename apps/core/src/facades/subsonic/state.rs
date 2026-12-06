@@ -3,7 +3,8 @@ use std::sync::Arc;
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
-        identity::service::CredentialService,
+        facade_access::FacadeCredentialService,
+        identity::service::UserDirectory,
         music_library::{
             artwork::ArtworkService,
             catalogue::{CompletionService, LibraryService, SearchService},
@@ -20,7 +21,8 @@ use crate::{
 /// Only public application operations needed by the Subsonic protocol.
 #[derive(Clone)]
 pub struct SubsonicState {
-    pub(crate) credential: Arc<CredentialService>,
+    pub(crate) credential: Arc<UserDirectory>,
+    pub(crate) facades: Arc<FacadeCredentialService>,
     pub(crate) search: Arc<SearchService>,
     pub(crate) library: Arc<LibraryService>,
     pub(crate) libraries: Arc<LibraryRegistry>,
@@ -40,8 +42,11 @@ pub struct SubsonicState {
 }
 
 impl SubsonicState {
-    pub(crate) fn credential(&self) -> &CredentialService {
+    pub(crate) fn credential(&self) -> &UserDirectory {
         &self.credential
+    }
+    pub(crate) fn facades(&self) -> &FacadeCredentialService {
+        &self.facades
     }
     pub(crate) fn search(&self) -> &SearchService {
         &self.search
