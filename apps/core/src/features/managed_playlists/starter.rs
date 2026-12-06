@@ -75,6 +75,16 @@ pub const STARTER_TEMPLATES: &[StarterTemplate] = &[
         cadence_seconds: WEEK_SECONDS,
         source: || json!({"origin": "search", "query": "Sunday Drive", "max_tracks": 40}),
     },
+    StarterTemplate {
+        key: "editorial.new_releases",
+        name: "New Releases",
+        comment: "Fresh new songs dropped this week on YouTube Music.",
+        kind: ManagedPlaylistKind::EditorialChart,
+        group: "Charts",
+        tags: &["new", "releases", "fresh"],
+        cadence_seconds: DAY_SECONDS,
+        source: || json!({"origin": "search", "query": "RELEASED", "max_tracks": 50}),
+    },
 ];
 
 /// The provision for every starter template, due now so the first refresh
@@ -148,7 +158,8 @@ mod tests {
                 "Hot Hits",
                 "Hot Rap",
                 "Gym Music",
-                "Sunday Drive"
+                "Sunday Drive",
+                "New Releases"
             ]
         );
         assert!(

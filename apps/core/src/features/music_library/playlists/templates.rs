@@ -15,6 +15,7 @@ use crate::features::{
 pub const MADE_FOR_YOU_GROUP: &str = "Made for You";
 pub const ON_REPEAT_CADENCE_SECONDS: u64 = 24 * 60 * 60;
 pub const DISCOVER_WEEKLY_CADENCE_SECONDS: u64 = 7 * 24 * 60 * 60;
+pub const RELEASE_RADAR_CADENCE_SECONDS: u64 = 7 * 24 * 60 * 60;
 pub const DAILY_MIX_CADENCE_SECONDS: u64 = 24 * 60 * 60;
 pub const DAYLIST_CADENCE_SECONDS: u64 = 5 * 60 * 60;
 pub const MAX_DAILY_MIXES: usize = 6;
@@ -148,6 +149,38 @@ pub fn discover_weekly_provision(
     )
 }
 
+/// Builds the weekly `Release Radar` personalized provision for a user.
+pub fn release_radar_provision(
+    owner_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<ManagedPlaylistProvision, ManagedPlaylistValidationError> {
+    ManagedPlaylistProvision::new(
+        owner_id,
+        "Release Radar",
+        Some("New releases and fresh drops from artists you listen to."),
+        false,
+        "release_radar",
+        ManagedPlaylistKind::Algotorial,
+        Some(MADE_FOR_YOU_GROUP),
+        &[
+            "release-radar".to_owned(),
+            "new-releases".to_owned(),
+            "personalized".to_owned(),
+        ],
+        json!({
+            "origin": "search",
+            "query": "RELEASED",
+            "max_tracks": DEFAULT_ON_REPEAT_DISCOVER_TRACKS,
+            "min_tracks": DEFAULT_MIN_TRACKS,
+            "anchor_count": 4,
+            "prompt": "Curate a personalized Release Radar of recent releases and fresh drops from the user's favorite and closely adjacent artists. Prioritize new tracks from the RELEASED editorial crate and search YouTube Music for recent singles or album tracks from the user's top artists. Avoid older catalogue tracks the user already plays constantly.",
+        }),
+        RELEASE_RADAR_CADENCE_SECONDS,
+        now,
+        true,
+    )
+}
+
 /// Parses `user_taste_profiles.clusters_json` into typed `TasteCluster` records
 /// and yields `daylist` + `daily_mix_1..N` provisions (up to `MAX_DAILY_MIXES`).
 pub fn personalized_provisions_for_user(
@@ -176,6 +209,7 @@ pub fn all_personalized_provisions_for_user(
     let mut out = vec![
         on_repeat_provision(owner_id, now)?,
         discover_weekly_provision(owner_id, now)?,
+        release_radar_provision(owner_id, now)?,
     ];
     out.extend(personalized_provisions_for_user(owner_id, profile, now)?);
     Ok(out)
@@ -384,9 +418,25 @@ mod tests {
         let keys: Vec<&str> = provisions.iter().map(|p| p.template_key.as_str()).collect();
         assert_eq!(
             keys,
-            vec!["on_repeat", "discover_weekly", "daylist", "daily_mix_1"]
+            vec![
+                "on_repeat",
+                "discover_weekly",
+                "release_radar",
+                "daylist",
+                "daily_mix_1"
+            ]
         );
         assert_eq!(provisions[0].kind, ManagedPlaylistKind::OnRepeat);
         assert_eq!(provisions[1].kind, ManagedPlaylistKind::DiscoverWeekly);
+        assert_eq!(provisions[2].kind, ManagedPlaylistKind::Algotorial);
+
+        let mut cleaned = provisions[2].source_spec.clone();
+        if let Some(obj) = cleaned.as_object_mut() {
+            obj.remove("anchor_count");
+            obj.remove("min_tracks");
+            obj.remove("prompt");
+        }
+        crate::features::managed_playlists::source_spec::EditorialSourceSpec::parse(&cleaned)
+            .expect("release_radar source_spec parses after stripping algotorial/prompt fields");
     }
 }

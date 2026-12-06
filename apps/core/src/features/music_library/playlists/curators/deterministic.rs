@@ -768,6 +768,7 @@ impl PersonalizedRefresher {
                 if let Some(obj) = clean_spec.as_object_mut() {
                     obj.remove("anchor_count");
                     obj.remove("min_tracks");
+                    obj.remove("prompt");
                 }
                 if let Ok(spec) = EditorialSourceSpec::parse(&clean_spec)
                     && let Ok(fetched) = fetch_editorial_tracks(editorial, &spec, context).await
@@ -2054,6 +2055,7 @@ impl PersonalizedRefresher {
         if let Some(obj) = clean_spec.as_object_mut() {
             obj.remove("anchor_count");
             obj.remove("min_tracks");
+            obj.remove("prompt");
         }
         let spec = EditorialSourceSpec::parse(&clean_spec)
             .map_err(|error| RefreshError::Failed(error.to_string()))?;
