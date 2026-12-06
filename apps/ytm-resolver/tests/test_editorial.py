@@ -174,9 +174,52 @@ class PlaylistSearchTest(unittest.TestCase):
         )
 
         client.search.assert_called_once_with(
-            "gym", filter="community_playlists", limit=1
+            "gym", filter="community_playlists", limit=2
         )
         self.assertEqual(len(found.results), 1)
+
+    def test_community_search_ranks_by_views_and_filters_tiny_playlists(
+        self,
+    ) -> None:
+        client = Mock()
+        client.search.return_value = [
+            {
+                "title": "Low Views Mix",
+                "browseId": "VLPL_low_views",
+                "author": "user1",
+                "thumbnails": [],
+            },
+            {
+                "title": "Tiny Spam Mix",
+                "browseId": "VLPL_tiny_spam",
+                "author": "spammer",
+                "thumbnails": [],
+            },
+            {
+                "title": "Popular Gym Hits",
+                "browseId": "VLPL_high_views",
+                "author": "curator",
+                "thumbnails": [],
+            },
+        ]
+        details = {
+            "PL_low_views": {"views": 17, "trackCount": 40},
+            "PL_tiny_spam": {"views": 5000, "trackCount": 6},
+            "PL_high_views": {"views": 887, "trackCount": 35},
+        }
+        client.get_playlist.side_effect = lambda pid, limit=1: details[pid]
+
+        found = YouTubeMusicEditorial(client).search_playlists(
+            "gym", 5, CataloguePlaylistScope.community
+        )
+
+        self.assertEqual(
+            [(p.source.external_id, p.title, p.item_count) for p in found.results],
+            [
+                ("PL_high_views", "Popular Gym Hits", 35),
+                ("PL_low_views", "Low Views Mix", 40),
+            ],
+        )
 
     def test_search_translates_provider_failures(self) -> None:
         for failure in [

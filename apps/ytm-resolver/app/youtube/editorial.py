@@ -7,6 +7,7 @@ capped at the contract's bound.
 """
 
 from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, TypeVar
 
 from requests.exceptions import RequestException
@@ -57,6 +58,11 @@ MAX_CHART_ARTISTS = 100
 MAX_MOOD_SECTIONS = 50
 MAX_MOOD_CATEGORIES = 200
 MAX_PLAYLISTS = 100
+
+_MIN_COMMUNITY_TRACKS = 10
+_COMMUNITY_ENRICH_CAP = 8
+_COMMUNITY_FETCH_CAP = 12
+_COMMUNITY_ENRICH_WORKERS = 4
 
 SEARCH_FILTERS: Mapping[CataloguePlaylistScope, str] = {
     CataloguePlaylistScope.featured: "featured_playlists",
@@ -120,13 +126,72 @@ class YouTubeMusicEditorial:
     def search_playlists(
         self, query: str, limit: int, scope: CataloguePlaylistScope
     ) -> CataloguePlaylistsResponse:
+        if scope != CataloguePlaylistScope.community:
+            results = _call(
+                lambda: self._client.search(
+                    query, filter=SEARCH_FILTERS[scope], limit=limit
+                )
+            )
+            return CataloguePlaylistsResponse(
+                results=_collect(results, normalize_playlist, limit)
+            )
+
+        fetch_limit = min(max(limit * 2, limit), _COMMUNITY_FETCH_CAP)
         results = _call(
             lambda: self._client.search(
-                query, filter=SEARCH_FILTERS[scope], limit=limit
+                query, filter=SEARCH_FILTERS[scope], limit=fetch_limit
             )
         )
+        candidates = _collect(results, normalize_playlist, fetch_limit)
+        if not candidates or limit <= 0:
+            return CataloguePlaylistsResponse(results=[])
+
+        def enrich_one(
+            candidate: CataloguePlaylistCandidate,
+        ) -> tuple[CataloguePlaylistCandidate, int | None, int | None]:
+            try:
+                detail = self._client.get_playlist(
+                    candidate.source.external_id, limit=1
+                )
+            except Exception:
+                return candidate, None, candidate.item_count
+            if not isinstance(detail, Mapping):
+                return candidate, None, candidate.item_count
+            views = _parse_int(detail.get("views"))
+            track_count = _parse_int(detail.get("trackCount"))
+            if track_count is not None:
+                candidate = candidate.model_copy(update={"item_count": track_count})
+            return candidate, views, track_count if track_count is not None else candidate.item_count
+
+        to_enrich = candidates[:_COMMUNITY_ENRICH_CAP]
+        with ThreadPoolExecutor(max_workers=_COMMUNITY_ENRICH_WORKERS) as pool:
+            enriched_head = list(pool.map(enrich_one, to_enrich))
+
+        enriched: list[tuple[CataloguePlaylistCandidate, int | None, int | None, int]] = [
+            (cand, views, track_count, idx)
+            for idx, (cand, views, track_count) in enumerate(enriched_head)
+        ]
+        for idx, cand in enumerate(
+            candidates[_COMMUNITY_ENRICH_CAP:], start=len(enriched_head)
+        ):
+            enriched.append((cand, None, cand.item_count, idx))
+
+        non_spam = [
+            entry
+            for entry in enriched
+            if entry[2] is None or entry[2] >= _MIN_COMMUNITY_TRACKS
+        ]
+        ranked = non_spam if non_spam else enriched
+        ranked.sort(
+            key=lambda entry: (
+                entry[1] if entry[1] is not None else -1,
+                entry[2] if entry[2] is not None else -1,
+                -entry[3],
+            ),
+            reverse=True,
+        )
         return CataloguePlaylistsResponse(
-            results=_collect(results, normalize_playlist, limit)
+            results=[entry[0] for entry in ranked[:limit]]
         )
 
     def fetch_playlist(
@@ -392,6 +457,17 @@ def parse_item_count(value: Any) -> int | None:
         digits = value.split(" ")[0].replace(",", "")
         return int(digits) if digits.isdigit() else None
     return parse_count(value)
+
+
+def _parse_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 0 else None
+    if isinstance(value, str):
+        digits = value.strip().replace(",", "")
+        return int(digits) if digits.isdigit() else None
+    return None
 
 
 def _text(value: Any, max_length: int) -> str | None:

@@ -407,6 +407,11 @@ async fn provision_personalized_for_profile(
         }
     };
 
+    let daily_mix_count = provisions
+        .iter()
+        .filter(|p| p.kind == ManagedPlaylistKind::DailyMix)
+        .count();
+
     for provision in provisions {
         if let Err(error) = playlists.provision(&provision).await {
             tracing::warn!(
@@ -416,6 +421,18 @@ async fn provision_personalized_for_profile(
                 "failed to provision personalized playlist"
             );
         }
+    }
+
+    if let Err(error) = playlists
+        .disable_excess_daily_mixes(profile.user_id, daily_mix_count)
+        .await
+    {
+        tracing::warn!(
+            %error,
+            user_id = %profile.user_id,
+            daily_mix_count,
+            "failed to disable excess daily mix playlists"
+        );
     }
 }
 

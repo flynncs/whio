@@ -242,6 +242,9 @@ pub async fn run() -> Result<(), CliError> {
             playlists_cli::provision_starter(&crate::app::playlists::service(database.pool()))
                 .await?
         }
+        Operation::PlaylistsSyncPersonalized { user } => {
+            playlists_cli::sync_personalized(&database.pool(), &user).await?
+        }
         Operation::RefreshPlaylists { target } => {
             let mut vars: crate::platform::config::Vars = dotenv.into_iter().collect();
             vars.extend(env::vars());
@@ -358,6 +361,9 @@ enum Operation {
         apply: bool,
     },
     ProvisionStarter,
+    PlaylistsSyncPersonalized {
+        user: String,
+    },
     RefreshPlaylists {
         target: playlists_cli::RefreshTarget,
     },
@@ -432,10 +438,17 @@ fn parse_taste(args: &mut impl Iterator<Item = String>) -> Result<Operation, Cli
 fn parse_playlists(args: &mut impl Iterator<Item = String>) -> Result<Operation, CliError> {
     let subcommand = required_arg(
         args,
-        "playlists requires provision-starter, refresh, runs, generate, fork, discover, subscribe or unsubscribe",
+        "playlists requires provision-starter, sync-personalized, refresh, runs, generate, fork, discover, subscribe or unsubscribe",
     )?;
     let operation = match subcommand.as_str() {
         "provision-starter" => Operation::ProvisionStarter,
+        "sync-personalized" => {
+            let user = required_arg(
+                args,
+                "playlists sync-personalized requires a user (id or username)",
+            )?;
+            Operation::PlaylistsSyncPersonalized { user }
+        }
         "refresh" => {
             let raw = required_arg(args, "playlists refresh requires a playlist id or `all`")?;
             let target = playlists_cli::RefreshTarget::parse(&raw)
@@ -531,7 +544,7 @@ fn parse_playlists(args: &mut impl Iterator<Item = String>) -> Result<Operation,
         }
         other => {
             return Err(CliError::Usage(format!(
-                "unknown playlists command `{other}` (try provision-starter, refresh, runs, generate, fork, discover, subscribe or unsubscribe)"
+                "unknown playlists command `{other}` (try provision-starter, sync-personalized, refresh, runs, generate, fork, discover, subscribe or unsubscribe)"
             )));
         }
     };
@@ -640,6 +653,7 @@ fn print_help() {
          \\twhio-cli [--database-url <url>] retention [--evict]\n\
          \\twhio-cli [--database-url <url>] prune-provider-duplicates [--apply]\n\
          \\twhio-cli [--database-url <url>] playlists provision-starter\n\
+         \\twhio-cli [--database-url <url>] playlists sync-personalized <user>\n\
          \\twhio-cli [--database-url <url>] playlists refresh <playlist-id|all>\n\
          \twhio-cli [--database-url <url>] playlists runs <playlist-id> [limit]\n\
          \twhio-cli [--database-url <url>] playlists generate <user> <prompt> [--name <name>] [--cadence <seconds>]\n\

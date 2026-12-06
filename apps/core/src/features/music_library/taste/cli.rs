@@ -5,8 +5,12 @@ use std::{path::Path, sync::Arc};
 use sqlx::PgPool;
 
 use crate::{
-    features::music_library::playlists::templates::all_personalized_provisions_for_user,
-    integrations::llm::client::LlmChatClient, platform::clock::Clock,
+    features::{
+        managed_playlists::ManagedPlaylistKind,
+        music_library::playlists::templates::all_personalized_provisions_for_user,
+    },
+    integrations::llm::client::LlmChatClient,
+    platform::clock::Clock,
 };
 
 use super::{TasteError, TasteProfileService};
@@ -32,6 +36,10 @@ pub async fn recompute(
     match all_personalized_provisions_for_user(profile.user_id, Some(&profile), profile.computed_at)
     {
         Ok(items) => {
+            let daily_mix_count = items
+                .iter()
+                .filter(|item| item.kind == ManagedPlaylistKind::DailyMix)
+                .count();
             for item in items {
                 match playlists.provision(&item).await {
                     Ok(_) => provisioned += 1,
@@ -41,6 +49,16 @@ pub async fn recompute(
                         "failed to provision personalized playlist"
                     ),
                 }
+            }
+            if let Err(error) = playlists
+                .disable_excess_daily_mixes(profile.user_id, daily_mix_count)
+                .await
+            {
+                tracing::warn!(
+                    %error,
+                    user_id = %profile.user_id,
+                    "failed to disable excess daily mix playlists"
+                );
             }
         }
         Err(error) => {

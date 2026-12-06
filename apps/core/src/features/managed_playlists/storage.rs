@@ -108,6 +108,30 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         if let Some(existing_id) =
             find_by_template(&mut transaction, spec.owner_id, spec.template_key.as_str()).await?
         {
+            if spec.kind == ManagedPlaylistKind::DailyMix {
+                sqlx::query(
+                    "UPDATE playlists \
+                     SET comment = COALESCE($2, comment), updated_at = CURRENT_TIMESTAMP \
+                     WHERE id = $1",
+                )
+                .bind(existing_id)
+                .bind(&spec.comment)
+                .execute(&mut *transaction)
+                .await
+                .map_err(store_error)?;
+
+                sqlx::query(
+                    "UPDATE managed_playlists \
+                     SET tags = $2, source_spec = $3, enabled = TRUE \
+                     WHERE playlist_id = $1",
+                )
+                .bind(existing_id)
+                .bind(spec.tags.as_slice())
+                .bind(&spec.source_spec)
+                .execute(&mut *transaction)
+                .await
+                .map_err(store_error)?;
+            }
             let row = fetch_one_conn(&mut transaction, &existing_id).await?;
             transaction.commit().await.map_err(store_error)?;
             return decode_managed_playlist(row);
@@ -168,6 +192,29 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         .map_err(store_error)?;
         let row = fetch_one_pool(&self.pool, &existing_id).await?;
         decode_managed_playlist(row)
+    }
+
+    async fn disable_excess_daily_mixes(
+        &self,
+        owner_id: Uuid,
+        keep_count: usize,
+    ) -> Result<u64, ManagedPlaylistStoreError> {
+        let keep_keys: Vec<String> = (1..=keep_count).map(|i| format!("daily_mix_{i}")).collect();
+        let result = sqlx::query(
+            "UPDATE managed_playlists \
+             SET enabled = FALSE \
+             WHERE owner_id = $1 \
+               AND kind = 'daily_mix' \
+               AND enabled = TRUE \
+               AND NOT (template_key = ANY($2))",
+        )
+        .bind(owner_id)
+        .bind(&keep_keys)
+        .execute(&self.pool)
+        .await
+        .map_err(store_error)?;
+
+        Ok(result.rows_affected())
     }
 
     async fn find(

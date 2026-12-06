@@ -19,6 +19,7 @@ use crate::{
                 DiscoverFilter, GeneratePromptInput, ManagedControlError,
                 ManagedPlaylistControlService,
             },
+            templates::all_personalized_provisions_for_user,
         },
         taste::{TasteError, TasteProfileService},
     },
@@ -26,8 +27,8 @@ use crate::{
 };
 
 use super::{
-    EditorialRefresher, ManagedPlaylistError, ManagedPlaylistService, RefreshError, RefreshOutcome,
-    refresh::is_editorial,
+    EditorialRefresher, ManagedPlaylistError, ManagedPlaylistKind, ManagedPlaylistService,
+    ManagedPlaylistValidationError, RefreshError, RefreshOutcome, refresh::is_editorial,
 };
 
 /// Runs shown by `playlists runs` when no count is given.
@@ -129,8 +130,39 @@ pub enum PlaylistControlCliError {
     #[error(transparent)]
     Playlist(#[from] PlaylistError),
 
+    #[error(transparent)]
+    Managed(#[from] ManagedPlaylistError),
+
+    #[error(transparent)]
+    ManagedValidation(#[from] ManagedPlaylistValidationError),
+
     #[error("playlist `{0}` was not found")]
     NotFound(String),
+}
+
+pub async fn sync_personalized(pool: &PgPool, user: &str) -> Result<(), PlaylistControlCliError> {
+    let taste = TasteProfileService::from_pool(pool.clone(), Clock::system());
+    let user_id = taste.resolve_user_id(user).await?;
+    let profile = taste.get_profile(user_id).await?;
+    let playlists = crate::app::playlists::service(pool.clone());
+
+    let provisions = all_personalized_provisions_for_user(user_id, profile.as_ref(), Utc::now())?;
+    let daily_mix_count = provisions
+        .iter()
+        .filter(|item| item.kind == ManagedPlaylistKind::DailyMix)
+        .count();
+
+    let mut synced = 0_usize;
+    for item in &provisions {
+        playlists.provision(item).await?;
+        synced += 1;
+    }
+    let disabled_excess = playlists
+        .disable_excess_daily_mixes(user_id, daily_mix_count)
+        .await?;
+
+    println!("synced={synced}\tdisabled_excess={disabled_excess}");
+    Ok(())
 }
 
 pub async fn discover(

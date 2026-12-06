@@ -207,6 +207,7 @@ async fn song_page(
 ) -> (Vec<Song>, u32) {
     song_list(
         &CompletionService::disabled(Arc::clone(library), Arc::clone(&auth.search)),
+        None,
         &auth.service,
         &auth.token,
         request.clone(),
@@ -224,6 +225,7 @@ async fn auth_gates_the_song_list_and_detail(pool: sqlx::PgPool) {
 
     let result = song_list(
         &CompletionService::disabled(Arc::clone(&library), Arc::clone(&auth.search)),
+        None,
         &auth.service,
         "forged",
         query(None, None, None),
@@ -246,6 +248,7 @@ async fn auth_gates_the_song_list_and_detail(pool: sqlx::PgPool) {
     let dead = session::mint(UserId::from_uuid(Uuid::now_v7()), Uuid::now_v7(), &key());
     let result = song_list(
         &CompletionService::disabled(Arc::clone(&library), Arc::clone(&auth.search)),
+        None,
         &auth.service,
         &dead,
         query(Some("song"), None, None),

@@ -30,6 +30,15 @@ pub trait ManagedPlaylistStore: Send + Sync {
         spec: &ManagedPlaylistProvision,
     ) -> Result<ManagedPlaylist, ManagedPlaylistStoreError>;
 
+    async fn disable_excess_daily_mixes(
+        &self,
+        owner_id: Uuid,
+        keep_count: usize,
+    ) -> Result<u64, ManagedPlaylistStoreError> {
+        let _ = (owner_id, keep_count);
+        Ok(0)
+    }
+
     async fn find(
         &self,
         playlist_id: &PlaylistId,

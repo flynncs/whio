@@ -45,6 +45,7 @@ pub(crate) async fn song_list(
 
     match service::song_list(
         state.completion(),
+        Some(state.playlists()),
         state.credential(),
         &token.0,
         request,
@@ -700,6 +701,17 @@ fn playlist_metadata(
             public: body.public,
         },
     ))
+}
+
+pub(crate) async fn radio_list(
+    State(state): State<NavidromeState>,
+    Extension(context): Extension<RequestContext>,
+    token: NdToken,
+) -> Response {
+    match service::authorize_token(state.credential(), &token.0).await {
+        Ok(()) => list_response::<serde_json::Value>(&[], 0),
+        Err(error) => song_error(error, &context),
+    }
 }
 
 pub(crate) async fn playlist_list(

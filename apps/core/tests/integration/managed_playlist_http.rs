@@ -22,6 +22,10 @@ use whio_core::{
     app::AppState,
     facades::PlaylistNaming,
     features::identity::secrets::CredentialKey,
+    features::managed_playlists::{
+        ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService,
+        ManagedPlaylistStore, PostgresManagedPlaylistStore,
+    },
     features::music_library::{
         catalogue::{LibraryService, SearchService},
         domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
@@ -378,4 +382,157 @@ async fn every_mutating_route_refuses_a_readonly_curated_playlist(pool: PgPool) 
     let detail = &body["subsonic-response"]["playlist"];
     assert_eq!(detail["name"], json!("Gym Music"), "nothing changed");
     assert_eq!(detail["songCount"], json!(1), "nothing changed");
+}
+
+#[sqlx::test]
+async fn navidrome_radio_requires_auth_and_returns_empty_list(pool: PgPool) {
+    let fixture = fixture(pool, PlaylistNaming::Flat).await;
+
+    let unauth = fixture
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/compat/navidrome/api/radio")
+                .header("x-request-id", support::TEST_REQUEST_ID)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+    let authed = send(&fixture, "GET", "/compat/navidrome/api/radio", None).await;
+    assert_eq!(authed.status(), StatusCode::OK);
+    assert_eq!(authed.headers()["x-total-count"], "0");
+    assert_eq!(body_of(authed).await, json!([]));
+}
+
+#[sqlx::test]
+async fn disabled_managed_playlist_is_hidden_from_clients_and_search(pool: PgPool) {
+    let fixture = fixture(pool, PlaylistNaming::Flat).await;
+    let visible = create(&fixture, "Daily Mix 1", None).await;
+    curate(&fixture, &visible, "Made for You", &["daily-mix"]).await;
+    let orphan = create(&fixture, "Daily Mix 6", None).await;
+    curate(&fixture, &orphan, "Made for You", &["daily-mix"]).await;
+
+    sqlx::query("UPDATE managed_playlists SET enabled = FALSE WHERE playlist_id = $1")
+        .bind(orphan.parse::<Uuid>().unwrap())
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+
+    let list_resp = send(&fixture, "GET", API, None).await;
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    assert_eq!(names(&body_of(list_resp).await), vec!["Daily Mix 1"]);
+
+    let search_resp = send(&fixture, "GET", &format!("{API}?q=daily"), None).await;
+    assert_eq!(search_resp.status(), StatusCode::OK);
+    assert_eq!(names(&body_of(search_resp).await), vec!["Daily Mix 1"]);
+
+    let sub_resp = body_of(subsonic(&fixture, "getPlaylists", "").await).await;
+    let sub_list = sub_resp["subsonic-response"]["playlists"]["playlist"]
+        .as_array()
+        .unwrap();
+    assert_eq!(names(&json!(sub_list)), vec!["Daily Mix 1"]);
+}
+
+#[sqlx::test]
+async fn navidrome_song_search_boosts_tracks_from_matching_managed_playlist(pool: PgPool) {
+    let fixture = fixture(pool, PlaylistNaming::Flat).await;
+    let gym = create(&fixture, "Gym Music", None).await;
+    let push_it = track(&fixture, "Push It").await;
+    let _literal = track(&fixture, "Best Gym Music Mix").await;
+
+    let add = send(
+        &fixture,
+        "POST",
+        &format!("{API}/{gym}/tracks"),
+        Some(json!({"ids": [push_it.to_string()]})),
+    )
+    .await;
+    assert_eq!(add.status(), StatusCode::OK);
+    curate(&fixture, &gym, "Moods", &["gym", "workout"]).await;
+
+    let response = send(
+        &fixture,
+        "GET",
+        "/compat/navidrome/api/song?_start=0&_end=20&title=gym%20music",
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-total-count"], "2");
+    let songs = body_of(response).await;
+    let titles: Vec<&str> = songs
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, vec!["Push It", "Best Gym Music Mix"]);
+}
+
+#[sqlx::test]
+async fn daily_mix_reprovision_syncs_metadata_and_hides_excess_mixes(pool: PgPool) {
+    let fixture = fixture(pool.clone(), PlaylistNaming::Flat).await;
+    let store: Arc<dyn ManagedPlaylistStore> = Arc::new(PostgresManagedPlaylistStore::new(pool));
+    let service = ManagedPlaylistService::new(store, whio_core::platform::clock::Clock::system());
+    let now = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+
+    let make_mix = |idx: usize, comment: &str, tags: &[&str], cluster: &str| {
+        ManagedPlaylistProvision::new(
+            fixture.owner_id,
+            &format!("Daily Mix {idx}"),
+            Some(comment),
+            false,
+            &format!("daily_mix_{idx}"),
+            ManagedPlaylistKind::DailyMix,
+            Some("Made for You"),
+            &tags.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>(),
+            json!({ "cluster_id": cluster }),
+            86_400,
+            now,
+            true,
+        )
+        .unwrap()
+    };
+
+    let mix1 = service
+        .provision(&make_mix(1, "Old 1", &["old"], "c1"))
+        .await
+        .unwrap();
+    let mix2 = service
+        .provision(&make_mix(2, "Old 2", &["old"], "c2"))
+        .await
+        .unwrap();
+
+    let pruned = service
+        .disable_excess_daily_mixes(fixture.owner_id, 1)
+        .await
+        .unwrap();
+    assert_eq!(pruned, 1);
+
+    let updated1 = service
+        .provision(&make_mix(1, "Fresh Pop: Artist A", &["pop"], "c1_v2"))
+        .await
+        .unwrap();
+    assert_eq!(updated1.playlist_id, mix1.playlist_id);
+    assert_eq!(updated1.comment.as_deref(), Some("Fresh Pop: Artist A"));
+    assert_eq!(updated1.tags.as_slice(), &["pop".to_owned()]);
+    assert_eq!(updated1.source_spec, json!({ "cluster_id": "c1_v2" }));
+    assert!(
+        !service
+            .find(&mix2.playlist_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .enabled
+    );
+
+    let list_resp = send(&fixture, "GET", API, None).await;
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let body = body_of(list_resp).await;
+    assert_eq!(names(&body), vec!["Daily Mix 1"]);
+    assert_eq!(body[0]["comment"], json!("Fresh Pop: Artist A"));
 }

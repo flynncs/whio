@@ -50,6 +50,17 @@ impl ManagedPlaylistService {
         Ok(self.store.provision(spec).await?)
     }
 
+    pub async fn disable_excess_daily_mixes(
+        &self,
+        owner_id: Uuid,
+        keep_count: usize,
+    ) -> Result<u64, ManagedPlaylistError> {
+        Ok(self
+            .store
+            .disable_excess_daily_mixes(owner_id, keep_count)
+            .await?)
+    }
+
     /// Every starter playlist, owned by the system curator. Idempotent: a
     /// template provisioned before is returned as it is.
     pub async fn provision_starter(&self) -> Result<Vec<ManagedPlaylist>, ManagedPlaylistError> {

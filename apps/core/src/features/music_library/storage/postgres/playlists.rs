@@ -443,7 +443,9 @@ impl PlaylistStore for PgStore {
     async fn list_playlists(&self, principal: Uuid) -> Result<Vec<Playlist>, TrackRepositoryError> {
         let rows = sqlx::query_as::<_, PlaylistRow>(&format!(
             "SELECT {PLAYLIST_COLUMNS} {PLAYLIST_SOURCE} \
-             WHERE p.user_id = $1 OR p.public ORDER BY lower(p.name), p.id"
+             WHERE (p.user_id = $1 OR p.public) \
+               AND COALESCE(m.enabled, TRUE) \
+             ORDER BY lower(p.name), p.id"
         ))
         .bind(principal)
         .fetch_all(&self.pool)
@@ -461,6 +463,7 @@ impl PlaylistStore for PgStore {
         let rows = sqlx::query_as::<_, PlaylistRow>(&format!(
             "SELECT {PLAYLIST_COLUMNS} {PLAYLIST_SOURCE} \
              WHERE (p.user_id = $1 OR p.public) \
+               AND COALESCE(m.enabled, TRUE) \
                AND (lower(p.name) LIKE $2 ESCAPE '\\' \
                     OR lower(COALESCE(p.comment, '')) LIKE $2 ESCAPE '\\' \
                     OR COALESCE(m.tags @> ARRAY[$3]::TEXT[], FALSE)) \

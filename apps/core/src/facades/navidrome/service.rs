@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use thiserror::Error;
 use uuid::Uuid;
@@ -180,6 +183,7 @@ pub(crate) struct SongListRequest {
 
 pub(crate) async fn song_list(
     completion: &CompletionService,
+    playlists: Option<&PlaylistService>,
     credential: &CredentialService,
     token: &str,
     request: SongListRequest,
@@ -199,15 +203,122 @@ pub(crate) async fn song_list(
         .await
         .map_err(SongError::Catalogue)?
         .ok_or(SongError::NotFound)?;
-    let (views, total) = page.into_parts();
+    let (views, mut total) = page.into_parts();
+
+    let boosted = boosted_playlist_views(
+        playlists,
+        user,
+        &request.filter,
+        request.offset,
+        request.limit,
+    )
+    .await;
+
+    let merged: Vec<TrackView> = if boosted.is_empty() {
+        views
+    } else {
+        let existing: HashSet<TrackId> = views.iter().map(|v| v.track().id().clone()).collect();
+        let added = boosted
+            .iter()
+            .filter(|v| !existing.contains(v.track().id()))
+            .count();
+        let added_u32 = u32::try_from(added).unwrap_or(u32::MAX);
+        total = total.saturating_add(added_u32);
+
+        let cap = usize::try_from(request.limit.get()).unwrap_or(usize::MAX);
+        let mut out = Vec::with_capacity(cap.min(boosted.len() + views.len()));
+        let mut seen = HashSet::new();
+        for view in boosted.into_iter().chain(views) {
+            if out.len() >= cap {
+                break;
+            }
+            if seen.insert(view.track().id().clone()) {
+                out.push(view);
+            }
+        }
+        out
+    };
 
     Ok((
-        views
+        merged
             .iter()
             .map(|view| song_from_view(view, tags))
             .collect(),
         total,
     ))
+}
+
+async fn boosted_playlist_views(
+    playlists: Option<&PlaylistService>,
+    user_id: Uuid,
+    filter: &TrackListFilter,
+    offset: u32,
+    limit: PageLimit,
+) -> Vec<TrackView> {
+    let Some(svc) = playlists else {
+        return Vec::new();
+    };
+    if offset > 0 || limit.get() == 0 {
+        return Vec::new();
+    }
+    let Some(title) = filter.title() else {
+        return Vec::new();
+    };
+    if filter.album_id().is_some()
+        || filter.album_artist_id().is_some()
+        || filter.artists_id().is_some()
+        || filter.genre().is_some()
+        || filter.year().is_some()
+        || filter.starred().is_some()
+        || filter.has_rating().is_some()
+        || filter.missing().is_some()
+        || filter.compilation().is_some()
+        || filter.recently_played().is_some()
+        || filter.role().is_some()
+    {
+        return Vec::new();
+    }
+    let Ok(pl_search) = PlaylistSearch::new(title.query()) else {
+        return Vec::new();
+    };
+    let Ok(mut matched) = svc
+        .search_ordered(
+            user_id,
+            Some(&pl_search),
+            PlaylistOrder::Name,
+            SortDirection::Ascending,
+        )
+        .await
+    else {
+        return Vec::new();
+    };
+    if matched.is_empty() {
+        return Vec::new();
+    }
+
+    matched.sort_by_key(|pl| !pl.is_readonly());
+
+    let boost_cap = usize::try_from(limit.get()).unwrap_or(usize::MAX).min(10);
+    let mut views = Vec::new();
+    let mut seen = HashSet::new();
+    for pl in matched.into_iter().take(2) {
+        if views.len() >= boost_cap {
+            break;
+        }
+        let Ok(Some(detail)) = svc.detail(user_id, pl.id()).await else {
+            continue;
+        };
+        for entry in detail.entries {
+            if views.len() >= boost_cap {
+                break;
+            }
+            let view = entry.track();
+            if seen.insert(view.track().id().clone()) {
+                views.push(view.clone());
+            }
+        }
+    }
+    views
 }
 
 pub(crate) async fn song_detail(
@@ -892,6 +1003,13 @@ pub(crate) fn queue_from(snapshot: &RestoreQueueSnapshot, items: Vec<Song>) -> Q
 
 fn track_id(raw: &str) -> Result<TrackId, SongError> {
     raw.parse().map_err(|_| SongError::NotFound)
+}
+
+pub(crate) async fn authorize_token(
+    credential: &CredentialService,
+    token: &str,
+) -> Result<(), SongError> {
+    authorize(credential, token).await.map(|_| ())
 }
 
 async fn authorize(credential: &CredentialService, token: &str) -> Result<Uuid, SongError> {
