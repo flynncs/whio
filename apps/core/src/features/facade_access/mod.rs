@@ -27,6 +27,7 @@ pub mod test_support {
     ) -> crate::app::Access {
         crate::app::Access {
             directory: Arc::new(crate::features::identity::directory(pool.clone())),
+            native: Arc::new(crate::features::native_auth::service(pool.clone())),
             facades: Arc::new(super::credentials(pool, key, throttle)),
         }
     }

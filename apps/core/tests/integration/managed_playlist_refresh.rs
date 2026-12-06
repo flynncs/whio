@@ -251,7 +251,14 @@ async fn a_music_video_upgrades_in_place_and_failures_keep_the_tracks(pool: PgPo
         .unwrap()
         .unwrap();
     assert_eq!(refreshed.playlist_id, playlist.playlist_id);
-    assert!(refreshed.next_refresh_at > Utc::now() + chrono::TimeDelta::hours(23));
+    // daily cadence: the next refresh is the coming 00:00Z, not now + 24h
+    assert!(refreshed.next_refresh_at > Utc::now());
+    assert!(refreshed.next_refresh_at <= Utc::now() + chrono::TimeDelta::hours(24));
+    assert_eq!(
+        refreshed.next_refresh_at.time(),
+        chrono::NaiveTime::MIN,
+        "aligned to midnight UTC"
+    );
     assert_eq!(
         refreshed
             .artwork_source_url

@@ -173,6 +173,9 @@ fn credential_service() -> crate::app::Access {
 
     crate::app::Access {
         directory: Arc::new(UserDirectory::new(Arc::new(UnavailableCredentials))),
+        native: Arc::new(crate::features::native_auth::test_support::memory_service(
+            Arc::new(crate::features::native_auth::test_support::MemoryNativeAuthStore::default()),
+        )),
         facades: Arc::new(
             crate::features::facade_access::FacadeCredentialService::new(
                 Arc::new(UnavailableCredentials),

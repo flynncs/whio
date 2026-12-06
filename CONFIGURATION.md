@@ -32,7 +32,8 @@ Subsonic client at `http://localhost:3000`, or the Navidrome account in a
 Navidrome client at `http://localhost:3000/compat/navidrome`. the CLI also
 supports `list-facade-accounts <user>`, `add-facade-password <account-id>`
 to rotate a password, `revoke <account-or-credential-id>`, and
-`assign-admin <username>`. admin rights apply to native sessions only.
+`assign-admin <username>`. admin rights apply to native sign-in only (see
+[native sign-in](#native-sign-in-oidc)).
 
 upgrading from an earlier release turns every existing app password into a
 Subsonic and a Navidrome account named after its user, with the same password,
@@ -127,6 +128,39 @@ negotiate via `getTranscodeDecision` / `getTranscodeStream` (`transcoding` +
 `transcodeOffset`), and iOS clients receive on-demand fMP4 HLS segments (`aac`
 and lossless `alac`) via both `getTranscodeStream` and native
 `/playback/tracks/{track_id}/hls/...`.
+
+## native sign-in (OIDC)
+
+the web UI and the native `/api` routes sign in through an OpenID Connect
+provider (Pocket ID in the homelab). client apps keep using facade accounts;
+an OIDC session never opens a facade and a facade password never opens a
+session.
+
+| variable | default | notes |
+| --- | --- | --- |
+| `WHIO_OIDC_ISSUER_URL` | unset | provider issuer, exactly as it appears in its tokens; setting it enables sign-in |
+| `WHIO_OIDC_CLIENT_ID` | required with issuer | |
+| `WHIO_OIDC_CLIENT_SECRET` / `WHIO_OIDC_CLIENT_SECRET_FILE` | required with issuer | value or a file holding it |
+| `WHIO_PUBLIC_URL` | required with issuer | where users reach whio; register `<public url>/auth/callback` as the client's redirect URI. an `https` URL marks cookies `Secure` |
+
+nothing creates whio users automatically. link a provider account to an
+existing user:
+
+```sh
+docker compose exec core whio-cli link-identity listener https://auth.example.com <subject>
+```
+
+an unlinked account that signs in sees the exact command, subject included.
+`list-identities <user>`, `unlink-identity <issuer> <subject>` and
+`end-sessions <user>` manage links and sessions.
+
+routes: `GET /auth/login?return_to=/path`, `GET /auth/callback`,
+`POST /auth/logout`, and `GET /api/v1/me` for the signed-in user. sessions live
+server-side (`web_sessions`, only a SHA-256 digest of the token is stored) in an
+`HttpOnly`, `SameSite=Lax` cookie; they end after 30 days unused or 90 days
+after sign-in. cookie-authenticated writes from another origin are refused.
+until the native clients move over, `/api` also still accepts Subsonic facade
+credentials in the query.
 
 ## worker
 

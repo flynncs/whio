@@ -38,6 +38,8 @@ mod managed_playlist_refresh;
 #[cfg(feature = "postgres-integration")]
 mod native_artist_info_http;
 #[cfg(feature = "postgres-integration")]
+mod native_auth_http;
+#[cfg(feature = "postgres-integration")]
 mod native_destinations_http;
 #[cfg(feature = "postgres-integration")]
 mod native_history_http;
