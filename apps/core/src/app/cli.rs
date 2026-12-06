@@ -10,6 +10,7 @@ use crate::{
     features::music_library::{
         api::cli as music_cli, maintenance::MaintenanceError, taste as taste_cli,
     },
+    features::native_auth::cli as native_auth_cli,
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -38,6 +39,9 @@ pub enum CliError {
 
     #[error(transparent)]
     FacadeProvisioning(#[from] FacadeProvisioningError),
+
+    #[error(transparent)]
+    NativeAuth(#[from] crate::features::native_auth::NativeAuthStoreError),
 
     #[error("id is not a valid UUID")]
     InvalidCredentialId,
@@ -172,6 +176,34 @@ pub async fn run() -> Result<(), CliError> {
             let id = raw_id.parse().map_err(|_| CliError::InvalidCredentialId)?;
             Operation::Revoke { id }
         }
+        "link-identity" => {
+            let username = required_arg(&mut args, "link-identity requires a username")?;
+            let issuer = required_arg(&mut args, "link-identity requires the provider's issuer")?;
+            let subject = required_arg(&mut args, "link-identity requires the identity's subject")?;
+            ensure_no_extra_args(&mut args)?;
+            Operation::LinkIdentity {
+                username,
+                issuer,
+                subject,
+            }
+        }
+        "unlink-identity" => {
+            let issuer = required_arg(&mut args, "unlink-identity requires the provider's issuer")?;
+            let subject =
+                required_arg(&mut args, "unlink-identity requires the identity's subject")?;
+            ensure_no_extra_args(&mut args)?;
+            Operation::UnlinkIdentity { issuer, subject }
+        }
+        "list-identities" => {
+            let username = required_arg(&mut args, "list-identities requires a username")?;
+            ensure_no_extra_args(&mut args)?;
+            Operation::ListIdentities { username }
+        }
+        "end-sessions" => {
+            let username = required_arg(&mut args, "end-sessions requires a username")?;
+            ensure_no_extra_args(&mut args)?;
+            Operation::EndSessions { username }
+        }
         "assign-admin" => {
             let username = required_arg(&mut args, "assign-admin requires a username")?;
             ensure_no_extra_args(&mut args)?;
@@ -274,6 +306,46 @@ pub async fn run() -> Result<(), CliError> {
                     "active facade account or credential {id} was not found"
                 )));
             }
+        }
+        Operation::LinkIdentity {
+            username,
+            issuer,
+            subject,
+        } => {
+            native_auth_cli::link_identity(
+                &crate::features::native_auth::service(database.pool()),
+                &username,
+                &issuer,
+                &subject,
+            )
+            .await?;
+        }
+        Operation::UnlinkIdentity { issuer, subject } => {
+            if !native_auth_cli::unlink_identity(
+                &crate::features::native_auth::service(database.pool()),
+                &issuer,
+                &subject,
+            )
+            .await?
+            {
+                return Err(CliError::Usage(format!(
+                    "no linked identity {subject} at {issuer}"
+                )));
+            }
+        }
+        Operation::ListIdentities { username } => {
+            native_auth_cli::list_identities(
+                &crate::features::native_auth::service(database.pool()),
+                &username,
+            )
+            .await?;
+        }
+        Operation::EndSessions { username } => {
+            native_auth_cli::end_sessions(
+                &crate::features::native_auth::service(database.pool()),
+                &username,
+            )
+            .await?;
         }
         Operation::AssignAdmin { username } => {
             identity_cli::assign_admin(
@@ -431,6 +503,21 @@ enum Operation {
         id: Uuid,
     },
     AssignAdmin {
+        username: String,
+    },
+    LinkIdentity {
+        username: String,
+        issuer: String,
+        subject: String,
+    },
+    UnlinkIdentity {
+        issuer: String,
+        subject: String,
+    },
+    ListIdentities {
+        username: String,
+    },
+    EndSessions {
         username: String,
     },
     Duplicates {
@@ -733,6 +820,10 @@ fn print_help() {
          \\twhio-cli [--database-url <url>] list-facade-accounts <username>\n\
          \\twhio-cli [--database-url <url>] revoke <account-or-credential-id>\n\
          \\twhio-cli [--database-url <url>] assign-admin <username>\n\
+         \\twhio-cli [--database-url <url>] link-identity <username> <issuer> <subject>\n\
+         \\twhio-cli [--database-url <url>] unlink-identity <issuer> <subject>\n\
+         \\twhio-cli [--database-url <url>] list-identities <username>\n\
+         \\twhio-cli [--database-url <url>] end-sessions <username>\n\
          \\twhio-cli [--database-url <url>] duplicates [limit]\n\
          \\twhio-cli [--database-url <url>] retention [--evict]\n\
          \\twhio-cli [--database-url <url>] prune-provider-duplicates [--apply]\n\

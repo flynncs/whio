@@ -4,6 +4,7 @@ pub(crate) mod document_http;
 pub mod listenbrainz;
 pub mod llm;
 pub mod musicbrainz;
+pub mod oidc;
 pub mod slskd;
 pub mod ytm;
 

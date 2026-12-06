@@ -109,6 +109,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
 
     let access = crate::app::Access {
         directory: Arc::new(identity::directory(database.pool())),
+        native: Arc::new(crate::features::native_auth::service(database.pool())),
         facades: Arc::new(crate::features::facade_access::credentials(
             database.pool(),
             config.credential_key.clone(),
@@ -258,6 +259,15 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     }
     if let Some(metadata) = music.metadata.as_ref() {
         state = state.with_metadata_service(Arc::clone(metadata));
+    }
+    if let Some(oidc) = &config.oidc {
+        let login = crate::features::native_auth::OidcLogin::new(
+            crate::integrations::oidc::OidcClient::new(oidc.clone()),
+            config.credential_key.clone(),
+            state.access().native,
+            crate::platform::clock::Clock::system(),
+        );
+        state = state.with_oidc_login(Arc::new(login));
     }
     if let Some(t) = transport.as_ref() {
         state = state.with_editorial(Arc::new(YtmEditorial::new(

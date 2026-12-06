@@ -35,6 +35,11 @@ pub fn memory_access(
 ) -> Access {
     Access {
         directory: Arc::new(UserDirectory::new(store.clone())),
+        native: Arc::new(
+            whio_core::features::native_auth::test_support::memory_service(Arc::new(
+                whio_core::features::native_auth::test_support::MemoryNativeAuthStore::default(),
+            )),
+        ),
         facades: Arc::new(FacadeCredentialService::new(store, key, throttle)),
     }
 }
@@ -60,6 +65,11 @@ pub fn credential_service_with_storage_failure() -> Access {
     let store = Arc::new(UnavailableCredentialStore);
     Access {
         directory: Arc::new(UserDirectory::new(store.clone())),
+        native: Arc::new(
+            whio_core::features::native_auth::test_support::memory_service(Arc::new(
+                whio_core::features::native_auth::test_support::MemoryNativeAuthStore::default(),
+            )),
+        ),
         facades: Arc::new(FacadeCredentialService::new(
             store,
             key,

@@ -1,0 +1,424 @@
+//! `/auth/*` sign-in routes, the session cookie, and `/api/v1/me`.
+
+use std::sync::Arc;
+
+use axum::{
+    Json,
+    extract::{Query, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    response::{Html, IntoResponse, Response},
+};
+use serde::{Deserialize, Serialize};
+
+use super::domain::SessionToken;
+use super::login::{LoginError, OidcLogin, STATE_TTL_SECS};
+use super::service::NativeAuthService;
+use crate::features::identity::api::native::AuthenticatedPrincipal;
+use crate::features::identity::service::UserDirectory;
+
+pub(crate) const SESSION_COOKIE: &str = "whio_session";
+const LOGIN_COOKIE: &str = "whio_oidc";
+
+#[derive(Clone)]
+pub(crate) struct WebAuthState {
+    pub(crate) login: Option<Arc<OidcLogin>>,
+    pub(crate) auth: Arc<NativeAuthService>,
+    pub(crate) directory: Arc<UserDirectory>,
+}
+
+impl WebAuthState {
+    fn secure(&self) -> bool {
+        self.login
+            .as_ref()
+            .is_some_and(|login| login.secure_cookies())
+    }
+}
+
+/// The value of cookie `name`, across every `Cookie` header.
+pub(crate) fn read_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(key, _)| *key == name)
+        .map(|(_, value)| value.trim_matches('"'))
+        .filter(|value| !value.is_empty())
+}
+
+pub(crate) fn session_token(headers: &HeaderMap) -> Option<SessionToken> {
+    read_cookie(headers, SESSION_COOKIE).map(SessionToken::from_cookie)
+}
+
+/// Cookie-authenticated writes must come from whio's own pages. SameSite=Lax
+/// already keeps the cookie off cross-site posts; this refuses what slips
+/// through (old browsers, same-site but cross-origin pages).
+pub(crate) fn same_origin_write(method: &Method, headers: &HeaderMap) -> bool {
+    if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
+        return true;
+    }
+    let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    if header("sec-fetch-site").is_some_and(|site| site != "same-origin" && site != "none") {
+        return false;
+    }
+    let Some(origin) = header("origin") else {
+        return true;
+    };
+    let Some(authority) = origin.split_once("://").map(|(_, rest)| rest) else {
+        return false;
+    };
+    [header("x-forwarded-host"), header("host")]
+        .into_iter()
+        .flatten()
+        .any(|host| host.eq_ignore_ascii_case(authority))
+}
+
+fn cookie(name: &str, value: &str, max_age: i64, secure: bool) -> HeaderValue {
+    let secure = if secure { "; Secure" } else { "" };
+    HeaderValue::from_str(&format!(
+        "{name}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
+    ))
+    .expect("cookie values are header-safe")
+}
+
+fn clear(name: &str, secure: bool) -> HeaderValue {
+    cookie(name, "", 0, secure)
+}
+
+fn redirect(location: &str) -> Response {
+    let mut response = StatusCode::SEE_OTHER.into_response();
+    response.headers_mut().insert(
+        header::LOCATION,
+        HeaderValue::from_str(location).expect("redirect targets are header-safe"),
+    );
+    response
+}
+
+#[derive(Serialize)]
+struct ErrorBody {
+    code: &'static str,
+    message: &'static str,
+}
+
+fn error(status: StatusCode, code: &'static str, message: &'static str) -> Response {
+    (status, Json(ErrorBody { code, message })).into_response()
+}
+
+#[derive(Deserialize)]
+pub(crate) struct LoginQuery {
+    return_to: Option<String>,
+}
+
+pub(crate) async fn login(
+    State(state): State<WebAuthState>,
+    Query(query): Query<LoginQuery>,
+) -> Response {
+    let Some(login) = state.login.as_ref() else {
+        return not_configured();
+    };
+    match login.begin(query.return_to.as_deref()).await {
+        Ok(redirect_to) => {
+            let mut response = redirect(redirect_to.location.as_str());
+            response.headers_mut().append(
+                header::SET_COOKIE,
+                cookie(
+                    LOGIN_COOKIE,
+                    &redirect_to.state_cookie,
+                    STATE_TTL_SECS,
+                    state.secure(),
+                ),
+            );
+            response
+        }
+        Err(error) => login_failure(&error),
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct CallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+}
+
+pub(crate) async fn callback(
+    State(state): State<WebAuthState>,
+    headers: HeaderMap,
+    Query(query): Query<CallbackQuery>,
+) -> Response {
+    let Some(login) = state.login.as_ref() else {
+        return not_configured();
+    };
+    let secure = state.secure();
+    let (Some(code), Some(flow_state), None) = (query.code, query.state, query.error) else {
+        return page(
+            StatusCode::UNAUTHORIZED,
+            "Sign-in was cancelled",
+            "The identity provider did not complete the sign-in.",
+            None,
+        );
+    };
+    let result = login
+        .complete(&code, &flow_state, read_cookie(&headers, LOGIN_COOKIE))
+        .await;
+    let mut response = match result {
+        Ok(completed) => {
+            if let Some(previous) = session_token(&headers)
+                && let Err(error) = state.auth.end_session(&previous).await
+            {
+                tracing::warn!(%error, "could not end the session a sign-in replaced");
+            }
+            let mut response = redirect(&completed.return_to);
+            response.headers_mut().append(
+                header::SET_COOKIE,
+                cookie(
+                    SESSION_COOKIE,
+                    completed.token.expose(),
+                    state.auth.policy().absolute.as_secs() as i64,
+                    secure,
+                ),
+            );
+            response
+        }
+        Err(error) => login_failure(&error),
+    };
+    response
+        .headers_mut()
+        .append(header::SET_COOKIE, clear(LOGIN_COOKIE, secure));
+    response
+}
+
+pub(crate) async fn logout(
+    State(state): State<WebAuthState>,
+    method: Method,
+    headers: HeaderMap,
+) -> Response {
+    if !same_origin_write(&method, &headers) {
+        return error(
+            StatusCode::FORBIDDEN,
+            "cross_origin_request",
+            "Cross-origin requests are not allowed",
+        );
+    }
+    if let Some(token) = session_token(&headers)
+        && let Err(storage) = state.auth.end_session(&token).await
+    {
+        tracing::error!(error = %storage, "could not end a session at logout");
+        return error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "An unexpected error occurred",
+        );
+    }
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response
+        .headers_mut()
+        .append(header::SET_COOKIE, clear(SESSION_COOKIE, state.secure()));
+    response
+}
+
+#[derive(Serialize)]
+pub(crate) struct Me {
+    id: String,
+    username: String,
+    display_name: String,
+    role: &'static str,
+}
+
+pub(crate) async fn me(
+    State(state): State<WebAuthState>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+) -> Response {
+    match state.directory.user(principal.user_id).await {
+        Ok(Some(user)) => Json(Me {
+            id: user.id.to_string(),
+            username: user.username,
+            display_name: user.display_name,
+            role: user.role.as_str(),
+        })
+        .into_response(),
+        Ok(None) => error(
+            StatusCode::UNAUTHORIZED,
+            "authentication_failed",
+            "Invalid credentials",
+        ),
+        Err(storage) => {
+            tracing::error!(error = %storage, "user lookup failed");
+            error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_error",
+                "An unexpected error occurred",
+            )
+        }
+    }
+}
+
+fn not_configured() -> Response {
+    error(
+        StatusCode::NOT_FOUND,
+        "sign_in_not_configured",
+        "Sign-in is not configured on this server",
+    )
+}
+
+fn login_failure(failure: &LoginError) -> Response {
+    match failure {
+        LoginError::InvalidState => page(
+            StatusCode::BAD_REQUEST,
+            "Sign-in expired",
+            "This sign-in attempt expired or was already used. Please start again.",
+            None,
+        ),
+        LoginError::ProviderUnavailable(error) => {
+            tracing::error!(%error, "identity provider unavailable");
+            page(
+                StatusCode::BAD_GATEWAY,
+                "Sign-in is unavailable",
+                "whio could not reach the identity provider. Please try again shortly.",
+                None,
+            )
+        }
+        LoginError::Rejected(error) => {
+            tracing::warn!(%error, "sign-in rejected");
+            page(
+                StatusCode::UNAUTHORIZED,
+                "Sign-in failed",
+                "The identity provider's response could not be verified.",
+                None,
+            )
+        }
+        LoginError::NotLinked {
+            issuer,
+            subject,
+            preferred_username,
+        } => {
+            tracing::info!(%issuer, %subject, "sign-in by an unlinked identity");
+            let who = preferred_username.as_deref().unwrap_or(subject);
+            let command = format!("whio-cli link-identity <whio-username> '{issuer}' '{subject}'");
+            page(
+                StatusCode::FORBIDDEN,
+                "Account not linked",
+                &format!(
+                    "You signed in as {who}, but that account is not linked to a whio user yet. \
+                     Ask the server admin to run:"
+                ),
+                Some(&command),
+            )
+        }
+        LoginError::Storage(error) => {
+            tracing::error!(%error, "sign-in storage failed");
+            page(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Sign-in failed",
+                "An unexpected error occurred.",
+                None,
+            )
+        }
+    }
+}
+
+fn page(status: StatusCode, title: &str, message: &str, code: Option<&str>) -> Response {
+    let code = code
+        .map(|code| format!("<pre><code>{}</code></pre>", escape(code)))
+        .unwrap_or_default();
+    let body = format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
+         <title>{title}</title></head><body><h1>{title}</h1><p>{message}</p>{code}\
+         <p><a href=\"/auth/login\">Sign in again</a></p></body></html>",
+        title = escape(title),
+        message = escape(message),
+    );
+    (status, Html(body)).into_response()
+}
+
+fn escape(raw: &str) -> String {
+    raw.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.append(*name, HeaderValue::from_str(value).unwrap());
+        }
+        map
+    }
+
+    #[test]
+    fn cookies_are_found_across_headers_and_pairs() {
+        let map = headers(&[
+            ("cookie", "a=1; whio_session=abc"),
+            ("cookie", "whio_oidc=\"xyz\""),
+        ]);
+        assert_eq!(read_cookie(&map, SESSION_COOKIE), Some("abc"));
+        assert_eq!(read_cookie(&map, LOGIN_COOKIE), Some("xyz"));
+        assert_eq!(read_cookie(&map, "missing"), None);
+        assert_eq!(
+            read_cookie(&headers(&[("cookie", "whio_session=")]), SESSION_COOKIE),
+            None
+        );
+    }
+
+    #[test]
+    fn writes_must_come_from_the_same_origin() {
+        let post = Method::POST;
+        assert!(same_origin_write(
+            &Method::GET,
+            &headers(&[("origin", "https://evil.test")])
+        ));
+        assert!(same_origin_write(
+            &post,
+            &headers(&[("host", "whio.test"), ("origin", "https://whio.test")])
+        ));
+        assert!(same_origin_write(
+            &post,
+            &headers(&[
+                ("host", "core:3000"),
+                ("x-forwarded-host", "whio.test"),
+                ("origin", "https://whio.test"),
+            ])
+        ));
+        assert!(!same_origin_write(
+            &post,
+            &headers(&[("host", "whio.test"), ("origin", "https://evil.test")])
+        ));
+        assert!(!same_origin_write(
+            &post,
+            &headers(&[("host", "whio.test"), ("sec-fetch-site", "cross-site")])
+        ));
+        assert!(!same_origin_write(
+            &post,
+            &headers(&[("host", "whio.test"), ("origin", "null")])
+        ));
+        assert!(same_origin_write(&post, &headers(&[("host", "whio.test")])));
+    }
+
+    #[test]
+    fn session_cookies_are_http_only_and_lax() {
+        let value = cookie(SESSION_COOKIE, "tok", 60, true);
+        let value = value.to_str().unwrap();
+        assert!(value.contains("HttpOnly"));
+        assert!(value.contains("SameSite=Lax"));
+        assert!(value.ends_with("; Secure"));
+        assert!(
+            !cookie(SESSION_COOKIE, "tok", 60, false)
+                .to_str()
+                .unwrap()
+                .contains("Secure")
+        );
+    }
+
+    #[test]
+    fn pages_escape_provider_values() {
+        assert_eq!(escape("<a href='x'>&"), "&lt;a href=&#39;x&#39;&gt;&amp;");
+    }
+}

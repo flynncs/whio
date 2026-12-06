@@ -29,16 +29,19 @@ use crate::{
     features::music_library::library_state::LibraryStateService,
     features::music_library::playlists::{PlaylistService, managed::ManagedPlaylistControlService},
     features::music_library::queue::RestoreQueueService,
+    features::native_auth::{NativeAuthService, OidcLogin},
     features::playback::StreamingService,
     features::playback::activity::PlaybackActivityService,
     platform::client_ip::ClientIpPolicy,
 };
 
-/// The two credential planes the HTTP layer needs: native users, and facade
-/// accounts that only the compatibility facades consult.
+/// The two credential planes the HTTP layer needs: native users with their
+/// sign-in sessions, and facade accounts that only the compatibility facades
+/// consult.
 #[derive(Clone)]
 pub struct Access {
     pub directory: Arc<UserDirectory>,
+    pub native: Arc<NativeAuthService>,
     pub facades: Arc<FacadeCredentialService>,
 }
 
@@ -54,8 +57,8 @@ pub struct AppState {
     queue: Arc<RestoreQueueService>,
     listen: Arc<ListenService>,
     playback_activity: Arc<PlaybackActivityService>,
-    credential: Arc<UserDirectory>,
-    facades: Arc<FacadeCredentialService>,
+    access: Access,
+    oidc_login: Option<Arc<OidcLogin>>,
     database: Option<Arc<database::Database>>,
     library_state: Arc<LibraryStateService>,
     streaming: Arc<StreamingService>,
@@ -284,8 +287,8 @@ impl AppState {
 
         Self {
             artwork: Arc::new(ArtworkService::disabled()),
-            credential: access.directory,
-            facades: access.facades,
+            access,
+            oidc_login: None,
             search,
             library,
             completion,
@@ -318,10 +321,12 @@ impl AppState {
     }
 
     pub(crate) fn access(&self) -> Access {
-        Access {
-            directory: Arc::clone(&self.credential),
-            facades: Arc::clone(&self.facades),
-        }
+        self.access.clone()
+    }
+
+    pub fn with_oidc_login(mut self, login: Arc<OidcLogin>) -> Self {
+        self.oidc_login = Some(login);
+        self
     }
 
     pub(crate) fn database(&self) -> Option<&database::Database> {
@@ -379,6 +384,16 @@ impl FromRef<AppState> for crate::features::identity::api::native::NativeState {
     }
 }
 
+impl FromRef<AppState> for crate::features::native_auth::api::WebAuthState {
+    fn from_ref(state: &AppState) -> Self {
+        Self {
+            login: state.oidc_login.clone(),
+            auth: Arc::clone(&state.access.native),
+            directory: Arc::clone(&state.access.directory),
+        }
+    }
+}
+
 impl FromRef<AppState> for crate::features::acquisition::api::AcquisitionState {
     fn from_ref(state: &AppState) -> Self {
         Self {
@@ -391,8 +406,8 @@ impl FromRef<AppState> for crate::features::acquisition::api::AcquisitionState {
 impl FromRef<AppState> for crate::facades::subsonic::state::SubsonicState {
     fn from_ref(state: &AppState) -> Self {
         Self {
-            credential: Arc::clone(&state.credential),
-            facades: Arc::clone(&state.facades),
+            credential: Arc::clone(&state.access.directory),
+            facades: Arc::clone(&state.access.facades),
             search: Arc::clone(&state.search),
             library: Arc::clone(&state.library),
             libraries: Arc::clone(&state.library_registry),
@@ -416,8 +431,8 @@ impl FromRef<AppState> for crate::facades::subsonic::state::SubsonicState {
 impl FromRef<AppState> for crate::facades::navidrome::state::NavidromeState {
     fn from_ref(state: &AppState) -> Self {
         Self {
-            directory: Arc::clone(&state.credential),
-            credential: Arc::clone(&state.facades),
+            directory: Arc::clone(&state.access.directory),
+            credential: Arc::clone(&state.access.facades),
             library: Arc::clone(&state.library),
             libraries: Arc::clone(&state.library_registry),
             completion: Arc::clone(&state.completion),

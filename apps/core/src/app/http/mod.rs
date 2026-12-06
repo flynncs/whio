@@ -11,7 +11,7 @@ use crate::{
     app::AppState,
     facades,
     features::identity,
-    features::{music_library, playback},
+    features::{music_library, native_auth, playback},
 };
 use axum::{Extension, middleware::from_fn};
 
@@ -33,6 +33,10 @@ pub(crate) fn router(state: AppState) -> Router {
     Router::new()
         .route("/health/live", get(routes::health::live))
         .route("/health/ready", get(routes::health::ready))
+        .route("/auth/login", get(native_auth::api::login))
+        .route("/auth/callback", get(native_auth::api::callback))
+        .route("/auth/logout", post(native_auth::api::logout))
+        .route("/api/v1/me", get(native_auth::api::me))
         .route(
             "/catalogue/search",
             post(music_library::api::native::search),
