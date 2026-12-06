@@ -373,7 +373,7 @@ impl Config {
                 invalid(
                     PLAYBACK_EXACT_LENGTH_WAIT_MS,
                     raw,
-                    "must be a wait budget in milliseconds between 0 and 5000",
+                    "must be a wait budget in milliseconds between 0 and 30000",
                 )
             })?,
         };
@@ -381,7 +381,7 @@ impl Config {
             return Err(invalid(
                 PLAYBACK_EXACT_LENGTH_WAIT_MS,
                 &playback_exact_length_wait_ms.to_string(),
-                "must be a wait budget in milliseconds between 0 and 5000",
+                "must be a wait budget in milliseconds between 0 and 30000",
             ));
         }
         let playback_exact_length_wait = Duration::from_millis(playback_exact_length_wait_ms);
@@ -1862,12 +1862,16 @@ mod tests {
             Duration::ZERO
         );
         assert_eq!(
-            parse_config(&[(PLAYBACK_EXACT_LENGTH_WAIT_MS, "5000")])
-                .unwrap()
-                .playback_exact_length_wait,
-            Duration::from_millis(5000)
+            parse_config(&[(
+                PLAYBACK_EXACT_LENGTH_WAIT_MS,
+                &MAX_PLAYBACK_EXACT_LENGTH_WAIT_MS.to_string()
+            )])
+            .unwrap()
+            .playback_exact_length_wait,
+            Duration::from_millis(MAX_PLAYBACK_EXACT_LENGTH_WAIT_MS)
         );
-        for value in ["5001", "abc"] {
+        let over = (MAX_PLAYBACK_EXACT_LENGTH_WAIT_MS + 1).to_string();
+        for value in [over.as_str(), "abc"] {
             assert!(matches!(
                 parse_config(&[(PLAYBACK_EXACT_LENGTH_WAIT_MS, value)]),
                 Err(ConfigError::Invalid {

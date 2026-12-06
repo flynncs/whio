@@ -95,13 +95,14 @@ async fn recording_an_entry_copies_its_facts_to_the_source_row(pool: PgPool) {
         .unwrap();
     assert_eq!(found, media("dJOtB4lZzMc", 3_500_000));
 
-    let facts: (
+    type SourceFacts = (
         Option<String>,
         Option<String>,
         Option<String>,
         Option<i32>,
         Option<i64>,
-    ) = sqlx::query_as(
+    );
+    let facts: SourceFacts = sqlx::query_as(
         "SELECT content_type, suffix, codec, bitrate_kbps, size_bytes FROM track_sources \
              WHERE external_id = 'dJOtB4lZzMc'",
     )

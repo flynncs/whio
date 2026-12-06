@@ -86,7 +86,7 @@ keep container mount paths stable between restarts.
 | `WHIO_PLAYBACK_MAX_SESSIONS` | `16` | concurrent spool playbacks before overload |
 | `WHIO_PLAYBACK_MAX_CONVERSIONS` | `4` | concurrent progressive and HLS ffmpeg jobs before overload (`1..=32`) |
 | `WHIO_PLAYBACK_CLIENT_FORMATS` | empty | comma-separated `<client>=<format>` overrides matched case-insensitively on Subsonic `c` (`raw`, `aac`, `m4a`, `mp3`, `opus`, `flac`, `alac`); lossless targets preserve lossless sources without inflating lossy sources |
-| `WHIO_PLAYBACK_EXACT_LENGTH_WAIT_MS` | `400` | max milliseconds to wait for fast-finishing local or already-spooled transcodes on ranged probes (`0..=5000`); cold remote streams do not wait |
+| `WHIO_PLAYBACK_EXACT_LENGTH_WAIT_MS` | `3000` | max milliseconds to wait for fast-finishing local or already-spooled transcodes on ranged probes (`0..=30000`); cold remote streams do not wait |
 | `WHIO_FFMPEG` | `ffmpeg` | ffmpeg executable for live transcoding and HLS segmentation; when unavailable, direct play stays active and `transcoding`/`transcodeOffset` extensions are omitted |
 | `WHIO_PLAYBACK_PREFETCH_TRACKS` | `1` | next tracks warmed after a remote stream starts; `0` disables, maximum `3` |
 | `WHIO_PLAYBACK_SPOOL_IDLE_SECONDS` | `900` | idle time before an unread cached spool is evicted; `0` evicts as soon as it is unread, maximum `86400` |
