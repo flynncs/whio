@@ -28,7 +28,8 @@ pub(crate) fn child_from_playlist_entry(
 
 pub(crate) fn child_from_view(view: &TrackView, tags: PayloadContext) -> models::Child {
     let track = view.track();
-    let representation = view.representation();
+    let served = view.served_representation();
+    let representation = served.as_ref();
 
     models::Child {
         id: track.id().to_string(),
@@ -908,8 +909,42 @@ mod tests {
     }
 
     #[test]
-    fn provider_only_track_uses_an_unknown_representation_until_delivery() {
+    fn a_youtube_track_without_facts_reports_the_format_it_is_served_in() {
         let view = track_view(track(&["artist"]), Some(album()), vec![source()]);
+
+        let child = child_from_view(&view, PayloadContext::default());
+
+        assert_eq!(child.content_type.as_deref(), Some("audio/mp4"));
+        assert_eq!(child.suffix.as_deref(), Some("m4a"));
+        assert_eq!(child.bit_rate, Some(128));
+        assert_eq!(child.size, None);
+        assert_eq!(child.sampling_rate, None);
+        assert_eq!(child.bit_depth, None);
+        assert_eq!(child.channel_count, None);
+
+        let mut unrecorded = representation();
+        unrecorded.content_type = None;
+        unrecorded.suffix = None;
+        unrecorded.bitrate_kbps = None;
+        let selected = view.with_representation(Some(unrecorded));
+
+        let child = child_from_view(&selected, PayloadContext::default());
+
+        assert_eq!(child.content_type.as_deref(), Some("audio/mp4"));
+        assert_eq!(child.suffix.as_deref(), Some("m4a"));
+        assert_eq!(child.bit_rate, Some(128));
+        assert_eq!(child.size, Some(4_000));
+    }
+
+    #[test]
+    fn a_local_track_without_facts_stays_unknown() {
+        let local = SourceIdentity::new(
+            ProviderId::new("local".to_owned()).expect("valid provider"),
+            SourceScope::Named("/music".to_owned()),
+            "recording-1".to_owned(),
+        )
+        .expect("valid source");
+        let view = track_view(track(&["artist"]), Some(album()), vec![local, source()]);
 
         let child = child_from_view(&view, PayloadContext::default());
 
@@ -918,23 +953,7 @@ mod tests {
             Some("application/octet-stream")
         );
         assert_eq!(child.suffix, None);
-        assert_eq!(child.size, None);
         assert_eq!(child.bit_rate, None);
-        assert_eq!(child.sampling_rate, None);
-        assert_eq!(child.bit_depth, None);
-        assert_eq!(child.channel_count, None);
-
-        let mut unrecorded = representation();
-        unrecorded.content_type = None;
-        let selected = view.with_representation(Some(unrecorded));
-
-        let child = child_from_view(&selected, PayloadContext::default());
-
-        assert_eq!(
-            child.content_type.as_deref(),
-            Some("application/octet-stream")
-        );
-        assert_eq!(child.size, Some(4_000));
     }
 
     #[test]

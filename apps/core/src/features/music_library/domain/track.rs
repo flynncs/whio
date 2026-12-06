@@ -6,8 +6,13 @@ use std::{
 use uuid::Uuid;
 
 use super::{
-    Album, AlbumTrack, ArtistCredit, LibraryState, MatchQuality, SourceIdentity, TrackMetadata,
+    Album, AlbumTrack, ArtistCredit, LOCAL_PROVIDER_ID, LibraryState, MatchQuality, SourceIdentity,
+    SourceScope, TrackMetadata, YOUTUBE_MUSIC_PROVIDER_ID,
 };
+
+/// YouTube Music audio is always served as AAC in a faststart MP4, at about
+/// this bitrate, so a track not yet played can still report its format.
+pub const YOUTUBE_MUSIC_SERVED_BITRATE_KBPS: u32 = 128;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TrackId(Uuid);
@@ -215,6 +220,54 @@ impl TrackView {
 
     pub fn representation(&self) -> Option<&SourceRepresentationFacts> {
         self.representation.as_ref()
+    }
+
+    /// the facts a client should be told: recorded facts when there are any,
+    /// otherwise the format whio always serves YouTube Music audio in. a
+    /// track with a local source and no facts stays unknown.
+    pub fn served_representation(&self) -> Option<SourceRepresentationFacts> {
+        let youtube_defaults = |source: &SourceIdentity| SourceRepresentationFacts {
+            source: source.clone(),
+            content_type: Some("audio/mp4".to_owned()),
+            suffix: Some("m4a".to_owned()),
+            container: Some("mp4".to_owned()),
+            codec: Some("aac".to_owned()),
+            size_bytes: None,
+            bitrate_kbps: Some(YOUTUBE_MUSIC_SERVED_BITRATE_KBPS),
+            sample_rate_hz: None,
+            bit_depth: None,
+            channels: None,
+        };
+        let is_youtube = |source: &SourceIdentity| {
+            source.provider_id().as_str() == YOUTUBE_MUSIC_PROVIDER_ID
+                && matches!(source.source_scope(), SourceScope::Global)
+        };
+        match self.representation.as_ref() {
+            Some(facts) if facts.content_type.is_none() && is_youtube(&facts.source) => {
+                let defaults = youtube_defaults(&facts.source);
+                let mut facts = facts.clone();
+                facts.content_type = defaults.content_type;
+                facts.suffix = facts.suffix.or(defaults.suffix);
+                facts.container = facts.container.or(defaults.container);
+                facts.codec = facts.codec.or(defaults.codec);
+                facts.bitrate_kbps = facts.bitrate_kbps.or(defaults.bitrate_kbps);
+                Some(facts)
+            }
+            Some(facts) => Some(facts.clone()),
+            None => {
+                if self
+                    .sources
+                    .iter()
+                    .any(|source| source.provider_id().as_str() == LOCAL_PROVIDER_ID)
+                {
+                    return None;
+                }
+                self.sources
+                    .iter()
+                    .find(|source| is_youtube(source))
+                    .map(youtube_defaults)
+            }
+        }
     }
 
     pub fn track(&self) -> &Track {

@@ -61,6 +61,7 @@ pub trait PlaybackDelivery: Send + Sync {
         &self,
         key: &SourceKey,
         request: &StreamRequest,
+        track: &TrackId,
         client_range: Option<String>,
     ) -> Option<Result<DeliveryResult, DeliveryError>>;
 

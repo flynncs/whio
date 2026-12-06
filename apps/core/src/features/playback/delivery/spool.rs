@@ -16,12 +16,31 @@ use super::spool_file::ActiveSpool;
 use super::spool_status::{SpoolFailure, SpoolLength};
 use crate::{
     features::playback::media::{
-        ByteRange, ConversionInput, ConversionTarget, Converter, MediaBody, MediaFetchError,
-        MediaFetcher, MediaInfo,
+        ByteRange, ConversionByteStream, ConversionInput, ConversionTarget, Converter, MediaBody,
+        MediaFetchError, MediaFetcher, MediaInfo,
     },
-    features::playback::{DeliveryError, DeliveryResult, PlayableMedia, SourceKey},
+    features::playback::{DeliveryError, DeliveryResult, PlayableMedia, SourceAudio, SourceKey},
     platform::clock::Clock,
 };
+
+impl Cached {
+    pub(super) async fn conversion_input(&self) -> Result<ConversionInput, DeliveryError> {
+        if self.info.content_length == 0 {
+            return Err(DeliveryError::Spool);
+        }
+        let reader = self.spool.reader(0, self.info.content_length).await?;
+        let stream = PlaybackByteStream::start(
+            reader,
+            self.spool.id(),
+            ByteRange {
+                start: 0,
+                end: self.info.content_length - 1,
+            },
+        );
+        let input: ConversionByteStream = Box::pin(stream);
+        Ok(ConversionInput::Stream(input))
+    }
+}
 
 pub const DEFAULT_MAX_SPOOL_BYTES: u64 = 256 * 1024 * 1024;
 pub const DEFAULT_SPOOL_BUDGET_BYTES: u64 = 1024 * 1024 * 1024;
@@ -76,6 +95,18 @@ impl SpoolStrategy {
     pub fn lookup(&self, key: &SpoolKey) -> Option<Cached> {
         self.cache.evict_idle();
         self.cache.get(key)
+    }
+
+    pub fn open_cached_original(&self, key: &SourceKey) -> Option<Cached> {
+        self.lookup(&SpoolKey::original(key))
+    }
+
+    pub fn record_source_audio(&self, key: &SourceKey, source: SourceAudio) {
+        self.cache.record_source_audio(key, source);
+    }
+
+    pub fn source_audio(&self, key: &SourceKey) -> Option<SourceAudio> {
+        self.cache.source_audio(key)
     }
 
     pub fn invalidate(&self, key: &SpoolKey, cached: &Cached) {

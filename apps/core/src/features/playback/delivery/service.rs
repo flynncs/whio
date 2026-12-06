@@ -4,27 +4,25 @@ use async_trait::async_trait;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::{
-    PlaybackByteStream,
     hls::HlsManager,
     local,
     progressive::{
         DEFAULT_EXACT_LENGTH_WAIT_MS, ProgressiveRequest, deliver_converted, deliver_offset,
+        needs_length, serve_existing_converted,
     },
-    session,
+    session, source_audio,
     spool::{DEFAULT_SPOOL_IDLE_SECONDS, SpoolStrategy},
-    spool_cache::SpoolKey,
+    spool_cache::{Cached, SpoolKey},
 };
 use crate::{
     features::music_library::domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
-    features::playback::media::{
-        ByteRange, ConversionByteStream, ConversionInput, Converter, HlsSegmenter, MediaFetcher,
-    },
+    features::playback::cache::{MediaCache, PromotedAudio},
+    features::playback::media::{ConversionInput, Converter, HlsSegmenter, MediaFetcher},
+    features::playback::transcode::TranscodeSpec,
     features::playback::{
-        ClientFormats, DeliveryError, DeliveryResult, LocalMedia, PlayableMedia, PlaybackDelivery,
-        Representation, ResolvedPlayback, SourceAudio, SourceKey, StreamRequest, TrackDurations,
-        transcode::{
-            is_aac_codec, is_lossless_codec, is_lossless_content_type, request_is_explicit_raw,
-        },
+        ClientFormats, DeliveryError, DeliveryResult, PlaybackDelivery, Representation,
+        ResolvedPlayback, SourceAudio, SourceKey, StreamRequest, TrackDurations,
+        transcode::request_is_explicit_raw,
     },
     platform::clock::Clock,
 };
@@ -42,7 +40,11 @@ pub struct StreamDelivery {
     formats: ClientFormats,
     durations: Option<Arc<dyn TrackDurations>>,
     exact_length_wait: Duration,
+    media_cache: Option<Arc<MediaCache>>,
 }
+
+/// how long a promotion waits for its remux to finish before giving up.
+const PROMOTE_WAIT: Duration = Duration::from_secs(10 * 60);
 
 impl StreamDelivery {
     pub fn new(
@@ -62,7 +64,58 @@ impl StreamDelivery {
             formats: ClientFormats::default(),
             durations: None,
             exact_length_wait: Duration::from_millis(DEFAULT_EXACT_LENGTH_WAIT_MS),
+            media_cache: None,
         }
+    }
+
+    /// keep completed faststart remuxes of remote sources in the cache.
+    pub fn with_media_cache(mut self, cache: Arc<MediaCache>) -> Self {
+        self.media_cache = Some(cache);
+        self
+    }
+
+    /// once the faststart remux of a fragmented remote source completes,
+    /// copy it into the persistent cache. only a cleanly completed spool with
+    /// a non-zero length is promoted.
+    fn promote_when_complete(
+        &self,
+        key: &SourceKey,
+        source: &SourceAudio,
+        representation: Representation,
+    ) {
+        let Some(cache) = self.media_cache.as_ref() else {
+            return;
+        };
+        if representation != Representation::Transcoded(TranscodeSpec::mp4_copy())
+            || !source.needs_mp4_container_repair()
+            || !MediaCache::caches(key)
+        {
+            return;
+        }
+        let Some(cached) = self.spool.lookup(&SpoolKey::new(key, representation)) else {
+            return;
+        };
+        let spool = Arc::clone(&cached.spool);
+        let cache = Arc::clone(cache);
+        let key = key.clone();
+        let audio = PromotedAudio {
+            codec: source.codec.clone(),
+            bitrate_kbps: source.bitrate_kbps,
+            sample_rate_hz: source.sample_rate_hz,
+            channels: source.channels,
+            duration_ms: source.duration_ms,
+        };
+        tokio::spawn(async move {
+            let Some(length) = spool.wait_complete(PROMOTE_WAIT).await else {
+                return;
+            };
+            if length == 0 || spool.failed() {
+                return;
+            }
+            if let Err(error) = cache.promote(&key, spool.path(), length, audio).await {
+                tracing::warn!(%error, "playback cache promotion failed");
+            }
+        });
     }
 
     pub fn with_converter(mut self, converter: Arc<dyn Converter>) -> Self {
@@ -125,9 +178,20 @@ impl StreamDelivery {
     }
 
     pub(crate) fn source_audio(key: &SourceKey, resolved: &ResolvedPlayback) -> SourceAudio {
-        match resolved {
-            ResolvedPlayback::Remote(media) => remote_source(key, media),
-            ResolvedPlayback::Local(media) => local_source(media),
+        source_audio::from_resolved(key, resolved)
+    }
+
+    async fn resolve_duration(
+        &self,
+        resolved_duration_ms: Option<u64>,
+        track: &TrackId,
+    ) -> (Option<u64>, Option<DeliveryError>) {
+        match resolved_duration_ms {
+            Some(duration) => (Some(duration), None),
+            None => match self.track_duration(track).await {
+                Ok(duration) => (duration, None),
+                Err(error) => (None, Some(error)),
+            },
         }
     }
 
@@ -163,20 +227,86 @@ impl StreamDelivery {
     ) -> Result<ConversionInput, DeliveryError> {
         match resolved {
             ResolvedPlayback::Remote(media) => {
-                let cached = self.spool.source(key, media).await?;
-                let reader = cached.spool.reader(0, cached.info.content_length).await?;
-                let stream = PlaybackByteStream::start(
-                    reader,
-                    cached.spool.id(),
-                    ByteRange {
-                        start: 0,
-                        end: cached.info.content_length - 1,
-                    },
-                );
-                let input: ConversionByteStream = Box::pin(stream);
-                Ok(ConversionInput::Stream(input))
+                self.spool
+                    .source(key, media)
+                    .await?
+                    .conversion_input()
+                    .await
             }
             ResolvedPlayback::Local(media) => Ok(ConversionInput::Path(media.path().to_path_buf())),
+        }
+    }
+
+    async fn serve_cached_original(
+        &self,
+        spool_key: &SpoolKey,
+        cached: &Cached,
+        client_range: Option<&str>,
+    ) -> Option<Result<DeliveryResult, DeliveryError>> {
+        let permit = match self.acquire_session() {
+            Ok(permit) => permit,
+            Err(error) => return Some(Err(error)),
+        };
+        match self.spool.serve(spool_key, cached, client_range).await {
+            Ok(mut delivery) => {
+                delivery.body = session::hold(delivery.body, permit);
+                Some(Ok(delivery))
+            }
+            Err(DeliveryError::Spool) if cached.failed() => None,
+            Err(error) => Some(Err(error)),
+        }
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    async fn serve_cached_converted(
+        &self,
+        key: &SourceKey,
+        source: &SourceAudio,
+        representation: Representation,
+        request: &StreamRequest,
+        track: &TrackId,
+        client_range: Option<&str>,
+        cached: &Cached,
+    ) -> Option<Result<DeliveryResult, DeliveryError>> {
+        let (duration_ms, duration_error) = if needs_length(request, client_range)
+            && cached.spool.complete_length().is_none()
+            && cached.advertised_length.get().is_none()
+        {
+            self.resolve_duration(source.duration_ms, track).await
+        } else {
+            (source.duration_ms, None)
+        };
+        let permit = match self.acquire_session() {
+            Ok(permit) => permit,
+            Err(error) => return Some(Err(error)),
+        };
+        let input_is_local_disk = self
+            .spool
+            .open_cached_original(key)
+            .is_some_and(|orig| orig.spool.is_complete());
+        match serve_existing_converted(
+            &self.spool,
+            self.exact_length_wait,
+            ProgressiveRequest {
+                key,
+                representation,
+                source,
+                request,
+                duration_ms,
+                duration_error,
+                input_is_local_disk,
+                client_range,
+            },
+            cached,
+        )
+        .await
+        {
+            Ok(mut delivery) => {
+                delivery.body = session::hold(delivery.body, permit);
+                Some(Ok(delivery))
+            }
+            Err(DeliveryError::Spool | DeliveryError::Conversion) if cached.failed() => None,
+            Err(error) => Some(Err(error)),
         }
     }
 
@@ -193,47 +323,60 @@ impl StreamDelivery {
     ) -> Result<DeliveryResult, DeliveryError> {
         match (resolved, representation) {
             (ResolvedPlayback::Remote(media), Representation::Original) => {
-                self.spool.open(key, media, client_range).await
+                let delivery = self.spool.open(key, media, client_range).await?;
+                self.spool.record_source_audio(key, source.clone());
+                Ok(delivery)
             }
             (ResolvedPlayback::Remote(media), representation) => {
                 let duration = media.metadata().duration_ms();
                 let input_is_local_disk = self
                     .spool
-                    .lookup(&SpoolKey::original(key))
+                    .open_cached_original(key)
                     .is_some_and(|cached| cached.spool.is_complete());
-                self.convert(
-                    ConversionRequest {
-                        key,
-                        representation,
-                        source,
-                        request,
-                        resolved_duration_ms: duration,
-                        track,
-                        input_is_local_disk,
-                    },
-                    || self.open_conversion_input(key, resolved),
-                    client_range,
-                )
-                .await
+                let delivery = self
+                    .convert(
+                        ConversionRequest {
+                            key,
+                            representation,
+                            source,
+                            request,
+                            resolved_duration_ms: duration,
+                            track,
+                            input_is_local_disk,
+                        },
+                        || self.open_conversion_input(key, resolved),
+                        client_range,
+                    )
+                    .await?;
+                self.spool.record_source_audio(key, source.clone());
+                self.promote_when_complete(key, source, representation);
+                Ok(delivery)
             }
             (ResolvedPlayback::Local(media), Representation::Original) => {
                 local::serve(media, client_range.map(str::to_owned)).await
             }
             (ResolvedPlayback::Local(_), representation) => {
-                self.convert(
-                    ConversionRequest {
-                        key,
-                        representation,
-                        source,
-                        request,
-                        resolved_duration_ms: None,
-                        track,
-                        input_is_local_disk: true,
-                    },
-                    || self.open_conversion_input(key, resolved),
-                    client_range,
-                )
-                .await
+                let delivery = self
+                    .convert(
+                        ConversionRequest {
+                            key,
+                            representation,
+                            source,
+                            request,
+                            resolved_duration_ms: None,
+                            track,
+                            input_is_local_disk: true,
+                        },
+                        || self.open_conversion_input(key, resolved),
+                        client_range,
+                    )
+                    .await?;
+                // a cached copy of a remote source is local here, but the
+                // source's own audio must stay what the provider serves.
+                if !MediaCache::caches(key) {
+                    self.spool.record_source_audio(key, source.clone());
+                }
+                Ok(delivery)
             }
         }
     }
@@ -268,13 +411,8 @@ impl StreamDelivery {
             .await;
         }
 
-        let (duration_ms, duration_error) = match resolved_duration_ms {
-            Some(duration) => (Some(duration), None),
-            None => match self.track_duration(track).await {
-                Ok(duration) => (duration, None),
-                Err(error) => (None, Some(error)),
-            },
-        };
+        let (duration_ms, duration_error) =
+            self.resolve_duration(resolved_duration_ms, track).await;
 
         deliver_converted(
             &self.spool,
@@ -304,83 +442,6 @@ struct ConversionRequest<'a> {
     resolved_duration_ms: Option<u64>,
     track: &'a TrackId,
     input_is_local_disk: bool,
-}
-
-fn infer_container(content_type: Option<&str>, codec: Option<&str>) -> Option<String> {
-    if let Some(content_type) = content_type {
-        let lower = content_type
-            .split(';')
-            .next()
-            .unwrap_or(content_type)
-            .trim()
-            .to_ascii_lowercase();
-        let inferred = match lower.as_str() {
-            "audio/mp4" | "audio/m4a" | "audio/x-m4a" => Some("mp4"),
-            "audio/webm" => Some("webm"),
-            "audio/ogg" | "application/ogg" => Some("ogg"),
-            "audio/mpeg" => Some("mp3"),
-            "audio/aac" | "audio/aacp" => Some("adts"),
-            "audio/flac" | "audio/x-flac" => Some("flac"),
-            "audio/wav" | "audio/x-wav" => Some("wav"),
-            "audio/aiff" | "audio/x-aiff" => Some("aiff"),
-            _ => None,
-        };
-        if let Some(container) = inferred {
-            return Some(container.to_owned());
-        }
-    }
-    let codec = codec?.to_ascii_lowercase();
-    if codec.starts_with("mp4a") || codec == "alac" {
-        Some("mp4".to_owned())
-    } else if codec == "opus" {
-        Some("webm".to_owned())
-    } else if codec == "vorbis" {
-        Some("ogg".to_owned())
-    } else if codec == "mp3" || codec == "mp3float" {
-        Some("mp3".to_owned())
-    } else if codec == "flac" {
-        Some("flac".to_owned())
-    } else {
-        None
-    }
-}
-
-fn remote_source(key: &SourceKey, media: &PlayableMedia) -> SourceAudio {
-    let metadata = media.metadata();
-    let codec = metadata.codec().map(str::to_owned);
-    let container = infer_container(metadata.content_type(), codec.as_deref());
-    let fragmented_mp4 = key.provider_id() == YOUTUBE_MUSIC_PROVIDER_ID
-        && container.as_deref() == Some("mp4")
-        && codec.as_deref().is_some_and(is_aac_codec);
-    SourceAudio {
-        container,
-        bitrate_kbps: metadata.bitrate_kbps().filter(|kbps| *kbps > 0.0),
-        lossless: codec.as_deref().is_some_and(is_lossless_codec),
-        duration_ms: metadata.duration_ms(),
-        codec,
-        fragmented_mp4,
-        ..SourceAudio::default()
-    }
-}
-
-fn local_source(media: &LocalMedia) -> SourceAudio {
-    let codec = media.codec().map(str::to_owned);
-    let container = media
-        .container()
-        .map(str::to_owned)
-        .or_else(|| infer_container(media.content_type(), codec.as_deref()));
-    SourceAudio {
-        container,
-        bitrate_kbps: media.bitrate_kbps().filter(|kbps| *kbps > 0.0),
-        sample_rate_hz: media.sample_rate_hz(),
-        bit_depth: media.bit_depth(),
-        channels: media.channels(),
-        duration_ms: None,
-        lossless: codec.as_deref().is_some_and(is_lossless_codec)
-            || media.content_type().is_some_and(is_lossless_content_type),
-        codec,
-        fragmented_mp4: false,
-    }
 }
 
 #[async_trait]
@@ -439,8 +500,80 @@ impl PlaybackDelivery for StreamDelivery {
         &self,
         key: &SourceKey,
         request: &StreamRequest,
+        track: &TrackId,
         client_range: Option<String>,
     ) -> Option<Result<DeliveryResult, DeliveryError>> {
+        if request
+            .time_offset_seconds
+            .is_some_and(|seconds| seconds > 0)
+        {
+            return None;
+        }
+
+        if let Some(mut source) = self.spool.source_audio(key) {
+            if source.fragmented_mp4 && !self.can_transcode() {
+                source.fragmented_mp4 = false;
+            }
+            let representation = Representation::resolve(request, &self.formats, &source);
+            let spool_key = SpoolKey::new(key, representation);
+            match representation {
+                Representation::Original => {
+                    if let Some(cached) = self.spool.lookup(&spool_key) {
+                        return self
+                            .serve_cached_original(&spool_key, &cached, client_range.as_deref())
+                            .await;
+                    }
+                }
+                Representation::Transcoded(_) => {
+                    if let Some(cached) = self.spool.lookup(&spool_key) {
+                        return self
+                            .serve_cached_converted(
+                                key,
+                                &source,
+                                representation,
+                                request,
+                                track,
+                                client_range.as_deref(),
+                                &cached,
+                            )
+                            .await;
+                    } else if let Some(orig) = self.spool.open_cached_original(key)
+                        && orig.info.content_length > 0
+                    {
+                        let permit = match self.acquire_session() {
+                            Ok(permit) => permit,
+                            Err(error) => return Some(Err(error)),
+                        };
+                        let conversion = ConversionRequest {
+                            key,
+                            representation,
+                            source: &source,
+                            request,
+                            resolved_duration_ms: source.duration_ms,
+                            track,
+                            input_is_local_disk: orig.spool.is_complete(),
+                        };
+                        let delivery = self
+                            .convert(
+                                conversion,
+                                || orig.conversion_input(),
+                                client_range.as_deref(),
+                            )
+                            .await
+                            .map(|mut delivery| {
+                                delivery.body = session::hold(delivery.body, permit);
+                                delivery
+                            });
+                        if delivery.is_ok() {
+                            self.promote_when_complete(key, &source, representation);
+                        }
+                        return Some(delivery);
+                    }
+                }
+            }
+            return None;
+        }
+
         if !Representation::cannot_convert(request, &self.formats) {
             return None;
         }
@@ -450,24 +583,10 @@ impl PlaybackDelivery for StreamDelivery {
         {
             return None;
         }
-        let key = SpoolKey::original(key);
-        let cached = self.spool.lookup(&key)?;
-        let permit = match self.acquire_session() {
-            Ok(permit) => permit,
-            Err(error) => return Some(Err(error)),
-        };
-        match self
-            .spool
-            .serve(&key, &cached, client_range.as_deref())
+        let spool_key = SpoolKey::original(key);
+        let cached = self.spool.lookup(&spool_key)?;
+        self.serve_cached_original(&spool_key, &cached, client_range.as_deref())
             .await
-        {
-            Ok(mut delivery) => {
-                delivery.body = session::hold(delivery.body, permit);
-                Some(Ok(delivery))
-            }
-            Err(DeliveryError::Spool) if cached.failed() => None,
-            Err(error) => Some(Err(error)),
-        }
     }
 
     fn is_cached(&self, key: &SourceKey) -> bool {
@@ -480,7 +599,12 @@ impl PlaybackDelivery for StreamDelivery {
         resolved: &ResolvedPlayback,
     ) -> Result<(), DeliveryError> {
         match resolved {
-            ResolvedPlayback::Remote(media) => self.spool.warm(key, media).await,
+            ResolvedPlayback::Remote(media) => {
+                self.spool.warm(key, media).await?;
+                self.spool
+                    .record_source_audio(key, Self::source_audio(key, resolved));
+                Ok(())
+            }
             ResolvedPlayback::Local(_) => Ok(()),
         }
     }
@@ -580,7 +704,9 @@ mod tests {
     use super::*;
     use crate::{
         features::music_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackId},
-        features::playback::media::{ConversionTarget, MediaBody, MediaFetchError, MediaInfo},
+        features::playback::media::{
+            ConversionByteStream, ConversionTarget, MediaBody, MediaFetchError, MediaInfo,
+        },
         features::playback::{
             LocalMedia, MediaMetadata, PlayableMedia, PlaybackSource, PlaybackUrl,
             TrackDurationError, TrackDurations, TranscodeSpec,
@@ -1399,7 +1525,7 @@ mod tests {
         assert_eq!(fetcher.probes(), 2);
         assert!(
             delivery
-                .cached(&other, &StreamRequest::default(), None)
+                .cached(&other, &StreamRequest::default(), &track(), None)
                 .await
                 .is_some()
         );
@@ -1428,7 +1554,7 @@ mod tests {
 
         assert!(
             delivery
-                .cached(&source, &StreamRequest::default(), None)
+                .cached(&source, &StreamRequest::default(), &track(), None)
                 .await
                 .is_none()
         );
@@ -1486,13 +1612,13 @@ mod tests {
         assert_eq!(bytes, b"0123456789");
         assert!(
             delivery
-                .cached(&key("vid-1"), &StreamRequest::default(), None)
+                .cached(&key("vid-1"), &StreamRequest::default(), &track(), None)
                 .await
                 .is_none()
         );
         assert!(
             delivery
-                .cached(&key("vid-2"), &StreamRequest::default(), None)
+                .cached(&key("vid-2"), &StreamRequest::default(), &track(), None)
                 .await
                 .is_some()
         );
@@ -1627,6 +1753,7 @@ mod tests {
             .cached(
                 &source,
                 &StreamRequest::default(),
+                &track(),
                 Some("bytes=0-0".to_owned()),
             )
             .await;
@@ -1637,6 +1764,7 @@ mod tests {
             .cached(
                 &source,
                 &StreamRequest::default(),
+                &track(),
                 Some("bytes=0-0".to_owned()),
             )
             .await;
@@ -2763,6 +2891,153 @@ mod tests {
         body_bytes(reused).await;
         assert_eq!(fetcher.probes(), 1);
         assert_eq!(converter.starts(), 1);
+    }
+
+    #[tokio::test]
+    async fn cached_serves_converted_youtube_spool_without_re_resolving() {
+        let fetcher = Arc::new(StubFetcher::new(b"0123456789"));
+        let (converter, _entered) = FakeConverter::new(true, false);
+        let converter = Arc::new(converter);
+        let delivery = StreamDelivery::new(
+            Arc::clone(&fetcher) as Arc<dyn MediaFetcher>,
+            std::env::temp_dir(),
+            16,
+        )
+        .with_converter(Arc::clone(&converter) as Arc<dyn Converter>);
+        let source = key("ytm-vid-1");
+        let media = ResolvedPlayback::Remote(PlayableMedia::new(
+            PlaybackUrl::new("https://media.test/dash.m4a".to_owned()).unwrap(),
+            HashMap::new(),
+            None,
+            MediaMetadata::new(
+                Some("audio/mp4".to_owned()),
+                Some(10),
+                Some("mp4a.40.2".to_owned()),
+                Some(128.0),
+                Some(10_000),
+            )
+            .unwrap(),
+        ));
+        let request = StreamRequest {
+            client: Some("NaviBeat".to_owned()),
+            ..StreamRequest::default()
+        };
+
+        let probe = delivery
+            .deliver(
+                &source,
+                &media,
+                &request,
+                &track(),
+                Some("bytes=0-1".to_owned()),
+            )
+            .await
+            .unwrap();
+        let (status, headers, bytes) = body_bytes(probe).await;
+        assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(headers["content-range"], "bytes 0-1/10");
+        assert_eq!(bytes, b"01");
+        assert_eq!(fetcher.probes(), 1);
+        assert_eq!(converter.starts(), 1);
+
+        let cached_range = delivery
+            .cached(&source, &request, &track(), Some("bytes=2-4".to_owned()))
+            .await
+            .expect("cached converted spool must hit without resolving")
+            .unwrap();
+        let (status, headers, bytes) = body_bytes(cached_range).await;
+        assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(headers["content-range"], "bytes 2-4/10");
+        assert_eq!(bytes, b"234");
+        assert_eq!(fetcher.probes(), 1);
+        assert_eq!(converter.starts(), 1);
+    }
+
+    #[tokio::test]
+    async fn cached_converts_warmed_youtube_original_spool_without_re_resolving() {
+        let fetcher = Arc::new(StubFetcher::new(b"0123456789"));
+        let (converter, _entered) = FakeConverter::new(true, false);
+        let converter = Arc::new(converter);
+        let delivery = StreamDelivery::new(
+            Arc::clone(&fetcher) as Arc<dyn MediaFetcher>,
+            std::env::temp_dir(),
+            16,
+        )
+        .with_converter(Arc::clone(&converter) as Arc<dyn Converter>);
+        let source = key("ytm-warm-1");
+        let media = ResolvedPlayback::Remote(PlayableMedia::new(
+            PlaybackUrl::new("https://media.test/warm.m4a".to_owned()).unwrap(),
+            HashMap::new(),
+            None,
+            MediaMetadata::new(
+                Some("audio/mp4".to_owned()),
+                Some(10),
+                Some("mp4a.40.2".to_owned()),
+                Some(128.0),
+                Some(10_000),
+            )
+            .unwrap(),
+        ));
+
+        delivery.warm(&source, &media).await.unwrap();
+        assert_eq!(fetcher.probes(), 1);
+        assert_eq!(converter.starts(), 0);
+
+        let request = StreamRequest {
+            client: Some("NaviBeat".to_owned()),
+            ..StreamRequest::default()
+        };
+        let converted = delivery
+            .cached(&source, &request, &track(), None)
+            .await
+            .expect("warmed original spool must convert via cached()")
+            .unwrap();
+        let (_, headers, bytes) = body_bytes(converted).await;
+        assert_eq!(headers["content-type"], "audio/mp4");
+        assert_eq!(bytes, b"0123456789");
+        assert_eq!(fetcher.probes(), 1);
+        assert_eq!(converter.starts(), 1);
+    }
+
+    #[tokio::test]
+    async fn mp4_ranged_probe_waits_for_exact_length_without_padding() {
+        let release = Arc::new(Notify::new());
+        let (converter, _entered) = FakeConverter::gated(true, false, Some(Arc::clone(&release)));
+        let converter = Arc::new(converter);
+        let delivery = StreamDelivery::new(
+            Arc::new(StubFetcher::new(b"0123456789")),
+            std::env::temp_dir(),
+            16,
+        )
+        .with_converter(Arc::clone(&converter) as Arc<dyn Converter>)
+        .with_exact_length_wait(Duration::from_secs(5));
+        let source = key("vid-mp4-wait");
+        let media = remote_media(Some(10_000), "mp4a.40.2", Some(128.0));
+        let request = StreamRequest {
+            format: Some("m4a".to_owned()),
+            ..StreamRequest::default()
+        };
+
+        let release_task = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            release.notify_one();
+        });
+        let result = delivery
+            .deliver(
+                &source,
+                &media,
+                &request,
+                &track(),
+                Some("bytes=0-1".to_owned()),
+            )
+            .await
+            .unwrap();
+        release_task.await.unwrap();
+
+        let (status, headers, bytes) = body_bytes(result).await;
+        assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(headers["content-range"], "bytes 0-1/10");
+        assert_eq!(bytes, b"01");
     }
 
     fn converting_delivery(converter: Arc<FakeConverter>) -> StreamDelivery {

@@ -99,7 +99,64 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     client.start().await.map_err(WorkerError::Start)?;
 
+    let _sweeper = spawn_playback_cache_sweep(&config, database.pool()).await;
+
     serve_until_shutdown(client, worker).await
+}
+
+const PLAYBACK_CACHE_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
+
+/// sweep the playback cache at startup and then hourly. every worker that
+/// shares the cache directory runs this; an advisory lock lets one sweep at
+/// a time. the task ends with the process.
+async fn spawn_playback_cache_sweep(
+    config: &Config,
+    pool: PgPool,
+) -> Option<tokio::task::JoinHandle<()>> {
+    use crate::features::playback::cache::{
+        ORPHAN_GRACE, PgPlaybackCacheStore, SweepConfig, sweep,
+    };
+
+    let settings = config.playback_cache.as_ref()?;
+    let root = match super::startup::prepare_cache_dir(&settings.dir).await {
+        Ok(root) => root,
+        Err(error) => {
+            tracing::warn!(
+                %error,
+                path = %settings.dir.display(),
+                "playback cache directory is unusable; the cache sweep is disabled"
+            );
+            return None;
+        }
+    };
+    let store = PgPlaybackCacheStore::new(pool);
+    let sweep_config = SweepConfig {
+        root,
+        ttl: settings.ttl,
+        max_bytes: settings.max_bytes,
+        orphan_grace: ORPHAN_GRACE,
+    };
+    Some(tokio::spawn(async move {
+        let mut interval = tokio::time::interval(PLAYBACK_CACHE_SWEEP_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            interval.tick().await;
+            match sweep(&store, &sweep_config).await {
+                Ok(report) if report.skipped => {
+                    tracing::debug!("playback cache sweep skipped; another worker holds it");
+                }
+                Ok(report) => tracing::info!(
+                    expired = report.expired,
+                    evicted = report.evicted,
+                    orphans = report.orphans,
+                    removed_bytes = report.removed_bytes,
+                    remaining_bytes = report.remaining_bytes,
+                    "playback cache swept"
+                ),
+                Err(error) => tracing::warn!(%error, "playback cache sweep failed"),
+            }
+        }
+    }))
 }
 
 fn check_queues<'a>(

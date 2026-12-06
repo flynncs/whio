@@ -323,6 +323,7 @@ mod tests {
             &self,
             key: &SourceKey,
             _request: &StreamRequest,
+            _track: &TrackId,
             _client_range: Option<String>,
         ) -> Option<Result<DeliveryResult, DeliveryError>> {
             self.is_cached(key).then(|| {

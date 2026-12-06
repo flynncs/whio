@@ -1,5 +1,6 @@
 pub mod activity;
 pub(crate) mod api;
+pub mod cache;
 pub mod delivery;
 mod domain;
 pub mod media;

@@ -4620,7 +4620,7 @@ impl PlaybackProvider for CountingPlayback {
 }
 
 #[sqlx::test]
-async fn provider_only_subsonic_songs_use_an_unknown_representation(pool: PgPool) {
+async fn provider_only_subsonic_songs_report_the_served_youtube_format(pool: PgPool) {
     let (service, secret) = support::credentials::database_credential_service(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
     let album = ports
@@ -4698,14 +4698,11 @@ async fn provider_only_subsonic_songs_use_an_unknown_representation(pool: PgPool
 
     for (surface, body) in &surfaces {
         let song = representation_song(body, surface, &track_id);
-        assert_eq!(
-            song["contentType"],
-            json!("application/octet-stream"),
-            "{surface}"
-        );
-        assert!(song.get("suffix").is_none(), "{surface}");
+        // unplayed youtube music songs report the format whio serves them in.
+        assert_eq!(song["contentType"], json!("audio/mp4"), "{surface}");
+        assert_eq!(song["suffix"], json!("m4a"), "{surface}");
+        assert_eq!(song["bitRate"], json!(128), "{surface}");
         assert!(song.get("size").is_none(), "{surface}");
-        assert!(song.get("bitRate").is_none(), "{surface}");
         assert!(song.get("samplingRate").is_none(), "{surface}");
         assert!(song.get("bitDepth").is_none(), "{surface}");
         assert!(song.get("channelCount").is_none(), "{surface}");

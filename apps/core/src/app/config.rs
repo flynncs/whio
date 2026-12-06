@@ -53,6 +53,14 @@ const FFMPEG_BINARY: &str = "WHIO_FFMPEG";
 const PLAYBACK_PREFETCH_TRACKS: &str = "WHIO_PLAYBACK_PREFETCH_TRACKS";
 const PLAYBACK_SPOOL_IDLE_SECONDS: &str = "WHIO_PLAYBACK_SPOOL_IDLE_SECONDS";
 const SPOOL_DIR: &str = "WHIO_SPOOL_DIR";
+const PLAYBACK_CACHE_ENABLED: &str = "WHIO_PLAYBACK_CACHE_ENABLED";
+const PLAYBACK_CACHE_DIR: &str = "WHIO_PLAYBACK_CACHE_DIR";
+const PLAYBACK_CACHE_TTL_DAYS: &str = "WHIO_PLAYBACK_CACHE_TTL_DAYS";
+const PLAYBACK_CACHE_MAX_BYTES: &str = "WHIO_PLAYBACK_CACHE_MAX_BYTES";
+const DEFAULT_PLAYBACK_CACHE_TTL_DAYS: u64 = 30;
+const MAX_PLAYBACK_CACHE_TTL_DAYS: u64 = 365;
+const DEFAULT_PLAYBACK_CACHE_MAX_BYTES: u64 = 10 * 1024 * 1024 * 1024;
+const MIN_PLAYBACK_CACHE_MAX_BYTES: u64 = 64 * 1024 * 1024;
 const DEFAULT_MAX_PLAYBACK_SESSIONS: usize = 16;
 const DEFAULT_MAX_PLAYBACK_CONVERSIONS: usize =
     crate::features::playback::media::DEFAULT_FFMPEG_MAX_CONVERSIONS;
@@ -125,6 +133,7 @@ pub(crate) struct Config {
     pub(crate) playback_spool_idle_seconds: u64,
     pub(crate) max_spool_bytes: u64,
     pub(crate) spool_budget_bytes: u64,
+    pub(crate) playback_cache: Option<PlaybackCacheConfig>,
     pub(crate) youtube_media_suffix: String,
     pub(crate) artwork_host_suffixes: Vec<String>,
     pub(crate) source_tags: SourceTags,
@@ -134,6 +143,14 @@ pub(crate) struct Config {
     pub(crate) libraries: Vec<crate::features::music_library::library::LibraryRegistration>,
     pub(crate) acquisition: crate::features::acquisition::config::AcquisitionConfig,
     pub(crate) worker: WorkerConfig,
+}
+
+/// the persistent cache of repaired remote media. `None` when disabled.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PlaybackCacheConfig {
+    pub(crate) dir: std::path::PathBuf,
+    pub(crate) ttl: Duration,
+    pub(crate) max_bytes: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -594,6 +611,12 @@ impl Config {
             ),
         };
 
+        let playback_cache = parse_playback_cache(
+            vars,
+            &spool_dir,
+            &crate::features::music_library::library::deduplicated_roots(&libraries),
+        )?;
+
         Ok(Self {
             dedup_mode,
             bind_address,
@@ -619,6 +642,7 @@ impl Config {
             playback_spool_idle_seconds,
             max_spool_bytes,
             spool_budget_bytes,
+            playback_cache,
             youtube_media_suffix,
             artwork_host_suffixes,
             source_tags,
@@ -633,6 +657,92 @@ impl Config {
     pub(crate) fn media_roots(&self) -> Vec<std::path::PathBuf> {
         crate::features::music_library::library::deduplicated_roots(&self.libraries)
     }
+}
+
+fn parse_playback_cache(
+    vars: &HashMap<String, String>,
+    spool_dir: &std::path::Path,
+    media_roots: &[std::path::PathBuf],
+) -> Result<Option<PlaybackCacheConfig>, ConfigError> {
+    let enabled = match vars.get(PLAYBACK_CACHE_ENABLED).map(|raw| raw.trim()) {
+        None | Some("true") => true,
+        Some("false") => false,
+        Some(raw) => {
+            return Err(invalid(
+                PLAYBACK_CACHE_ENABLED,
+                raw,
+                "must be true or false",
+            ));
+        }
+    };
+    if !enabled {
+        return Ok(None);
+    }
+
+    // beside the spool directory by default: /data/spool -> /data/cache/playback.
+    let dir = match vars.get(PLAYBACK_CACHE_DIR).map(|raw| raw.trim()) {
+        Some("") => {
+            return Err(invalid(PLAYBACK_CACHE_DIR, "", "must be a directory path"));
+        }
+        Some(raw) => std::path::PathBuf::from(raw),
+        None => spool_dir
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map(|parent| parent.join("cache").join("playback"))
+            .unwrap_or_else(|| std::env::temp_dir().join("whio-playback-cache")),
+    };
+    let overlaps = |other: &std::path::Path| dir.starts_with(other) || other.starts_with(&dir);
+    if overlaps(spool_dir) {
+        return Err(invalid(
+            PLAYBACK_CACHE_DIR,
+            &dir.display().to_string(),
+            "must not overlap WHIO_SPOOL_DIR",
+        ));
+    }
+    if media_roots.iter().any(|root| overlaps(root)) {
+        return Err(invalid(
+            PLAYBACK_CACHE_DIR,
+            &dir.display().to_string(),
+            "must not overlap a media root",
+        ));
+    }
+
+    let ttl_days = match vars.get(PLAYBACK_CACHE_TTL_DAYS) {
+        None => DEFAULT_PLAYBACK_CACHE_TTL_DAYS,
+        Some(raw) => raw
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|days| (1..=MAX_PLAYBACK_CACHE_TTL_DAYS).contains(days))
+            .ok_or_else(|| {
+                invalid(
+                    PLAYBACK_CACHE_TTL_DAYS,
+                    raw,
+                    "must be a number of days between 1 and 365",
+                )
+            })?,
+    };
+    let max_bytes = match vars.get(PLAYBACK_CACHE_MAX_BYTES) {
+        None => DEFAULT_PLAYBACK_CACHE_MAX_BYTES,
+        Some(raw) => raw
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|bytes| *bytes >= MIN_PLAYBACK_CACHE_MAX_BYTES)
+            .ok_or_else(|| {
+                invalid(
+                    PLAYBACK_CACHE_MAX_BYTES,
+                    raw,
+                    "must be a byte count of at least 64 MiB",
+                )
+            })?,
+    };
+
+    Ok(Some(PlaybackCacheConfig {
+        dir,
+        ttl: Duration::from_secs(ttl_days * 24 * 60 * 60),
+        max_bytes,
+    }))
 }
 
 fn parse_trusted_proxies(vars: &HashMap<String, String>) -> Result<Vec<IpAddr>, ConfigError> {
@@ -1578,6 +1688,61 @@ mod tests {
         assert_eq!(config.playback_prefetch_tracks, 1);
         assert_eq!(config.playback_spool_idle_seconds, 900);
         assert_eq!(config.spool_dir, std::env::temp_dir().join("whio-spools"));
+    }
+
+    #[test]
+    fn playback_cache_defaults_beside_the_spool_directory() {
+        let config = parse_config(&[(SPOOL_DIR, "/data/spool")]).unwrap();
+        let cache = config.playback_cache.unwrap();
+
+        assert_eq!(cache.dir, std::path::PathBuf::from("/data/cache/playback"));
+        assert_eq!(cache.ttl, Duration::from_secs(30 * 24 * 60 * 60));
+        assert_eq!(cache.max_bytes, 10 * 1024 * 1024 * 1024);
+    }
+
+    #[test]
+    fn playback_cache_accepts_overrides_and_can_be_disabled() {
+        let config = parse_config(&[
+            (PLAYBACK_CACHE_DIR, "/srv/whio-cache"),
+            (PLAYBACK_CACHE_TTL_DAYS, "7"),
+            (PLAYBACK_CACHE_MAX_BYTES, "1073741824"),
+        ])
+        .unwrap();
+        let cache = config.playback_cache.unwrap();
+        assert_eq!(cache.dir, std::path::PathBuf::from("/srv/whio-cache"));
+        assert_eq!(cache.ttl, Duration::from_secs(7 * 24 * 60 * 60));
+        assert_eq!(cache.max_bytes, 1_073_741_824);
+
+        let config = parse_config(&[(PLAYBACK_CACHE_ENABLED, "false")]).unwrap();
+        assert!(config.playback_cache.is_none());
+    }
+
+    #[test]
+    fn playback_cache_rejects_bad_values_and_overlapping_directories() {
+        for values in [
+            vec![(PLAYBACK_CACHE_ENABLED, "yes")],
+            vec![(PLAYBACK_CACHE_TTL_DAYS, "0")],
+            vec![(PLAYBACK_CACHE_TTL_DAYS, "366")],
+            vec![(PLAYBACK_CACHE_MAX_BYTES, "1024")],
+            vec![(PLAYBACK_CACHE_DIR, "")],
+            vec![
+                (SPOOL_DIR, "/data/spool"),
+                (PLAYBACK_CACHE_DIR, "/data/spool/cache"),
+            ],
+            vec![
+                (SPOOL_DIR, "/data/spool/x"),
+                (PLAYBACK_CACHE_DIR, "/data/spool"),
+            ],
+            vec![
+                (MEDIA_ROOTS, "/music"),
+                (PLAYBACK_CACHE_DIR, "/music/cache"),
+            ],
+        ] {
+            assert!(
+                matches!(parse_config(&values), Err(ConfigError::Invalid { .. })),
+                "{values:?} should be rejected"
+            );
+        }
     }
 
     #[test]

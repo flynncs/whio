@@ -9,7 +9,9 @@ use parking_lot::Mutex;
 use tokio::sync::OnceCell;
 
 use crate::{
-    features::playback::{Representation, SourceKey, delivery::ActiveSpool, media::MediaInfo},
+    features::playback::{
+        Representation, SourceAudio, SourceKey, delivery::ActiveSpool, media::MediaInfo,
+    },
     platform::clock::Clock,
 };
 
@@ -32,6 +34,10 @@ impl SpoolKey {
             source: source.clone(),
             representation,
         }
+    }
+
+    pub(super) fn source(&self) -> &SourceKey {
+        &self.source
     }
 }
 
@@ -67,6 +73,7 @@ impl Cached {
 
 pub(super) struct SpoolCache {
     cells: Mutex<HashMap<SpoolKey, Arc<OnceCell<Entry>>>>,
+    source_audio: Mutex<HashMap<SourceKey, SourceAudio>>,
     clock: Clock,
     idle: chrono::Duration,
 }
@@ -92,9 +99,24 @@ impl SpoolCache {
     pub(super) fn new(clock: Clock, idle: Duration) -> Self {
         Self {
             cells: Mutex::new(HashMap::new()),
+            source_audio: Mutex::new(HashMap::new()),
             clock,
             idle: idle_duration(idle),
         }
+    }
+
+    pub(super) fn record_source_audio(&self, key: &SourceKey, source: SourceAudio) {
+        self.source_audio.lock().insert(key.clone(), source);
+    }
+
+    pub(super) fn source_audio(&self, key: &SourceKey) -> Option<SourceAudio> {
+        self.source_audio.lock().get(key).cloned()
+    }
+
+    fn prune_source_audio(&self, cells: &HashMap<SpoolKey, Arc<OnceCell<Entry>>>) {
+        self.source_audio
+            .lock()
+            .retain(|source, _| cells.keys().any(|key| key.source() == source));
     }
 
     pub(super) fn with_clock(mut self, clock: Clock) -> Self {
@@ -184,14 +206,16 @@ impl SpoolCache {
     }
 
     pub(super) fn invalidate(&self, key: &SpoolKey, cached: &Cached) {
-        remove_if_current(&mut self.cells.lock(), key, &cached.cell);
+        let mut cells = self.cells.lock();
+        remove_if_current(&mut cells, key, &cached.cell);
+        self.prune_source_audio(&cells);
     }
 
     pub(super) fn evict_idle(&self) {
         let now = self.clock.now();
-        self.cells
-            .lock()
-            .retain(|_, cell| !cell.get().is_some_and(|entry| entry.idle(now, self.idle)));
+        let mut cells = self.cells.lock();
+        cells.retain(|_, cell| !cell.get().is_some_and(|entry| entry.idle(now, self.idle)));
+        self.prune_source_audio(&cells);
     }
 
     pub(super) fn evict_one_idle(&self) -> bool {
@@ -205,10 +229,14 @@ impl SpoolCache {
             })
             .min_by_key(|(_, last_used)| *last_used)
             .map(|(key, _)| key.clone());
-        match candidate {
+        let evicted = match candidate {
             Some(key) => cells.remove(&key).is_some(),
             None => false,
+        };
+        if evicted {
+            self.prune_source_audio(&cells);
         }
+        evicted
     }
 }
 

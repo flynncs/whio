@@ -167,40 +167,46 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             config.ffmpeg_binary.clone(),
             config.max_playback_conversions,
         )
-        .await,
+        .await
+        .with_work_dir(config.spool_dir.clone()),
     );
-    let delivery = Arc::new(
-        StreamDelivery::new(
-            fetcher,
-            config.spool_dir.clone(),
-            config.max_playback_sessions,
-        )
-        .with_spool_limits(config.max_spool_bytes, config.spool_budget_bytes)
-        .with_spool_idle(Duration::from_secs(config.playback_spool_idle_seconds))
-        .with_hls_segmenter(converter.hls_segmenter())
-        .with_converter(converter)
-        .with_client_formats(config.client_formats.clone())
-        .with_exact_length_wait(config.playback_exact_length_wait)
-        .with_track_durations(Arc::new(LibraryTrackDurations(Arc::clone(&music.library)))),
-    );
+    let media_cache = media_cache(config, database.pool()).await;
+    let delivery = StreamDelivery::new(
+        fetcher,
+        config.spool_dir.clone(),
+        config.max_playback_sessions,
+    )
+    .with_spool_limits(config.max_spool_bytes, config.spool_budget_bytes)
+    .with_spool_idle(Duration::from_secs(config.playback_spool_idle_seconds))
+    .with_hls_segmenter(converter.hls_segmenter())
+    .with_converter(converter)
+    .with_client_formats(config.client_formats.clone())
+    .with_exact_length_wait(config.playback_exact_length_wait)
+    .with_track_durations(Arc::new(LibraryTrackDurations(Arc::clone(&music.library))));
+    let delivery = Arc::new(match media_cache.as_ref() {
+        Some(cache) => delivery.with_media_cache(Arc::clone(cache)),
+        None => delivery,
+    });
     let local = Arc::new(LocalPlaybackProvider::new(Arc::clone(&music.sources)));
-    let streaming = Arc::new(
-        StreamingService::new(
-            Arc::clone(&music.sources),
-            vec![
-                local as Arc<dyn PlaybackProvider>,
-                ytm_playback as Arc<dyn PlaybackProvider>,
-            ],
-            delivery,
-        )
-        .with_prefetch(
-            Arc::new(CatalogueNextTracks::new(
-                Arc::clone(&music.queue),
-                Arc::clone(&music.library),
-            )),
-            config.playback_prefetch_tracks,
-        ),
+    let streaming = StreamingService::new(
+        Arc::clone(&music.sources),
+        vec![
+            local as Arc<dyn PlaybackProvider>,
+            ytm_playback as Arc<dyn PlaybackProvider>,
+        ],
+        delivery,
     );
+    let streaming = match media_cache {
+        Some(cache) => streaming.with_media_cache(cache),
+        None => streaming,
+    };
+    let streaming = Arc::new(streaming.with_prefetch(
+        Arc::new(CatalogueNextTracks::new(
+            Arc::clone(&music.queue),
+            Arc::clone(&music.library),
+        )),
+        config.playback_prefetch_tracks,
+    ));
 
     let playback_activity = Arc::new(PlaybackActivityService::new(
         Arc::clone(&music.listen),
@@ -271,6 +277,61 @@ impl TrackDurations for LibraryTrackDurations {
             .map(|track| track.and_then(|track| track.duration_ms()))
             .map_err(|_| TrackDurationError::Library)
     }
+}
+
+/// the persistent playback cache, when enabled and its directory is usable.
+/// a directory that cannot be created disables the cache instead of failing
+/// startup: playback still works, just without replays from disk.
+async fn media_cache(
+    config: &Config,
+    pool: sqlx::PgPool,
+) -> Option<Arc<crate::features::playback::cache::MediaCache>> {
+    let settings = config.playback_cache.as_ref()?;
+    let root = match prepare_cache_dir(&settings.dir).await {
+        Ok(root) => root,
+        Err(error) => {
+            tracing::warn!(
+                %error,
+                path = %settings.dir.display(),
+                "playback cache directory is unusable; the cache is disabled"
+            );
+            return None;
+        }
+    };
+    tracing::info!(
+        path = %root.display(),
+        max_bytes = settings.max_bytes,
+        ttl_days = settings.ttl.as_secs() / 86_400,
+        "playback cache enabled"
+    );
+    Some(Arc::new(crate::features::playback::cache::MediaCache::new(
+        root,
+        Arc::new(crate::features::playback::cache::PgPlaybackCacheStore::new(
+            pool,
+        )),
+    )))
+}
+
+pub(crate) async fn prepare_cache_dir(
+    dir: &std::path::Path,
+) -> std::io::Result<std::path::PathBuf> {
+    tokio::fs::create_dir_all(dir).await?;
+    let root = tokio::fs::canonicalize(dir).await?;
+    // strip the verbatim prefix windows adds, so joined paths stay ordinary.
+    Ok(dunce_path(root))
+}
+
+fn dunce_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    #[cfg(windows)]
+    {
+        let text = path.to_string_lossy();
+        if let Some(stripped) = text.strip_prefix(r"\\?\")
+            && !stripped.starts_with("UNC")
+        {
+            return std::path::PathBuf::from(stripped);
+        }
+    }
+    path
 }
 
 pub(crate) struct WorkerState {

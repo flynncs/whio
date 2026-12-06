@@ -79,6 +79,10 @@ keep container mount paths stable between restarts.
 | `WHIO_PLAYBACK_PREFETCH_TRACKS` | `1` | next tracks warmed after a remote stream starts; `0` disables, maximum `3` |
 | `WHIO_PLAYBACK_SPOOL_IDLE_SECONDS` | `900` | idle time before an unread cached spool is evicted; `0` evicts as soon as it is unread, maximum `86400` |
 | `WHIO_SPOOL_DIR` | temp directory / `whio-spools` | playback files; stale `.part` spools and `whio-hls-*` session directories are purged at startup |
+| `WHIO_PLAYBACK_CACHE_ENABLED` | `true` | keep played YouTube Music tracks on disk as faststart M4A so replays skip the provider |
+| `WHIO_PLAYBACK_CACHE_DIR` | beside `WHIO_SPOOL_DIR` / `cache/playback` | must not overlap the spool directory or a media root |
+| `WHIO_PLAYBACK_CACHE_TTL_DAYS` | `30` | the worker drops files not played for this long, 1 to 365 |
+| `WHIO_PLAYBACK_CACHE_MAX_BYTES` | `10737418240` (10 GiB) | the worker then drops the least recently played files until the cache fits, minimum 64 MiB |
 | `WHIO_YOUTUBE_MEDIA_SUFFIX` | `googlevideo.com` | accepted resolved-media host suffix |
 | `WHIO_ARTWORK_HOST_SUFFIXES` | `googleusercontent.com,ytimg.com` | comma-separated public artwork host suffixes |
 | `WHIO_METADATA_STORE_BUDGET_BYTES` | `33554432` | metadata store budget; minimum 1 MiB |

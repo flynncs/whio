@@ -7,6 +7,7 @@ use crate::{
         domain::{ProviderKind, TrackId},
         sources::{SourceQueries, SourceQueryError},
     },
+    features::playback::cache::MediaCache,
     features::playback::delivery::StreamDelivery,
     features::playback::providers::ProviderError,
     features::playback::{
@@ -80,6 +81,7 @@ const MAX_MEDIA_ATTEMPTS: usize = 3;
 pub(super) struct SourceResolver {
     providers: HashMap<ProviderKind, Arc<dyn PlaybackProvider>>,
     sources: Arc<SourceQueries>,
+    cache: Option<Arc<MediaCache>>,
 }
 
 impl SourceResolver {
@@ -93,6 +95,7 @@ impl SourceResolver {
                 .map(|provider| (provider.kind(), provider))
                 .collect(),
             sources,
+            cache: None,
         }
     }
 
@@ -122,6 +125,12 @@ impl SourceResolver {
         let Some(provider) = self.providers.get(&source.kind()) else {
             return Ok(None);
         };
+        // a cached copy is served like a local file, without the provider.
+        if let Some(cache) = self.cache.as_ref()
+            && let Some(media) = cache.lookup(&SourceKey::new(source)).await
+        {
+            return Ok(Some(ResolvedPlayback::Local(media)));
+        }
         provider
             .resolve(source, user, context)
             .await
@@ -146,6 +155,17 @@ impl StreamingService {
             delivery,
             prefetch: None,
         }
+    }
+
+    /// serve cached copies of remote sources before resolving them. set it
+    /// before `with_prefetch`, which takes a copy of the resolver.
+    pub fn with_media_cache(mut self, cache: Arc<MediaCache>) -> Self {
+        debug_assert!(
+            self.prefetch.is_none(),
+            "set the media cache before prefetch"
+        );
+        self.resolver.cache = Some(cache);
+        self
     }
 
     pub fn with_prefetch(mut self, next: Arc<dyn NextTracks>, count: usize) -> Self {
@@ -407,7 +427,11 @@ impl StreamingService {
         range: Option<String>,
     ) -> Result<Option<DeliveryResult>, PlaybackError> {
         let key = SourceKey::new(source);
-        if let Some(delivery) = self.delivery.cached(&key, request, range.clone()).await {
+        if let Some(delivery) = self
+            .delivery
+            .cached(&key, request, track_id, range.clone())
+            .await
+        {
             let delivery = delivery.map_err(playback_delivery_error)?;
             self.prefetch_next(track_id, user, context);
             return Ok(Some(delivery));
@@ -429,7 +453,9 @@ impl StreamingService {
                 .await
             {
                 Ok(delivery) => {
-                    if matches!(resolved, ResolvedPlayback::Remote(_)) {
+                    // remote sources, served live or from the cache, warm the
+                    // next track; a queue of local files needs no warming.
+                    if source.kind() != ProviderKind::Local {
                         self.prefetch_next(track_id, user, context);
                     }
                     return Ok(Some(delivery));
