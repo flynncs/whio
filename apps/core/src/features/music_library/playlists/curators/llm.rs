@@ -112,6 +112,7 @@ impl PlaylistCuratorPort for LlmPlaylistCurator {
             RequestContext::new(RequestId::generate()),
         );
         let initial_crate_json = session.seed_initial_crate(request.initial_crate.clone());
+        let initial_crate_compact = compact_tracks_lines(&initial_crate_json);
         let gate_cfg = self.effective_quality_gates(request);
         let tools = PlaylistToolSession::tool_definitions();
 
@@ -125,7 +126,7 @@ impl PlaylistCuratorPort for LlmPlaylistCurator {
                     "target_tracks": gate_cfg.target_tracks,
                     "min_tracks": gate_cfg.min_tracks,
                     "taste_summary": compact_taste_summary(request.taste_profile.as_ref()),
-                    "initial_crate": initial_crate_json,
+                    "initial_crate": initial_crate_compact,
                 })
                 .to_string(),
             ),
@@ -263,7 +264,10 @@ impl PlaylistCuratorPort for LlmPlaylistCurator {
                     }
                 } else {
                     let output = session.execute_read_tool(&call.name, &call.arguments).await;
-                    messages.push(ChatMessage::tool_result(call.id, output.to_string()));
+                    messages.push(ChatMessage::tool_result(
+                        call.id,
+                        compact_tool_output(&output),
+                    ));
                 }
             }
 
@@ -358,20 +362,56 @@ fn run_quality_gates_on_registered(
     })
 }
 
+fn format_compact_track(item: &Value) -> Option<String> {
+    let obj = item.as_object()?;
+    let handle = obj.get("handle")?.as_str()?;
+    let title = obj.get("title").and_then(Value::as_str).unwrap_or("");
+    let artist = obj.get("artist").and_then(Value::as_str).unwrap_or("");
+    let familiar = obj
+        .get("familiar")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let flag = if familiar { "F" } else { "N" };
+    Some(format!("{handle}|{title}|{artist}|{flag}"))
+}
+
+fn compact_tracks_lines(items: &[Value]) -> Vec<String> {
+    items.iter().filter_map(format_compact_track).collect()
+}
+
+fn compact_tool_output(output: &Value) -> String {
+    let Some(obj) = output.as_object() else {
+        return output.to_string();
+    };
+    let Some(Value::Array(tracks)) = obj.get("tracks") else {
+        return output.to_string();
+    };
+    if tracks
+        .iter()
+        .any(|item| format_compact_track(item).is_none())
+    {
+        return output.to_string();
+    }
+    let mut compacted = obj.clone();
+    compacted.insert("tracks".to_owned(), json!(compact_tracks_lines(tracks)));
+    Value::Object(compacted).to_string()
+}
+
 fn clean_opt(value: Option<String>) -> Option<String> {
     value.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
 }
 
 fn build_system_prompt(request: &CurationRequest, gate: &QualityGateConfig) -> String {
     let novelty_rule = if request.kind == ManagedPlaylistKind::DiscoverWeekly {
-        "Every selected track MUST be unfamiliar discovery (`familiar == false`). "
+        "Every selected track MUST be unfamiliar discovery (`N`). "
     } else {
         ""
     };
     format!(
         "You are Whio's music curator for a `{}` playlist. Select {} to {} tracks from this session's candidate crate or live read-only tools. \
          {novelty_rule}\
-         Use the supplied initial_crate first, keep any extra read-tool searches brief (typically 1-3 turns), and call finalize_playlist promptly once you have enough strong candidates. \
+         Track entries in initial_crate and tool results use compact `handle|title|artist|F|N` strings (`F`=familiar, `N`=new discovery). \
+         Use initial_crate first; if you need more candidates, batch your read-tool calls in parallel across 1-2 turns, then call finalize_playlist promptly. \
          CRITICAL: You MUST commit ONLY via `finalize_playlist` passing opaque candidate handles (`c_01`, `c_02`, ...). \
          Never invent handles or pass raw track titles. Limit to at most {} tracks per artist and avoid consecutive tracks by the same artist.",
         request.kind.as_str(),
@@ -589,5 +629,40 @@ mod tests {
         let timeout_res = timeout_curator.curate(&sample_request(5)).await.unwrap();
         assert!(timeout_res.metrics.degraded_to_fallback);
         assert_eq!(timeout_res.selected.len(), 5);
+    }
+
+    #[test]
+    fn compacts_track_arrays_and_preserves_errors() {
+        let track_payload = json!({
+            "window": "short_term",
+            "tracks": [
+                {
+                    "handle": "c_01",
+                    "title": "Take a Bite",
+                    "artist": "beabadoobee",
+                    "familiar": true,
+                    "genres": ["indie"],
+                    "play_count": 12
+                },
+                {
+                    "handle": "c_02",
+                    "title": "vampire",
+                    "artist": "Olivia Rodrigo",
+                    "familiar": false
+                }
+            ]
+        });
+        let compacted: Value = serde_json::from_str(&compact_tool_output(&track_payload)).unwrap();
+        assert_eq!(compacted["window"], json!("short_term"));
+        assert_eq!(
+            compacted["tracks"],
+            json!([
+                "c_01|Take a Bite|beabadoobee|F",
+                "c_02|vampire|Olivia Rodrigo|N"
+            ])
+        );
+
+        let err_payload = json!({ "error": "boom" });
+        assert_eq!(compact_tool_output(&err_payload), err_payload.to_string());
     }
 }
