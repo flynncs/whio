@@ -1,4 +1,4 @@
-use std::{fmt, sync::Arc};
+use std::{fmt, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use reqwest::{StatusCode, header};
@@ -15,6 +15,9 @@ use super::{
 };
 
 const DEFAULT_LLM_CONCURRENCY: usize = 2;
+const MAX_RATE_LIMIT_RETRIES: u32 = 3;
+const DEFAULT_RATE_LIMIT_BASE_DELAY: Duration = Duration::from_secs(5);
+const MAX_RATE_LIMIT_DELAY: Duration = Duration::from_secs(60);
 
 #[async_trait]
 pub trait LlmChatClient: Send + Sync {
@@ -31,6 +34,7 @@ pub struct OpenAiCompatClient {
     config: Config,
     http: reqwest::Client,
     permits: Arc<Semaphore>,
+    rate_limit_base_delay: Duration,
 }
 
 impl fmt::Debug for OpenAiCompatClient {
@@ -53,7 +57,14 @@ impl OpenAiCompatClient {
             config,
             http,
             permits: Arc::new(Semaphore::new(DEFAULT_LLM_CONCURRENCY)),
+            rate_limit_base_delay: DEFAULT_RATE_LIMIT_BASE_DELAY,
         })
+    }
+
+    #[cfg(test)]
+    fn with_rate_limit_base_delay(mut self, delay: Duration) -> Self {
+        self.rate_limit_base_delay = delay;
+        self
     }
 
     fn endpoint(&self) -> String {
@@ -64,59 +75,96 @@ impl OpenAiCompatClient {
     }
 }
 
+fn rate_limit_delay(
+    retry_after_seconds: Option<u64>,
+    attempt: u32,
+    base: Duration,
+    max: Duration,
+) -> Duration {
+    match retry_after_seconds {
+        Some(secs) => Duration::from_secs(secs.max(1)).min(max),
+        None => base.saturating_mul(1u32 << attempt.min(6)).min(max),
+    }
+}
+
 #[async_trait]
 impl LlmChatClient for OpenAiCompatClient {
     async fn complete(&self, request: &ChatRequest) -> Result<ChatResponse, LlmError> {
-        let _permit = Arc::clone(&self.permits)
-            .acquire_owned()
-            .await
-            .map_err(|_| LlmError::Transport("client semaphore closed".to_owned()))?;
-
         let wire_req = build_wire_request(&self.config, request);
-        let mut req = self.http.post(self.endpoint()).json(&wire_req);
-        if let Some(key) = &self.config.api_key {
-            req = req.bearer_auth(key.expose());
-        }
 
-        let response = req.send().await.map_err(|error| {
-            if error.is_timeout() {
-                LlmError::Timeout
-            } else {
-                LlmError::Transport(error.without_url().to_string())
+        for attempt in 0..=MAX_RATE_LIMIT_RETRIES {
+            let response = {
+                let _permit = Arc::clone(&self.permits)
+                    .acquire_owned()
+                    .await
+                    .map_err(|_| LlmError::Transport("client semaphore closed".to_owned()))?;
+
+                let mut req = self.http.post(self.endpoint()).json(&wire_req);
+                if let Some(key) = &self.config.api_key {
+                    req = req.bearer_auth(key.expose());
+                }
+
+                req.send().await.map_err(|error| {
+                    if error.is_timeout() {
+                        LlmError::Timeout
+                    } else {
+                        LlmError::Transport(error.without_url().to_string())
+                    }
+                })?
+            };
+
+            let status = response.status();
+            if status == StatusCode::TOO_MANY_REQUESTS {
+                let retry_after_seconds = response
+                    .headers()
+                    .get(header::RETRY_AFTER)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.trim().parse::<u64>().ok());
+
+                if attempt < MAX_RATE_LIMIT_RETRIES {
+                    let delay = rate_limit_delay(
+                        retry_after_seconds,
+                        attempt,
+                        self.rate_limit_base_delay,
+                        MAX_RATE_LIMIT_DELAY,
+                    );
+                    tracing::warn!(
+                        attempt = attempt + 1,
+                        max_retries = MAX_RATE_LIMIT_RETRIES,
+                        delay_ms = delay.as_millis() as u64,
+                        "llm upstream rate-limited; backing off before retry"
+                    );
+                    tokio::time::sleep(delay).await;
+                    continue;
+                }
+
+                return Err(LlmError::RateLimited {
+                    retry_after_seconds,
+                });
             }
-        })?;
+            if !status.is_success() {
+                let err_bytes = response.bytes().await.unwrap_or_default();
+                let lossy = String::from_utf8_lossy(&err_bytes);
+                let snippet: String = lossy.chars().take(512).collect();
+                tracing::warn!(
+                    status = status.as_u16(),
+                    body = %snippet,
+                    "llm upstream returned error status"
+                );
+                return Err(LlmError::UpstreamStatus {
+                    status: status.as_u16(),
+                });
+            }
 
-        let status = response.status();
-        if status == StatusCode::TOO_MANY_REQUESTS {
-            let retry_after_seconds = response
-                .headers()
-                .get(header::RETRY_AFTER)
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.trim().parse::<u64>().ok());
-            return Err(LlmError::RateLimited {
-                retry_after_seconds,
-            });
-        }
-        if !status.is_success() {
-            let err_bytes = response.bytes().await.unwrap_or_default();
-            let lossy = String::from_utf8_lossy(&err_bytes);
-            let snippet: String = lossy.chars().take(512).collect();
-            tracing::warn!(
-                status = status.as_u16(),
-                body = %snippet,
-                "llm upstream returned error status"
-            );
-            return Err(LlmError::UpstreamStatus {
-                status: status.as_u16(),
-            });
+            let body = response
+                .bytes()
+                .await
+                .map_err(|error| LlmError::Transport(error.without_url().to_string()))?;
+
+            return parse_wire_response(&body, &self.config.model);
         }
 
-        let body = response
-            .bytes()
-            .await
-            .map_err(|error| LlmError::Transport(error.without_url().to_string()))?;
-
-        parse_wire_response(&body, &self.config.model)
+        unreachable!("rate-limit retry loop returns or breaks cleanly")
     }
 
     fn model(&self) -> &str {
@@ -535,5 +583,112 @@ mod tests {
             wire_value["messages"][1]["tool_calls"][0]["extra_content"],
             serde_json::json!({ "google": { "thought_signature": "sig_abc_123" } })
         );
+    }
+
+    #[test]
+    fn rate_limit_delay_respects_retry_after_and_caps_exponential_backoff() {
+        let base = Duration::from_secs(5);
+        let max = Duration::from_secs(60);
+
+        assert_eq!(
+            rate_limit_delay(Some(12), 0, base, max),
+            Duration::from_secs(12)
+        );
+        assert_eq!(
+            rate_limit_delay(Some(0), 0, base, max),
+            Duration::from_secs(1)
+        );
+        assert_eq!(
+            rate_limit_delay(Some(300), 0, base, max),
+            Duration::from_secs(60)
+        );
+
+        assert_eq!(rate_limit_delay(None, 0, base, max), Duration::from_secs(5));
+        assert_eq!(
+            rate_limit_delay(None, 1, base, max),
+            Duration::from_secs(10)
+        );
+        assert_eq!(
+            rate_limit_delay(None, 2, base, max),
+            Duration::from_secs(20)
+        );
+        assert_eq!(
+            rate_limit_delay(None, 5, base, max),
+            Duration::from_secs(60)
+        );
+    }
+
+    #[tokio::test]
+    async fn retries_429_with_backoff_and_succeeds() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use axum::{Router, extract::State, response::IntoResponse, routing::post};
+        use tokio::net::TcpListener;
+
+        let attempts = Arc::new(AtomicUsize::new(0));
+        let app = Router::new()
+            .route(
+                "/v1/chat/completions",
+                post(|State(attempts): State<Arc<AtomicUsize>>| async move {
+                    let n = attempts.fetch_add(1, Ordering::SeqCst);
+                    if n == 0 {
+                        (
+                            StatusCode::TOO_MANY_REQUESTS,
+                            axum::Json(serde_json::json!({
+                                "error": { "message": "rate limited" }
+                            })),
+                        )
+                            .into_response()
+                    } else {
+                        (
+                            StatusCode::OK,
+                            axum::Json(serde_json::json!({
+                                "model": "gemini-4-hydrogen",
+                                "choices": [{
+                                    "finish_reason": "stop",
+                                    "message": {
+                                        "role": "assistant",
+                                        "content": "ok"
+                                    }
+                                }],
+                                "usage": {
+                                    "prompt_tokens": 10,
+                                    "completion_tokens": 2,
+                                    "total_tokens": 12
+                                }
+                            })),
+                        )
+                            .into_response()
+                    }
+                }),
+            )
+            .with_state(Arc::clone(&attempts));
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let mut cfg = test_config();
+        cfg.base_url = format!("http://{addr}/v1").parse().unwrap();
+        let client = OpenAiCompatClient::new(cfg)
+            .unwrap()
+            .with_rate_limit_base_delay(Duration::from_millis(10));
+
+        let resp = client
+            .complete(&ChatRequest {
+                messages: vec![ChatMessage::user("hi")],
+                tools: Vec::new(),
+                tool_choice: None,
+                max_tokens: None,
+                temperature: None,
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(attempts.load(Ordering::SeqCst), 2);
+        assert_eq!(resp.message.content.as_deref(), Some("ok"));
+        assert_eq!(resp.usage.total_tokens, 12);
     }
 }
