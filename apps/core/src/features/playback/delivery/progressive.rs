@@ -86,9 +86,13 @@ fn wait_window_for(
         representation,
         Representation::Transcoded(spec) if spec.codec == AudioCodec::Copy
     );
+    let is_lossless = matches!(
+        representation,
+        Representation::Transcoded(spec) if spec.codec.is_lossless()
+    );
     if is_mp4 {
         Some(exact_length_wait.max(MP4_FINALIZE_WAIT))
-    } else if input_is_local_disk || is_copy {
+    } else if input_is_local_disk || is_copy || is_lossless {
         Some(exact_length_wait)
     } else {
         None
@@ -241,4 +245,24 @@ where
     spool
         .serve_ranged(&spool_key, &cached, estimate, request.client_range)
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::playback::TranscodeSpec;
+
+    #[test]
+    fn remote_lossless_waits_for_exact_length_while_remote_lossy_stays_nonblocking() {
+        let wait = Duration::from_secs(3);
+        let flac =
+            Representation::Transcoded(TranscodeSpec::new(Container::Flac, AudioCodec::Flac, None));
+        let alac =
+            Representation::Transcoded(TranscodeSpec::new(Container::Mp4, AudioCodec::Alac, None));
+        let aac = Representation::Transcoded(TranscodeSpec::aac_encode(256));
+
+        assert_eq!(wait_window_for(flac, false, wait), Some(wait));
+        assert_eq!(wait_window_for(alac, false, wait), Some(MP4_FINALIZE_WAIT));
+        assert_eq!(wait_window_for(aac, false, wait), None);
+    }
 }
