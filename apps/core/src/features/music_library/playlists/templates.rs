@@ -13,11 +13,14 @@ use crate::features::{
 };
 
 pub const MADE_FOR_YOU_GROUP: &str = "Made for You";
+pub const ON_REPEAT_CADENCE_SECONDS: u64 = 24 * 60 * 60;
+pub const DISCOVER_WEEKLY_CADENCE_SECONDS: u64 = 7 * 24 * 60 * 60;
 pub const DAILY_MIX_CADENCE_SECONDS: u64 = 24 * 60 * 60;
 pub const DAYLIST_CADENCE_SECONDS: u64 = 5 * 60 * 60;
 pub const MAX_DAILY_MIXES: usize = 6;
 
 const DEFAULT_MAX_TRACKS: usize = 35;
+const DEFAULT_ON_REPEAT_DISCOVER_TRACKS: usize = 30;
 const DEFAULT_MIN_TRACKS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +100,54 @@ pub fn daylist_provision(
     )
 }
 
+/// Builds the daily `On Repeat` personalized provision for a user.
+pub fn on_repeat_provision(
+    owner_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<ManagedPlaylistProvision, ManagedPlaylistValidationError> {
+    ManagedPlaylistProvision::new(
+        owner_id,
+        "On Repeat",
+        Some("Tracks you keep coming back to."),
+        false,
+        "on_repeat",
+        ManagedPlaylistKind::OnRepeat,
+        Some(MADE_FOR_YOU_GROUP),
+        &["on-repeat".to_owned(), "personalized".to_owned()],
+        json!({
+            "max_tracks": DEFAULT_ON_REPEAT_DISCOVER_TRACKS,
+            "min_tracks": DEFAULT_MIN_TRACKS,
+        }),
+        ON_REPEAT_CADENCE_SECONDS,
+        now,
+        true,
+    )
+}
+
+/// Builds the weekly `Discover Weekly` personalized provision for a user.
+pub fn discover_weekly_provision(
+    owner_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<ManagedPlaylistProvision, ManagedPlaylistValidationError> {
+    ManagedPlaylistProvision::new(
+        owner_id,
+        "Discover Weekly",
+        Some("Fresh tracks matched to your listening taste."),
+        false,
+        "discover_weekly",
+        ManagedPlaylistKind::DiscoverWeekly,
+        Some(MADE_FOR_YOU_GROUP),
+        &["discover-weekly".to_owned(), "personalized".to_owned()],
+        json!({
+            "max_tracks": DEFAULT_ON_REPEAT_DISCOVER_TRACKS,
+            "min_tracks": DEFAULT_MIN_TRACKS,
+        }),
+        DISCOVER_WEEKLY_CADENCE_SECONDS,
+        now,
+        true,
+    )
+}
+
 /// Parses `user_taste_profiles.clusters_json` into typed `TasteCluster` records
 /// and yields `daylist` + `daily_mix_1..N` provisions (up to `MAX_DAILY_MIXES`).
 pub fn personalized_provisions_for_user(
@@ -112,6 +163,21 @@ pub fn personalized_provisions_for_user(
             out.push(daily_mix_provision(owner_id, idx + 1, &cluster, now)?);
         }
     }
+    Ok(out)
+}
+
+/// Yields the full set of per-user personalized provisions:
+/// `on_repeat`, `discover_weekly`, `daylist`, and `daily_mix_1..N`.
+pub fn all_personalized_provisions_for_user(
+    owner_id: Uuid,
+    profile: Option<&UserTasteProfile>,
+    now: DateTime<Utc>,
+) -> Result<Vec<ManagedPlaylistProvision>, ManagedPlaylistValidationError> {
+    let mut out = vec![
+        on_repeat_provision(owner_id, now)?,
+        discover_weekly_provision(owner_id, now)?,
+    ];
+    out.extend(personalized_provisions_for_user(owner_id, profile, now)?);
     Ok(out)
 }
 
@@ -289,5 +355,38 @@ mod tests {
         assert_eq!(sun_title, "Jazz Sunday afternoon");
         assert_ne!(tue_title, sun_title);
         assert!(sun_comment.contains("Kamasi"));
+    }
+
+    #[test]
+    fn all_personalized_provisions_include_on_repeat_discover_weekly_daylist_and_daily_mixes() {
+        let now = "2026-12-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap();
+        let owner = Uuid::from_u128(42);
+        let profile = UserTasteProfile {
+            user_id: owner,
+            computed_at: now,
+            short_term: TasteWindowSummary::default(),
+            long_term: TasteWindowSummary::default(),
+            time_buckets: BTreeMap::new(),
+            clusters_json: serde_json::to_value(vec![TasteCluster {
+                id: "cluster_1".to_owned(),
+                name: "Indie Pop Mix".to_owned(),
+                vibe_tags: vec!["indie".to_owned()],
+                artists: vec!["Artist A".to_owned()],
+                seed_track_ids: vec![Uuid::from_u128(1)],
+            }])
+            .unwrap(),
+            cooldown_track_ids: Vec::new(),
+            suppressed_track_ids: Vec::new(),
+            source_stats: TasteSourceStats::default(),
+        };
+
+        let provisions = all_personalized_provisions_for_user(owner, Some(&profile), now).unwrap();
+        let keys: Vec<&str> = provisions.iter().map(|p| p.template_key.as_str()).collect();
+        assert_eq!(
+            keys,
+            vec!["on_repeat", "discover_weekly", "daylist", "daily_mix_1"]
+        );
+        assert_eq!(provisions[0].kind, ManagedPlaylistKind::OnRepeat);
+        assert_eq!(provisions[1].kind, ManagedPlaylistKind::DiscoverWeekly);
     }
 }

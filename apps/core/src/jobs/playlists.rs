@@ -19,7 +19,11 @@ use crate::{
             ManagedPlaylistKind, RefreshError, RefreshOutcome, refresh::is_editorial,
         },
         music_library::{
-            domain::PlaylistId, playlists::curators::is_personalized, taste::TasteError,
+            domain::PlaylistId,
+            playlists::{
+                curators::is_personalized, templates::all_personalized_provisions_for_user,
+            },
+            taste::{TasteError, UserTasteProfile},
         },
     },
     platform::jobs::{self, PendingJob},
@@ -387,6 +391,34 @@ impl Worker for GeneratePromptWorker {
     }
 }
 
+async fn provision_personalized_for_profile(
+    playlists: &crate::features::managed_playlists::ManagedPlaylistService,
+    profile: &UserTasteProfile,
+) {
+    let provisions = match all_personalized_provisions_for_user(
+        profile.user_id,
+        Some(profile),
+        profile.computed_at,
+    ) {
+        Ok(list) => list,
+        Err(error) => {
+            tracing::warn!(%error, user_id = %profile.user_id, "failed to build personalized playlist provisions");
+            return;
+        }
+    };
+
+    for provision in provisions {
+        if let Err(error) = playlists.provision(&provision).await {
+            tracing::warn!(
+                %error,
+                user_id = %profile.user_id,
+                template_key = provision.template_key.as_str(),
+                "failed to provision personalized playlist"
+            );
+        }
+    }
+}
+
 struct RecomputeTasteProfileWorker;
 
 #[async_trait::async_trait]
@@ -407,6 +439,8 @@ impl Worker for RecomputeTasteProfileWorker {
         match args.user_id {
             Some(user_id) => match state.taste.recompute_for_user(user_id).await {
                 Ok(profile) => {
+                    provision_personalized_for_profile(state.personalized.playlists(), &profile)
+                        .await;
                     tracing::info!(
                         user_id = %profile.user_id,
                         short_tracks = profile.short_term.top_tracks.len(),
@@ -427,6 +461,10 @@ impl Worker for RecomputeTasteProfileWorker {
             },
             None => match state.taste.recompute_all().await {
                 Ok(profiles) => {
+                    for profile in &profiles {
+                        provision_personalized_for_profile(state.personalized.playlists(), profile)
+                            .await;
+                    }
                     tracing::info!(users = profiles.len(), "nightly taste profiles recomputed");
                     Ok(JobResult::Completed)
                 }

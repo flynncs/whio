@@ -1,26 +1,63 @@
 //! `whio-cli taste ...`: recompute, inspect, and import taste history.
 
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 
 use sqlx::PgPool;
 
-use crate::platform::clock::Clock;
+use crate::{
+    features::music_library::playlists::templates::all_personalized_provisions_for_user,
+    integrations::llm::client::LlmChatClient, platform::clock::Clock,
+};
 
 use super::{TasteError, TasteProfileService};
 
-pub async fn recompute(pool: &PgPool, user: &str) -> Result<(), TasteError> {
-    let service = TasteProfileService::from_pool(pool.clone(), Clock::system());
+pub async fn recompute(
+    pool: &PgPool,
+    user: &str,
+    llm: Option<Arc<dyn LlmChatClient>>,
+) -> Result<(), TasteError> {
+    let mut service = TasteProfileService::from_pool(pool.clone(), Clock::system());
+    if let Some(client) = llm {
+        service = service.with_llm(client);
+    }
     let user_id = service.resolve_user_id(user).await?;
-    let profile = service.recompute_for_user(user_id).await?;
+    let clusters = service.recompute_clusters_for_user(user_id).await?;
+    let profile = match service.get_profile(user_id).await? {
+        Some(existing) => existing,
+        None => service.recompute_for_user(user_id).await?,
+    };
+
+    let playlists = crate::app::playlists::service(pool.clone());
+    let mut provisioned = 0_usize;
+    match all_personalized_provisions_for_user(profile.user_id, Some(&profile), profile.computed_at)
+    {
+        Ok(items) => {
+            for item in items {
+                match playlists.provision(&item).await {
+                    Ok(_) => provisioned += 1,
+                    Err(error) => tracing::warn!(
+                        %error,
+                        template_key = item.template_key.as_str(),
+                        "failed to provision personalized playlist"
+                    ),
+                }
+            }
+        }
+        Err(error) => {
+            tracing::warn!(%error, "failed to construct personalized playlist provisions")
+        }
+    }
 
     println!(
-        "recomputed taste profile for {} ({}) at {} [short_tracks={}, long_tracks={}, buckets={}, cooldowns={}, suppressed={}, cold_start={}]",
+        "recomputed taste profile for {} ({}) at {} [short_tracks={}, long_tracks={}, buckets={}, clusters={}, provisioned_playlists={}, cooldowns={}, suppressed={}, cold_start={}]",
         user,
         profile.user_id,
         profile.computed_at.to_rfc3339(),
         profile.short_term.top_tracks.len(),
         profile.long_term.top_tracks.len(),
         profile.time_buckets.len(),
+        clusters.len(),
+        provisioned,
         profile.cooldown_track_ids.len(),
         profile.suppressed_track_ids.len(),
         profile.source_stats.cold_start,

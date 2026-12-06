@@ -296,7 +296,19 @@ pub async fn run() -> Result<(), CliError> {
             playlist_id,
             subscribed,
         } => playlists_cli::subscribe(&database.pool(), &user, &playlist_id, subscribed).await?,
-        Operation::TasteRecompute { user } => taste_cli::recompute(&database.pool(), &user).await?,
+        Operation::TasteRecompute { user } => {
+            let mut vars: crate::platform::config::Vars = dotenv.into_iter().collect();
+            vars.extend(env::vars());
+            let llm = match crate::integrations::llm::config::from_vars(&vars)? {
+                Some(cfg) => Some(std::sync::Arc::new(
+                    crate::integrations::llm::client::OpenAiCompatClient::new(cfg)
+                        .map_err(crate::features::playback::providers::ProviderError::request)?,
+                )
+                    as std::sync::Arc<dyn crate::integrations::llm::client::LlmChatClient>),
+                None => None,
+            };
+            taste_cli::recompute(&database.pool(), &user, llm).await?
+        }
         Operation::TasteShow { user } => taste_cli::show(&database.pool(), &user).await?,
         Operation::TasteImportHistory { user, file } => {
             taste_cli::import_history(&database.pool(), &user, &file).await?
