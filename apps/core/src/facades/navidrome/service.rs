@@ -1,20 +1,27 @@
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use thiserror::Error;
 use uuid::Uuid;
 
 use crate::{
-    facades::SourceTags,
+    facades::{PlaylistNaming, SourceTags},
     features::facade_access::FacadeCredentialService,
     features::identity::service::AuthError,
+    features::managed_playlists::editorial::{
+        EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
+        PlaylistSearchScope,
+    },
     features::music_library::artwork::CoverArtTarget,
     features::music_library::catalogue::{CatalogueError, CompletionService, LibraryService},
     features::music_library::domain::{
         AlbumId, AlbumListFilter, AlbumOrder, AlbumSummary, ArtistId, ArtistListFilter, ArtistSort,
         ArtistSummary, CommentPatch, GenreSummary, IdSet, MAX_PAGE_LIMIT, MoveTarget,
         OccurrenceSelector, PageLimit, Playlist as PlaylistRecord, PlaylistEntryChange, PlaylistId,
-        PlaylistMetadataPatch, PlaylistOrder, RestoreQueueSnapshot, SortDirection, TrackId,
-        TrackListFilter, TrackOrder, TrackView,
+        PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch, RestoreQueueSnapshot, SortDirection,
+        TrackId, TrackListFilter, TrackOrder, TrackView,
     },
     features::music_library::library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
     features::music_library::playlists::{
@@ -177,6 +184,7 @@ pub(crate) struct SongListRequest {
 
 pub(crate) async fn song_list(
     completion: &CompletionService,
+    playlists: Option<&PlaylistService>,
     credential: &FacadeCredentialService,
     token: &str,
     request: SongListRequest,
@@ -196,15 +204,122 @@ pub(crate) async fn song_list(
         .await
         .map_err(SongError::Catalogue)?
         .ok_or(SongError::NotFound)?;
-    let (views, total) = page.into_parts();
+    let (views, mut total) = page.into_parts();
+
+    let boosted = boosted_playlist_views(
+        playlists,
+        user,
+        &request.filter,
+        request.offset,
+        request.limit,
+    )
+    .await;
+
+    let merged: Vec<TrackView> = if boosted.is_empty() {
+        views
+    } else {
+        let existing: HashSet<TrackId> = views.iter().map(|v| v.track().id().clone()).collect();
+        let added = boosted
+            .iter()
+            .filter(|v| !existing.contains(v.track().id()))
+            .count();
+        let added_u32 = u32::try_from(added).unwrap_or(u32::MAX);
+        total = total.saturating_add(added_u32);
+
+        let cap = usize::try_from(request.limit.get()).unwrap_or(usize::MAX);
+        let mut out = Vec::with_capacity(cap.min(boosted.len() + views.len()));
+        let mut seen = HashSet::new();
+        for view in boosted.into_iter().chain(views) {
+            if out.len() >= cap {
+                break;
+            }
+            if seen.insert(view.track().id().clone()) {
+                out.push(view);
+            }
+        }
+        out
+    };
 
     Ok((
-        views
+        merged
             .iter()
             .map(|view| song_from_view(view, tags))
             .collect(),
         total,
     ))
+}
+
+async fn boosted_playlist_views(
+    playlists: Option<&PlaylistService>,
+    user_id: Uuid,
+    filter: &TrackListFilter,
+    offset: u32,
+    limit: PageLimit,
+) -> Vec<TrackView> {
+    let Some(svc) = playlists else {
+        return Vec::new();
+    };
+    if offset > 0 || limit.get() == 0 {
+        return Vec::new();
+    }
+    let Some(title) = filter.title() else {
+        return Vec::new();
+    };
+    if filter.album_id().is_some()
+        || filter.album_artist_id().is_some()
+        || filter.artists_id().is_some()
+        || filter.genre().is_some()
+        || filter.year().is_some()
+        || filter.starred().is_some()
+        || filter.has_rating().is_some()
+        || filter.missing().is_some()
+        || filter.compilation().is_some()
+        || filter.recently_played().is_some()
+        || filter.role().is_some()
+    {
+        return Vec::new();
+    }
+    let Ok(pl_search) = PlaylistSearch::new(title.query()) else {
+        return Vec::new();
+    };
+    let Ok(mut matched) = svc
+        .search_ordered(
+            user_id,
+            Some(&pl_search),
+            PlaylistOrder::Name,
+            SortDirection::Ascending,
+        )
+        .await
+    else {
+        return Vec::new();
+    };
+    if matched.is_empty() {
+        return Vec::new();
+    }
+
+    matched.sort_by_key(|pl| !pl.is_readonly());
+
+    let boost_cap = usize::try_from(limit.get()).unwrap_or(usize::MAX).min(10);
+    let mut views = Vec::new();
+    let mut seen = HashSet::new();
+    for pl in matched.into_iter().take(2) {
+        if views.len() >= boost_cap {
+            break;
+        }
+        let Ok(Some(detail)) = svc.detail(user_id, pl.id()).await else {
+            continue;
+        };
+        for entry in detail.entries {
+            if views.len() >= boost_cap {
+                break;
+            }
+            let view = entry.track();
+            if seen.insert(view.track().id().clone()) {
+                views.push(view.clone());
+            }
+        }
+    }
+    views
 }
 
 pub(crate) async fn song_detail(
@@ -331,10 +446,10 @@ fn playlist_song(playlist: &PlaylistId, entry: &PlaylistEntry, tags: SourceTags)
     }
 }
 
-fn playlist_from(playlist: &PlaylistRecord) -> Playlist {
+pub(crate) fn playlist_from(playlist: &PlaylistRecord, naming: PlaylistNaming) -> Playlist {
     Playlist {
         id: playlist.id().to_string(),
-        name: playlist.name().to_owned(),
+        name: naming.display_name(playlist).into_owned(),
         comment: playlist.comment().map(str::to_owned),
         owner_id: playlist.owner_id().to_string(),
         owner_name: playlist.owner_username().to_owned(),
@@ -347,8 +462,12 @@ fn playlist_from(playlist: &PlaylistRecord) -> Playlist {
     }
 }
 
-fn playlist_with_songs(detail: &PlaylistDetail, tags: SourceTags) -> Playlist {
-    let mut playlist = playlist_from(&detail.playlist);
+fn playlist_with_songs(
+    detail: &PlaylistDetail,
+    tags: SourceTags,
+    naming: PlaylistNaming,
+) -> Playlist {
+    let mut playlist = playlist_from(&detail.playlist, naming);
     playlist.songs = Some(
         detail
             .entries
@@ -395,26 +514,67 @@ fn owner_claim(user: Uuid, owner_id: Option<Uuid>) -> Result<(), SongError> {
 }
 
 pub(crate) struct PlaylistListQuery {
+    pub search: Option<PlaylistSearch>,
     pub order: PlaylistOrder,
     pub direction: SortDirection,
     pub start: u32,
     pub end: u32,
 }
 
+pub(crate) const LIVE_PLAYLIST_SEARCH_BUDGET: Duration = Duration::from_millis(600);
+const LIVE_PLAYLIST_SEARCH_LIMIT: u8 = 5;
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn playlist_list(
     playlists: &PlaylistService,
     credential: &FacadeCredentialService,
     token: &str,
     query: PlaylistListQuery,
     tags: SourceTags,
+    naming: PlaylistNaming,
+    editorial: Option<&dyn EditorialCatalogue>,
+    context: &RequestContext,
+    live_budget: Duration,
 ) -> Result<(Vec<Playlist>, u32), SongError> {
     let user = authorize(credential, token).await?;
     let summaries = playlists
-        .list_ordered(user, query.order, query.direction)
+        .search_ordered(user, query.search.as_ref(), query.order, query.direction)
         .await
         .map_err(SongError::Playlist)?;
-    let total = u32::try_from(summaries.len()).unwrap_or(u32::MAX);
     let (offset, limit) = page(query.start, query.end)?;
+
+    if summaries.is_empty()
+        && let Some(search) = query.search.as_ref()
+        && let Some(cat) = editorial
+        && let Ok(ep_search) = EditorialPlaylistSearch::new(
+            search.as_str(),
+            LIVE_PLAYLIST_SEARCH_LIMIT,
+            PlaylistSearchScope::Featured,
+        )
+    {
+        match tokio::time::timeout(live_budget, cat.search_playlists(&ep_search, context)).await {
+            Ok(Ok(live)) if !live.is_empty() => {
+                let total = u32::try_from(live.len()).unwrap_or(u32::MAX);
+                let items = live
+                    .into_iter()
+                    .skip(offset as usize)
+                    .take(limit as usize)
+                    .map(|ep| preview_playlist(&ep, naming))
+                    .collect();
+                return Ok((items, total));
+            }
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => {
+                tracing::debug!(%error, "live navidrome playlist search failed; degrading to empty");
+            }
+            Err(_) => {
+                tracing::debug!("live navidrome playlist search timed out; degrading to empty");
+            }
+        }
+        return Ok((Vec::new(), 0));
+    }
+
+    let total = u32::try_from(summaries.len()).unwrap_or(u32::MAX);
     let mut result = Vec::new();
 
     for summary in summaries.iter().skip(offset as usize).take(limit as usize) {
@@ -423,11 +583,35 @@ pub(crate) async fn playlist_list(
             .await
             .map_err(SongError::Playlist)?
         {
-            result.push(playlist_with_songs(&detail, tags));
+            result.push(playlist_with_songs(&detail, tags, naming));
         }
     }
 
     Ok((result, total))
+}
+
+fn preview_playlist(ep: &EditorialPlaylist, naming: PlaylistNaming) -> Playlist {
+    let now = chrono::Utc::now().to_rfc3339();
+    let name = match naming {
+        PlaylistNaming::Grouped => format!("Discover/{}", ep.title),
+        PlaylistNaming::Flat => ep.title.clone(),
+    };
+    Playlist {
+        id: format!("ytm:{}", ep.source.external_id()),
+        name,
+        comment: Some("YouTube Music preview playlist".to_owned()),
+        owner_id: "youtube_music".to_owned(),
+        owner_name: ep
+            .author
+            .clone()
+            .unwrap_or_else(|| "YouTube Music".to_owned()),
+        public: true,
+        song_count: ep.item_count.unwrap_or(0),
+        duration: 0.0,
+        created_at: now.clone(),
+        updated_at: now,
+        songs: None,
+    }
 }
 
 pub(crate) async fn playlist_detail(
@@ -436,12 +620,14 @@ pub(crate) async fn playlist_detail(
     token: &str,
     raw_id: &str,
     tags: SourceTags,
+    naming: PlaylistNaming,
 ) -> Result<Playlist, SongError> {
     let user = authorize(credential, token).await?;
 
     Ok(playlist_with_songs(
         &visible_detail(playlists, user, raw_id).await?,
         tags,
+        naming,
     ))
 }
 
@@ -542,7 +728,7 @@ pub(crate) async fn playlist_edit(
     owner_id: Option<Uuid>,
     metadata: PlaylistMetadataPatch,
     entries: PlaylistEntryChange,
-) -> Result<Playlist, SongError> {
+) -> Result<PlaylistRecord, SongError> {
     let user = authorize(credential, token).await?;
     owner_claim(user, owner_id)?;
     let playlist_id = playlist_id(raw_id)?;
@@ -552,7 +738,7 @@ pub(crate) async fn playlist_edit(
         .await
         .map_err(SongError::Playlist)?
     {
-        Some(playlist) => Ok(playlist_from(&playlist)),
+        Some(playlist) => Ok(playlist),
         None => Err(refuse(playlists, user, &playlist_id).await),
     }
 }
@@ -818,6 +1004,13 @@ pub(crate) fn queue_from(snapshot: &RestoreQueueSnapshot, items: Vec<Song>) -> Q
 
 fn track_id(raw: &str) -> Result<TrackId, SongError> {
     raw.parse().map_err(|_| SongError::NotFound)
+}
+
+pub(crate) async fn authorize_token(
+    credential: &FacadeCredentialService,
+    token: &str,
+) -> Result<(), SongError> {
+    authorize(credential, token).await.map(|_| ())
 }
 
 async fn authorize(credential: &FacadeCredentialService, token: &str) -> Result<Uuid, SongError> {

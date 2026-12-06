@@ -318,7 +318,7 @@ async fn migration_moves_existing_credentials_onto_both_facades(pool: PgPool) {
     before.migrations = Cow::Owned(
         full.migrations
             .iter()
-            .filter(|migration| migration.version < 40)
+            .filter(|migration| migration.version < 43)
             .cloned()
             .collect(),
     );

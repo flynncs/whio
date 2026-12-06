@@ -54,10 +54,31 @@ pub(crate) fn router(state: AppState) -> Router {
             get(music_library::api::playlists::list).post(music_library::api::playlists::create),
         )
         .route(
+            "/api/v1/playlists/discover",
+            get(music_library::api::playlists::discover),
+        )
+        .route(
+            "/api/v1/playlists/generate",
+            post(music_library::api::playlists::generate),
+        )
+        .route(
             "/api/v1/playlists/{id}",
             get(music_library::api::playlists::detail)
                 .patch(music_library::api::playlists::update)
                 .delete(music_library::api::playlists::remove),
+        )
+        .route(
+            "/api/v1/playlists/{id}/fork",
+            post(music_library::api::playlists::fork),
+        )
+        .route(
+            "/api/v1/playlists/{id}/refresh",
+            post(music_library::api::playlists::refresh),
+        )
+        .route(
+            "/api/v1/playlists/{id}/subscription",
+            axum::routing::put(music_library::api::playlists::subscribe)
+                .delete(music_library::api::playlists::unsubscribe),
         )
         .route(
             "/api/v1/playlists/{id}/entries/{entry_id}/move",

@@ -261,7 +261,7 @@ def environment(path, profile, full):
               'WHIO_ARTWORK_CACHE_BYTES': str(256 * 1024 ** 2), 'WHIO_SPOOL_DIR': str(path / 'spool'),
               'WHIO_SPOOL_MAX_BYTES': str(256 * 1024 ** 2), 'WHIO_SPOOL_BUDGET_BYTES': str(512 * 1024 ** 2),
               'WHIO_PLAYBACK_MAX_SESSIONS': '4', 'WHIO_WORKER_BIND_ADDRESS': f'127.0.0.1:{ports["worker"]}',
-              'WHIO_WORKER_QUEUES': 'whio.jobs.probe,whio.metadata.refresh,whio.listening.delivery',
+              'WHIO_WORKER_QUEUES': 'whio.jobs.probe,whio.metadata.refresh,whio.listening.delivery,whio.jobs.playlists',
               'WHIO_WORKER_MAX_WORKERS': '1', 'WHIO_WORKER_POLL_INTERVAL_MILLISECONDS': '1000',
               'WHIO_WORKER_DRAIN_TIMEOUT_SECONDS': '30', 'DENO_DIR': str(path / 'deno')}
     if full:

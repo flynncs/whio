@@ -187,6 +187,7 @@ async fn search_maps_tracks_and_short_circuits_empty(pool: sqlx::PgPool) {
     let result = search(
         &service,
         &library,
+        None,
         &context(),
         None,
         "song",
@@ -253,6 +254,7 @@ async fn paging_caps_slices_and_rejects(pool: sqlx::PgPool) {
         search(
             catalogue,
             library,
+            None,
             context,
             None,
             "song",
@@ -279,6 +281,7 @@ async fn paging_caps_slices_and_rejects(pool: sqlx::PgPool) {
     let songs = search(
         &service,
         &library,
+        None,
         &context,
         None,
         "song",
@@ -2131,7 +2134,16 @@ async fn a_report_sequence_below_the_threshold_is_present_and_uncounted(pool: sq
     .await
     .unwrap();
 
-    assert!(recorded_listens(&fixture.pool).await.is_empty());
+    assert_eq!(
+        recorded_listens(&fixture.pool).await,
+        [(
+            "report_playback".to_owned(),
+            Some(600),
+            Some(0),
+            Some(false)
+        )],
+        "an early stop records an unqualified skip without counting a play"
+    );
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 0);
     assert!(
         fixture.activity.now_playing(user, at(600)).is_empty(),
@@ -3353,4 +3365,82 @@ async fn the_native_route_and_the_subsonic_facade_observe_the_same_composed_resu
     );
     assert_eq!(native_related_log, facade_related_log);
     assert!(!native_related_log.is_empty(), "the shared operation ran");
+}
+
+#[sqlx::test]
+async fn search_with_playlists_boosts_matching_playlist_tracks_without_synthetic_ids(
+    pool: sqlx::PgPool,
+) {
+    use crate::features::music_library::test_support::PlaylistStore;
+
+    let user = Uuid::now_v7();
+    sqlx::query("INSERT INTO users (id, username, display_name) VALUES ($1, $2, $3)")
+        .bind(user)
+        .bind("boost_user")
+        .bind("Boost User")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
+    let album = store
+        .resolve_or_create_album(&AlbumMetadata::new("Pump Album".to_owned()).unwrap())
+        .await
+        .unwrap();
+    let track = store
+        .get_or_create(
+            SourceIdentity::new(
+                ProviderId::new("local".to_owned()).unwrap(),
+                SourceScope::Named("/music".to_owned()),
+                "iron-pump.flac".to_owned(),
+            )
+            .unwrap(),
+            TrackMetadata::from_names(
+                "Iron Pump".to_owned(),
+                vec!["Workout Band".to_owned()],
+                Some(210_000),
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    store
+        .set_album_track(
+            album.id(),
+            track.id(),
+            &AlbumTrack::new(Some(1), Some(1), 1).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let library = library_for_pool(pool.clone());
+    let playlists = PlaylistService::new(
+        Arc::clone(&store) as Arc<dyn PlaylistStore>,
+        Arc::clone(&library),
+    );
+    let created = playlists.create(user, "Gym Music", None).await.unwrap();
+    playlists
+        .add_track(user, created.id(), track.id())
+        .await
+        .unwrap();
+
+    let search_svc = catalogue(pool, vec![Ok(vec![])]);
+    let res = search(
+        &search_svc,
+        &library,
+        Some(&playlists),
+        &context(),
+        Some(&user),
+        "gym music",
+        &windows(Some("10"), Some("0")),
+        PayloadContext::default(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(res.songs.len(), 1);
+    assert_eq!(res.songs[0].title, "Iron Pump");
+    assert_eq!(res.songs[0].id, track.id().to_string());
+    assert!(res.albums.iter().all(|a| !a.id.starts_with("pl-")));
+    assert!(res.artists.iter().all(|a| !a.id.starts_with("pl-")));
 }

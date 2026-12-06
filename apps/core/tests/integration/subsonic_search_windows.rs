@@ -5,6 +5,7 @@ use axum::{
 use serde_json::Value;
 use sqlx::PgPool;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use tower::ServiceExt;
 use whio_core::features::music_library::catalogue::{
     CatalogueCandidate, ProviderError, SearchLimit, SearchOffset, SearchQuery,
@@ -476,5 +477,125 @@ async fn the_read_takes_one_membership(pool: PgPool) {
             searched, listed,
             "the search read and the artist list share one membership expression"
         );
+    }
+}
+
+#[sqlx::test]
+async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums(pool: PgPool) {
+    use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
+    use whio_core::features::{
+        identity::secrets::CredentialKey,
+        managed_playlists::{
+            ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistRefresh,
+            ManagedPlaylistService, PostgresManagedPlaylistStore,
+        },
+        music_library::{
+            domain::CommentPatch, playlists::PlaylistService, test_support::PlaylistStore,
+        },
+    };
+
+    let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
+    let provisioning = whio_core::features::identity::provision(pool.clone());
+    let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
+    let (_, secret) = whio_core::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "flynn",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let credential = whio_core::features::facade_access::test_support::database_access(
+        pool.clone(),
+        key,
+        whio_core::features::identity::LoginThrottleConfig::default(),
+    );
+
+    let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
+    let gym_track = store
+        .get_or_create(
+            local_source("gym-track-1.flac"),
+            local_metadata("Barbell Anthem", "Lift Artist"),
+        )
+        .await
+        .unwrap();
+
+    let now = chrono::Utc::now();
+    let managed_svc = ManagedPlaylistService::new(
+        Arc::new(PostgresManagedPlaylistStore::new(pool.clone())),
+        whio_core::platform::clock::Clock::system(),
+    );
+    let provisioned = managed_svc
+        .provision(
+            &ManagedPlaylistProvision::new(
+                owner_id,
+                "Gym Music",
+                Some("High-energy workout mix"),
+                false,
+                "editorial.gym",
+                ManagedPlaylistKind::EditorialMood,
+                Some("Moods"),
+                &["gym".to_owned(), "workout".to_owned()],
+                serde_json::json!({"origin": "mood", "category": "Workout", "max_tracks": 20}),
+                86_400,
+                now,
+                true,
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    managed_svc
+        .apply_refresh(
+            &provisioned.playlist_id,
+            &ManagedPlaylistRefresh::new(
+                None,
+                CommentPatch::Keep,
+                vec![gym_track.id().clone()],
+                now,
+                now + chrono::TimeDelta::days(1),
+                None,
+                true,
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let (search, library, playback) = services(pool, empty_responses(1));
+    let playlists = Arc::new(PlaylistService::new(
+        Arc::clone(&store) as Arc<dyn PlaylistStore>,
+        Arc::clone(&library),
+    ));
+    let app = support::router_with_playlists(credential, search, library, playlists, playback);
+    let auth = auth_query(&secret);
+
+    let body = get(
+        app,
+        &format!("/compat/subsonic/rest/search3.view?{auth}&query=gym+music&f=json"),
+    )
+    .await;
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+
+    let sr = &body["subsonic-response"]["searchResult3"];
+    let songs = sr["song"].as_array().expect("searchResult3.song present");
+    assert_eq!(songs[0]["title"], "Barbell Anthem");
+    let song_id = songs[0]["id"].as_str().unwrap();
+    assert!(song_id.parse::<uuid::Uuid>().is_ok());
+
+    if let Some(albums) = sr["album"].as_array() {
+        for album in albums {
+            let aid = album["id"].as_str().unwrap_or_default();
+            assert!(!aid.starts_with("pl-"), "synthetic album id found: {aid}");
+        }
+    }
+    if let Some(artists) = sr["artist"].as_array() {
+        for artist in artists {
+            let arid = artist["id"].as_str().unwrap_or_default();
+            assert!(
+                !arid.starts_with("pl-"),
+                "synthetic artist id found: {arid}"
+            );
+        }
     }
 }

@@ -97,6 +97,31 @@ pub struct Playlist {
     updated_at: chrono::DateTime<chrono::Utc>,
     track_count: u32,
     duration_ms: u64,
+    curation: PlaylistCuration,
+}
+
+/// How a curated (system-maintained) playlist presents itself to clients.
+///
+/// Plain user playlists carry the default: editable, no expiry, no folder.
+/// The values are owned by whichever feature curates the playlist; the
+/// library only reads them so facades can describe the playlist faithfully.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlaylistCuration {
+    pub readonly: bool,
+    pub valid_until: Option<chrono::DateTime<chrono::Utc>>,
+    pub folder: Option<String>,
+    /// Bumped by the curator when the playlist's own artwork changes.
+    pub artwork_revision: i64,
+}
+
+/// What a playlist's cover is made from: the curator's artwork reference
+/// when there is one, otherwise the covers of its first tracks, at most one
+/// track per album, in playlist order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistCoverSource {
+    pub cover_revision: i64,
+    pub reference: Option<String>,
+    pub tracks: Vec<TrackId>,
 }
 
 impl Playlist {
@@ -126,7 +151,13 @@ impl Playlist {
             updated_at,
             track_count,
             duration_ms,
+            curation: PlaylistCuration::default(),
         })
+    }
+
+    pub fn with_curation(mut self, curation: PlaylistCuration) -> Self {
+        self.curation = curation;
+        self
     }
 
     pub fn validated_name(name: &str) -> Result<String, ValidationError> {
@@ -187,6 +218,49 @@ impl Playlist {
 
     pub fn duration_ms(&self) -> u64 {
         self.duration_ms
+    }
+
+    pub fn is_readonly(&self) -> bool {
+        self.curation.readonly
+    }
+
+    pub fn valid_until(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        self.curation.valid_until
+    }
+
+    pub fn folder(&self) -> Option<&str> {
+        self.curation.folder.as_deref()
+    }
+
+    /// Changes whenever the cover may change: on every edit (the tracks a
+    /// mosaic is drawn from) and whenever the curator replaces the artwork.
+    pub fn cover_revision(&self) -> i64 {
+        self.revision.saturating_add(self.curation.artwork_revision)
+    }
+}
+
+const MAX_SEARCH: usize = 200;
+
+/// A validated, case-folded playlist search term matched against a
+/// playlist's name, comment, and curation tags.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistSearch(String);
+
+impl PlaylistSearch {
+    pub fn new(raw: &str) -> Result<Self, ValidationError> {
+        let term = raw.trim().to_lowercase();
+        if term.is_empty() {
+            return Err(ValidationError::Empty { field: "q" });
+        }
+        if term.chars().count() > MAX_SEARCH {
+            return Err(ValidationError::TooLong { field: "q" });
+        }
+
+        Ok(Self(term))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -296,4 +370,60 @@ pub enum PlaylistWriteOutcome {
     Missing,
     RevisionConflict { current_revision: i64 },
     Rejected(PlaylistEntryError),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn search_terms_are_trimmed_case_folded_and_bounded() {
+        assert_eq!(
+            PlaylistSearch::new("  WorkOut ").unwrap().as_str(),
+            "workout"
+        );
+        assert!(matches!(
+            PlaylistSearch::new("   "),
+            Err(ValidationError::Empty { field: "q" })
+        ));
+        assert!(matches!(
+            PlaylistSearch::new(&"a".repeat(MAX_SEARCH + 1)),
+            Err(ValidationError::TooLong { field: "q" })
+        ));
+        assert!(PlaylistSearch::new(&"a".repeat(MAX_SEARCH)).is_ok());
+    }
+
+    #[test]
+    fn playlists_default_to_uncurated_and_expose_their_curation() {
+        let now = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let playlist = Playlist::new(
+            PlaylistId::new(),
+            Uuid::now_v7(),
+            "tester".to_owned(),
+            "Gym Music".to_owned(),
+            None,
+            true,
+            0,
+            now,
+            now,
+            0,
+            0,
+        )
+        .unwrap();
+
+        assert!(!playlist.is_readonly());
+        assert_eq!(playlist.valid_until(), None);
+        assert_eq!(playlist.folder(), None);
+
+        let curated = playlist.with_curation(PlaylistCuration {
+            readonly: true,
+            valid_until: Some(now),
+            folder: Some("Moods".to_owned()),
+            artwork_revision: 2,
+        });
+        assert!(curated.is_readonly());
+        assert_eq!(curated.cover_revision(), curated.revision() + 2);
+        assert_eq!(curated.valid_until(), Some(now));
+        assert_eq!(curated.folder(), Some("Moods"));
+    }
 }

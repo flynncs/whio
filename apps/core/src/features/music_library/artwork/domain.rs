@@ -1,13 +1,19 @@
 use bytes::Bytes;
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{AlbumId, ArtistId, TrackId};
+use crate::features::music_library::domain::{AlbumId, ArtistId, Playlist, PlaylistId, TrackId};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CoverArtTarget {
     Track(TrackId),
     Album(AlbumId),
     Artist(ArtistId),
+    /// `revision` only busts client caches; the current cover is always
+    /// served, so an id without one (or with a stale one) still resolves.
+    Playlist {
+        id: PlaylistId,
+        revision: Option<u64>,
+    },
 }
 
 impl CoverArtTarget {
@@ -23,15 +29,32 @@ impl CoverArtTarget {
         Self::Artist(id.clone())
     }
 
+    /// The playlist's cover at its current cover revision, so the id a
+    /// client caches changes whenever the cover may have.
+    pub fn playlist(playlist: &Playlist) -> Self {
+        Self::Playlist {
+            id: playlist.id().clone(),
+            revision: Some(u64::try_from(playlist.cover_revision()).unwrap_or(0)),
+        }
+    }
+
     pub fn encode(&self) -> String {
         match self {
             Self::Track(id) => id.to_string(),
             Self::Album(id) => format!("al-{id}"),
             Self::Artist(id) => format!("ar-{id}"),
+            Self::Playlist {
+                id,
+                revision: Some(revision),
+            } => format!("pl-{id}-r{revision}"),
+            Self::Playlist { id, revision: None } => format!("pl-{id}"),
         }
     }
 
     pub fn parse(value: &str) -> Result<Self, uuid::Error> {
+        if let Some(rest) = value.strip_prefix("pl-") {
+            return parse_playlist(rest);
+        }
         if let Some(id) = value.strip_prefix("al-") {
             return id.parse::<AlbumId>().map(Self::Album);
         }
@@ -41,6 +64,24 @@ impl CoverArtTarget {
 
         value.parse::<TrackId>().map(Self::Track)
     }
+}
+
+/// A UUID never contains `-r`, so a malformed revision falls through to
+/// parsing the whole remainder as the id, which fails.
+fn parse_playlist(rest: &str) -> Result<CoverArtTarget, uuid::Error> {
+    if let Some((id, revision)) = rest.rsplit_once("-r")
+        && !revision.is_empty()
+        && revision.bytes().all(|byte| byte.is_ascii_digit())
+        && let Ok(revision) = revision.parse::<u64>()
+    {
+        return id.parse::<PlaylistId>().map(|id| CoverArtTarget::Playlist {
+            id,
+            revision: Some(revision),
+        });
+    }
+
+    rest.parse::<PlaylistId>()
+        .map(|id| CoverArtTarget::Playlist { id, revision: None })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -186,6 +227,37 @@ mod tests {
         assert!(CoverArtTarget::parse("al-not-a-uuid").is_err());
         assert!(CoverArtTarget::parse("ar-not-a-uuid").is_err());
         assert!(CoverArtTarget::parse("nonsense").is_err());
+    }
+
+    #[test]
+    fn playlist_cover_ids_round_trip_with_and_without_a_revision() {
+        let id = PlaylistId::new();
+        let revisioned = CoverArtTarget::Playlist {
+            id: id.clone(),
+            revision: Some(7),
+        };
+        let bare = CoverArtTarget::Playlist {
+            id: id.clone(),
+            revision: None,
+        };
+
+        assert_eq!(revisioned.encode(), format!("pl-{id}-r7"));
+        assert_eq!(bare.encode(), format!("pl-{id}"));
+        for target in [revisioned, bare] {
+            assert_eq!(CoverArtTarget::parse(&target.encode()).unwrap(), target);
+        }
+
+        for malformed in [
+            "pl-".to_owned(),
+            "pl-not-a-uuid".to_owned(),
+            format!("pl-{id}-r"),
+            format!("pl-{id}-rx"),
+            format!("pl-{id}-r+3"),
+            format!("pl-{id}-r-3"),
+            format!("pl-{id}_r3"),
+        ] {
+            assert!(CoverArtTarget::parse(&malformed).is_err(), "{malformed}");
+        }
     }
 
     #[test]

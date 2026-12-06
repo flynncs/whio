@@ -129,6 +129,27 @@ pub fn router_with_playlists(
     )
 }
 
+pub fn router_with_managed_playlists(
+    pool: sqlx::PgPool,
+    credential: whio_core::app::Access,
+    search: Arc<SearchService>,
+    library: Arc<LibraryService>,
+    playlists: Arc<PlaylistService>,
+    playback: Arc<StreamingService>,
+) -> Router {
+    let managed = Arc::new(
+        whio_core::features::music_library::playlists::managed::ManagedPlaylistControlService::new(
+            pool,
+            whio_core::platform::clock::Clock::system(),
+        ),
+    );
+    whio_core::app::router(
+        AppState::new(credential, search, library, playback)
+            .with_playlists(playlists)
+            .with_managed_playlists(managed),
+    )
+}
+
 pub fn router_with_queue(
     credential: whio_core::app::Access,
     search: Arc<SearchService>,

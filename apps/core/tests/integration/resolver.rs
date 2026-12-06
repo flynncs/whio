@@ -67,6 +67,7 @@ fn candidate_dto() -> CatalogueCandidateDto {
         })),
         artwork_url: None,
         alternate_sources: None,
+        video_type: None,
     }
 }
 

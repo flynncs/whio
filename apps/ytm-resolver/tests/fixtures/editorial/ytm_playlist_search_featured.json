@@ -1,0 +1,26 @@
+[
+  {
+    "category": "Featured playlists",
+    "resultType": "playlist",
+    "title": "Gym Music",
+    "itemCount": "100",
+    "author": "YouTube Music",
+    "browseId": "VLRDCLAK5uy_mfut9V_o1n9nVG_m5yZ3ztCif29AHUffI",
+    "thumbnails": [{"url": "https://art.test/gym.jpg", "width": 544, "height": 544}]
+  },
+  {
+    "category": "Featured playlists",
+    "resultType": "playlist",
+    "title": "Workout Hits",
+    "itemCount": "1,250 songs",
+    "author": "YouTube Music",
+    "playlistId": "RDCLAK5uy_workout",
+    "browseId": "VLRDCLAK5uy_workout"
+  },
+  {
+    "category": "Featured playlists",
+    "resultType": "playlist",
+    "title": "Broken identity",
+    "browseId": "VL"
+  }
+]

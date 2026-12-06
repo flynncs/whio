@@ -194,7 +194,10 @@ fn search_request(search: &CatalogueSearch) -> CatalogueSearchRequest {
     request
 }
 
-async fn advertises(transport: &Configuration, capability: &str) -> Result<bool, ProviderError> {
+pub(super) async fn advertises(
+    transport: &Configuration,
+    capability: &str,
+) -> Result<bool, ProviderError> {
     let response = whio_resolver_api::apis::default_api::get_capabilities(transport, None)
         .await
         .map_err(map_catalogue_transport_error)?;
@@ -227,7 +230,7 @@ fn invalid_offset() -> ProviderError {
     )
 }
 
-fn map_catalogue_transport_error<T>(error: TransportError<T>) -> ProviderError {
+pub(super) fn map_catalogue_transport_error<T>(error: TransportError<T>) -> ProviderError {
     match error {
         TransportError::Reqwest(error) => ProviderError::request(error),
         TransportError::Serde(error) => ProviderError::malformed(error),
@@ -259,7 +262,7 @@ fn map_search_error(error: TransportError<SearchCatalogueError>) -> ProviderErro
     }
 }
 
-mod mapping {
+pub(super) mod mapping {
     use whio_resolver_api::models::{
         CatalogueAlbum as CatalogueAlbumDto, CatalogueAlbumCandidate as CatalogueAlbumCandidateDto,
         CatalogueArtist as CatalogueArtistDto,
@@ -313,7 +316,7 @@ mod mapping {
             .map(|album| album.with_artwork(artwork).with_album_artist(artist))
     }
 
-    pub(super) fn artist_candidate(
+    pub(in crate::integrations::ytm) fn artist_candidate(
         candidate: CatalogueArtistCandidateDto,
     ) -> Result<ArtistCredit, ProviderError> {
         let source =
@@ -445,6 +448,7 @@ mod mapping {
                 album: None,
                 artwork_url: None,
                 alternate_sources: None,
+                video_type: None,
             }
         }
 

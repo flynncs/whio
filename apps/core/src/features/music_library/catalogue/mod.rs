@@ -19,6 +19,7 @@ pub use domain::{
 };
 pub use error::CatalogueError;
 pub use library::{AlbumDetail, ArtistDetail, LibraryService};
+pub use materialize::CatalogueMaterializer;
 pub use ports::CatalogueProvider;
 pub use provider_error::ProviderError;
 pub use search::{

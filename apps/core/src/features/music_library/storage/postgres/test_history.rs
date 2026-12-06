@@ -596,3 +596,97 @@ async fn the_write_is_atomic(pool: PgPool) {
     assert_eq!(ledger_rows(&pool, principal, track.id()).await, 0);
     assert_eq!(counter(&pool, principal, track.id()).await, Some(i32::MAX));
 }
+
+#[sqlx::test]
+async fn unqualified_skip_never_enqueues_external_delivery(pool: PgPool) {
+    use crate::features::identity::destinations::{DestinationCredential, DestinationProvider};
+    use crate::features::music_library::delivery::{
+        DeliveryDestinations, DeliveryError, DeliveryService, ListenSender, ListenSource,
+        ScrobbleListen, SubmissionError, SubmissionOutcome,
+    };
+    use crate::features::music_library::storage::contracts::DeliveryStore;
+
+    struct ConnectedDirectory(Uuid);
+
+    #[async_trait::async_trait]
+    impl DeliveryDestinations for ConnectedDirectory {
+        async fn enabled_destinations(
+            &self,
+            _user_id: Uuid,
+        ) -> Result<Vec<(Uuid, String)>, DeliveryError> {
+            Ok(vec![(self.0, "listenbrainz".to_owned())])
+        }
+
+        async fn enabled_credential(
+            &self,
+            _user_id: Uuid,
+            _provider_id: &str,
+        ) -> Result<Option<DestinationCredential>, DeliveryError> {
+            Ok(Some(DestinationCredential {
+                destination_id: self.0,
+                provider_id: DestinationProvider::ListenBrainz,
+                username: Some("flynn".to_owned()),
+                token: "tok".to_owned(),
+            }))
+        }
+    }
+
+    struct UnusedSender;
+
+    #[async_trait::async_trait]
+    impl ListenSender for UnusedSender {
+        async fn submit(
+            &self,
+            _credential: &str,
+            _listen: &ScrobbleListen,
+        ) -> Result<SubmissionOutcome, SubmissionError> {
+            panic!("external sender should never be called for an unqualified skip")
+        }
+    }
+
+    let reader = Arc::new(PostgresTrackRepository::new(pool.clone()));
+    let destination_id = Uuid::now_v7();
+    let delivery = Arc::new(DeliveryService::new(
+        Arc::clone(&reader) as Arc<dyn DeliveryStore>,
+        Arc::clone(&reader) as Arc<dyn ListenSource>,
+        Arc::new(UnusedSender),
+        Arc::new(ConnectedDirectory(destination_id)),
+    ));
+    let repository = Arc::new(PostgresTrackRepository::new(pool.clone()).with_delivery(delivery));
+
+    let principal = Uuid::now_v7();
+    insert_user(&pool, principal, "flynn").await;
+    let track = create_track(&repository, "skip.flac").await;
+    let svc = service(&repository);
+
+    let outcome = svc
+        .submit_listen(&listen(
+            principal,
+            ListenOrigin::ReportPlayback,
+            &track,
+            at("2026-09-06T12:00:00Z"),
+            Some("skip-sess-1"),
+            Some(ListenExtent::new(0, 12_000, false)),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(outcome, ListenOutcome::Recorded);
+
+    let qualified_val: Option<bool> =
+        sqlx::query_scalar("SELECT qualified FROM listens WHERE user_id = $1 AND track_id = $2")
+            .bind(principal)
+            .bind(track.id().as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(qualified_val, Some(false));
+    assert_eq!(counter(&pool, principal, track.id()).await, None);
+
+    let delivery_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM listen_deliveries WHERE user_id = $1")
+            .bind(principal)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(delivery_count, 0);
+}

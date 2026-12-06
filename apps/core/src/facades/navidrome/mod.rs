@@ -27,6 +27,7 @@ where
         .route("/api/artist", get(routes::artist_list))
         .route("/api/artist/{id}", get(routes::artist_detail))
         .route("/api/genre", get(routes::genre_list))
+        .route("/api/radio", get(routes::radio_list))
         .route(
             "/api/playlist",
             get(routes::playlist_list).post(routes::playlist_create),

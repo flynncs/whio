@@ -203,6 +203,13 @@ fn check_queue_dependencies(
             });
         }
 
+        if queue.name == jobs::playlists::PLAYLISTS_QUEUE && integrations.ytm.is_none() {
+            return Err(WorkerError::UnavailableDependency {
+                queue: queue.name.to_owned(),
+                dependency: "the YouTube Music resolver (WHIO_YOUTUBE_ENABLED)",
+            });
+        }
+
         if queue.name == jobs::acquisition::ACQUISITION_QUEUE && !acquisition_enabled {
             return Err(WorkerError::UnavailableDependency {
                 queue: queue.name.to_owned(),
@@ -265,6 +272,9 @@ fn build(
     }
     if let Some(acquisition) = state.acquisition.as_ref() {
         builder = builder.state(Arc::clone(acquisition));
+    }
+    if let Some(playlists) = state.playlists.as_ref() {
+        builder = builder.state(Arc::clone(playlists));
     }
 
     queues
@@ -443,6 +453,7 @@ mod tests {
                 jobs::metadata_refresh::METADATA_REFRESH_QUEUE,
                 jobs::listening_delivery::LISTEN_DELIVERY_QUEUE,
                 jobs::acquisition::ACQUISITION_QUEUE,
+                jobs::playlists::PLAYLISTS_QUEUE,
             ]
         );
         assert!(queues.iter().all(|queue| !queue.kinds.is_empty()));
@@ -468,6 +479,7 @@ mod tests {
             listenbrainz_documents: None,
             slskd: None,
             beets: None,
+            llm: None,
         }
     }
 
@@ -484,6 +496,7 @@ mod tests {
                 listenbrainz_documents: None,
                 slskd: None,
                 beets: None,
+                llm: None,
             },
             false,
         )
@@ -514,6 +527,7 @@ mod tests {
                     listenbrainz_documents: None,
                     slskd: None,
                     beets: None,
+                    llm: None,
                 },
                 false,
             )

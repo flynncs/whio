@@ -501,7 +501,7 @@ async fn a_qualified_session_submits_once() {
 }
 
 #[tokio::test]
-async fn a_short_session_is_not_submitted() {
+async fn a_short_stopped_session_records_an_unqualified_skip() {
     let harness = harness(&[track(1, Some(300_000))]);
     let phone = client("phone");
 
@@ -516,7 +516,18 @@ async fn a_short_session_is_not_submitted() {
         .await
         .unwrap();
 
-    assert!(harness.ledger.rows().is_empty());
+    let rows = harness.ledger.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].origin(), ListenOrigin::ReportPlayback);
+    assert_eq!(rows[0].track_id(), &track_id(1));
+    assert_eq!(
+        rows[0].extent().map(|extent| extent.listened_ms()),
+        Some(20_000)
+    );
+    assert_eq!(
+        rows[0].extent().map(|extent| extent.qualified()),
+        Some(false)
+    );
     assert_eq!(harness.ledger.plays(), 0);
     assert!(
         harness
@@ -928,4 +939,119 @@ async fn an_unusable_duration_qualifies_on_the_unknown_duration_limit() {
             Some(true)
         );
     }
+}
+
+#[tokio::test]
+async fn replacing_a_track_early_records_an_unqualified_skip() {
+    let harness = harness(&[track(1, Some(300_000)), track(2, Some(300_000))]);
+    let phone = client("phone");
+
+    harness
+        .service
+        .report(&report(&phone, PlaybackState::Playing, 0, 0))
+        .await
+        .unwrap();
+
+    harness
+        .service
+        .report(&PlaybackReport::new(
+            PRINCIPAL,
+            phone.clone(),
+            track_id(2),
+            PlaybackState::Playing,
+            0,
+            PlaybackRate::default(),
+            at(15_000),
+        ))
+        .await
+        .unwrap();
+
+    let rows = harness.ledger.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].origin(), ListenOrigin::ReportPlayback);
+    assert_eq!(rows[0].track_id(), &track_id(1));
+    assert_eq!(
+        rows[0].extent().map(|extent| extent.listened_ms()),
+        Some(15_000)
+    );
+    assert_eq!(
+        rows[0].extent().map(|extent| extent.qualified()),
+        Some(false)
+    );
+    assert_eq!(harness.ledger.plays(), 0);
+}
+
+#[tokio::test]
+async fn rapid_now_playing_scrobble_transitions_record_skip_unless_scrobbled() {
+    let harness = harness(&[
+        track(1, Some(300_000)),
+        track(2, Some(300_000)),
+        track(3, Some(300_000)),
+    ]);
+    let phone = client("phone");
+
+    // Track 1: now-playing only, replaced after 10s -> emits skip for track 1.
+    harness
+        .service
+        .report(&report(&phone, PlaybackState::Playing, 0, 0).with_now_playing_only())
+        .await
+        .unwrap();
+    harness
+        .service
+        .report(
+            &PlaybackReport::new(
+                PRINCIPAL,
+                phone.clone(),
+                track_id(2),
+                PlaybackState::Playing,
+                0,
+                PlaybackRate::default(),
+                at(10_000),
+            )
+            .with_now_playing_only(),
+        )
+        .await
+        .unwrap();
+
+    // Track 2: now-playing only, then legacy scrobble submitted, then replaced by track 3 -> NO skip for track 2.
+    harness
+        .service
+        .submit_scrobble(PRINCIPAL, &track_id(2), at(20_000))
+        .await
+        .unwrap();
+    harness
+        .service
+        .report(
+            &PlaybackReport::new(
+                PRINCIPAL,
+                phone.clone(),
+                track_id(3),
+                PlaybackState::Playing,
+                0,
+                PlaybackRate::default(),
+                at(25_000),
+            )
+            .with_now_playing_only(),
+        )
+        .await
+        .unwrap();
+
+    let rows = harness.ledger.rows();
+    assert_eq!(rows.len(), 2);
+
+    assert_eq!(rows[0].origin(), ListenOrigin::SubsonicScrobble);
+    assert_eq!(rows[0].track_id(), &track_id(1));
+    assert_eq!(
+        rows[0].extent().map(|extent| extent.listened_ms()),
+        Some(10_000)
+    );
+    assert_eq!(
+        rows[0].extent().map(|extent| extent.qualified()),
+        Some(false)
+    );
+
+    assert_eq!(rows[1].origin(), ListenOrigin::SubsonicScrobble);
+    assert_eq!(rows[1].track_id(), &track_id(2));
+    assert_eq!(rows[1].extent(), None);
+    assert_eq!(harness.ledger.plays(), 1);
 }

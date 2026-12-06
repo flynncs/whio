@@ -6,7 +6,10 @@ use crate::{
         Facade, FacadeAccountId, api::cli as facade_cli, provisioning::FacadeProvisioningError,
     },
     features::identity::{api::cli as identity_cli, provisioning, secrets::CredentialKey},
-    features::music_library::{api::cli as music_cli, maintenance::MaintenanceError},
+    features::managed_playlists::cli as playlists_cli,
+    features::music_library::{
+        api::cli as music_cli, maintenance::MaintenanceError, taste as taste_cli,
+    },
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -47,6 +50,18 @@ pub enum CliError {
 
     #[error(transparent)]
     Provider(#[from] crate::features::playback::providers::ProviderError),
+
+    #[error(transparent)]
+    ManagedPlaylist(#[from] crate::features::managed_playlists::ManagedPlaylistError),
+
+    #[error(transparent)]
+    PlaylistRefresh(#[from] crate::features::managed_playlists::RefreshError),
+
+    #[error(transparent)]
+    PlaylistControl(#[from] playlists_cli::PlaylistControlCliError),
+
+    #[error(transparent)]
+    Taste(#[from] taste_cli::TasteError),
 }
 
 impl From<crate::platform::config::ConfigError> for CliError {
@@ -189,6 +204,8 @@ pub async fn run() -> Result<(), CliError> {
             ensure_no_extra_args(&mut args)?;
             Operation::Retention { evict }
         }
+        "playlists" => parse_playlists(&mut args)?,
+        "taste" => parse_taste(&mut args)?,
         _ => {
             return Err(CliError::Usage(format!(
                 "unknown command `{command}` (try --help)"
@@ -294,6 +311,84 @@ pub async fn run() -> Result<(), CliError> {
             )
             .await?
         }
+        Operation::ProvisionStarter => {
+            playlists_cli::provision_starter(&crate::app::playlists::service(database.pool()))
+                .await?
+        }
+        Operation::PlaylistsSyncPersonalized { user } => {
+            playlists_cli::sync_personalized(&database.pool(), &user).await?
+        }
+        Operation::RefreshPlaylists { target } => {
+            let mut vars: crate::platform::config::Vars = dotenv.into_iter().collect();
+            vars.extend(env::vars());
+            vars.insert("WHIO_DATABASE_URL".to_owned(), database_url);
+            if let Some(key) = credential_key_flag {
+                vars.insert("WHIO_CREDENTIAL_KEY".to_owned(), key);
+            }
+            let config = crate::app::config::Config::from_map(&vars)?;
+            let jobs = crate::app::startup::worker_state(&config, database.pool())?
+                .playlists
+                .ok_or_else(|| {
+                    CliError::Usage(
+                        "refreshing playlists needs the YouTube Music resolver (WHIO_YOUTUBE_ENABLED)"
+                            .to_owned(),
+                    )
+                })?;
+            playlists_cli::refresh(&jobs.refresher, Some(&jobs.personalized), target).await?
+        }
+        Operation::PlaylistRuns { playlist_id, limit } => {
+            playlists_cli::runs(
+                &crate::app::playlists::service(database.pool()),
+                &playlist_id,
+                limit,
+            )
+            .await?
+        }
+        Operation::PlaylistsGenerate {
+            user,
+            prompt,
+            name,
+            cadence_seconds,
+        } => {
+            playlists_cli::generate(
+                &database.pool(),
+                &user,
+                &prompt,
+                name.as_deref(),
+                cadence_seconds,
+            )
+            .await?
+        }
+        Operation::PlaylistsFork {
+            user,
+            playlist_id,
+            name,
+        } => playlists_cli::fork(&database.pool(), &user, &playlist_id, name.as_deref()).await?,
+        Operation::PlaylistsDiscover { user, query } => {
+            playlists_cli::discover(&database.pool(), &user, query.as_deref()).await?
+        }
+        Operation::PlaylistsSubscribe {
+            user,
+            playlist_id,
+            subscribed,
+        } => playlists_cli::subscribe(&database.pool(), &user, &playlist_id, subscribed).await?,
+        Operation::TasteRecompute { user } => {
+            let mut vars: crate::platform::config::Vars = dotenv.into_iter().collect();
+            vars.extend(env::vars());
+            let llm = match crate::integrations::llm::config::from_vars(&vars)? {
+                Some(cfg) => Some(std::sync::Arc::new(
+                    crate::integrations::llm::client::OpenAiCompatClient::new(cfg)
+                        .map_err(crate::features::playback::providers::ProviderError::request)?,
+                )
+                    as std::sync::Arc<dyn crate::integrations::llm::client::LlmChatClient>),
+                None => None,
+            };
+            taste_cli::recompute(&database.pool(), &user, llm).await?
+        }
+        Operation::TasteShow { user } => taste_cli::show(&database.pool(), &user).await?,
+        Operation::TasteImportHistory { user, file } => {
+            taste_cli::import_history(&database.pool(), &user, &file).await?
+        }
     }
 
     Ok(())
@@ -347,6 +442,204 @@ enum Operation {
     PruneProviderDuplicates {
         apply: bool,
     },
+    ProvisionStarter,
+    PlaylistsSyncPersonalized {
+        user: String,
+    },
+    RefreshPlaylists {
+        target: playlists_cli::RefreshTarget,
+    },
+    PlaylistRuns {
+        playlist_id: crate::features::music_library::domain::PlaylistId,
+        limit: u32,
+    },
+    PlaylistsGenerate {
+        user: String,
+        prompt: String,
+        name: Option<String>,
+        cadence_seconds: Option<u64>,
+    },
+    PlaylistsFork {
+        user: String,
+        playlist_id: crate::features::music_library::domain::PlaylistId,
+        name: Option<String>,
+    },
+    PlaylistsDiscover {
+        user: String,
+        query: Option<String>,
+    },
+    PlaylistsSubscribe {
+        user: String,
+        playlist_id: crate::features::music_library::domain::PlaylistId,
+        subscribed: bool,
+    },
+    TasteRecompute {
+        user: String,
+    },
+    TasteShow {
+        user: String,
+    },
+    TasteImportHistory {
+        user: String,
+        file: std::path::PathBuf,
+    },
+}
+
+fn parse_taste(args: &mut impl Iterator<Item = String>) -> Result<Operation, CliError> {
+    let subcommand = required_arg(args, "taste requires recompute, show or import-history")?;
+    let operation = match subcommand.as_str() {
+        "recompute" => {
+            let user = required_arg(args, "taste recompute requires a user (id or username)")?;
+            Operation::TasteRecompute { user }
+        }
+        "show" => {
+            let user = required_arg(args, "taste show requires a user (id or username)")?;
+            Operation::TasteShow { user }
+        }
+        "import-history" => {
+            let user = required_arg(
+                args,
+                "taste import-history requires a user (id or username)",
+            )?;
+            let file = required_arg(args, "taste import-history requires a JSON file path")?;
+            Operation::TasteImportHistory {
+                user,
+                file: std::path::PathBuf::from(file),
+            }
+        }
+        other => {
+            return Err(CliError::Usage(format!(
+                "unknown taste command `{other}` (try recompute, show or import-history)"
+            )));
+        }
+    };
+    ensure_no_extra_args(args)?;
+    Ok(operation)
+}
+
+fn parse_playlists(args: &mut impl Iterator<Item = String>) -> Result<Operation, CliError> {
+    let subcommand = required_arg(
+        args,
+        "playlists requires provision-starter, sync-personalized, refresh, runs, generate, fork, discover, subscribe or unsubscribe",
+    )?;
+    let operation = match subcommand.as_str() {
+        "provision-starter" => Operation::ProvisionStarter,
+        "sync-personalized" => {
+            let user = required_arg(
+                args,
+                "playlists sync-personalized requires a user (id or username)",
+            )?;
+            Operation::PlaylistsSyncPersonalized { user }
+        }
+        "refresh" => {
+            let raw = required_arg(args, "playlists refresh requires a playlist id or `all`")?;
+            let target = playlists_cli::RefreshTarget::parse(&raw)
+                .ok_or_else(|| CliError::Usage(format!("`{raw}` is not a playlist id or `all`")))?;
+            Operation::RefreshPlaylists { target }
+        }
+        "runs" => {
+            let playlist_id = parse_cli_playlist_id(&required_arg(
+                args,
+                "playlists runs requires a playlist id",
+            )?)?;
+            let limit = match args.next() {
+                Some(raw) => raw
+                    .parse()
+                    .map_err(|_| CliError::Usage(format!("runs limit `{raw}` is not a number")))?,
+                None => playlists_cli::DEFAULT_RUNS,
+            };
+            Operation::PlaylistRuns { playlist_id, limit }
+        }
+        "generate" => {
+            let user = required_arg(args, "playlists generate requires a user (id or username)")?;
+            let prompt = required_arg(args, "playlists generate requires a prompt")?;
+            let mut name = None;
+            let mut cadence_seconds = None;
+            while let Some(flag) = args.next() {
+                match flag.as_str() {
+                    "--name" => {
+                        name = Some(required_arg(args, "--name requires a value")?);
+                    }
+                    "--cadence" => {
+                        let raw = required_arg(args, "--cadence requires seconds")?;
+                        let secs = raw.parse::<u64>().map_err(|_| {
+                            CliError::Usage(format!("cadence `{raw}` is not a valid number"))
+                        })?;
+                        cadence_seconds = Some(secs);
+                    }
+                    other => {
+                        return Err(CliError::Usage(format!("unknown generate flag `{other}`")));
+                    }
+                }
+            }
+            Operation::PlaylistsGenerate {
+                user,
+                prompt,
+                name,
+                cadence_seconds,
+            }
+        }
+        "fork" => {
+            let user = required_arg(args, "playlists fork requires a user (id or username)")?;
+            let playlist_id = parse_cli_playlist_id(&required_arg(
+                args,
+                "playlists fork requires a playlist id",
+            )?)?;
+            let name = args.next();
+            Operation::PlaylistsFork {
+                user,
+                playlist_id,
+                name,
+            }
+        }
+        "discover" => {
+            let user = required_arg(args, "playlists discover requires a user (id or username)")?;
+            let query = args.next();
+            Operation::PlaylistsDiscover { user, query }
+        }
+        "subscribe" => {
+            let user = required_arg(args, "playlists subscribe requires a user (id or username)")?;
+            let playlist_id = parse_cli_playlist_id(&required_arg(
+                args,
+                "playlists subscribe requires a playlist id",
+            )?)?;
+            Operation::PlaylistsSubscribe {
+                user,
+                playlist_id,
+                subscribed: true,
+            }
+        }
+        "unsubscribe" => {
+            let user = required_arg(
+                args,
+                "playlists unsubscribe requires a user (id or username)",
+            )?;
+            let playlist_id = parse_cli_playlist_id(&required_arg(
+                args,
+                "playlists unsubscribe requires a playlist id",
+            )?)?;
+            Operation::PlaylistsSubscribe {
+                user,
+                playlist_id,
+                subscribed: false,
+            }
+        }
+        other => {
+            return Err(CliError::Usage(format!(
+                "unknown playlists command `{other}` (try provision-starter, sync-personalized, refresh, runs, generate, fork, discover, subscribe or unsubscribe)"
+            )));
+        }
+    };
+    ensure_no_extra_args(args)?;
+    Ok(operation)
+}
+
+fn parse_cli_playlist_id(
+    raw: &str,
+) -> Result<crate::features::music_library::domain::PlaylistId, CliError> {
+    raw.parse::<Uuid>()
+        .map(crate::features::music_library::domain::PlaylistId::from_uuid)
+        .map_err(|_| CliError::Usage(format!("`{raw}` is not a playlist id")))
 }
 
 fn load_dotenv() -> Result<Vec<(String, String)>, CliError> {
@@ -442,7 +735,19 @@ fn print_help() {
          \\twhio-cli [--database-url <url>] assign-admin <username>\n\
          \\twhio-cli [--database-url <url>] duplicates [limit]\n\
          \\twhio-cli [--database-url <url>] retention [--evict]\n\
-         \\twhio-cli [--database-url <url>] prune-provider-duplicates [--apply]\n\n\
+         \\twhio-cli [--database-url <url>] prune-provider-duplicates [--apply]\n\
+         \\twhio-cli [--database-url <url>] playlists provision-starter\n\
+         \\twhio-cli [--database-url <url>] playlists sync-personalized <user>\n\
+         \\twhio-cli [--database-url <url>] playlists refresh <playlist-id|all>\n\
+         \twhio-cli [--database-url <url>] playlists runs <playlist-id> [limit]\n\
+         \twhio-cli [--database-url <url>] playlists generate <user> <prompt> [--name <name>] [--cadence <seconds>]\n\
+         \twhio-cli [--database-url <url>] playlists fork <user> <playlist-id> [new-name]\n\
+         \twhio-cli [--database-url <url>] playlists discover <user> [query]\n\
+         \twhio-cli [--database-url <url>] playlists subscribe <user> <playlist-id>\n\
+         \twhio-cli [--database-url <url>] playlists unsubscribe <user> <playlist-id>\n\\
+         \twhio-cli [--database-url <url>] taste recompute <user>\n\
+         \twhio-cli [--database-url <url>] taste show <user>\n\
+         \twhio-cli [--database-url <url>] taste import-history <user> <file>\n\n\
          Configuration (first match wins):\n\
          \\t--database-url / --credential-key flags\n\
          \\tWHIO_DATABASE_URL / WHIO_CREDENTIAL_KEY environment variables\n\

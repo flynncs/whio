@@ -10,7 +10,7 @@ from pydantic import AnyUrl, AwareDatetime, BaseModel, ConfigDict, Field, RootMo
 class CapabilityId(RootModel[str]):
     root: str = Field(
         ...,
-        examples=['catalogue.search', 'catalogue.album-search', 'catalogue.artist-search', 'catalogue.artist', 'playback.resolve'],
+        examples=['catalogue.search', 'catalogue.album-search', 'catalogue.artist-search', 'catalogue.artist', 'catalogue.charts', 'catalogue.playlist', 'catalogue.watch-radio', 'playback.resolve'],
         max_length=64,
         min_length=1,
         pattern='^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$',
@@ -109,6 +109,90 @@ class CatalogueEntityRequest(BaseModel):
         extra='forbid',
     )
     source: SourceIdentity
+
+
+class CatalogueChartsRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    country: str = Field(
+        ...,
+        description='An ISO 3166-1 alpha-2 country code, or ZZ for the global chart.',
+        examples=['ZZ', 'NZ'],
+        pattern='^(ZZ|[A-Z]{2})$',
+    )
+
+
+class CatalogueMoodPlaylistsRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    params: str = Field(
+        ...,
+        description="The provider's opaque address of one mood or genre category.",
+        max_length=512,
+        min_length=1,
+    )
+
+
+class CataloguePlaylistScope(StrEnum):
+    featured = 'featured'
+    community = 'community'
+
+
+class CataloguePlaylistSearchRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    query: str = Field(..., max_length=500, min_length=1)
+    limit: int = Field(..., ge=1, le=25)
+    scope: CataloguePlaylistScope
+
+
+class CataloguePlaylistCandidate(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source: SourceIdentity
+    title: str = Field(..., max_length=500, min_length=1)
+    author: str | None = Field(None, max_length=500, min_length=1)
+    item_count: int | None = Field(
+        None,
+        description="The provider's reported number of tracks, when it reports one.",
+        ge=0,
+    )
+    artwork_url: AnyUrl | None = Field(
+        None,
+        description='Public artwork URL that the core fetches and proxies to clients.',
+    )
+
+
+class CataloguePlaylistRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source: SourceIdentity
+    limit: int = Field(
+        ...,
+        description='The most tracks to read from the playlist, before unplayable rows are dropped.',
+        ge=1,
+        le=500,
+    )
+
+
+class CatalogueVideoType(StrEnum):
+    atv = 'atv'
+    omv = 'omv'
+
+
+class CatalogueWatchRadioRequest(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    source: SourceIdentity
+    limit: int = Field(
+        ..., description='The most watch-radio candidates to return.', ge=1, le=50
+    )
 
 
 class PlaybackResolveRequest(BaseModel):
@@ -328,6 +412,9 @@ class CatalogueCandidate(BaseModel):
         max_length=4,
         validate_default=True,
     )
+    video_type: CatalogueVideoType | None = Field(
+        None, description="The provider's kind of track, when it reports one."
+    )
 
 
 class CatalogueCandidatesResponse(BaseModel):
@@ -339,6 +426,67 @@ class CatalogueCandidatesResponse(BaseModel):
         None,
         description="The provider's reported number of tracks for the fetched entity, when it reports one. Completeness compares the materialised member count against this.",
         ge=0,
+    )
+
+
+class CatalogueChartsResponse(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    country: str = Field(
+        ...,
+        description='An ISO 3166-1 alpha-2 country code, or ZZ for the global chart.',
+        examples=['ZZ', 'NZ'],
+        pattern='^(ZZ|[A-Z]{2})$',
+    )
+    playlists: list[CataloguePlaylistCandidate] = Field(
+        ...,
+        description="The chart's own playlists, such as its top songs and music videos.",
+        max_length=50,
+    )
+    genres: list[CataloguePlaylistCandidate] = Field(
+        [],
+        description='Genre chart playlists, for the countries the provider has them for.',
+        max_length=100,
+        validate_default=True,
+    )
+    artists: list[CatalogueArtistCandidate] = Field(
+        [],
+        description='Chart artists in rank order.',
+        max_length=100,
+        validate_default=True,
+    )
+
+
+class CatalogueMoodCategory(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    title: str = Field(..., max_length=200, min_length=1)
+    params: str = Field(
+        ...,
+        description="The provider's opaque address of one mood or genre category.",
+        max_length=512,
+        min_length=1,
+    )
+
+
+class CataloguePlaylistsResponse(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    results: list[CataloguePlaylistCandidate] = Field(..., max_length=100)
+
+
+class CataloguePlaylistTracksResponse(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    playlist: CataloguePlaylistCandidate
+    results: list[CatalogueCandidate] = Field(
+        ...,
+        description="The playlist's playable tracks in playlist order. Unavailable and user-uploaded rows are dropped.",
+        max_length=500,
     )
 
 
@@ -429,6 +577,14 @@ class CatalogueSearchResponse(BaseModel):
     results: list[CatalogueCandidate]
 
 
+class CatalogueMoodSection(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    title: str = Field(..., max_length=200, min_length=1)
+    categories: list[CatalogueMoodCategory] = Field(..., max_length=200)
+
+
 class MetadataArtistDocumentResponse(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -445,3 +601,10 @@ class MetadataArtistDocumentResponse(BaseModel):
     retrieved_at: AwareDatetime
     candidates: list[MetadataFieldCandidate]
     errors: list[MetadataFieldError]
+
+
+class CatalogueMoodCategoriesResponse(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    sections: list[CatalogueMoodSection] = Field(..., max_length=50)

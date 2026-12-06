@@ -19,6 +19,7 @@ mod dedup_parity;
 mod dedup_search;
 #[cfg(feature = "postgres-integration")]
 mod disabled_provider_http;
+mod editorial_resolver;
 #[cfg(feature = "postgres-integration")]
 mod facade_boundary_http;
 #[cfg(feature = "postgres-integration")]
@@ -27,8 +28,13 @@ mod health;
 mod library_state_http;
 #[cfg(feature = "postgres-integration")]
 mod listen_delivery_http;
+mod llm_client;
 #[cfg(feature = "postgres-integration")]
 mod local_playback;
+#[cfg(feature = "postgres-integration")]
+mod managed_playlist_http;
+#[cfg(feature = "postgres-integration")]
+mod managed_playlist_refresh;
 #[cfg(feature = "postgres-integration")]
 mod native_artist_info_http;
 #[cfg(feature = "postgres-integration")]
@@ -49,6 +55,8 @@ mod navidrome_playlist_http;
 mod navidrome_song_http;
 #[cfg(feature = "postgres-integration")]
 mod playback_http;
+#[cfg(feature = "postgres-integration")]
+mod playlist_artwork_http;
 mod resolver;
 #[cfg(feature = "postgres-integration")]
 mod rest_http;
@@ -64,3 +72,5 @@ mod worker_binary;
 mod worker_job;
 #[cfg(feature = "postgres-integration")]
 mod worker_jobs;
+#[cfg(feature = "postgres-integration")]
+mod worker_playlists;

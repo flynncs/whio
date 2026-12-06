@@ -1,6 +1,7 @@
 mod acquisition;
 pub mod cli;
 mod config;
+pub(crate) mod playlists;
 mod startup;
 pub use startup::run;
 
@@ -13,10 +14,11 @@ use std::sync::Arc;
 use axum::{Router, extract::FromRef};
 
 use crate::{
-    facades::SourceTags,
+    facades::{PlaylistNaming, SourceTags},
     features::facade_access::FacadeCredentialService,
     features::identity::destinations::DestinationService,
     features::identity::service::UserDirectory,
+    features::managed_playlists::editorial::EditorialCatalogue,
     features::metadata::MetadataService,
     features::music_library::artwork::ArtworkService,
     features::music_library::catalogue::{CompletionService, LibraryService, SearchService},
@@ -25,7 +27,7 @@ use crate::{
     features::music_library::history::ListenService,
     features::music_library::library::{LibraryRegistry, ScanService},
     features::music_library::library_state::LibraryStateService,
-    features::music_library::playlists::PlaylistService,
+    features::music_library::playlists::{PlaylistService, managed::ManagedPlaylistControlService},
     features::music_library::queue::RestoreQueueService,
     features::playback::StreamingService,
     features::playback::activity::PlaybackActivityService,
@@ -47,6 +49,8 @@ pub struct AppState {
     library: Arc<LibraryService>,
     completion: Arc<CompletionService>,
     playlists: Arc<PlaylistService>,
+    managed_playlists: Option<Arc<ManagedPlaylistControlService>>,
+    editorial: Option<Arc<dyn EditorialCatalogue>>,
     queue: Arc<RestoreQueueService>,
     listen: Arc<ListenService>,
     playback_activity: Arc<PlaybackActivityService>,
@@ -64,6 +68,7 @@ pub struct AppState {
     metadata_profile: crate::features::metadata::MetadataProfile,
     metadata_language: String,
     source_tags: SourceTags,
+    playlist_naming: PlaylistNaming,
     client_formats: crate::features::playback::ClientFormats,
     transcode_signer: Arc<crate::features::playback::TranscodeSigner>,
     acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
@@ -130,6 +135,19 @@ impl AppState {
         self
     }
 
+    pub fn with_managed_playlists(
+        mut self,
+        managed_playlists: Arc<ManagedPlaylistControlService>,
+    ) -> Self {
+        self.managed_playlists = Some(managed_playlists);
+        self
+    }
+
+    pub fn with_editorial(mut self, editorial: Arc<dyn EditorialCatalogue>) -> Self {
+        self.editorial = Some(editorial);
+        self
+    }
+
     pub fn with_discovery(mut self, discovery: Arc<DiscoveryService>) -> Self {
         self.discovery = Some(discovery);
         self
@@ -186,6 +204,11 @@ impl AppState {
 
     pub fn with_source_tags(mut self, tags: SourceTags) -> Self {
         self.source_tags = tags;
+        self
+    }
+
+    pub fn with_playlist_naming(mut self, naming: PlaylistNaming) -> Self {
+        self.playlist_naming = naming;
         self
     }
 
@@ -249,6 +272,12 @@ impl AppState {
             Arc::clone(&search),
         ));
         let playlists = Arc::new(PlaylistService::disabled(Arc::clone(&library)));
+        let managed_playlists = database.as_ref().map(|db| {
+            Arc::new(ManagedPlaylistControlService::new(
+                db.pool(),
+                crate::platform::clock::Clock::system(),
+            ))
+        });
         let queue = Arc::new(RestoreQueueService::disabled());
         let listen = Arc::new(ListenService::disabled());
         let playback_activity = Arc::new(PlaybackActivityService::disabled(Arc::clone(&library)));
@@ -261,6 +290,8 @@ impl AppState {
             library,
             completion,
             playlists,
+            managed_playlists,
+            editorial: None,
             queue,
             listen,
             playback_activity,
@@ -276,6 +307,7 @@ impl AppState {
             metadata_profile: crate::features::metadata::MetadataProfile::artist_display(),
             metadata_language: "en".to_owned(),
             source_tags: SourceTags::Off,
+            playlist_naming: PlaylistNaming::Flat,
             client_formats: crate::features::playback::ClientFormats::default(),
             transcode_signer: Arc::new(crate::features::playback::TranscodeSigner::ephemeral()),
             acquisition: None,
@@ -312,6 +344,7 @@ impl FromRef<AppState> for crate::features::music_library::api::playlists::Playl
         Self {
             playlists: Arc::clone(&state.playlists),
             library: Arc::clone(&state.library),
+            managed: state.managed_playlists.clone(),
         }
     }
 }
@@ -373,6 +406,7 @@ impl FromRef<AppState> for crate::facades::subsonic::state::SubsonicState {
             streaming: Arc::clone(&state.streaming),
             discovery: state.discovery.clone(),
             source_tags: state.source_tags,
+            playlist_naming: state.playlist_naming,
             client_formats: state.client_formats.clone(),
             transcode_signer: Arc::clone(&state.transcode_signer),
         }
@@ -388,7 +422,9 @@ impl FromRef<AppState> for crate::facades::navidrome::state::NavidromeState {
             libraries: Arc::clone(&state.library_registry),
             completion: Arc::clone(&state.completion),
             playlists: Arc::clone(&state.playlists),
+            editorial: state.editorial.clone(),
             source_tags: state.source_tags,
+            playlist_naming: state.playlist_naming,
         }
     }
 }

@@ -114,7 +114,8 @@ impl ListenStore for PgStore {
             .map_err(|_| TrackRepositoryError::InvalidData)?;
         let qualified = extent.map(|extent| extent.qualified());
 
-        let delivery = self.delivery.clone();
+        let counts_as_play = submission.counts_as_play();
+        let delivery = self.delivery.clone().filter(|_| counts_as_play);
         let destinations = match &delivery {
             Some(delivery) => delivery
                 .enabled_destinations(submission.principal())

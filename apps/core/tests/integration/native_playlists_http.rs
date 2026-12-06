@@ -838,3 +838,421 @@ async fn native_playlist_rejects_a_non_owner_write(pool: PgPool) {
     assert_eq!(entry_titles(&kept), vec!["First"]);
     assert_eq!(entry_ids(&kept), entries);
 }
+
+async fn managed_fixture(pool: PgPool) -> (Fixture, StorePorts) {
+    whio_core::app::database::Database::connect(&support::worker::database_url(&pool))
+        .await
+        .expect("database + awa migrations");
+
+    let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
+    let provisioning = whio_core::features::identity::provision(pool.clone());
+    let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
+    let stranger_id = provisioning.create_user("other", "Other").await.unwrap();
+    let (_, owner_secret) = whio_core::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "flynn",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let (_, stranger_secret) = whio_core::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "other",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let credential = whio_core::features::facade_access::test_support::database_access(
+        pool.clone(),
+        key,
+        whio_core::features::identity::LoginThrottleConfig::default(),
+    );
+    let ports = StorePorts::new(pool.clone());
+    let library = Arc::new(LibraryService::new(
+        ports.library(),
+        ports.sources(),
+        ports.state(),
+    ));
+    let search = Arc::new(SearchService::new(
+        ports.library(),
+        ports.catalogue(),
+        ports.sources(),
+        ports.state(),
+    ));
+    let playlists = Arc::new(PlaylistService::new(
+        Arc::clone(&ports.store) as Arc<dyn PlaylistStore>,
+        Arc::clone(&library),
+    ));
+    let playback = ports.streaming(vec![]);
+    let app = support::router_with_managed_playlists(
+        pool, credential, search, library, playlists, playback,
+    );
+
+    (
+        Fixture {
+            app,
+            owner: auth("flynn", &owner_secret),
+            stranger: auth("other", &stranger_secret),
+            owner_secret,
+            owner_id: owner_id.to_string(),
+            stranger_id: stranger_id.to_string(),
+        },
+        ports,
+    )
+}
+
+#[sqlx::test]
+async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPool) {
+    let (fixture, _) = managed_fixture(pool.clone()).await;
+
+    // 401 when unauthenticated
+    let unauth = send(
+        &fixture.app,
+        "POST",
+        "/api/v1/playlists/generate",
+        Some(&json!({ "prompt": "90s boom bap" })),
+    )
+    .await;
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+    // 400 on blank prompt or out-of-range cadence
+    let empty_prompt = send(
+        &fixture.app,
+        "POST",
+        &with_auth("/api/v1/playlists/generate", &fixture.owner),
+        Some(&json!({ "prompt": "   " })),
+    )
+    .await;
+    assert_eq!(empty_prompt.status(), StatusCode::BAD_REQUEST);
+
+    let bad_cadence = send(
+        &fixture.app,
+        "POST",
+        &with_auth("/api/v1/playlists/generate", &fixture.owner),
+        Some(&json!({ "prompt": "90s boom bap", "cadence_seconds": 30 })),
+    )
+    .await;
+    assert_eq!(bad_cadence.status(), StatusCode::BAD_REQUEST);
+
+    // 202 creates playlists + managed_playlists + awa.jobs atomically
+    let created = send(
+        &fixture.app,
+        "POST",
+        &with_auth("/api/v1/playlists/generate", &fixture.owner),
+        Some(&json!({
+            "prompt": "90s boom bap gym session",
+            "name": "Gym Boom Bap",
+            "cadence_seconds": 86_400,
+            "max_tracks": 25
+        })),
+    )
+    .await;
+    assert_eq!(created.status(), StatusCode::ACCEPTED);
+    let body = body_of(created).await;
+    let id = body["id"].as_str().unwrap();
+    let parsed_id: Uuid = id.parse().unwrap();
+    assert_eq!(body["name"], json!("Gym Boom Bap"));
+    assert_eq!(body["kind"], json!("prompt"));
+    assert_eq!(body["status"], json!("queued"));
+
+    let managed_kind: String =
+        sqlx::query_scalar("SELECT kind FROM managed_playlists WHERE playlist_id = $1")
+            .bind(parsed_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(managed_kind, "prompt");
+
+    let job_count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM awa.jobs WHERE kind = $1 AND args->>'playlist_id' = $2",
+    )
+    .bind(whio_core::jobs::playlists::GENERATE_PROMPT_KIND)
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(job_count, 1);
+}
+
+#[sqlx::test]
+async fn fork_copies_readonly_managed_playlist_into_editable_copy(pool: PgPool) {
+    let (fixture, ports) = managed_fixture(pool.clone()).await;
+    let t1 = track(&ports, "fork-track-1", "Fork Track One").await;
+    let owner_uuid: Uuid = fixture.owner_id.parse().unwrap();
+
+    let svc = whio_core::features::managed_playlists::ManagedPlaylistService::new(
+        Arc::new(
+            whio_core::features::managed_playlists::PostgresManagedPlaylistStore::new(pool.clone()),
+        ),
+        whio_core::platform::clock::Clock::system(),
+    );
+    let now = chrono::Utc::now();
+    let provisioned = svc
+        .provision(
+            &whio_core::features::managed_playlists::ManagedPlaylistProvision::new(
+                owner_uuid,
+                "Daily Mix 1",
+                Some("Readonly mix"),
+                false,
+                "daily_mix_1",
+                whio_core::features::managed_playlists::ManagedPlaylistKind::DailyMix,
+                Some("Made for You"),
+                &["indie".to_owned()],
+                json!({"max_tracks": 10}),
+                86_400,
+                now,
+                true,
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    svc.apply_refresh(
+        &provisioned.playlist_id,
+        &whio_core::features::managed_playlists::ManagedPlaylistRefresh::new(
+            None,
+            whio_core::features::music_library::domain::CommentPatch::Keep,
+            vec![t1],
+            now,
+            now + chrono::TimeDelta::days(1),
+            None,
+            true,
+        )
+        .unwrap(),
+    )
+    .await
+    .unwrap();
+
+    let source_id = provisioned.playlist_id.to_string();
+
+    // Unauthenticated fork -> 401
+    let unauth = send(
+        &fixture.app,
+        "POST",
+        &format!("/api/v1/playlists/{source_id}/fork"),
+        None,
+    )
+    .await;
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+    // Stranger cannot fork another user's private managed playlist -> 404
+    let stranger_fork = send(
+        &fixture.app,
+        "POST",
+        &with_auth(
+            &format!("/api/v1/playlists/{source_id}/fork"),
+            &fixture.stranger,
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(stranger_fork.status(), StatusCode::NOT_FOUND);
+
+    // Owner forks into editable copy with empty body or custom name -> 201
+    let forked = send(
+        &fixture.app,
+        "POST",
+        &with_auth(
+            &format!("/api/v1/playlists/{source_id}/fork"),
+            &fixture.owner,
+        ),
+        Some(&json!({ "name": "My Saved Daily Mix" })),
+    )
+    .await;
+    assert_eq!(forked.status(), StatusCode::CREATED);
+    let forked_body = body_of(forked).await;
+    assert_eq!(forked_body["editable"], json!(true));
+    assert_eq!(forked_body["name"], json!("My Saved Daily Mix"));
+    assert_eq!(forked_body["owner"]["id"], json!(fixture.owner_id));
+    assert_eq!(entry_titles(&forked_body), vec!["Fork Track One"]);
+    let forked_id = forked_body["id"].as_str().unwrap();
+    assert_ne!(forked_id, source_id);
+
+    // Original remains readonly (403 on edit), forked copy is editable (200)
+    let edit_orig = send(
+        &fixture.app,
+        "PATCH",
+        &with_auth(&format!("/api/v1/playlists/{source_id}"), &fixture.owner),
+        Some(&json!({ "name": "Blocked Rename" })),
+    )
+    .await;
+    assert_eq!(edit_orig.status(), StatusCode::FORBIDDEN);
+
+    let edit_fork = send(
+        &fixture.app,
+        "PATCH",
+        &with_auth(&format!("/api/v1/playlists/{forked_id}"), &fixture.owner),
+        Some(&json!({ "name": "Editable Rename" })),
+    )
+    .await;
+    assert_eq!(edit_fork.status(), StatusCode::OK);
+    assert_eq!(body_of(edit_fork).await["name"], json!("Editable Rename"));
+}
+
+#[sqlx::test]
+async fn discover_subscriptions_and_refresh_enforce_visibility_and_ownership(pool: PgPool) {
+    let (fixture, _) = managed_fixture(pool.clone()).await;
+    let owner_uuid: Uuid = fixture.owner_id.parse().unwrap();
+
+    let svc = whio_core::features::managed_playlists::ManagedPlaylistService::new(
+        Arc::new(
+            whio_core::features::managed_playlists::PostgresManagedPlaylistStore::new(pool.clone()),
+        ),
+        whio_core::platform::clock::Clock::system(),
+    );
+    let now = chrono::Utc::now();
+    let public_editorial = svc
+        .provision(
+            &whio_core::features::managed_playlists::ManagedPlaylistProvision::new(
+                owner_uuid,
+                "Gym Music",
+                Some("Workout energy"),
+                true,
+                "editorial.gym",
+                whio_core::features::managed_playlists::ManagedPlaylistKind::EditorialMood,
+                Some("Moods"),
+                &["workout".to_owned(), "gym".to_owned()],
+                json!({"origin": "mood", "category": "Workout", "max_tracks": 20}),
+                86_400,
+                now,
+                true,
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let private_personal = svc
+        .provision(
+            &whio_core::features::managed_playlists::ManagedPlaylistProvision::new(
+                owner_uuid,
+                "Secret Daylist",
+                Some("Only for owner"),
+                false,
+                "daylist",
+                whio_core::features::managed_playlists::ManagedPlaylistKind::Daylist,
+                Some("Made for You"),
+                &["daylist".to_owned()],
+                json!({"max_tracks": 20}),
+                18_000,
+                now,
+                true,
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let pub_id = public_editorial.playlist_id.to_string();
+    let priv_id = private_personal.playlist_id.to_string();
+
+    // Unauthenticated discover -> 401
+    let unauth = send(&fixture.app, "GET", "/api/v1/playlists/discover", None).await;
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+    // Stranger sees public editorial in discover, never owner's private daylist
+    let stranger_disc = send(
+        &fixture.app,
+        "GET",
+        &with_auth("/api/v1/playlists/discover?q=gym", &fixture.stranger),
+        None,
+    )
+    .await;
+    assert_eq!(stranger_disc.status(), StatusCode::OK);
+    let stranger_body = body_of(stranger_disc).await;
+    assert_eq!(stranger_body["total"], json!(1));
+    assert_eq!(stranger_body["items"][0]["id"], json!(pub_id));
+    assert_eq!(stranger_body["items"][0]["subscribed"], json!(false));
+
+    // Subscribe / unsubscribe to public editorial
+    let sub = send(
+        &fixture.app,
+        "PUT",
+        &with_auth(
+            &format!("/api/v1/playlists/{pub_id}/subscription"),
+            &fixture.stranger,
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(sub.status(), StatusCode::OK);
+    assert_eq!(body_of(sub).await["subscribed"], json!(true));
+
+    let sub_disc = send(
+        &fixture.app,
+        "GET",
+        &with_auth(
+            "/api/v1/playlists/discover?subscribed=true",
+            &fixture.stranger,
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(sub_disc.status(), StatusCode::OK);
+    assert_eq!(body_of(sub_disc).await["total"], json!(1));
+
+    let unsub = send(
+        &fixture.app,
+        "DELETE",
+        &with_auth(
+            &format!("/api/v1/playlists/{pub_id}/subscription"),
+            &fixture.stranger,
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(unsub.status(), StatusCode::OK);
+    assert_eq!(body_of(unsub).await["subscribed"], json!(false));
+
+    // Stranger cannot subscribe to or refresh owner's private playlist -> 404
+    let priv_sub = send(
+        &fixture.app,
+        "PUT",
+        &with_auth(
+            &format!("/api/v1/playlists/{priv_id}/subscription"),
+            &fixture.stranger,
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(priv_sub.status(), StatusCode::NOT_FOUND);
+
+    // Refresh authorization: stranger on public -> 403, stranger on private -> 404, owner -> 202
+    let refresh_pub_stranger = send(
+        &fixture.app,
+        "POST",
+        &with_auth(
+            &format!("/api/v1/playlists/{pub_id}/refresh"),
+            &fixture.stranger,
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(refresh_pub_stranger.status(), StatusCode::FORBIDDEN);
+
+    let refresh_priv_stranger = send(
+        &fixture.app,
+        "POST",
+        &with_auth(
+            &format!("/api/v1/playlists/{priv_id}/refresh"),
+            &fixture.stranger,
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(refresh_priv_stranger.status(), StatusCode::NOT_FOUND);
+
+    let refresh_owner = send(
+        &fixture.app,
+        "POST",
+        &with_auth(
+            &format!("/api/v1/playlists/{priv_id}/refresh"),
+            &fixture.owner,
+        ),
+        None,
+    )
+    .await;
+    assert_eq!(refresh_owner.status(), StatusCode::ACCEPTED);
+    assert_eq!(body_of(refresh_owner).await["queued"], json!(true));
+}

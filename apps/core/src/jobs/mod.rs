@@ -1,6 +1,7 @@
 pub mod acquisition;
 pub mod listening_delivery;
 pub mod metadata_refresh;
+pub mod playlists;
 pub mod probe;
 mod retry;
 
@@ -32,6 +33,10 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
         QueueRegistration {
             name: acquisition::ACQUISITION_QUEUE,
             kinds: &[acquisition::register],
+        },
+        QueueRegistration {
+            name: playlists::PLAYLISTS_QUEUE,
+            kinds: &[playlists::register],
         },
     ]
 }

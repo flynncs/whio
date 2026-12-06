@@ -205,6 +205,7 @@ impl Representation {
             let duration_s = duration_ms as f64 / 1000.0;
             let kbps = source_bitrate_kbps
                 .filter(|rate| *rate > 0.0)
+                .map(|rate| rate.max(FALLBACK_LOSSLESS_BITRATE_KBPS))
                 .unwrap_or(FALLBACK_LOSSLESS_BITRATE_KBPS);
             return ((duration_s * kbps * 125.0) * LOSSLESS_ESTIMATE_HEADROOM).ceil() as u64
                 + LOSSLESS_OVERHEAD_BYTES;
@@ -348,6 +349,21 @@ mod tests {
                 .estimate_bytes(1_000, Some(900.0))
                 > 120_000
         );
+    }
+
+    #[test]
+    fn lossless_estimate_floors_lossy_source_bitrate_and_scales_above_for_hires() {
+        for spec in [
+            TranscodeSpec::new(Container::Flac, AudioCodec::Flac, None),
+            TranscodeSpec::new(Container::Mp4, AudioCodec::Alac, None),
+        ] {
+            let repr = Representation::Transcoded(spec);
+            let fallback = repr.estimate_bytes(180_000, None);
+            let from_lossy = repr.estimate_bytes(180_000, Some(128.0));
+            let from_hires = repr.estimate_bytes(180_000, Some(2_800.0));
+            assert_eq!(from_lossy, fallback);
+            assert!(from_hires > fallback);
+        }
     }
 
     #[test]

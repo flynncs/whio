@@ -433,10 +433,12 @@ async fn navidrome_playlist_list_and_detail_report_the_real_owner(pool: PgPool) 
         None,
     )
     .await;
+    assert_eq!(response.headers()["x-total-count"], "1");
+    let found = ok_body(response).await;
     assert_eq!(
-        response.status(),
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "an unsupported playlist search is refused rather than ignored"
+        found.as_array().unwrap()[0]["name"],
+        json!("Mine"),
+        "a playlist search narrows the list rather than being ignored"
     );
 
     let seen = detail(&fixture.app, &fixture.stranger, &shared).await;
@@ -1315,4 +1317,126 @@ async fn an_unsupported_playlist_sort_is_refused_not_defaulted(pool: PgPool) {
     let (headers, body) = list(&fixture.app, &fixture.owner).await;
     assert_eq!(headers["x-total-count"], "1");
     assert_eq!(ids_of(&body), vec![id]);
+}
+
+#[sqlx::test]
+async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeout(pool: PgPool) {
+    use whio_core::features::{
+        managed_playlists::editorial::{
+            ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
+            EditorialTrack, MoodParams, MoodSection, PlaylistSearch as EdSearch,
+            PlaylistTrackLimit, WatchRadioLimit,
+        },
+        music_library::catalogue::ProviderError,
+    };
+
+    struct SlowEditorial;
+
+    #[async_trait::async_trait]
+    impl EditorialCatalogue for SlowEditorial {
+        async fn charts(
+            &self,
+            _country: &ChartCountry,
+            _context: &whio_core::platform::request::RequestContext,
+        ) -> Result<Charts, ProviderError> {
+            unreachable!()
+        }
+        async fn mood_categories(
+            &self,
+            _context: &whio_core::platform::request::RequestContext,
+        ) -> Result<Vec<MoodSection>, ProviderError> {
+            unreachable!()
+        }
+        async fn mood_playlists(
+            &self,
+            _params: &MoodParams,
+            _context: &whio_core::platform::request::RequestContext,
+        ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
+            unreachable!()
+        }
+        async fn search_playlists(
+            &self,
+            _search: &EdSearch,
+            _context: &whio_core::platform::request::RequestContext,
+        ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            Ok(Vec::new())
+        }
+        async fn fetch_playlist(
+            &self,
+            _source: &SourceIdentity,
+            _limit: PlaylistTrackLimit,
+            _context: &whio_core::platform::request::RequestContext,
+        ) -> Result<EditorialPlaylistTracks, ProviderError> {
+            unreachable!()
+        }
+        async fn watch_radio(
+            &self,
+            _seed: &SourceIdentity,
+            _limit: WatchRadioLimit,
+            _context: &whio_core::platform::request::RequestContext,
+        ) -> Result<Vec<EditorialTrack>, ProviderError> {
+            unreachable!()
+        }
+    }
+
+    let key = credential_key();
+    let provisioning = whio_core::features::identity::provision(pool.clone());
+    provisioning.create_user("flynn", "Flynn").await.unwrap();
+    let (_, owner_secret) = whio_core::features::facade_access::test_support::mint_app_password(
+        &pool,
+        &key,
+        "flynn",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let credential = whio_core::features::facade_access::test_support::database_access(
+        pool.clone(),
+        key,
+        whio_core::features::identity::LoginThrottleConfig::default(),
+    );
+    let ports = StorePorts::new(pool);
+    let library = Arc::new(LibraryService::new(
+        ports.library(),
+        ports.sources(),
+        ports.state(),
+    ));
+    let search = Arc::new(SearchService::new(
+        ports.library(),
+        ports.catalogue(),
+        ports.sources(),
+        ports.state(),
+    ));
+    let playlists = Arc::new(PlaylistService::new(
+        Arc::clone(&ports.store) as Arc<dyn PlaylistStore>,
+        Arc::clone(&library),
+    ));
+    let playback = ports.streaming(vec![]);
+    let app = whio_core::app::router(
+        whio_core::app::AppState::new(credential, search, library, playback)
+            .with_playlists(playlists)
+            .with_editorial(Arc::new(SlowEditorial)),
+    );
+    let login = send(
+        &app,
+        "POST",
+        "/compat/navidrome/auth/login",
+        "",
+        Some(&json!({"username": "flynn", "password": owner_secret})),
+    )
+    .await;
+    assert_eq!(login.status(), StatusCode::OK);
+    let token = body_of(login).await["token"].as_str().unwrap().to_owned();
+
+    let started = std::time::Instant::now();
+    let resp = send(&app, "GET", &format!("{API}?q=obscure+vibe"), &token, None).await;
+    let elapsed = started.elapsed();
+
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(
+        elapsed < std::time::Duration::from_millis(800),
+        "expected < 800ms response on YTM timeout, got {elapsed:?}"
+    );
+    assert_eq!(body_of(resp).await, json!([]));
 }

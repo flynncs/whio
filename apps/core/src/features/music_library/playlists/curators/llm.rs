@@ -1,0 +1,593 @@
+//! Zero-hallucination LLM playlist curator (`PlaylistCuratorPort`) with bounded
+//! tool turns, strict handle validation, quality gates, and deterministic
+//! fallback.
+
+use std::{collections::HashMap, sync::Arc};
+
+use async_trait::async_trait;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::{
+    features::{
+        managed_playlists::{ManagedPlaylistKind, editorial::EditorialCatalogue},
+        music_library::{
+            catalogue::{CatalogueCandidate, CatalogueProvider},
+            playlists::{
+                curator::{
+                    CuratedCandidateRef, CurationError, CurationMetrics, CurationRequest,
+                    CurationResult, PlaylistCuratorPort,
+                },
+                quality_gates::{
+                    QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates,
+                },
+                tools::{PlaylistToolBackend, PlaylistToolSession, RegisteredCandidate},
+            },
+            taste::UserTasteProfile,
+        },
+    },
+    integrations::llm::{
+        client::LlmChatClient,
+        types::{ChatMessage, ChatRequest, ToolChoice},
+    },
+    platform::request::{RequestContext, RequestId},
+};
+
+pub struct LlmPlaylistCurator {
+    llm: Arc<dyn LlmChatClient>,
+    backend: Option<Arc<dyn PlaylistToolBackend>>,
+    editorial: Option<Arc<dyn EditorialCatalogue>>,
+    songs: Option<Arc<dyn CatalogueProvider>>,
+    fallback: Option<Arc<dyn PlaylistCuratorPort>>,
+    quality_gates: QualityGateConfig,
+}
+
+impl LlmPlaylistCurator {
+    pub fn new(llm: Arc<dyn LlmChatClient>) -> Self {
+        Self {
+            llm,
+            backend: None,
+            editorial: None,
+            songs: None,
+            fallback: None,
+            quality_gates: QualityGateConfig::default(),
+        }
+    }
+
+    pub fn with_backend(mut self, backend: Arc<dyn PlaylistToolBackend>) -> Self {
+        self.backend = Some(backend);
+        self
+    }
+
+    pub fn with_editorial(mut self, editorial: Arc<dyn EditorialCatalogue>) -> Self {
+        self.editorial = Some(editorial);
+        self
+    }
+
+    pub fn with_songs(mut self, songs: Arc<dyn CatalogueProvider>) -> Self {
+        self.songs = Some(songs);
+        self
+    }
+
+    pub fn with_fallback(mut self, fallback: Arc<dyn PlaylistCuratorPort>) -> Self {
+        self.fallback = Some(fallback);
+        self
+    }
+
+    pub fn with_quality_gates(mut self, config: QualityGateConfig) -> Self {
+        self.quality_gates = config;
+        self
+    }
+
+    fn effective_quality_gates(&self, request: &CurationRequest) -> QualityGateConfig {
+        let mut cfg = self.quality_gates;
+        if request.target_tracks > 0 {
+            cfg.target_tracks = request.target_tracks;
+        }
+        cfg.min_tracks = request.min_tracks.min(cfg.target_tracks);
+        if request.kind == ManagedPlaylistKind::DiscoverWeekly {
+            cfg.familiarity_ratio = Some((0.0, 0.0));
+        }
+        cfg
+    }
+}
+
+#[derive(Deserialize)]
+struct FinalizeArgs {
+    handles: Vec<String>,
+    title: Option<String>,
+    description: Option<String>,
+    rationale: Option<Value>,
+}
+
+#[async_trait]
+impl PlaylistCuratorPort for LlmPlaylistCurator {
+    async fn curate(&self, request: &CurationRequest) -> Result<CurationResult, CurationError> {
+        let mut session = PlaylistToolSession::new(
+            request.user_id,
+            request.taste_profile.clone(),
+            self.backend.clone(),
+            self.editorial.clone(),
+            self.songs.clone(),
+            RequestContext::new(RequestId::generate()),
+        );
+        let initial_crate_json = session.seed_initial_crate(request.initial_crate.clone());
+        let gate_cfg = self.effective_quality_gates(request);
+        let tools = PlaylistToolSession::tool_definitions();
+
+        let mut messages = vec![
+            ChatMessage::system(build_system_prompt(request, &gate_cfg)),
+            ChatMessage::user(
+                json!({
+                    "playlist_name": request.playlist_name,
+                    "kind": request.kind.as_str(),
+                    "prompt": request.prompt,
+                    "target_tracks": gate_cfg.target_tracks,
+                    "min_tracks": gate_cfg.min_tracks,
+                    "taste_summary": compact_taste_summary(request.taste_profile.as_ref()),
+                    "initial_crate": initial_crate_json,
+                })
+                .to_string(),
+            ),
+        ];
+
+        let mut metrics = CurationMetrics {
+            llm_model: Some(self.llm.model().to_owned()),
+            ..CurationMetrics::default()
+        };
+        let mut fallback_reason = "LLM exhausted turn budget without finalizing".to_owned();
+        let max_turns = self.llm.max_turns().max(1);
+
+        for turn in 0..max_turns {
+            let final_turn = turn + 1 == max_turns && max_turns > 1;
+            if final_turn && turn > 0 {
+                messages.push(ChatMessage::user(
+                    "This is your final turn. Call finalize_playlist now with the best registered c_XX handles from this session.",
+                ));
+            }
+            let chat_req = ChatRequest {
+                messages: messages.clone(),
+                tools: tools.clone(),
+                tool_choice: if final_turn {
+                    Some(ToolChoice::Function("finalize_playlist".to_owned()))
+                } else {
+                    Some(ToolChoice::Auto)
+                },
+                max_tokens: Some(self.llm.max_tokens()),
+                temperature: Some(0.4),
+            };
+
+            let response = match self.llm.complete(&chat_req).await {
+                Ok(resp) => resp,
+                Err(error) => {
+                    fallback_reason = error.to_string();
+                    tracing::warn!(
+                        kind = request.kind.as_str(),
+                        reason = %fallback_reason,
+                        "LLM playlist curation errored; switching to deterministic fallback"
+                    );
+                    break;
+                }
+            };
+
+            metrics.llm_model = Some(response.model.clone());
+            metrics.llm_tokens_in = metrics
+                .llm_tokens_in
+                .saturating_add(response.usage.prompt_tokens);
+            metrics.llm_tokens_out = metrics
+                .llm_tokens_out
+                .saturating_add(response.usage.completion_tokens);
+
+            let tool_calls = response.message.tool_calls.clone();
+            messages.push(response.message);
+
+            if tool_calls.is_empty() {
+                if turn + 1 < max_turns {
+                    messages.push(ChatMessage::user(
+                        "Use read tools if needed, then call `finalize_playlist` strictly with registered `c_XX` handles.",
+                    ));
+                    continue;
+                }
+                fallback_reason = "LLM finished without invoking finalize_playlist".to_owned();
+                break;
+            }
+
+            let mut completed_result: Option<CurationResult> = None;
+
+            for call in tool_calls {
+                metrics.tool_calls_count = metrics.tool_calls_count.saturating_add(1);
+
+                if call.name == "finalize_playlist" {
+                    match serde_json::from_value::<FinalizeArgs>(call.arguments.clone()) {
+                        Err(error) => {
+                            messages.push(ChatMessage::tool_result(
+                                call.id,
+                                json!({
+                                    "error": format!("invalid finalize_playlist arguments: {error}"),
+                                })
+                                .to_string(),
+                            ));
+                        }
+                        Ok(parsed) => match session.registry.validate_handles(&parsed.handles) {
+                            Err(rejected) => {
+                                fallback_reason = format!(
+                                    "LLM returned unregistered handles: {}",
+                                    rejected.join(", ")
+                                );
+                                messages.push(ChatMessage::tool_result(
+                                    call.id,
+                                    json!({
+                                        "error": "unknown or hallucinated track handles rejected; pass only registered `c_XX` handles from this session",
+                                        "rejected": rejected,
+                                        "registered_handles_count": session.registry.len(),
+                                    })
+                                    .to_string(),
+                                ));
+                            }
+                            Ok(registered) => {
+                                match run_quality_gates_on_registered(registered, &gate_cfg) {
+                                    Ok(gated) => {
+                                        completed_result = Some(CurationResult {
+                                            title: clean_opt(parsed.title),
+                                            description: clean_opt(parsed.description),
+                                            selected: gated.selected,
+                                            provider_candidates: gated.provider_candidates,
+                                            metrics: metrics.clone(),
+                                            rationale: json!({
+                                                "mode": "llm_curated",
+                                                "model_rationale": parsed.rationale,
+                                                "duplicates_removed": gated.duplicates_removed,
+                                                "artist_cap_removed": gated.artist_cap_removed,
+                                            }),
+                                        });
+                                        break;
+                                    }
+                                    Err(QualityGateError::TooFewTracks(err)) => {
+                                        let found = err.found;
+                                        let min = err.min;
+                                        fallback_reason = format!(
+                                            "finalize_playlist produced only {found} tracks after quality gates (minimum {min})"
+                                        );
+                                        messages.push(ChatMessage::tool_result(
+                                            call.id,
+                                            json!({
+                                                "error": format!("only {found} unique valid tracks survived quality gates (minimum {min})"),
+                                                "hint": "discover additional candidates via read tools and call finalize_playlist again",
+                                            })
+                                            .to_string(),
+                                        ));
+                                    }
+                                }
+                            }
+                        },
+                    }
+                } else {
+                    let output = session.execute_read_tool(&call.name, &call.arguments).await;
+                    messages.push(ChatMessage::tool_result(call.id, output.to_string()));
+                }
+            }
+
+            if let Some(result) = completed_result {
+                return Ok(result);
+            }
+        }
+
+        // Deterministic fallback
+        metrics.degraded_to_fallback = true;
+        if let Some(fallback) = &self.fallback
+            && let Ok(mut fb_res) = fallback.curate(request).await
+        {
+            fb_res.metrics = CurationMetrics {
+                llm_model: metrics.llm_model.or(fb_res.metrics.llm_model),
+                llm_tokens_in: metrics.llm_tokens_in,
+                llm_tokens_out: metrics.llm_tokens_out,
+                tool_calls_count: metrics.tool_calls_count,
+                degraded_to_fallback: true,
+            };
+            return Ok(fb_res);
+        }
+
+        let all_candidates: Vec<RegisteredCandidate> = session
+            .registry
+            .handles()
+            .iter()
+            .filter_map(|h| session.registry.get(h).cloned())
+            .collect();
+
+        match run_quality_gates_on_registered(all_candidates, &gate_cfg) {
+            Ok(gated) => Ok(CurationResult {
+                title: None,
+                description: None,
+                selected: gated.selected,
+                provider_candidates: gated.provider_candidates,
+                metrics,
+                rationale: json!({
+                    "mode": "degraded_fallback",
+                    "reason": fallback_reason,
+                    "duplicates_removed": gated.duplicates_removed,
+                    "artist_cap_removed": gated.artist_cap_removed,
+                }),
+            }),
+            Err(QualityGateError::TooFewTracks(err)) => Err(CurationError::TooFewTracks {
+                found: err.found,
+                min: err.min,
+            }),
+        }
+    }
+}
+
+struct GatedSelection {
+    selected: Vec<CuratedCandidateRef>,
+    provider_candidates: HashMap<String, CatalogueCandidate>,
+    duplicates_removed: usize,
+    artist_cap_removed: usize,
+}
+
+fn run_quality_gates_on_registered(
+    registered: Vec<RegisteredCandidate>,
+    config: &QualityGateConfig,
+) -> Result<GatedSelection, QualityGateError> {
+    let qc: Vec<QualityCandidate<RegisteredCandidate>> = registered
+        .into_iter()
+        .map(|entry| QualityCandidate {
+            track_id: entry.reference.track_id.clone(),
+            external_id: entry.reference.external_id.clone(),
+            title: entry.reference.title.clone(),
+            primary_artist: entry.reference.primary_artist.clone(),
+            familiar: entry.reference.familiar,
+            pinned: false,
+            payload: entry,
+        })
+        .collect();
+
+    let out = apply_quality_gates(qc, config)?;
+    let mut selected = Vec::with_capacity(out.items.len());
+    let mut provider_candidates = HashMap::new();
+    for item in out.items {
+        let handle = item.payload.reference.handle.clone();
+        selected.push(item.payload.reference);
+        if let Some(cand) = item.payload.provider_candidate {
+            provider_candidates.insert(handle, cand);
+        }
+    }
+    Ok(GatedSelection {
+        selected,
+        provider_candidates,
+        duplicates_removed: out.report.duplicates_removed,
+        artist_cap_removed: out.report.artist_cap_removed,
+    })
+}
+
+fn clean_opt(value: Option<String>) -> Option<String> {
+    value.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+}
+
+fn build_system_prompt(request: &CurationRequest, gate: &QualityGateConfig) -> String {
+    let novelty_rule = if request.kind == ManagedPlaylistKind::DiscoverWeekly {
+        "Every selected track MUST be unfamiliar discovery (`familiar == false`). "
+    } else {
+        ""
+    };
+    format!(
+        "You are Whio's music curator for a `{}` playlist. Select {} to {} tracks from this session's candidate crate or live read-only tools. \
+         {novelty_rule}\
+         Use the supplied initial_crate first, keep any extra read-tool searches brief (typically 1-3 turns), and call finalize_playlist promptly once you have enough strong candidates. \
+         CRITICAL: You MUST commit ONLY via `finalize_playlist` passing opaque candidate handles (`c_01`, `c_02`, ...). \
+         Never invent handles or pass raw track titles. Limit to at most {} tracks per artist and avoid consecutive tracks by the same artist.",
+        request.kind.as_str(),
+        gate.min_tracks,
+        gate.target_tracks,
+        gate.max_per_artist
+    )
+}
+
+fn compact_taste_summary(profile: Option<&UserTasteProfile>) -> Value {
+    let Some(p) = profile else {
+        return json!({ "available": false });
+    };
+    json!({
+        "available": true,
+        "cold_start": p.source_stats.cold_start,
+        "short_term_artists": p.short_term.top_artists.iter().take(8).map(|a| &a.artist_name).collect::<Vec<_>>(),
+        "long_term_artists": p.long_term.top_artists.iter().take(8).map(|a| &a.artist_name).collect::<Vec<_>>(),
+        "top_genres": p.short_term.top_genres.iter().take(6).map(|g| &g.genre).collect::<Vec<_>>(),
+        "clusters": p.clusters_json,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::{
+        features::music_library::domain::TrackId,
+        integrations::llm::types::{ChatResponse, LlmError, TokenUsage, ToolCall},
+    };
+
+    struct SequenceLlm {
+        responses: Vec<Result<ChatResponse, LlmError>>,
+        calls: AtomicUsize,
+        requests: Mutex<Vec<ChatRequest>>,
+        max_turns: u32,
+    }
+
+    impl SequenceLlm {
+        fn new(max_turns: u32, responses: Vec<Result<ChatResponse, LlmError>>) -> Self {
+            Self {
+                responses,
+                calls: AtomicUsize::new(0),
+                requests: Mutex::new(Vec::new()),
+                max_turns,
+            }
+        }
+    }
+
+    #[async_trait]
+    impl LlmChatClient for SequenceLlm {
+        async fn complete(&self, request: &ChatRequest) -> Result<ChatResponse, LlmError> {
+            self.requests.lock().unwrap().push(request.clone());
+            let idx = self.calls.fetch_add(1, Ordering::SeqCst);
+            self.responses.get(idx).cloned().unwrap_or_else(|| {
+                Err(LlmError::BudgetExceeded {
+                    reason: "no scripted response".to_owned(),
+                })
+            })
+        }
+
+        fn model(&self) -> &str {
+            "mock-curator-llm"
+        }
+
+        fn max_turns(&self) -> u32 {
+            self.max_turns
+        }
+
+        fn max_tokens(&self) -> u32 {
+            2048
+        }
+    }
+
+    fn candidate(idx: u128, artist: &str, familiar: bool) -> CuratedCandidateRef {
+        CuratedCandidateRef {
+            handle: String::new(),
+            track_id: Some(TrackId::from_uuid(Uuid::from_u128(idx))),
+            external_id: None,
+            title: format!("Track {idx}"),
+            primary_artist: artist.to_owned(),
+            familiar,
+        }
+    }
+
+    fn sample_request(count: usize) -> CurationRequest {
+        CurationRequest {
+            user_id: Uuid::from_u128(1),
+            playlist_name: "Discover Weekly".to_owned(),
+            kind: ManagedPlaylistKind::DiscoverWeekly,
+            prompt: None,
+            target_tracks: 5,
+            min_tracks: 3,
+            taste_profile: None,
+            initial_crate: (1..=count)
+                .map(|i| candidate(i as u128, &format!("Artist {i}"), false))
+                .collect(),
+        }
+    }
+
+    fn tool_response(calls: Vec<ToolCall>, in_tok: u32, out_tok: u32) -> ChatResponse {
+        ChatResponse {
+            model: "mock-curator-llm".to_owned(),
+            message: ChatMessage::assistant(None, calls),
+            finish_reason: Some("tool_calls".to_owned()),
+            usage: TokenUsage {
+                prompt_tokens: in_tok,
+                completion_tokens: out_tok,
+                total_tokens: in_tok + out_tok,
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn rejects_hallucinated_handles_and_accepts_corrected_turn() {
+        let llm = Arc::new(SequenceLlm::new(
+            4,
+            vec![
+                // Turn 1: hallucinated handle c_999 and raw track title
+                Ok(tool_response(
+                    vec![ToolCall {
+                        id: "tc_bad".to_owned(),
+                        name: "finalize_playlist".to_owned(),
+                        arguments: json!({
+                            "handles": ["c_01", "c_999", "Bohemian Rhapsody"]
+                        }),
+                        extra_content: None,
+                    }],
+                    100,
+                    20,
+                )),
+                // Turn 2: valid registered handles
+                Ok(tool_response(
+                    vec![ToolCall {
+                        id: "tc_ok".to_owned(),
+                        name: "finalize_playlist".to_owned(),
+                        arguments: json!({
+                            "handles": ["c_01", "c_02", "c_03", "c_04"],
+                            "rationale": "diverse indie discovery"
+                        }),
+                        extra_content: None,
+                    }],
+                    150,
+                    30,
+                )),
+            ],
+        ));
+
+        let curator = LlmPlaylistCurator::new(llm.clone());
+        let res = curator.curate(&sample_request(6)).await.unwrap();
+
+        assert!(!res.metrics.degraded_to_fallback);
+        assert_eq!(res.metrics.llm_tokens_in, 250);
+        assert_eq!(res.metrics.llm_tokens_out, 50);
+        assert_eq!(res.metrics.tool_calls_count, 2);
+        assert_eq!(res.selected.len(), 4);
+        assert_eq!(
+            res.selected[0].track_id,
+            Some(TrackId::from_uuid(Uuid::from_u128(1)))
+        );
+
+        // Confirm second turn saw rejection feedback in tool message
+        let reqs = llm.requests.lock().unwrap();
+        let tool_feedback = reqs[1]
+            .messages
+            .iter()
+            .filter_map(|m| m.content.as_deref())
+            .find(|c| c.contains("c_999"))
+            .expect("tool feedback listing rejected handle");
+        assert!(tool_feedback.contains("Bohemian Rhapsody"));
+    }
+
+    #[tokio::test]
+    async fn persistent_hallucination_or_timeout_falls_back_cleanly() {
+        let bad_only = Arc::new(SequenceLlm::new(
+            2,
+            vec![
+                Ok(tool_response(
+                    vec![ToolCall {
+                        id: "tc_1".to_owned(),
+                        name: "finalize_playlist".to_owned(),
+                        arguments: json!({ "handles": ["c_999"] }),
+                        extra_content: None,
+                    }],
+                    40,
+                    10,
+                )),
+                Ok(tool_response(
+                    vec![ToolCall {
+                        id: "tc_2".to_owned(),
+                        name: "finalize_playlist".to_owned(),
+                        arguments: json!({ "handles": ["Fake Title"] }),
+                        extra_content: None,
+                    }],
+                    50,
+                    10,
+                )),
+            ],
+        ));
+
+        let curator = LlmPlaylistCurator::new(bad_only);
+        let res = curator.curate(&sample_request(5)).await.unwrap();
+        assert!(res.metrics.degraded_to_fallback);
+        assert_eq!(res.selected.len(), 5);
+
+        let timeout_llm = Arc::new(SequenceLlm::new(3, vec![Err(LlmError::Timeout)]));
+        let timeout_curator = LlmPlaylistCurator::new(timeout_llm);
+        let timeout_res = timeout_curator.curate(&sample_request(5)).await.unwrap();
+        assert!(timeout_res.metrics.degraded_to_fallback);
+        assert_eq!(timeout_res.selected.len(), 5);
+    }
+}

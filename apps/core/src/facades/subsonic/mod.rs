@@ -263,6 +263,7 @@ pub(crate) async fn search3(
                 service::search(
                     state.search(),
                     state.library(),
+                    Some(state.playlists()),
                     &context,
                     Some(&user_uuid),
                     q,
@@ -1249,6 +1250,13 @@ fn playlist_failure(context: &RequestContext, error: PlaylistError) -> Response 
     if matches!(error, PlaylistError::Entry(_)) {
         return playlist_client_error("Invalid playlist edit.");
     }
+    if matches!(error, PlaylistError::Readonly) {
+        let mut response =
+            failed_response(models::error::Code::Variant50, "Playlist is read-only.")
+                .into_response();
+        *response.status_mut() = StatusCode::FORBIDDEN;
+        return response;
+    }
 
     tracing::warn!(
         error = %error,
@@ -1312,7 +1320,7 @@ pub(crate) async fn get_playlists(
         Ok(playlists) => Json(playlists_envelope(
             playlists
                 .iter()
-                .map(mapping::playlist_from_domain)
+                .map(|playlist| mapping::playlist_from_domain(playlist, state.playlist_naming()))
                 .collect(),
         ))
         .into_response(),
@@ -1340,6 +1348,7 @@ pub(crate) async fn get_playlist(
     match state.playlists().detail(user, &playlist_id).await {
         Ok(Some(detail)) => Json(playlist_envelope(mapping::playlist_with_songs(
             &detail,
+            state.playlist_naming(),
             payload_context(&state, &query),
         )))
         .into_response(),
@@ -1366,10 +1375,14 @@ pub(crate) async fn create_playlist(
     };
 
     match service::create_playlist(state.playlists(), user, request).await {
-        Ok(service::PlaylistCreated::Created(detail)) => Json(create_playlist_envelope(
-            mapping::playlist_with_songs(&detail, payload_context(&state, &query)),
-        ))
-        .into_response(),
+        Ok(service::PlaylistCreated::Created(detail)) => {
+            Json(create_playlist_envelope(mapping::playlist_with_songs(
+                &detail,
+                state.playlist_naming(),
+                payload_context(&state, &query),
+            )))
+            .into_response()
+        }
         Ok(service::PlaylistCreated::Forbidden) => playlist_forbidden(),
         Ok(service::PlaylistCreated::NotFound) => playlist_not_found(),
         Err(error) => playlist_failure(&context, error),

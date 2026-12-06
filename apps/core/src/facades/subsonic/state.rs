@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
-    facades::SourceTags,
+    facades::{PlaylistNaming, SourceTags},
     features::{
         facade_access::FacadeCredentialService,
         identity::service::UserDirectory,
@@ -36,6 +36,7 @@ pub struct SubsonicState {
     pub(crate) streaming: Arc<StreamingService>,
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
     pub(crate) source_tags: SourceTags,
+    pub(crate) playlist_naming: PlaylistNaming,
     pub(crate) client_formats: ClientFormats,
     pub(crate) transcode_signer: Arc<TranscodeSigner>,
 }
@@ -82,6 +83,9 @@ impl SubsonicState {
     }
     pub(crate) fn source_tags(&self) -> SourceTags {
         self.source_tags
+    }
+    pub(crate) fn playlist_naming(&self) -> PlaylistNaming {
+        self.playlist_naming
     }
     pub(crate) fn client_formats(&self) -> &ClientFormats {
         &self.client_formats

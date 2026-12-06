@@ -25,7 +25,11 @@ use crate::{
     integrations::{
         listenbrainz::ListenBrainzAdapter,
         musicbrainz::client::MusicBrainzClient,
-        ytm::{catalogue::YtmCatalogue, playback::YtmPlayback},
+        ytm::{
+            catalogue::YtmCatalogue,
+            editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
+            playback::YtmPlayback,
+        },
     },
 };
 
@@ -241,6 +245,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             )
             .with_destinations(destinations)
             .with_source_tags(config.source_tags)
+            .with_playlist_naming(config.playlist_naming)
             .with_client_formats(config.client_formats.clone())
             .with_transcode_signer(transcode_signer)
             .with_acquisition(acquisition)
@@ -253,6 +258,12 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     }
     if let Some(metadata) = music.metadata.as_ref() {
         state = state.with_metadata_service(Arc::clone(metadata));
+    }
+    if let Some(t) = transport.as_ref() {
+        state = state.with_editorial(Arc::new(YtmEditorial::new(
+            Some(Arc::clone(t)),
+            DEFAULT_EDITORIAL_CONCURRENCY,
+        )));
     }
 
     Ok(state)
@@ -331,6 +342,7 @@ pub(crate) struct WorkerState {
     pub(crate) subjects: Option<Arc<dyn crate::features::metadata::SubjectSource>>,
     pub(crate) delivery: Option<Arc<crate::features::music_library::delivery::DeliveryService>>,
     pub(crate) acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
+    pub(crate) playlists: Option<Arc<crate::app::playlists::PlaylistJobs>>,
 }
 
 pub(crate) fn worker_state(
@@ -381,6 +393,26 @@ pub(crate) fn worker_state(
         artwork_host_suffixes: config.artwork_host_suffixes.clone(),
         w4,
     });
+    let llm_client = llm_client(config)?;
+    let playlists = youtube_transport.as_ref().map(|transport| {
+        let taste = crate::app::playlists::taste_service(pool.clone(), llm_client.clone());
+        Arc::new(crate::app::playlists::PlaylistJobs {
+            refresher: crate::app::playlists::refresher(
+                pool.clone(),
+                transport,
+                Arc::clone(&music.materializer),
+            ),
+            personalized: crate::app::playlists::personalized_refresher(
+                pool.clone(),
+                transport,
+                Arc::clone(&music.materializer),
+                Arc::clone(&taste),
+                llm_client.clone(),
+            ),
+            taste,
+            pool: pool.clone(),
+        })
+    });
     let acquisition = crate::app::acquisition::build(
         config,
         pool,
@@ -394,6 +426,7 @@ pub(crate) fn worker_state(
         subjects: Some(music.subjects),
         delivery: music.delivery,
         acquisition,
+        playlists,
     })
 }
 
@@ -420,6 +453,23 @@ fn ytm_transport(
                 ytm.connect_timeout,
                 ytm.total_timeout,
             )
+        })
+        .transpose()
+}
+
+fn llm_client(
+    config: &Config,
+) -> Result<Option<Arc<dyn crate::integrations::llm::client::LlmChatClient>>, ProviderError> {
+    config
+        .integrations
+        .llm
+        .as_ref()
+        .map(|llm_cfg| {
+            crate::integrations::llm::client::OpenAiCompatClient::new(llm_cfg.clone())
+                .map(|client| {
+                    Arc::new(client) as Arc<dyn crate::integrations::llm::client::LlmChatClient>
+                })
+                .map_err(ProviderError::request)
         })
         .transpose()
 }

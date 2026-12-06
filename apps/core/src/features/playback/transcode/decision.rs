@@ -420,6 +420,15 @@ fn select_transcode_profile(
         return Some(copy_match);
     }
 
+    if !source.lossless
+        && let Some(lossy) = candidates
+            .iter()
+            .copied()
+            .find(|candidate| !candidate.codec.is_lossless())
+    {
+        return Some(lossy);
+    }
+
     candidates.into_iter().next()
 }
 
@@ -902,6 +911,68 @@ mod tests {
             Some((
                 TranscodeSpec::new(Container::Mp4, AudioCodec::Copy, None),
                 DeliveryProtocol::Hls,
+            ))
+        );
+    }
+
+    #[test]
+    fn lossy_source_prefers_lossy_transcode_profile_over_leading_flac() {
+        let mut source = ytm_m4a_source();
+        source.fragmented_mp4 = true;
+
+        let client = ClientCapabilities {
+            transcoding_profiles: vec![
+                TranscodingProfileRule {
+                    container: "flac".to_owned(),
+                    audio_codec: "flac".to_owned(),
+                    protocol: DeliveryProtocol::Http,
+                    max_audio_channels: None,
+                },
+                TranscodingProfileRule {
+                    container: "mp3".to_owned(),
+                    audio_codec: "mp3".to_owned(),
+                    protocol: DeliveryProtocol::Http,
+                    max_audio_channels: None,
+                },
+            ],
+            ..ClientCapabilities::default()
+        };
+
+        let decision = evaluate_decision(&client, &source, true, false);
+        assert!(!decision.can_direct_play);
+        assert!(decision.can_transcode);
+        assert_eq!(
+            decision.target,
+            Some((
+                TranscodeSpec::new(Container::Mp3, AudioCodec::Mp3, Some(320)),
+                DeliveryProtocol::Http,
+            ))
+        );
+    }
+
+    #[test]
+    fn lossy_source_falls_back_to_flac_when_only_lossless_profile_is_offered() {
+        let mut source = ytm_m4a_source();
+        source.fragmented_mp4 = true;
+
+        let client = ClientCapabilities {
+            transcoding_profiles: vec![TranscodingProfileRule {
+                container: "flac".to_owned(),
+                audio_codec: "flac".to_owned(),
+                protocol: DeliveryProtocol::Http,
+                max_audio_channels: None,
+            }],
+            ..ClientCapabilities::default()
+        };
+
+        let decision = evaluate_decision(&client, &source, true, false);
+        assert!(!decision.can_direct_play);
+        assert!(decision.can_transcode);
+        assert_eq!(
+            decision.target,
+            Some((
+                TranscodeSpec::new(Container::Flac, AudioCodec::Flac, None),
+                DeliveryProtocol::Http,
             ))
         );
     }

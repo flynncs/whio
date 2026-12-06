@@ -1,14 +1,19 @@
 use std::sync::Arc;
 
+use chrono::DateTime;
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::features::identity::domain::{Principal, UserId, UserRole};
+use crate::features::managed_playlists::{
+    ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistRefresh, ManagedPlaylistService,
+    ManagedPlaylistStore, PostgresManagedPlaylistStore,
+};
 use crate::features::music_library::{
     catalogue::LibraryService,
     domain::{
-        PlaylistEntryChange, PlaylistId, PlaylistMetadataPatch, ProviderId, SourceIdentity,
-        SourceScope, TrackId, TrackMetadata,
+        CommentPatch, MoveTarget, OccurrenceSelector, PlaylistEntryChange, PlaylistId,
+        PlaylistMetadataPatch, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata,
     },
     playlists::{PlaylistEdit, PlaylistError, PlaylistService},
     storage::contracts::{
@@ -16,6 +21,7 @@ use crate::features::music_library::{
     },
     test_support::PostgresTrackRepository,
 };
+use crate::platform::clock::Clock;
 
 fn local_source(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(
@@ -493,4 +499,226 @@ async fn a_failed_transfer_leaves_the_previous_owner(pool: PgPool) {
             .unwrap(),
         before
     );
+}
+
+#[sqlx::test]
+async fn readonly_managed_playlists_reject_all_mutations_and_fork_into_editable_copies(
+    pool: PgPool,
+) {
+    let now = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+    let managed_store: Arc<dyn ManagedPlaylistStore> =
+        Arc::new(PostgresManagedPlaylistStore::new(pool.clone()));
+    let managed = ManagedPlaylistService::new(managed_store, Clock::from_fn(move || now));
+    let fixture = fixture(pool).await;
+    let t1 = track(&fixture.store, "Track One").await;
+    let t2 = track(&fixture.store, "Track Two").await;
+
+    let owned_spec = ManagedPlaylistProvision::new(
+        fixture.owner,
+        "Daylist",
+        Some("Morning momentum"),
+        false,
+        "personal.daylist",
+        ManagedPlaylistKind::Daylist,
+        Some("Made for You"),
+        &["daylist".to_owned()],
+        serde_json::json!({}),
+        14_400,
+        now,
+        true,
+    )
+    .unwrap();
+    let owned_managed = managed.provision(&owned_spec).await.unwrap();
+
+    let owned_refresh = ManagedPlaylistRefresh::new(
+        None,
+        CommentPatch::Keep,
+        vec![t1.clone(), t2.clone()],
+        now,
+        now,
+        None,
+        false,
+    )
+    .unwrap();
+    managed
+        .apply_refresh(&owned_managed.playlist_id, &owned_refresh)
+        .await
+        .unwrap();
+
+    let detail = fixture
+        .service
+        .detail(fixture.owner, &owned_managed.playlist_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!detail.editable);
+    assert!(detail.playlist.is_readonly());
+
+    assert!(matches!(
+        fixture
+            .service
+            .update(
+                fixture.owner,
+                &owned_managed.playlist_id,
+                "Renamed",
+                None,
+                false
+            )
+            .await,
+        Err(PlaylistError::Readonly)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .add_track(fixture.owner, &owned_managed.playlist_id, &t1)
+            .await,
+        Err(PlaylistError::Readonly)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .edit(
+                fixture.owner,
+                &owned_managed.playlist_id,
+                edit(Some("Hacked"), std::slice::from_ref(&t1))
+            )
+            .await,
+        Err(PlaylistError::Readonly)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .write_at_revision_as(
+                &admin(fixture.admin),
+                &owned_managed.playlist_id,
+                None,
+                metadata_patch(Some("Admin Edit")),
+                PlaylistEntryChange::Unchanged,
+            )
+            .await,
+        Err(PlaylistError::Readonly)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .move_entry(
+                fixture.owner,
+                &owned_managed.playlist_id,
+                OccurrenceSelector::Index(0),
+                MoveTarget::End,
+                None,
+            )
+            .await,
+        Err(PlaylistError::Readonly)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .create_or_append(
+                fixture.owner,
+                Some(owned_managed.playlist_id.clone()),
+                "Replaced",
+                std::slice::from_ref(&t1),
+            )
+            .await,
+        Err(PlaylistError::Readonly)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .delete(fixture.owner, &owned_managed.playlist_id)
+            .await,
+        Err(PlaylistError::Readonly)
+    ));
+    assert!(matches!(
+        fixture
+            .service
+            .transfer_owner(
+                &admin(fixture.admin),
+                &owned_managed.playlist_id,
+                UserId::from_uuid(fixture.target),
+            )
+            .await,
+        Err(PlaylistError::Readonly)
+    ));
+
+    // A stranger cannot even detect a private readonly managed playlist via write attempts
+    assert!(matches!(
+        fixture
+            .service
+            .update(
+                fixture.target,
+                &owned_managed.playlist_id,
+                "Probe",
+                None,
+                false
+            )
+            .await,
+        Ok(None)
+    ));
+
+    // Forking a shared public managed playlist creates an editable personal copy
+    let curator = managed.ensure_system_curator().await.unwrap();
+    let public_spec = ManagedPlaylistProvision::new(
+        curator,
+        "Gym Music",
+        Some("Heavy lifting"),
+        true,
+        "mood.gym",
+        ManagedPlaylistKind::Algotorial,
+        Some("Moods"),
+        &["gym".to_owned()],
+        serde_json::json!({}),
+        86_400,
+        now,
+        true,
+    )
+    .unwrap();
+    let public_managed = managed.provision(&public_spec).await.unwrap();
+    let public_refresh = ManagedPlaylistRefresh::new(
+        None,
+        CommentPatch::Keep,
+        vec![t2.clone(), t1.clone()],
+        now,
+        now,
+        None,
+        false,
+    )
+    .unwrap();
+    managed
+        .apply_refresh(&public_managed.playlist_id, &public_refresh)
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        fixture
+            .service
+            .delete(fixture.target, &public_managed.playlist_id)
+            .await,
+        Err(PlaylistError::Readonly)
+    ));
+
+    let forked = fixture
+        .service
+        .fork(
+            fixture.target,
+            &public_managed.playlist_id,
+            Some("My Gym Snapshot"),
+        )
+        .await
+        .unwrap()
+        .expect("visible managed playlist can be forked");
+
+    assert_ne!(forked.playlist.id(), &public_managed.playlist_id);
+    assert_eq!(forked.playlist.owner_id(), fixture.target);
+    assert_eq!(forked.playlist.name(), "My Gym Snapshot");
+    assert_eq!(forked.playlist.comment(), Some("Heavy lifting"));
+    assert!(!forked.playlist.is_readonly());
+    assert!(forked.editable);
+    let forked_tracks: Vec<TrackId> = forked
+        .entries
+        .iter()
+        .map(|entry| entry.track().track().id().clone())
+        .collect();
+    assert_eq!(forked_tracks, vec![t2, t1]);
 }
