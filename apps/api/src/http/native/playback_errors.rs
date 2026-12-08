@@ -288,6 +288,9 @@ mod tests {
             .with_writer(capture.clone())
             .finish();
         let _guard = tracing::subscriber::set_default(subscriber);
+        // another test in this binary may have cached the callsite as
+        // uninteresting before this scoped subscriber existed
+        tracing::callsite::rebuild_interest_cache();
 
         let response = ApiError::PlaybackStream {
             context: context(),
