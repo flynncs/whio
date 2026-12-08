@@ -11,10 +11,9 @@ use std::str::FromStr;
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::features::{
-    auth::users::api::native::AuthenticatedPrincipal,
-    music_library::{
-        api::errors::ApiError,
+use crate::{
+    app::http::native::{auth::AuthenticatedPrincipal, errors::ApiError},
+    features::music_library::{
         catalogue::{
             AlbumListFilter, AlbumListScope, AlbumOrder, ArtistListFilter, ArtistSort,
             MAX_PAGE_LIMIT, PageLimit, SearchHit, SearchLimit, SearchOffset, SearchQuery,

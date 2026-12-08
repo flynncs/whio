@@ -1,10 +1,7 @@
 //! scrobble destinations (listenbrainz and friends): each user's connected
 //! accounts and their encrypted tokens.
 
-pub(crate) mod api;
 pub(crate) mod storage;
-
-pub use api::{DestinationState, routes};
 
 use std::fmt;
 use std::sync::Arc;

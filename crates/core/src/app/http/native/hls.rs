@@ -9,17 +9,20 @@ use axum::{
     response::Response,
 };
 
-use crate::features::{
-    auth::users::api::native::AuthenticatedPrincipal,
-    music_library::domain::TrackId,
-    playback::{
-        AudioCodec, Container, TranscodeSpec,
-        api::{errors::ApiError, native::NativeState},
-        delivery::{
-            DEFAULT_HLS_SEGMENT_SECONDS, HLS_PLAYLIST_CONTENT_TYPE, HLS_SEGMENT_CONTENT_TYPE,
-            build_vod_playlist,
+use crate::{
+    app::http::native::{
+        auth::AuthenticatedPrincipal, playback::NativeState, playback_errors::ApiError,
+    },
+    features::{
+        music_library::domain::TrackId,
+        playback::{
+            AudioCodec, Container, TranscodeSpec,
+            delivery::{
+                DEFAULT_HLS_SEGMENT_SECONDS, HLS_PLAYLIST_CONTENT_TYPE, HLS_SEGMENT_CONTENT_TYPE,
+                build_vod_playlist,
+            },
+            transcode::MAX_ENCODE_BITRATE_KBPS,
         },
-        transcode::MAX_ENCODE_BITRATE_KBPS,
     },
 };
 use whio_platform::{

@@ -1,7 +1,6 @@
 //! the restore queue: each user's saved play queue, so a client can pick up
 //! where another left off.
 
-pub(crate) mod api;
 pub mod domain;
 mod postgres;
 mod service;

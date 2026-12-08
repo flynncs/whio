@@ -13,23 +13,25 @@ use crate::features::playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
     PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch,
 };
-use crate::features::{
-    auth::users::api::native::AuthenticatedPrincipal,
-    music_library::{
-        api::{
-            errors::ApiError,
-            native::{TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected},
-        },
-        catalogue::{CatalogueError, LibraryService, ValidationError},
-        domain::{PlaylistId, TrackId},
+use crate::{
+    app::http::native::{
+        auth::AuthenticatedPrincipal,
+        errors::ApiError,
+        library::{TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected},
     },
-    playlists::{
-        PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
-        managed::{
-            ManagedPlaylistKind,
-            control::{
-                DiscoverFilter, DiscoverablePlaylist, GeneratePromptInput, ManagedControlError,
-                ManagedPlaylistControlService,
+    features::{
+        music_library::{
+            catalogue::{CatalogueError, LibraryService, ValidationError},
+            domain::{PlaylistId, TrackId},
+        },
+        playlists::{
+            PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
+            managed::{
+                ManagedPlaylistKind,
+                control::{
+                    DiscoverFilter, DiscoverablePlaylist, GeneratePromptInput, ManagedControlError,
+                    ManagedPlaylistControlService,
+                },
             },
         },
     },

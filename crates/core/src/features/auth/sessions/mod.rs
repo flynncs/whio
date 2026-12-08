@@ -2,7 +2,6 @@
 //! identities linked to users, and the server-side web sessions they open.
 //! Facade accounts (`facade_access`) never authenticate here.
 
-pub(crate) mod api;
 pub(crate) mod cli;
 pub mod domain;
 pub mod login;

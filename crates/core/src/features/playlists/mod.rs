@@ -2,8 +2,6 @@
 //! personalized, prompt), the taste profiles that feed them, and how
 //! facades name them.
 
-pub(crate) mod admin_api;
-pub(crate) mod api;
 pub mod curator;
 pub mod curators;
 pub mod domain;

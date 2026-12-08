@@ -17,16 +17,16 @@ use uuid::Uuid;
 
 use crate::features::auth::users::secrets::CredentialKey;
 use crate::features::playlists::PlaylistStore;
-use crate::features::{
-    music_library::{
-        catalogue::LibraryService,
-        domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-        storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore},
-        test_support::PostgresTrackRepository,
-    },
-    playlists::{
-        PlaylistEdit, PlaylistService,
-        admin_api::{self, AdminState},
+use crate::{
+    app::http::native::playlist_admin::{self, AdminState},
+    features::{
+        music_library::{
+            catalogue::LibraryService,
+            domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+            storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore},
+            test_support::PostgresTrackRepository,
+        },
+        playlists::{PlaylistEdit, PlaylistService},
     },
 };
 use whio_platform::request::{RequestContext, RequestId};
@@ -53,7 +53,7 @@ async fn context(mut request: Request, next: Next) -> Response {
 }
 
 fn app(state: AdminState) -> Router {
-    admin_api::routes()
+    playlist_admin::routes()
         .with_state(state)
         .layer(axum::middleware::from_fn(context))
 }

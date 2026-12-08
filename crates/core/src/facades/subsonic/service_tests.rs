@@ -3,39 +3,43 @@ use crate::features::listens::ListenStore;
 use crate::features::music_library::test_support::{
     CatalogueWrite, LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
-use crate::features::{
-    auth::users::{
-        api::native::AuthenticatedPrincipal,
-        domain::{Principal, UserId, UserRole},
-        secrets::CredentialKey,
+use crate::{
+    app::http::native::{
+        artist_info::{ArtistInfoState, related, top},
+        auth::AuthenticatedPrincipal,
     },
-    discovery::artist_info_api::{ArtistInfoState, related, top},
-    listens::ListenService,
-    metadata::{
-        MetadataStore, PostgresMetadataStore,
-        capabilities::{
-            CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
+    features::{
+        auth::users::{
+            domain::{Principal, UserId, UserRole},
+            secrets::CredentialKey,
         },
-        domain::{CandidateItem, FieldId, FieldValue, FieldWrite, MatchBasis},
-        freshness::NoJitter,
-        refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
-        selection::{FieldOrder, YOUTUBE_MUSIC},
-        service::{MetadataProfile, MetadataService},
+        listens::ListenService,
+        metadata::{
+            MetadataStore, PostgresMetadataStore,
+            capabilities::{
+                CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
+            },
+            domain::{CandidateItem, FieldId, FieldValue, FieldWrite, MatchBasis},
+            freshness::NoJitter,
+            refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
+            selection::{FieldOrder, YOUTUBE_MUSIC},
+            service::{MetadataProfile, MetadataService},
+        },
+        music_library::{
+            EnrichmentGuard,
+            catalogue::{
+                CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
+                ProviderError, SearchService,
+            },
+            domain::{
+                AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, Resource,
+                SourceIdentity, SourceScope, TrackMetadata,
+            },
+            library::ScanService,
+            test_support::PostgresTrackRepository,
+        },
+        playback::PlaybackActivityService,
     },
-    music_library::{
-        EnrichmentGuard,
-        catalogue::{
-            CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
-            ProviderError, SearchService,
-        },
-        domain::{
-            AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, Resource,
-            SourceIdentity, SourceScope, TrackMetadata,
-        },
-        library::ScanService,
-        test_support::PostgresTrackRepository,
-    },
-    playback::PlaybackActivityService,
 };
 use async_trait::async_trait;
 use axum::{

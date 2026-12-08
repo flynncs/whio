@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use super::domain::{ActiveSession, SessionToken};
-use super::login::{LoginError, OidcLogin, STATE_TTL_SECS};
-use super::service::NativeAuthService;
+use crate::features::auth::sessions::domain::{ActiveSession, SessionToken};
+use crate::features::auth::sessions::login::{LoginError, OidcLogin, STATE_TTL_SECS};
+use crate::features::auth::sessions::service::NativeAuthService;
 use crate::features::auth::users::domain::Principal;
 use crate::features::auth::users::service::UserDirectory;
 use whio_platform::http_response::{ErrorBody, error_response};

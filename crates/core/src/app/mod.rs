@@ -344,7 +344,7 @@ impl AppState {
     }
 }
 
-impl FromRef<AppState> for crate::features::music_library::api::native::NativeState {
+impl FromRef<AppState> for crate::app::http::native::library::NativeState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             search: Arc::clone(&state.search),
@@ -354,7 +354,7 @@ impl FromRef<AppState> for crate::features::music_library::api::native::NativeSt
     }
 }
 
-impl FromRef<AppState> for crate::features::playlists::api::PlaylistsState {
+impl FromRef<AppState> for crate::app::http::native::playlists::PlaylistsState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             playlists: Arc::clone(&state.playlists),
@@ -364,7 +364,7 @@ impl FromRef<AppState> for crate::features::playlists::api::PlaylistsState {
     }
 }
 
-impl FromRef<AppState> for crate::features::queue::api::QueueState {
+impl FromRef<AppState> for crate::app::http::native::queue::QueueState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             queue: Arc::clone(&state.queue),
@@ -373,7 +373,7 @@ impl FromRef<AppState> for crate::features::queue::api::QueueState {
     }
 }
 
-impl FromRef<AppState> for crate::features::listens::api::HistoryState {
+impl FromRef<AppState> for crate::app::http::native::listens::HistoryState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             listen: Arc::clone(&state.listen),
@@ -382,19 +382,19 @@ impl FromRef<AppState> for crate::features::listens::api::HistoryState {
     }
 }
 
-impl FromRef<AppState> for crate::features::playback::api::native::NativeState {
+impl FromRef<AppState> for crate::app::http::native::playback::NativeState {
     fn from_ref(state: &AppState) -> Self {
         Self(Arc::clone(&state.streaming))
     }
 }
 
-impl FromRef<AppState> for crate::features::auth::users::api::native::NativeState {
+impl FromRef<AppState> for crate::app::http::native::auth::NativeState {
     fn from_ref(state: &AppState) -> Self {
         Self::from(&state.access())
     }
 }
 
-impl FromRef<AppState> for crate::features::auth::sessions::api::WebAuthState {
+impl FromRef<AppState> for crate::app::http::native::sessions::WebAuthState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             login: state.oidc_login.clone(),
@@ -404,7 +404,7 @@ impl FromRef<AppState> for crate::features::auth::sessions::api::WebAuthState {
     }
 }
 
-impl FromRef<AppState> for crate::features::auth::app_logins::api::http::FacadeAccountsState {
+impl FromRef<AppState> for crate::app::http::native::app_logins::FacadeAccountsState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             provisioning: state.facade_accounts.clone(),
@@ -413,7 +413,7 @@ impl FromRef<AppState> for crate::features::auth::app_logins::api::http::FacadeA
     }
 }
 
-impl FromRef<AppState> for crate::features::acquisition::api::AcquisitionState {
+impl FromRef<AppState> for crate::app::http::native::acquisition::AcquisitionState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             service: state.acquisition(),

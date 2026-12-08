@@ -15,23 +15,25 @@ use crate::features::listens::{
     ListenCoverage, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenQuery,
     ListenRecord, ListenSessionId, ListenSubmission, ListenWindow,
 };
-use crate::features::{
-    auth::users::api::native::{AuthenticatedPrincipal, NativeState},
-    listens::{
-        ListenError, ListenService,
-        delivery::{DeliveryError, DeliveryService, DeliveryState},
+use crate::{
+    app::http::native::{
+        auth::{AuthenticatedPrincipal, NativeState},
+        errors::ApiError,
+        library::{offset, page_limit, page_response, reject_unknown},
     },
-    music_library::{
-        api::{
-            errors::ApiError,
-            native::{offset, page_limit, page_response, reject_unknown},
+    features::{
+        listens::{
+            ListenError, ListenService,
+            delivery::{DeliveryError, DeliveryService, DeliveryState},
         },
-        catalogue::{CatalogueError, ValidationError},
-        domain::TrackId,
-    },
-    playback::{
-        ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
-        PlaybackReport, PlaybackState,
+        music_library::{
+            catalogue::{CatalogueError, ValidationError},
+            domain::TrackId,
+        },
+        playback::{
+            ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
+            PlaybackReport, PlaybackState,
+        },
     },
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
