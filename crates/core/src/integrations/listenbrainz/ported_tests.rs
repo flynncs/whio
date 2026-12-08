@@ -1,5 +1,4 @@
 use super::*;
-use crate::features::metadata::refresh::DocumentFieldError;
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -16,6 +15,7 @@ use std::{
 };
 use tokio::net::TcpListener;
 use url::Url;
+use whio_metadata::refresh::DocumentFieldError;
 use whio_platform::pacing::CallLimiter;
 
 const MBID: &str = "cc197bad-dc9c-440d-a5b5-d52ba2e14234";
@@ -146,10 +146,10 @@ fn client(api: &Url, labs: &Url, token: &str, algorithm: &str) -> ListenBrainzCl
     .unwrap()
 }
 
-fn source() -> crate::features::music_library::domain::SourceIdentity {
-    crate::features::music_library::domain::SourceIdentity::new(
-        crate::features::music_library::domain::ProviderId::new("listenbrainz".to_owned()).unwrap(),
-        crate::features::music_library::domain::SourceScope::Global,
+fn source() -> whio_library::domain::SourceIdentity {
+    whio_library::domain::SourceIdentity::new(
+        whio_library::domain::ProviderId::new("listenbrainz".to_owned()).unwrap(),
+        whio_library::domain::SourceScope::Global,
         MBID.to_owned(),
     )
     .unwrap()

@@ -6,12 +6,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
-use whio_core::{
-    features::music_library::catalogue::CatalogueCandidate,
-    features::music_library::catalogue::CatalogueProvider,
-    features::music_library::catalogue::ProviderError,
-    features::music_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+use whio_library::test_support::PostgresTrackRepository;
+use whio_library::{
+    catalogue::{CatalogueCandidate, CatalogueProvider, ProviderError},
+    domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
 };
 
 use crate::support;
@@ -41,7 +39,7 @@ struct ProviderOnlyTrack;
 impl CatalogueProvider for ProviderOnlyTrack {
     async fn search_tracks(
         &self,
-        _search: &whio_core::features::music_library::catalogue::CatalogueSearch,
+        _search: &whio_library::catalogue::CatalogueSearch,
         _context: &whio_platform::request::RequestContext,
     ) -> Result<Vec<CatalogueCandidate>, ProviderError> {
         Ok(vec![CatalogueCandidate::new(
@@ -77,7 +75,7 @@ fn unauthenticated_request(body: &str) -> Request<Body> {
         .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search_requires_authentication(pool: PgPool) {
     let response = app(pool.clone(), vec![])
         .oneshot(unauthenticated_request(
@@ -89,7 +87,7 @@ async fn search_requires_authentication(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn credential_storage_failure_is_a_server_error(pool: PgPool) {
     let (search, library, playback) = services(pool.clone(), vec![]);
     let response = router(
@@ -113,7 +111,7 @@ async fn credential_storage_failure_is_a_server_error(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search_returns_whio_tracks(pool: PgPool) {
     let response = app(pool.clone(), vec![Ok(vec![candidate()])])
         .oneshot(request(r#"{"query":"Daft Punk","limit":5}"#))
@@ -135,7 +133,7 @@ async fn search_returns_whio_tracks(pool: PgPool) {
     assert!(track.get("match_quality").is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn malformed_and_invalid_requests_share_the_public_error_shape(pool: PgPool) {
     for body in [
         r#"{"query":"","limit":5}"#,
@@ -156,7 +154,7 @@ async fn malformed_and_invalid_requests_share_the_public_error_shape(pool: PgPoo
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unavailable_resolver_returns_service_unavailable(pool: PgPool) {
     let response = app(pool.clone(), vec![Err(ProviderError::ProviderUnavailable)])
         .oneshot(request(r#"{"query":"Daft Punk","limit":5}"#))
@@ -172,13 +170,11 @@ async fn unavailable_resolver_returns_service_unavailable(pool: PgPool) {
     assert_eq!(body.as_ref(), expected.as_bytes());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_disabled_provider_track_is_reported_unavailable(pool: PgPool) {
     use std::sync::Arc;
-    use whio_core::{
-        features::music_library::availability::ProviderRegistry,
-        features::music_library::catalogue::LibraryService,
-        features::music_library::test_support::CatalogueWrite,
+    use whio_library::{
+        availability::ProviderRegistry, catalogue::LibraryService, test_support::CatalogueWrite,
     };
 
     fn source(provider: &str, scope: SourceScope, external_id: &str) -> SourceIdentity {

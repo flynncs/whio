@@ -3,10 +3,8 @@ use std::{sync::Arc, time::Duration};
 use reqwest::{Url, header};
 use serde_json::Value;
 
-use crate::{
-    features::metadata::refresh::DocumentError,
-    integrations::document_http::{self, NotFoundIs},
-};
+use crate::integrations::document_http::{self, NotFoundIs};
+use whio_metadata::refresh::DocumentError;
 use whio_platform::pacing::CallLimiter;
 
 const MUSICBRAINZ: &str = "https://musicbrainz.org/";

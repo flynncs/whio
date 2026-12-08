@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::app::http::native::sessions::{SignedIn, internal};
-use crate::features::auth::app_logins::{
+use whio_auth::app_logins::{
     Facade, FacadeAccountId, FacadeCredentialService,
     provisioning::{FacadeProvisioningError, FacadeProvisioningService, OwnedFacadeAccount},
 };

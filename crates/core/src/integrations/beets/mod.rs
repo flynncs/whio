@@ -20,7 +20,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
-use crate::features::acquisition::ports::{
+use whio_acquisition::ports::{
     AcquisitionTarget, ImportError, ImportJob, ImportOutcome, ImportedItem, Importer,
 };
 use whio_platform::timer::{Timer, TokioTimer};

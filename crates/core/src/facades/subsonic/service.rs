@@ -8,39 +8,37 @@ use super::payload::PayloadContext;
 
 use uuid::Uuid;
 
-use crate::features::metadata::{ArtistInformation, RefreshDemand};
-use crate::features::playlists::{Playlist, PlaylistOrder, PlaylistSearch};
-use crate::features::{
-    auth::users::{domain::Principal, service::UserDirectory},
-    discovery::{
-        DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
-        SimilarTracksRequest, TopItem, TopRequest,
-    },
-    metadata::{MetadataProfile, MetadataService, artist_information},
-    music_library::{
-        catalogue::{
-            CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
-            ProviderError, SearchHit, SearchQuery, SearchRequest, SearchService, SearchWindows,
-            TrackListFilter, TrackOrder,
-        },
-        domain::{
-            AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistListFilter,
-            ArtistSort, IdSet, PlaylistId, RandomSeed, Range, RoleSelector, RoleSet, SelectorText,
-            SortDirection, StateTarget, TrackId, TrackView, ValidationError,
-        },
-        library::{LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService},
-        library_state::{LibraryStateError, LibraryStateService},
-    },
-    playback::{
-        ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
-        PlaybackState,
-    },
-    playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService},
-    queue::{
-        RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
-    },
+use whio_auth::users::{domain::Principal, service::UserDirectory};
+use whio_discovery::{
+    DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
+    SimilarTracksRequest, TopItem, TopRequest,
 };
+use whio_library::{
+    catalogue::{
+        CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
+        ProviderError, SearchHit, SearchQuery, SearchRequest, SearchService, SearchWindows,
+        TrackListFilter, TrackOrder,
+    },
+    domain::{
+        AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistListFilter,
+        ArtistSort, IdSet, PlaylistId, RandomSeed, Range, RoleSelector, RoleSet, SelectorText,
+        SortDirection, StateTarget, TrackId, TrackView, ValidationError,
+    },
+    library::{LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService},
+    library_state::{LibraryStateError, LibraryStateService},
+};
+use whio_metadata::{ArtistInformation, RefreshDemand};
+use whio_metadata::{MetadataProfile, MetadataService, artist_information};
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_playback::{
+    ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
+    PlaybackState,
+};
+use whio_playlists::{Playlist, PlaylistOrder, PlaylistSearch};
+use whio_playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService};
+use whio_queue::{
+    RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
+};
 
 use super::mapping;
 

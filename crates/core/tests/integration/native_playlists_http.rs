@@ -13,18 +13,16 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_core::features::playlists::PlaylistStore;
-use whio_core::features::{
-    auth::users::secrets::CredentialKey,
-    music_library::{
-        catalogue::{LibraryService, SearchService},
-        domain::{
-            AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
-            TrackId, TrackMetadata,
-        },
+use whio_auth::users::secrets::CredentialKey;
+use whio_library::{
+    catalogue::{LibraryService, SearchService},
+    domain::{
+        AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope, TrackId,
+        TrackMetadata,
     },
-    playlists::PlaylistService,
 };
+use whio_playlists::PlaylistService;
+use whio_playlists::PlaylistStore;
 
 use support::{StorePorts, router_with_playlists};
 
@@ -52,30 +50,21 @@ fn metadata(title: &str) -> TrackMetadata {
 
 async fn fixture(pool: PgPool) -> Fixture {
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
-    let provisioning = whio_core::features::auth::users::provision(pool.clone());
+    let provisioning = whio_auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
     let stranger_id = provisioning.create_user("other", "Other").await.unwrap();
-    let (_, owner_secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
-        &pool,
-        &key,
-        "flynn",
-        "integration",
-    )
-    .await
-    .unwrap();
+    let (_, owner_secret) =
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
+            .await
+            .unwrap();
     let (_, stranger_secret) =
-        whio_core::features::auth::app_logins::test_support::mint_app_password(
-            &pool,
-            &key,
-            "other",
-            "integration",
-        )
-        .await
-        .unwrap();
-    let credential = whio_core::features::auth::app_logins::test_support::database_access(
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "other", "integration")
+            .await
+            .unwrap();
+    let credential = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
     let ports = StorePorts::new(pool);
     let library = Arc::new(LibraryService::new(
@@ -90,7 +79,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -274,7 +263,7 @@ async fn add_tracks(app: &Router, auth: &str, id: &str, tracks: &[&TrackId]) -> 
     body_of(response).await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_list_covers_owned_and_public(pool: PgPool) {
     let fixture = fixture(pool).await;
     let owned = create(&fixture.app, &fixture.owner, "Mine", None).await;
@@ -349,7 +338,7 @@ async fn native_playlist_list_covers_owned_and_public(pool: PgPool) {
     assert_eq!(body_of(response).await["code"], json!("invalid_request"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_detail_carries_entries_and_owner(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -397,7 +386,7 @@ async fn native_playlist_detail_carries_entries_and_owner(pool: PgPool) {
     assert_eq!(entry_titles(&seen), vec!["First", "Second", "First"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_membership_reaches_both_facades(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -476,7 +465,7 @@ async fn native_playlist_membership_reaches_both_facades(pool: PgPool) {
     assert_eq!(song["discNumber"], json!(1));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_write_conflicts_on_a_stale_revision(pool: PgPool) {
     let fixture = fixture(pool).await;
     let created = create(&fixture.app, &fixture.owner, "Trip", None).await;
@@ -534,7 +523,7 @@ async fn native_playlist_write_conflicts_on_a_stale_revision(pool: PgPool) {
     assert_eq!(last["name"], json!("Trip B"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_edit_distinguishes_omission_from_clearing(pool: PgPool) {
     let fixture = fixture(pool).await;
     let created = create(&fixture.app, &fixture.owner, "Trip", Some("hello")).await;
@@ -624,7 +613,7 @@ async fn native_playlist_edit_distinguishes_omission_from_clearing(pool: PgPool)
     assert_eq!(unchanged["public"], json!(false));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_move_is_zero_based_and_contiguous(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -720,7 +709,7 @@ async fn native_playlist_move_is_zero_based_and_contiguous(pool: PgPool) {
     assert_eq!(entry_positions(&body), vec![0, 1, 2, 3]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_edit_is_atomic(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -758,7 +747,7 @@ async fn native_playlist_edit_is_atomic(pool: PgPool) {
     assert_eq!(entry_titles(&unchanged), vec!["First"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_rejects_a_non_owner_write(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -848,30 +837,21 @@ async fn managed_fixture(pool: PgPool) -> (Fixture, StorePorts) {
         .expect("database + awa migrations");
 
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
-    let provisioning = whio_core::features::auth::users::provision(pool.clone());
+    let provisioning = whio_auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
     let stranger_id = provisioning.create_user("other", "Other").await.unwrap();
-    let (_, owner_secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
-        &pool,
-        &key,
-        "flynn",
-        "integration",
-    )
-    .await
-    .unwrap();
+    let (_, owner_secret) =
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
+            .await
+            .unwrap();
     let (_, stranger_secret) =
-        whio_core::features::auth::app_logins::test_support::mint_app_password(
-            &pool,
-            &key,
-            "other",
-            "integration",
-        )
-        .await
-        .unwrap();
-    let credential = whio_core::features::auth::app_logins::test_support::database_access(
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "other", "integration")
+            .await
+            .unwrap();
+    let credential = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
     let ports = StorePorts::new(pool.clone());
     let library = Arc::new(LibraryService::new(
@@ -886,7 +866,7 @@ async fn managed_fixture(pool: PgPool) -> (Fixture, StorePorts) {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -909,7 +889,7 @@ async fn managed_fixture(pool: PgPool) -> (Fixture, StorePorts) {
     )
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPool) {
     let (fixture, _) = managed_fixture(pool.clone()).await;
 
@@ -974,7 +954,7 @@ async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPo
     let job_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM awa.jobs WHERE kind = $1 AND args->>'playlist_id' = $2",
     )
-    .bind(whio_core::features::playlists::jobs::GENERATE_PROMPT_KIND)
+    .bind(whio_playlists::jobs::GENERATE_PROMPT_KIND)
     .bind(id)
     .fetch_one(&pool)
     .await
@@ -982,30 +962,28 @@ async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPo
     assert_eq!(job_count, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn fork_copies_readonly_managed_playlist_into_editable_copy(pool: PgPool) {
     let (fixture, ports) = managed_fixture(pool.clone()).await;
     let t1 = track(&ports, "fork-track-1", "Fork Track One").await;
     let owner_uuid: Uuid = fixture.owner_id.parse().unwrap();
 
-    let svc = whio_core::features::playlists::managed::ManagedPlaylistService::new(
-        Arc::new(
-            whio_core::features::playlists::managed::PostgresManagedPlaylistStore::new(
-                pool.clone(),
-            ),
-        ),
+    let svc = whio_playlists::managed::ManagedPlaylistService::new(
+        Arc::new(whio_playlists::managed::PostgresManagedPlaylistStore::new(
+            pool.clone(),
+        )),
         whio_platform::clock::Clock::system(),
     );
     let now = chrono::Utc::now();
     let provisioned = svc
         .provision(
-            &whio_core::features::playlists::managed::ManagedPlaylistProvision::new(
+            &whio_playlists::managed::ManagedPlaylistProvision::new(
                 owner_uuid,
                 "Daily Mix 1",
                 Some("Readonly mix"),
                 false,
                 "daily_mix_1",
-                whio_core::features::playlists::managed::ManagedPlaylistKind::DailyMix,
+                whio_playlists::managed::ManagedPlaylistKind::DailyMix,
                 Some("Made for You"),
                 &["indie".to_owned()],
                 json!({"max_tracks": 10}),
@@ -1019,9 +997,9 @@ async fn fork_copies_readonly_managed_playlist_into_editable_copy(pool: PgPool) 
         .unwrap();
     svc.apply_refresh(
         &provisioned.playlist_id,
-        &whio_core::features::playlists::managed::ManagedPlaylistRefresh::new(
+        &whio_playlists::managed::ManagedPlaylistRefresh::new(
             None,
-            whio_core::features::playlists::CommentPatch::Keep,
+            whio_playlists::CommentPatch::Keep,
             vec![t1],
             now,
             now + chrono::TimeDelta::days(1),
@@ -1099,29 +1077,27 @@ async fn fork_copies_readonly_managed_playlist_into_editable_copy(pool: PgPool) 
     assert_eq!(body_of(edit_fork).await["name"], json!("Editable Rename"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn discover_subscriptions_and_refresh_enforce_visibility_and_ownership(pool: PgPool) {
     let (fixture, _) = managed_fixture(pool.clone()).await;
     let owner_uuid: Uuid = fixture.owner_id.parse().unwrap();
 
-    let svc = whio_core::features::playlists::managed::ManagedPlaylistService::new(
-        Arc::new(
-            whio_core::features::playlists::managed::PostgresManagedPlaylistStore::new(
-                pool.clone(),
-            ),
-        ),
+    let svc = whio_playlists::managed::ManagedPlaylistService::new(
+        Arc::new(whio_playlists::managed::PostgresManagedPlaylistStore::new(
+            pool.clone(),
+        )),
         whio_platform::clock::Clock::system(),
     );
     let now = chrono::Utc::now();
     let public_editorial = svc
         .provision(
-            &whio_core::features::playlists::managed::ManagedPlaylistProvision::new(
+            &whio_playlists::managed::ManagedPlaylistProvision::new(
                 owner_uuid,
                 "Gym Music",
                 Some("Workout energy"),
                 true,
                 "editorial.gym",
-                whio_core::features::playlists::managed::ManagedPlaylistKind::EditorialMood,
+                whio_playlists::managed::ManagedPlaylistKind::EditorialMood,
                 Some("Moods"),
                 &["workout".to_owned(), "gym".to_owned()],
                 json!({"origin": "mood", "category": "Workout", "max_tracks": 20}),
@@ -1135,13 +1111,13 @@ async fn discover_subscriptions_and_refresh_enforce_visibility_and_ownership(poo
         .unwrap();
     let private_personal = svc
         .provision(
-            &whio_core::features::playlists::managed::ManagedPlaylistProvision::new(
+            &whio_playlists::managed::ManagedPlaylistProvision::new(
                 owner_uuid,
                 "Secret Daylist",
                 Some("Only for owner"),
                 false,
                 "daylist",
-                whio_core::features::playlists::managed::ManagedPlaylistKind::Daylist,
+                whio_playlists::managed::ManagedPlaylistKind::Daylist,
                 Some("Made for You"),
                 &["daylist".to_owned()],
                 json!({"max_tracks": 20}),

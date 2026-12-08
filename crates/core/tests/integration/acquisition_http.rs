@@ -10,16 +10,16 @@ use axum::{
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
-use whio_core::features::acquisition::config::AcquisitionConfig;
-use whio_core::features::acquisition::domain::RequestState;
-use whio_core::features::acquisition::ports::{
+use whio_acquisition::config::AcquisitionConfig;
+use whio_acquisition::domain::RequestState;
+use whio_acquisition::ports::{
     AcquisitionTarget, BackendHealth, CandidateLimit, CandidateSearch, ImportError, ImportJob,
     ImportOutcome, Importer, LibraryOwnership, LookupError, MbId, MbRecording, MbRelease,
     MusicBrainzLookup, OwnershipError, ReleaseCandidate, RemoteTransfer, SearchText, Slot,
     TransferError, TransferHandle, TransferProgress, TransferRequest,
 };
-use whio_core::features::acquisition::service::AcquisitionPorts;
-use whio_core::features::music_library::catalogue::CompletionService;
+use whio_acquisition::service::AcquisitionPorts;
+use whio_library::catalogue::CompletionService;
 
 use crate::support;
 
@@ -129,7 +129,7 @@ async fn fixture(pool: PgPool, enabled: bool) -> Fixture {
         Arc::clone(&search),
     ));
     let service = enabled.then(|| {
-        whio_core::features::acquisition::test_support::service(
+        whio_acquisition::test_support::service(
             pool.clone(),
             AcquisitionPorts::new(
                 Arc::new(NoSearch),
@@ -203,7 +203,7 @@ async fn json_body(response: Response) -> Value {
 
 const ORIGIN: &str = "11111111-1111-1111-1111-111111111111";
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_non_admin_is_forbidden(pool: PgPool) {
     let fixture = fixture(pool, true).await;
 
@@ -220,7 +220,7 @@ async fn a_non_admin_is_forbidden(pool: PgPool) {
     assert_eq!(json_body(response).await["code"], "forbidden");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn exactly_one_origin_key_is_required(pool: PgPool) {
     let fixture = fixture(pool, true).await;
 
@@ -246,7 +246,7 @@ async fn exactly_one_origin_key_is_required(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unknown_album_is_not_found(pool: PgPool) {
     let fixture = fixture(pool, true).await;
 
@@ -262,7 +262,7 @@ async fn an_unknown_album_is_not_found(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_new_request_is_created(pool: PgPool) {
     let fixture = fixture(pool, true).await;
 
@@ -295,7 +295,7 @@ async fn a_new_request_is_created(pool: PgPool) {
     assert_eq!(json_body(again).await["id"], body["id"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn listing_returns_the_latest_per_origin(pool: PgPool) {
     let fixture = fixture(pool, true).await;
     let created = send(
@@ -307,7 +307,7 @@ async fn listing_returns_the_latest_per_origin(pool: PgPool) {
     )
     .await;
     let first = json_body(created).await["id"].as_str().unwrap().to_owned();
-    whio_core::features::acquisition::test_support::mark_terminal(
+    whio_acquisition::test_support::mark_terminal(
         fixture.pool.clone(),
         uuid::Uuid::parse_str(&first).unwrap(),
         RequestState::Exhausted,
@@ -342,7 +342,7 @@ async fn listing_returns_the_latest_per_origin(pool: PgPool) {
     assert_ne!(items[0]["id"], first);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn disabled_acquisition_is_503(pool: PgPool) {
     let fixture = fixture(pool, false).await;
 
@@ -359,7 +359,7 @@ async fn disabled_acquisition_is_503(pool: PgPool) {
     assert_eq!(json_body(response).await["code"], "acquisition_disabled");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn extra_null_keys_are_invalid(pool: PgPool) {
     let fixture = fixture(pool, true).await;
 
@@ -385,7 +385,7 @@ async fn extra_null_keys_are_invalid(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_member_cannot_read_requests(pool: PgPool) {
     let fixture = fixture(pool, true).await;
 
@@ -410,7 +410,7 @@ async fn a_member_cannot_read_requests(pool: PgPool) {
     assert_eq!(detail.status(), StatusCode::FORBIDDEN);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_rejected_body_leaks_nothing_into_the_logs(pool: PgPool) {
     use tracing::instrument::WithSubscriber;
     use tracing_subscriber::layer::SubscriberExt;
@@ -464,7 +464,7 @@ async fn a_rejected_body_leaks_nothing_into_the_logs(pool: PgPool) {
     assert!(!logs.contains("hunter2"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn equivalent_uuid_spellings_find_the_same_request(pool: PgPool) {
     let fixture = fixture(pool, true).await;
     let upper = ORIGIN.to_uppercase();

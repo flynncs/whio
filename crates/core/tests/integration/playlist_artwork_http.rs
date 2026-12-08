@@ -15,18 +15,16 @@ use base64::engine::general_purpose::STANDARD_NO_PAD;
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_core::features::playlists::PlaylistStore;
-use whio_core::features::{
-    auth::users::{
-        domain::{User, UserId, UserRole},
-        secrets::CredentialKey,
-    },
-    music_library::{
-        artwork::{ArtworkService, CoverArtTarget, default_host_suffixes},
-        domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-        test_support::{CatalogueWrite, PlaylistCovers, PostgresTrackRepository, SourceFileFacts},
-    },
+use whio_auth::users::{
+    domain::{User, UserId, UserRole},
+    secrets::CredentialKey,
 };
+use whio_library::{
+    artwork::{ArtworkService, CoverArtTarget, default_host_suffixes},
+    domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+    test_support::{CatalogueWrite, PlaylistCovers, PostgresTrackRepository, SourceFileFacts},
+};
+use whio_playlists::PlaylistStore;
 
 use crate::support::{
     self, StorePorts,
@@ -79,7 +77,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     let credential = crate::support::credentials::memory_access(
         store,
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
 
     let owner = user_id.as_uuid();
@@ -97,11 +95,9 @@ async fn fixture(pool: PgPool) -> Fixture {
     let (search, library) = ports.bare_catalogue();
     let artwork = Arc::new(
         ArtworkService::new(ports.library(), ports.sources(), default_host_suffixes())
-            .with_playlist_covers(Arc::new(
-                whio_core::features::playlists::PostgresPlaylistStore::new(
-                    repository.pool().clone(),
-                ),
-            ) as Arc<dyn PlaylistCovers>),
+            .with_playlist_covers(Arc::new(whio_playlists::PostgresPlaylistStore::new(
+                repository.pool().clone(),
+            )) as Arc<dyn PlaylistCovers>),
     );
     let playback = ports.streaming(Vec::new());
     let root = std::env::temp_dir().join(format!("whio-playlist-art-{}", Uuid::now_v7()));
@@ -121,7 +117,8 @@ async fn pictured_track(fixture: &Fixture, name: &str, colour: [u8; 3]) -> Track
     let directory = fixture._root.0.join(name);
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::copy(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tagged.flac"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../library/tests/fixtures/tagged.flac"),
         directory.join("a.flac"),
     )
     .unwrap();
@@ -170,20 +167,16 @@ async fn pictured_track(fixture: &Fixture, name: &str, colour: [u8; 3]) -> Track
 }
 
 async fn playlist(fixture: &Fixture, name: &str, tracks: &[&TrackId]) -> PlaylistId {
-    let playlist = whio_core::features::playlists::PostgresPlaylistStore::new(
-        fixture.repository.pool().clone(),
-    )
-    .create_playlist(fixture.owner, name, None)
-    .await
-    .unwrap();
+    let playlist = whio_playlists::PostgresPlaylistStore::new(fixture.repository.pool().clone())
+        .create_playlist(fixture.owner, name, None)
+        .await
+        .unwrap();
     for track in tracks {
         assert!(
-            whio_core::features::playlists::PostgresPlaylistStore::new(
-                fixture.repository.pool().clone()
-            )
-            .add_playlist_track(fixture.owner, playlist.id(), track)
-            .await
-            .unwrap()
+            whio_playlists::PostgresPlaylistStore::new(fixture.repository.pool().clone())
+                .add_playlist_track(fixture.owner, playlist.id(), track)
+                .await
+                .unwrap()
         );
     }
 
@@ -191,13 +184,11 @@ async fn playlist(fixture: &Fixture, name: &str, tracks: &[&TrackId]) -> Playlis
 }
 
 async fn cover_id(fixture: &Fixture, id: &PlaylistId) -> String {
-    let playlist = whio_core::features::playlists::PostgresPlaylistStore::new(
-        fixture.repository.pool().clone(),
-    )
-    .find_playlist(id)
-    .await
-    .unwrap()
-    .unwrap();
+    let playlist = whio_playlists::PostgresPlaylistStore::new(fixture.repository.pool().clone())
+        .find_playlist(id)
+        .await
+        .unwrap()
+        .unwrap();
 
     CoverArtTarget::playlist(playlist.id(), playlist.cover_revision()).encode()
 }
@@ -245,7 +236,7 @@ fn close(image: &image::RgbImage, x: u32, y: u32, expected: [u8; 3]) -> bool {
         .all(|(actual, expected)| actual.abs_diff(expected) < 32)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn four_distinct_covers_make_a_two_by_two_mosaic(pool: PgPool) {
     let fixture = fixture(pool).await;
     let red = pictured_track(&fixture, "red", RED).await;
@@ -276,7 +267,7 @@ async fn four_distinct_covers_make_a_two_by_two_mosaic(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn fewer_than_four_distinct_covers_serve_the_first_one(pool: PgPool) {
     let fixture = fixture(pool).await;
     let red = pictured_track(&fixture, "red", RED).await;
@@ -291,7 +282,7 @@ async fn fewer_than_four_distinct_covers_serve_the_first_one(pool: PgPool) {
     assert!(close(&cover, 32, 32, RED));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn edits_and_curated_artwork_change_the_cover_id_and_validator(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = [
@@ -312,12 +303,10 @@ async fn edits_and_curated_artwork_change_the_cover_id_and_validator(pool: PgPoo
     assert_eq!(revalidated.status(), StatusCode::NOT_MODIFIED);
 
     assert!(
-        whio_core::features::playlists::PostgresPlaylistStore::new(
-            fixture.repository.pool().clone()
-        )
-        .add_playlist_track(fixture.owner, &id, &tracks[3])
-        .await
-        .unwrap()
+        whio_playlists::PostgresPlaylistStore::new(fixture.repository.pool().clone())
+            .add_playlist_track(fixture.owner, &id, &tracks[3])
+            .await
+            .unwrap()
     );
     let edited = cover_id(&fixture, &id).await;
     assert_ne!(edited, before, "an edit changes the cover id");
@@ -350,7 +339,7 @@ async fn edits_and_curated_artwork_change_the_cover_id_and_validator(pool: PgPoo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn empty_unknown_and_malformed_playlist_covers_are_refused(pool: PgPool) {
     let fixture = fixture(pool).await;
     let empty = playlist(&fixture, "Empty", &[]).await;

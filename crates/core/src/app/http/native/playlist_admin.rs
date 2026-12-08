@@ -9,32 +9,28 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::features::playlists::{
+use crate::app::http::native::{
+    auth::{AuthenticatedPrincipal, NativeState},
+    errors::ApiError,
+    library::rejected,
+    playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
+};
+use whio_auth::users::domain::Principal;
+use whio_library::{
+    catalogue::ValidationError,
+    domain::{PlaylistId, TrackId},
+};
+use whio_platform::{http_response::error_response, request::RequestContext};
+use whio_playlists::PlaylistService;
+use whio_playlists::{
     CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryId,
     PlaylistMetadataPatch,
 };
-use crate::{
-    app::http::native::{
-        auth::{AuthenticatedPrincipal, NativeState},
-        errors::ApiError,
-        library::rejected,
-        playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
-    },
-    features::{
-        auth::users::domain::Principal,
-        music_library::{
-            catalogue::ValidationError,
-            domain::{PlaylistId, TrackId},
-        },
-        playlists::PlaylistService,
-    },
-};
-use whio_platform::{http_response::error_response, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct AdminState {
     pub(crate) playlists: Arc<PlaylistService>,
-    pub(crate) credential: crate::features::auth::Access,
+    pub(crate) credential: whio_auth::Access,
 }
 
 impl FromRef<AdminState> for NativeState {

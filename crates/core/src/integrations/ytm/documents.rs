@@ -7,20 +7,16 @@ use whio_resolver_api::{
     models,
 };
 
-use crate::features::{
-    metadata::{
-        domain::{
-            Attribution, CandidateItem, FieldId, FieldValue, ImageFact, MatchBasis, MetricFact,
-        },
-        licences::LicenceAssertion,
-        providers::DocumentProvider,
-        refresh::{
-            CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
-        },
-        selection::LOCAL,
-        service::MetadataProfile,
+use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
+use whio_metadata::{
+    domain::{Attribution, CandidateItem, FieldId, FieldValue, ImageFact, MatchBasis, MetricFact},
+    licences::LicenceAssertion,
+    providers::DocumentProvider,
+    refresh::{
+        CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
     },
-    music_library::domain::{ProviderId, SourceIdentity, SourceScope},
+    selection::LOCAL,
+    service::MetadataProfile,
 };
 
 pub struct ResolverDocuments {
@@ -36,16 +32,14 @@ impl ResolverDocuments {
         }
     }
 
-    async fn advertised(
-        &self,
-    ) -> Result<bool, crate::features::metadata::capabilities::CapabilityError> {
+    async fn advertised(&self) -> Result<bool, whio_metadata::capabilities::CapabilityError> {
         let response = default_api::get_capabilities(&self.transport, None)
             .await
-            .map_err(|_| crate::features::metadata::capabilities::CapabilityError::Unavailable)?;
+            .map_err(|_| whio_metadata::capabilities::CapabilityError::Unavailable)?;
         Ok(response.providers.iter().any(|provider| {
             provider.provider_id == self.provider_id
                 && provider.capabilities.iter().any(|capability| {
-                    capability == crate::features::metadata::refresh::ARTIST_DISPLAY_OPERATION
+                    capability == whio_metadata::refresh::ARTIST_DISPLAY_OPERATION
                 })
         }))
     }
@@ -84,9 +78,7 @@ impl DocumentProvider for ResolverDocuments {
         &self.provider_id
     }
 
-    async fn advertised(
-        &self,
-    ) -> Result<bool, crate::features::metadata::capabilities::CapabilityError> {
+    async fn advertised(&self) -> Result<bool, whio_metadata::capabilities::CapabilityError> {
         ResolverDocuments::advertised(self).await
     }
 
@@ -233,21 +225,19 @@ fn field_value(field: FieldId, candidate: &models::MetadataFieldCandidate) -> Op
     });
 
     match field.kind() {
-        crate::features::metadata::domain::FieldKind::Text => candidate
+        whio_metadata::domain::FieldKind::Text => candidate
             .text
             .clone()
             .flatten()
             .or(reference)
             .map(FieldValue::Text),
-        crate::features::metadata::domain::FieldKind::Count => candidate
+        whio_metadata::domain::FieldKind::Count => candidate
             .count
             .flatten()
             .and_then(|count| u64::try_from(count).ok())
             .map(FieldValue::Count),
-        crate::features::metadata::domain::FieldKind::Reference => {
-            reference.map(FieldValue::Reference)
-        }
-        crate::features::metadata::domain::FieldKind::CandidateList => {
+        whio_metadata::domain::FieldKind::Reference => reference.map(FieldValue::Reference),
+        whio_metadata::domain::FieldKind::CandidateList => {
             candidate.candidates.clone().flatten().map(|items| {
                 FieldValue::Candidates(
                     items

@@ -1,4 +1,4 @@
-use crate::features::music_library::domain::{ArtistCredit, ProviderKind, SourceIdentity};
+use whio_library::domain::{ArtistCredit, ProviderKind, SourceIdentity};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SourceTags {
@@ -63,7 +63,7 @@ fn shorthand(kind: ProviderKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::music_library::domain::{ProviderId, SourceScope};
+    use whio_library::domain::{ProviderId, SourceScope};
 
     fn source(provider: &str) -> SourceIdentity {
         SourceIdentity::new(

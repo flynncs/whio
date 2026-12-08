@@ -15,27 +15,22 @@ use axum::{
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
 use tower::ServiceExt;
-use whio_core::{
-    app::AppState,
-    features::{
-        auth::users::secrets::generate_app_secret,
-        music_library::{
-            domain::{
-                AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity,
-                SourceScope, TrackId, TrackMetadata,
-            },
-            library::{Library, LibraryId, LibraryRegistration, LibraryRegistry},
-            test_support::{
-                CatalogueWrite, LibraryStore, PostgresLibraryStore, PostgresTrackRepository,
-                TrackRepositoryError,
-            },
-        },
-        playback::PlaybackProvider,
+use whio_auth::users::secrets::generate_app_secret;
+use whio_core::{app::AppState, integrations::ytm::playback::YtmPlayback};
+use whio_library::{
+    domain::{
+        AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
+        TrackId, TrackMetadata,
     },
-    integrations::ytm::playback::YtmPlayback,
+    library::{Library, LibraryId, LibraryRegistration, LibraryRegistry},
+    test_support::{
+        CatalogueWrite, LibraryStore, PostgresLibraryStore, PostgresTrackRepository,
+        TrackRepositoryError,
+    },
 };
+use whio_playback::PlaybackProvider;
 
-fn app(pool: PgPool, credential: whio_core::features::auth::Access) -> axum::Router {
+fn app(pool: PgPool, credential: whio_auth::Access) -> axum::Router {
     let ports = StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();
     let playback = ports.streaming(vec![
@@ -82,7 +77,7 @@ fn failure(code: u16) -> Value {
     })
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ping_without_auth_params_reports_missing_parameter(pool: PgPool) {
     let response = get(
         app(pool.clone(), support::credential_service()),
@@ -93,7 +88,7 @@ async fn ping_without_auth_params_reports_missing_parameter(pool: PgPool) {
     assert_eq!(response, failure(10));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ping_without_any_mechanism_reports_missing_parameter(pool: PgPool) {
     let response = get(
         app(pool.clone(), support::credential_service()),
@@ -104,7 +99,7 @@ async fn ping_without_any_mechanism_reports_missing_parameter(pool: PgPool) {
     assert_eq!(response, failure(10));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ping_with_half_a_token_pair_reports_missing_parameter(pool: PgPool) {
     let response = get(
         app(pool.clone(), support::credential_service()),
@@ -115,7 +110,7 @@ async fn ping_with_half_a_token_pair_reports_missing_parameter(pool: PgPool) {
     assert_eq!(response, failure(10));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ping_with_conflicting_mechanisms_reports_code_43(pool: PgPool) {
     let response = get(
         app(pool.clone(), support::credential_service()),
@@ -126,7 +121,7 @@ async fn ping_with_conflicting_mechanisms_reports_code_43(pool: PgPool) {
     assert_eq!(response, failure(43));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ping_with_unknown_api_key_is_indistinguishable_from_wrong_password(pool: PgPool) {
     let (service, _known) = credential_service_with_known_api_key();
     let unknown = generate_app_secret();
@@ -139,7 +134,7 @@ async fn ping_with_unknown_api_key_is_indistinguishable_from_wrong_password(pool
     assert_eq!(response, failure(40));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ping_with_known_api_key_succeeds(pool: PgPool) {
     let (service, secret) = credential_service_with_known_api_key();
     let response = get(
@@ -162,7 +157,7 @@ async fn ping_with_known_api_key_succeeds(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ping_accepts_salted_token_of_a_stored_app_password(pool: PgPool) {
     let (service, secret) = credential_service_with_known_app_password();
     let salt = "abcdef123456";
@@ -189,7 +184,7 @@ async fn ping_accepts_salted_token_of_a_stored_app_password(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ping_accepts_enc_prefixed_password(pool: PgPool) {
     let (service, secret) = credential_service_with_known_app_password();
     let hex_encoded: String = secret.bytes().map(|byte| format!("{byte:02x}")).collect();
@@ -203,7 +198,7 @@ async fn ping_accepts_enc_prefixed_password(pool: PgPool) {
     assert_eq!(response["subsonic-response"]["status"], json!("ok"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn open_subsonic_extensions_requires_authentication(pool: PgPool) {
     let response = get(
         app(pool.clone(), support::credential_service()),
@@ -214,7 +209,7 @@ async fn open_subsonic_extensions_requires_authentication(pool: PgPool) {
     assert_eq!(response, failure(10));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn open_subsonic_extensions_lists_the_advertised_extensions(pool: PgPool) {
     let (service, secret) = credential_service_with_known_api_key();
     let response = get(
@@ -253,7 +248,7 @@ async fn open_subsonic_extensions_lists_the_advertised_extensions(pool: PgPool) 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unknown_rest_endpoints_answer_with_a_subsonic_envelope_not_product_json(pool: PgPool) {
     // clients probe unimplemented endpoints during discovery; the compat plane
     // must speak subsonic even there
@@ -266,30 +261,24 @@ async fn unknown_rest_endpoints_answer_with_a_subsonic_envelope_not_product_json
     assert_eq!(response, failure(0));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn revoked_credentials_still_fail_authentication(pool: PgPool) {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD_NO_PAD;
 
-    let key = whio_core::features::auth::users::secrets::CredentialKey::from_base64(
-        &STANDARD_NO_PAD.encode([11u8; 32]),
-    )
-    .expect("valid key");
-    let provisioning = whio_core::features::auth::users::provision(pool.clone());
+    let key =
+        whio_auth::users::secrets::CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32]))
+            .expect("valid key");
+    let provisioning = whio_auth::users::provision(pool.clone());
     provisioning.create_user("flynn", "Flynn").await.unwrap();
     let (credential_id, secret) =
-        whio_core::features::auth::app_logins::test_support::mint_app_password(
-            &pool,
-            &key,
-            "flynn",
-            "integration",
-        )
-        .await
-        .unwrap();
-    let service = whio_core::features::auth::app_logins::test_support::database_access(
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
+            .await
+            .unwrap();
+    let service = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
     let app = app(pool.clone(), service);
     let auth = format!("u=flynn&v=1.16.1&c=test-client&p={secret}");
@@ -298,7 +287,7 @@ async fn revoked_credentials_still_fail_authentication(pool: PgPool) {
     assert_eq!(response["subsonic-response"]["status"], json!("ok"));
 
     assert!(
-        whio_core::features::auth::app_logins::provision(pool.clone())
+        whio_auth::app_logins::provision(pool.clone())
             .revoke(credential_id)
             .await
             .unwrap()
@@ -539,7 +528,7 @@ fn titles(songs: &Value) -> HashSet<String> {
         .unwrap_or_default()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_music_folder_scopes_the_browse(pool: PgPool) {
     let fixture = folder_fixture(pool).await;
     let music = fixture.music;
@@ -614,7 +603,7 @@ async fn subsonic_music_folder_scopes_the_browse(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_music_folder_rejects_an_unknown_id(pool: PgPool) {
     let fixture = folder_fixture(pool).await;
 
@@ -645,7 +634,7 @@ async fn subsonic_music_folder_rejects_an_unknown_id(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_music_folder_store_failure_is_not_a_client_error(pool: PgPool) {
     let ports = StorePorts::new(pool);
     let (search, library) = ports.bare_catalogue();
@@ -693,7 +682,7 @@ async fn subsonic_music_folder_store_failure_is_not_a_client_error(pool: PgPool)
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_music_folder_leaves_other_parameters_alone(pool: PgPool) {
     let fixture = folder_fixture(pool).await;
     let music = fixture.music;
@@ -774,7 +763,7 @@ async fn subsonic_music_folder_leaves_other_parameters_alone(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_music_folders_lists_the_registered_libraries(pool: PgPool) {
     let fixture = folder_fixture(pool).await;
 
@@ -801,7 +790,7 @@ async fn subsonic_music_folders_lists_the_registered_libraries(pool: PgPool) {
     assert_eq!(listed, expected);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_every_listed_music_folder_id_is_accepted(pool: PgPool) {
     let fixture = folder_fixture(pool).await;
 
@@ -835,7 +824,7 @@ async fn subsonic_every_listed_music_folder_id_is_accepted(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_reads_for_absent_features_answer_empty(pool: PgPool) {
     let fixture = folder_fixture(pool).await;
 
@@ -879,7 +868,7 @@ async fn subsonic_reads_for_absent_features_answer_empty(pool: PgPool) {
     assert_eq!(section(&body, "license")["valid"], json!(true));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_lyrics_for_a_song_without_lyrics_is_an_empty_list(pool: PgPool) {
     let fixture = folder_fixture(pool).await;
 
@@ -909,7 +898,7 @@ async fn subsonic_lyrics_for_a_song_without_lyrics_is_an_empty_list(pool: PgPool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_absent_feature_mutations_stay_unsupported(pool: PgPool) {
     let fixture = folder_fixture(pool).await;
 
@@ -948,7 +937,7 @@ async fn subsonic_absent_feature_mutations_stay_unsupported(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_unknown_endpoints_log_a_validated_name(pool: PgPool) {
     use tracing::instrument::WithSubscriber;
     use tracing_subscriber::layer::SubscriberExt;
@@ -992,7 +981,7 @@ async fn subsonic_unknown_endpoints_log_a_validated_name(pool: PgPool) {
     assert!(!logs.contains(&"a".repeat(65)), "{logs}");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_arpeggi_initial_sync_sequence_is_served(pool: PgPool) {
     let fixture = folder_fixture(pool).await;
     let music = fixture.music;
@@ -1032,7 +1021,7 @@ fn ytm_album_source(external_id: &str) -> SourceIdentity {
     .expect("valid source")
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_newest_excludes_ytm_singles_sharing_owned_tracks(pool: PgPool) {
     let ports = StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();
@@ -1106,7 +1095,7 @@ async fn subsonic_newest_excludes_ytm_singles_sharing_owned_tracks(pool: PgPool)
     assert_eq!(albums(&newest), set(&["When We Were Friends"]));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_recent_and_frequent_attribute_shared_track_plays_only_to_primary_album(
     pool: PgPool,
 ) {
@@ -1232,12 +1221,12 @@ async fn subsonic_recent_and_frequent_attribute_shared_track_plays_only_to_prima
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_artist_discography_suppresses_redundant_ytm_singles_and_deduplicates_titles(
     pool: PgPool,
 ) {
-    use whio_core::features::music_library::domain::StateTarget;
-    use whio_core::features::music_library::test_support::StateStore;
+    use whio_library::domain::StateTarget;
+    use whio_library::test_support::StateStore;
 
     let ports = StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();

@@ -130,7 +130,7 @@ pub(crate) fn now_playing_envelope(
 }
 
 pub(crate) fn user_envelope(
-    user: &crate::features::auth::users::service::DirectoryUser,
+    user: &whio_auth::users::service::DirectoryUser,
 ) -> models::GetUserResponse {
     models::GetUserResponse {
         subsonic_response: Some(Box::new(
@@ -367,7 +367,7 @@ pub(crate) fn top_songs_envelope(songs: models::TopSongs) -> models::GetTopSongs
 }
 
 pub(crate) fn scan_status_envelope(
-    status: &crate::features::music_library::library::ScanStatus,
+    status: &whio_library::library::ScanStatus,
 ) -> models::GetScanStatusResponse {
     models::GetScanStatusResponse {
         subsonic_response: Some(Box::new(
@@ -386,7 +386,7 @@ pub(crate) fn scan_status_envelope(
 }
 
 pub(crate) fn start_scan_envelope(
-    status: &crate::features::music_library::library::ScanStatus,
+    status: &whio_library::library::ScanStatus,
 ) -> models::StartScanResponse {
     models::StartScanResponse {
         subsonic_response: Some(Box::new(
@@ -404,7 +404,7 @@ pub(crate) fn start_scan_envelope(
     }
 }
 
-fn scan_status(status: &crate::features::music_library::library::ScanStatus) -> models::ScanStatus {
+fn scan_status(status: &whio_library::library::ScanStatus) -> models::ScanStatus {
     models::ScanStatus {
         scanning: status.scanning,
         count: Some(status.count as i32),

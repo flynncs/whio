@@ -7,17 +7,15 @@ use sqlx::PgPool;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use tower::ServiceExt;
-use whio_core::features::music_library::catalogue::{
+use whio_library::catalogue::{
     CatalogueCandidate, ProviderError, SearchLimit, SearchOffset, SearchQuery,
     SearchRequest as CatalogueSearchRequest, SearchWindow,
 };
-use whio_core::features::music_library::domain::{
+use whio_library::domain::{
     AlbumMetadata, AlbumTrack, ArtistCredit, ArtistListFilter, ArtistSort, CreditRole, ProviderId,
     RoleSelector, RoleSet, SourceIdentity, SourceScope, TrackMetadata,
 };
-use whio_core::features::music_library::test_support::{
-    CatalogueWrite, LibraryRead, PostgresTrackRepository,
-};
+use whio_library::test_support::{CatalogueWrite, LibraryRead, PostgresTrackRepository};
 use whio_platform::request::{RequestContext, RequestId};
 
 use crate::support;
@@ -119,7 +117,7 @@ fn names(body: &Value, kind: &str, field: &str) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_windows_each_kind_independently(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(4));
@@ -176,7 +174,7 @@ async fn search3_windows_each_kind_independently(pool: PgPool) {
     assert_eq!(names(&all, "artist", "name"), ["Song Artist 0"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_offsets_are_per_kind(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(3));
@@ -223,7 +221,7 @@ async fn search3_offsets_are_per_kind(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_with_one_window_is_unchanged(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(1));
@@ -255,7 +253,7 @@ async fn search3_with_one_window_is_unchanged(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_zero_kind_count_suppresses_only_that_kind(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(3));
@@ -305,7 +303,7 @@ async fn search3_zero_kind_count_suppresses_only_that_kind(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_all_kinds_suppressed_returns_an_empty_ok_result(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(0));
@@ -324,7 +322,7 @@ async fn search3_all_kinds_suppressed_returns_an_empty_ok_result(pool: PgPool) {
     assert!(result.get("artist").is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_suppressed_kind_still_validates_parameters(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(0));
@@ -346,7 +344,7 @@ async fn search3_suppressed_kind_still_validates_parameters(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_provider_is_called_once(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(1));
@@ -403,7 +401,7 @@ async fn seed_album_artist_membership(pool: &PgPool) {
         .unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_query_artists_are_album_artists(pool: PgPool) {
     seed_album_artist_membership(&pool).await;
     let (app, secret) = client(pool, empty_responses(1));
@@ -418,7 +416,7 @@ async fn search3_query_artists_are_album_artists(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_search_artists_are_unchanged(pool: PgPool) {
     seed_album_artist_membership(&pool).await;
     let (search, _, _) = services(pool, empty_responses(1));
@@ -445,7 +443,7 @@ async fn native_search_artists_are_unchanged(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_read_takes_one_membership(pool: PgPool) {
     seed_album_artist_membership(&pool).await;
     let repository = PostgresTrackRepository::new(pool);
@@ -480,36 +478,30 @@ async fn the_read_takes_one_membership(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums(pool: PgPool) {
     use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
-    use whio_core::features::playlists::{CommentPatch, PlaylistStore};
-    use whio_core::features::{
-        auth::users::secrets::CredentialKey,
-        playlists::{
-            PlaylistService,
-            managed::{
-                ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistRefresh,
-                ManagedPlaylistService, PostgresManagedPlaylistStore,
-            },
+    use whio_auth::users::secrets::CredentialKey;
+    use whio_playlists::{CommentPatch, PlaylistStore};
+    use whio_playlists::{
+        PlaylistService,
+        managed::{
+            ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistRefresh,
+            ManagedPlaylistService, PostgresManagedPlaylistStore,
         },
     };
 
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
-    let provisioning = whio_core::features::auth::users::provision(pool.clone());
+    let provisioning = whio_auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (_, secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
-        &pool,
-        &key,
-        "flynn",
-        "integration",
-    )
-    .await
-    .unwrap();
-    let credential = whio_core::features::auth::app_logins::test_support::database_access(
+    let (_, secret) =
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
+            .await
+            .unwrap();
+    let credential = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
 
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
@@ -565,7 +557,7 @@ async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums
 
     let (search, library, playback) = services(pool, empty_responses(1));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),

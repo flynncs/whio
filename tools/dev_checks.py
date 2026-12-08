@@ -312,6 +312,7 @@ def selected_args(parser, values, full):
     separator = values.index('--') if '--' in values else len(values)
     cargo_args, test_args = values[:separator], values[separator + 1:]
     targets = []
+    packages = []
     library = False
     filters = []
     index = 0
@@ -319,6 +320,11 @@ def selected_args(parser, values, full):
         value = cargo_args[index]
         if value == '--lib' and not library:
             library = True
+        elif value in ('-p', '--package') and index + 1 < len(cargo_args):
+            index += 1
+            if not re.fullmatch(r'whio-[a-z0-9-]+', cargo_args[index]):
+                parser.error('name a whio crate after -p')
+            packages.extend(('-p', cargo_args[index]))
         elif value == '--test' and index + 1 < len(cargo_args):
             index += 1
             if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_-]*', cargo_args[index]):
@@ -341,7 +347,20 @@ def selected_args(parser, values, full):
         index += 1
     if not full and (not (targets or library) or not filters):
         parser.error('name a test filter (or pass --full)')
-    return [*(['--lib'] if library else []), *targets], [*filters, *test_args]
+    return [*packages, *(['--lib'] if library else []), *targets], [*filters, *test_args]
+
+
+def cargo_test(cargo_args, postgres, manifest='Cargo.toml'):
+    """the cargo test command: one crate with -p, else the whole workspace."""
+    command = ['cargo', 'test', '--locked', '--color', 'never', '--manifest-path', manifest]
+    if '-p' in cargo_args:
+        if postgres:
+            command.extend(('--features', 'postgres-integration'))
+    else:
+        command.append('--workspace')
+        if postgres:
+            command.extend(('--features', 'whio-core/postgres-integration'))
+    return command
 
 
 def main(postgres_default=False):
@@ -361,9 +380,7 @@ def main(postgres_default=False):
         import dev_docker
         return dev_docker.check(args, cargo_args, test_args)
     repo = Path(__file__).resolve().parent.parent
-    command = ['cargo', 'test', '--locked', '--color', 'never', '--manifest-path', str(repo / 'crates/core/Cargo.toml')]
-    if args.postgres:
-        command.extend(['--features', 'postgres-integration'])
+    command = cargo_test(cargo_args, args.postgres, str(repo / 'Cargo.toml'))
     command.extend([*cargo_args, '--', f'--test-threads={args.threads}', *test_args])
     signal.signal(signal.SIGTERM, interrupt)
     code = 1

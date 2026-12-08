@@ -16,7 +16,7 @@ use axum::{
 use reqwest::Url;
 use uuid::Uuid;
 
-use crate::features::acquisition::ports::{
+use whio_acquisition::ports::{
     BackendHealth, CandidateLimit, CandidateSearch, Rejection, RemoteTransfer, SearchText, Slot,
     TransferError, TransferHandle, TransferInput, TransferPhase, TransferRequest,
 };

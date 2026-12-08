@@ -24,49 +24,43 @@ use crate::app::http::native::artist_info::{
     ArtistInfoState, info, refresh, related, request_refresh, top,
 };
 use crate::app::http::native::auth::AuthenticatedPrincipal;
-use crate::features::auth::users::domain::{Principal, User, UserId, UserRole};
-use crate::features::auth::users::secrets::CredentialKey;
-use crate::features::auth::users::service::UserDirectory;
-use crate::features::auth::users::test_support::{CredentialRepository, CredentialStoreError};
-use crate::features::discovery::{
-    DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest,
+use whio_auth::users::domain::{Principal, User, UserId, UserRole};
+use whio_auth::users::secrets::CredentialKey;
+use whio_auth::users::service::UserDirectory;
+use whio_auth::users::test_support::{CredentialRepository, CredentialStoreError};
+use whio_discovery::{DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest};
+use whio_library::artwork::{ArtworkAssetDescriptor, ArtworkCache, ArtworkRole, ArtworkVariant};
+use whio_library::catalogue::{
+    LibraryService, MAX_PAGE_LIMIT, TrackListFilter, TrackOrder, TrackPage,
 };
-use crate::features::listens::ListenStore;
-use crate::features::listens::{
+use whio_library::domain::{
+    AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, PageLimit, ProviderId,
+    SourceIdentity, SourceScope, Track, TrackId, TrackView,
+};
+use whio_library::storage::contracts::ArtworkStore;
+use whio_library::test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError};
+use whio_listens::ListenStore;
+use whio_listens::{
     ListenCount, ListenCoverage, ListenOutcome, ListenPage, ListenQuery, ListenSubmission,
     ListenWindow,
 };
-use crate::features::metadata::RefreshDemand;
-use crate::features::metadata::capabilities::{
+use whio_metadata::RefreshDemand;
+use whio_metadata::capabilities::{
     CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
 };
-use crate::features::metadata::domain::{
+use whio_metadata::domain::{
     AttemptError, Attribution, CandidateItem, FieldId, FieldValue, FieldWrite, MatchBasis,
     MetadataEntityKind, MetricFact, StoredAttempt, StoredFact, SubjectFacts, SubjectKey,
     bytes_state,
 };
-use crate::features::metadata::freshness::NoJitter;
-use crate::features::metadata::licences::licence_terms;
-use crate::features::metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
-use crate::features::metadata::selection::{
+use whio_metadata::freshness::NoJitter;
+use whio_metadata::licences::licence_terms;
+use whio_metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
+use whio_metadata::selection::{
     FieldOrder, LASTFM, MUSICBRAINZ, THEAUDIODB, WIKIPEDIA, YOUTUBE_MUSIC,
 };
-use crate::features::metadata::service::{MetadataProfile, MetadataService, RefreshOutcome};
-use crate::features::metadata::storage::{CommitOutcome, MetadataRepositoryError, MetadataStore};
-use crate::features::music_library::artwork::{
-    ArtworkAssetDescriptor, ArtworkCache, ArtworkRole, ArtworkVariant,
-};
-use crate::features::music_library::catalogue::{
-    LibraryService, MAX_PAGE_LIMIT, TrackListFilter, TrackOrder, TrackPage,
-};
-use crate::features::music_library::domain::{
-    AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, PageLimit, ProviderId,
-    SourceIdentity, SourceScope, Track, TrackId, TrackView,
-};
-use crate::features::music_library::storage::contracts::ArtworkStore;
-use crate::features::music_library::test_support::{
-    LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
-};
+use whio_metadata::service::{MetadataProfile, MetadataService, RefreshOutcome};
+use whio_metadata::storage::{CommitOutcome, MetadataRepositoryError, MetadataStore};
 use whio_platform::raw_query::RawQuery;
 use whio_platform::request::{RequestContext, RequestId};
 
@@ -136,63 +130,52 @@ impl CredentialRepository for UnavailableCredentials {
 }
 
 #[async_trait]
-impl crate::features::auth::app_logins::test_support::FacadeAccountRepository
-    for UnavailableCredentials
-{
+impl whio_auth::app_logins::test_support::FacadeAccountRepository for UnavailableCredentials {
     async fn find_active_account(
         &self,
-        _facade: crate::features::auth::app_logins::Facade,
+        _facade: whio_auth::app_logins::Facade,
         _username: &str,
-    ) -> Result<Option<crate::features::auth::app_logins::FacadeAccount>, CredentialStoreError>
-    {
+    ) -> Result<Option<whio_auth::app_logins::FacadeAccount>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
 
     async fn list_active_app_passwords(
         &self,
-        _account: crate::features::auth::app_logins::FacadeAccountId,
-    ) -> Result<
-        Vec<crate::features::auth::app_logins::test_support::StoredAppPassword>,
-        CredentialStoreError,
-    > {
+        _account: whio_auth::app_logins::FacadeAccountId,
+    ) -> Result<Vec<whio_auth::app_logins::test_support::StoredAppPassword>, CredentialStoreError>
+    {
         Err(CredentialStoreError::Unavailable)
     }
 
     async fn find_account_by_app_password(
         &self,
         _credential_id: Uuid,
-    ) -> Result<Option<crate::features::auth::app_logins::FacadeAccount>, CredentialStoreError>
-    {
+    ) -> Result<Option<whio_auth::app_logins::FacadeAccount>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
 
     async fn find_account_by_api_key(
         &self,
         _digest: [u8; 32],
-    ) -> Result<Option<crate::features::auth::app_logins::FacadeAccount>, CredentialStoreError>
-    {
+    ) -> Result<Option<whio_auth::app_logins::FacadeAccount>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
 }
 
-fn credential_service() -> crate::features::auth::Access {
+fn credential_service() -> whio_auth::Access {
     let encoded = STANDARD_NO_PAD.encode([9u8; 32]);
     let key = CredentialKey::from_base64(&encoded).expect("a credential key");
 
-    crate::features::auth::Access {
+    whio_auth::Access {
         directory: Arc::new(UserDirectory::new(Arc::new(UnavailableCredentials))),
-        native: Arc::new(
-            crate::features::auth::sessions::test_support::memory_service(Arc::new(
-                crate::features::auth::sessions::test_support::MemoryNativeAuthStore::default(),
-            )),
-        ),
-        facades: Arc::new(
-            crate::features::auth::app_logins::FacadeCredentialService::new(
-                Arc::new(UnavailableCredentials),
-                key,
-                crate::features::auth::users::LoginThrottleConfig::default(),
-            ),
-        ),
+        native: Arc::new(whio_auth::sessions::test_support::memory_service(Arc::new(
+            whio_auth::sessions::test_support::MemoryNativeAuthStore::default(),
+        ))),
+        facades: Arc::new(whio_auth::app_logins::FacadeCredentialService::new(
+            Arc::new(UnavailableCredentials),
+            key,
+            whio_auth::users::LoginThrottleConfig::default(),
+        )),
     }
 }
 
@@ -694,7 +677,7 @@ fn fact(
 
     StoredFact {
         field,
-        source: crate::features::metadata::domain::FactSource {
+        source: whio_metadata::domain::FactSource {
             provider_id: provider_id.to_owned(),
             external_id: format!("{provider_id}-{field:?}"),
             url: None,
@@ -1171,7 +1154,7 @@ async fn the_composition_maps_each_demand_onto_the_metadata_operation() {
     let id = fixture.id();
     let profile = MetadataProfile::artist_display();
 
-    let read_only = crate::features::metadata::artist_information(
+    let read_only = whio_metadata::artist_information(
         &fixture.library,
         fixture.state.metadata.as_deref(),
         &id,
@@ -1189,7 +1172,7 @@ async fn the_composition_maps_each_demand_onto_the_metadata_operation() {
     assert_eq!(read_only.metadata.fields.len(), 16);
 
     for refresh in [RefreshDemand::RequestIfDue, RefreshDemand::Force] {
-        let demanded = crate::features::metadata::artist_information(
+        let demanded = whio_metadata::artist_information(
             &fixture.library,
             fixture.state.metadata.as_deref(),
             &id,
@@ -1212,7 +1195,7 @@ async fn the_composition_maps_each_demand_onto_the_metadata_operation() {
 #[tokio::test]
 async fn the_composition_is_absent_for_an_unknown_artist() {
     let fixture = Harness::new().unfound().build();
-    let absent = crate::features::metadata::artist_information(
+    let absent = whio_metadata::artist_information(
         &fixture.library,
         fixture.state.metadata.as_deref(),
         &ArtistId::new(),

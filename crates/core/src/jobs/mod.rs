@@ -1,13 +1,8 @@
-pub mod acquisition;
-pub mod listening_delivery;
-pub mod metadata_refresh;
-pub mod playlists;
 pub mod probe;
-mod retry;
 
 use awa::{ClientBuilder, QueueConfig};
 
-pub(crate) use retry::RetryPolicy;
+pub(crate) use whio_platform::jobs::RetryPolicy;
 pub(crate) type KindRegistration = fn(ClientBuilder, RetryPolicy) -> ClientBuilder;
 
 #[derive(Debug)]
@@ -23,20 +18,20 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
             kinds: &[probe::register],
         },
         QueueRegistration {
-            name: crate::features::metadata::jobs::METADATA_REFRESH_QUEUE,
-            kinds: &[metadata_refresh::register],
+            name: whio_metadata::jobs::METADATA_REFRESH_QUEUE,
+            kinds: &[whio_metadata::jobs::handler::register],
         },
         QueueRegistration {
-            name: crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
-            kinds: &[listening_delivery::register],
+            name: whio_listens::jobs::LISTEN_DELIVERY_QUEUE,
+            kinds: &[whio_listens::jobs::handler::register],
         },
         QueueRegistration {
-            name: crate::features::acquisition::jobs::ACQUISITION_QUEUE,
-            kinds: &[acquisition::register],
+            name: whio_acquisition::jobs::ACQUISITION_QUEUE,
+            kinds: &[whio_acquisition::jobs::handler::register],
         },
         QueueRegistration {
-            name: crate::features::playlists::jobs::PLAYLISTS_QUEUE,
-            kinds: &[playlists::register],
+            name: whio_playlists::jobs::PLAYLISTS_QUEUE,
+            kinds: &[whio_playlists::jobs::handler::register],
         },
     ]
 }

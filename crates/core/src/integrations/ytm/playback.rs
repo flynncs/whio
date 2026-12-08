@@ -9,13 +9,9 @@ use whio_resolver_api::{
     models::{PlaybackResolveRequest, SourceIdentity as SourceIdentityDto},
 };
 
-use crate::features::{
-    music_library::domain::ProviderKind,
-    playback::{
-        PlayableMedia, PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
-    },
-};
+use whio_library::domain::ProviderKind;
 use whio_platform::request::RequestContext;
+use whio_playback::{PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError};
 
 pub struct YtmPlayback {
     transport: Option<Arc<Configuration>>,
@@ -59,9 +55,8 @@ impl PlaybackProvider for YtmPlayback {
         )
         .await
         .map_err(map_playback_error)?;
-        let media: PlayableMedia = response
-            .try_into()
-            .map_err(ProviderError::InvalidPlaybackData)?;
+        let media =
+            mapping::media_from_dto(response).map_err(ProviderError::InvalidPlaybackData)?;
         Ok(Some(ResolvedPlayback::Remote(media)))
     }
 }
@@ -84,19 +79,19 @@ fn map_playback_error(error: TransportError<ResolvePlaybackError>) -> ProviderEr
     }
 }
 
-mod mapping {
-    use crate::features::playback::{
+pub mod mapping {
+    use chrono::Utc;
+    use whio_playback::{
         MediaMetadata, PlayableMedia, PlaybackUrl, ValidationError as PlaybackValidationError,
     };
-    use chrono::Utc;
     use whio_resolver_api::models::{
         MediaMetadata as MediaMetadataDto, PlaybackResolveResponse as PlaybackResolveResponseDto,
     };
 
-    impl TryFrom<PlaybackResolveResponseDto> for PlayableMedia {
-        type Error = PlaybackValidationError;
-
-        fn try_from(response: PlaybackResolveResponseDto) -> Result<Self, Self::Error> {
+    pub fn media_from_dto(
+        response: PlaybackResolveResponseDto,
+    ) -> Result<PlayableMedia, PlaybackValidationError> {
+        {
             let PlaybackResolveResponseDto {
                 url,
                 headers,
@@ -192,7 +187,7 @@ mod mapping {
         }
         #[test]
         fn valid_playback_dto_becomes_valid_domain_media() {
-            let playback = PlayableMedia::try_from(playback_response()).unwrap();
+            let playback = media_from_dto(playback_response()).unwrap();
             let (url, headers, expires_at, metadata) = playback.into_parts();
 
             assert_eq!(url.as_url().as_str(), "https://media.example.test/audio");
@@ -214,7 +209,7 @@ mod mapping {
             response.media.content_length_bytes = Some(Some(-1));
 
             assert!(matches!(
-                PlayableMedia::try_from(response),
+                media_from_dto(response),
                 Err(PlaybackValidationError::InvalidContentLength)
             ));
 
@@ -222,7 +217,7 @@ mod mapping {
             response.media.duration_ms = Some(Some(-1));
 
             assert!(matches!(
-                PlayableMedia::try_from(response),
+                media_from_dto(response),
                 Err(PlaybackValidationError::InvalidDuration)
             ));
         }

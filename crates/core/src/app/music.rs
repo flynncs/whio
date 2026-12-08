@@ -2,17 +2,8 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use sqlx::PgPool;
 
-use crate::features::discovery::DiscoveryService;
-use crate::features::listens::ListenService;
-use crate::features::listens::delivery::{
-    DeliveryDestinations, DeliveryService, ListenSender, ListenSource,
-};
-use crate::features::listens::{DeliveryStore, ListenStore, PostgresListenStore};
-use crate::features::metadata::{
-    MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
-    selection::FieldOrder, storage::MetadataStore,
-};
-use crate::features::music_library::{
+use whio_discovery::DiscoveryService;
+use whio_library::{
     artwork::{ArtworkCache, ArtworkService},
     availability::ProviderRegistry,
     catalogue::{
@@ -30,8 +21,15 @@ use crate::features::music_library::{
         postgres::{PostgresLibraryStore, PostgresTrackRepository},
     },
 };
-use crate::features::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
-use crate::features::queue::{PostgresQueueStore, RestoreQueueService};
+use whio_listens::ListenService;
+use whio_listens::delivery::{DeliveryDestinations, DeliveryService, ListenSender, ListenSource};
+use whio_listens::{DeliveryStore, ListenStore, PostgresListenStore};
+use whio_metadata::{
+    MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
+    selection::FieldOrder, storage::MetadataStore,
+};
+use whio_playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
+use whio_queue::{PostgresQueueStore, RestoreQueueService};
 
 pub struct LibraryWiring {
     pub pool: PgPool,
@@ -88,7 +86,7 @@ pub struct MusicServices {
     pub discovery: Arc<DiscoveryService>,
     pub delivery: Option<Arc<DeliveryService>>,
     pub metadata: Option<Arc<MetadataService>>,
-    pub subjects: Arc<dyn crate::features::metadata::SubjectSource>,
+    pub subjects: Arc<dyn whio_metadata::SubjectSource>,
 }
 
 pub fn construct(wiring: LibraryWiring) -> MusicServices {
@@ -214,7 +212,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Some(metadata) => discovery.with_metadata(Arc::clone(metadata)),
         None => discovery,
     };
-    let subjects: Arc<dyn crate::features::metadata::SubjectSource> =
+    let subjects: Arc<dyn whio_metadata::SubjectSource> =
         Arc::new(LibrarySubjects::new(Arc::clone(&library_service)));
 
     MusicServices {
@@ -248,27 +246,24 @@ impl LibrarySubjects {
 }
 
 #[async_trait::async_trait]
-impl crate::features::metadata::SubjectSource for LibrarySubjects {
+impl whio_metadata::SubjectSource for LibrarySubjects {
     async fn enrichment_subject(
         &self,
-        kind: crate::features::metadata::domain::MetadataEntityKind,
+        kind: whio_metadata::domain::MetadataEntityKind,
         id: uuid::Uuid,
-    ) -> Result<
-        Option<crate::features::music_library::domain::EnrichmentSubject>,
-        crate::features::metadata::MetadataError,
-    > {
-        if kind != crate::features::metadata::domain::MetadataEntityKind::Artist {
+    ) -> Result<Option<whio_library::domain::EnrichmentSubject>, whio_metadata::MetadataError> {
+        if kind != whio_metadata::domain::MetadataEntityKind::Artist {
             return Ok(None);
         }
 
         self.library
-            .enrichment_subject(&crate::features::music_library::domain::ArtistId::from_uuid(id))
+            .enrichment_subject(&whio_library::domain::ArtistId::from_uuid(id))
             .await
             .map_err(|error| match error {
-                crate::features::music_library::catalogue::CatalogueError::Repository(_) => {
-                    crate::features::metadata::MetadataError::Unavailable
+                whio_library::catalogue::CatalogueError::Repository(_) => {
+                    whio_metadata::MetadataError::Unavailable
                 }
-                _ => crate::features::metadata::MetadataError::InvalidData,
+                _ => whio_metadata::MetadataError::InvalidData,
             })
     }
 }

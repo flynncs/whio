@@ -1,20 +1,20 @@
 use super::*;
-use crate::features::auth::app_logins::{
-    Facade, FacadeAccount, FacadeAccountId,
-    test_support::{CredentialStoreError, FacadeAccountRepository, StoredAppPassword},
-};
-use crate::features::auth::users::{domain::UserId, secrets::CredentialKey};
-use crate::features::music_library::catalogue::SearchService;
-use crate::features::music_library::domain::{
-    AlbumMetadata, AlbumTrack, ArtistCredit, FullTextSelector, ProviderId, SourceIdentity,
-    SourceScope, Track, TrackMetadata,
-};
-use crate::features::music_library::test_support::{
-    CatalogueWrite, LibraryRead, PostgresTrackRepository, SourceLookup, StateStore,
-};
 use async_trait::async_trait;
 use std::sync::Arc;
 use uuid::Uuid;
+use whio_auth::app_logins::{
+    Facade, FacadeAccount, FacadeAccountId,
+    test_support::{CredentialStoreError, FacadeAccountRepository, StoredAppPassword},
+};
+use whio_auth::users::{domain::UserId, secrets::CredentialKey};
+use whio_library::catalogue::SearchService;
+use whio_library::domain::{
+    AlbumMetadata, AlbumTrack, ArtistCredit, FullTextSelector, ProviderId, SourceIdentity,
+    SourceScope, Track, TrackMetadata,
+};
+use whio_library::test_support::{
+    CatalogueWrite, LibraryRead, PostgresTrackRepository, SourceLookup, StateStore,
+};
 use whio_platform::request::{RequestContext, RequestId};
 
 struct StubCredentialStore {
@@ -79,7 +79,7 @@ fn auth(pool: sqlx::PgPool) -> TestAuth {
     let service = std::sync::Arc::new(FacadeCredentialService::new(
         std::sync::Arc::new(StubCredentialStore { user, credential }),
         key.clone(),
-        crate::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     ));
     let token = session::mint(user, credential, &key);
 
@@ -193,7 +193,7 @@ async fn song_page(
     .expect("song list succeeds")
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn auth_gates_the_song_list_and_detail(pool: sqlx::PgPool) {
     let library = library(pool.clone());
     let auth = auth(pool.clone());
@@ -234,7 +234,7 @@ async fn auth_gates_the_song_list_and_detail(pool: sqlx::PgPool) {
     assert!(matches!(result, Err(SongError::Unauthorized)));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_enumerates_the_library_in_title_order(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -255,7 +255,7 @@ async fn song_list_enumerates_the_library_in_title_order(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_matches_a_normalised_title_and_treats_blank_as_absent(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -282,7 +282,7 @@ async fn song_list_matches_a_normalised_title_and_treats_blank_as_absent(pool: s
     assert_eq!(total, 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_window_is_end_exclusive_and_honours_deep_offsets(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -334,7 +334,7 @@ async fn song_list_window_is_end_exclusive_and_honours_deep_offsets(pool: sqlx::
     assert_eq!(songs[0].title, "Track 0010");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_maps_stored_tracks_into_songs(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -372,7 +372,7 @@ async fn song_list_maps_stored_tracks_into_songs(pool: sqlx::PgPool) {
     assert!(!songs[0].id.is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn detail_returns_songs_and_rejects_unknown_ids(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -426,8 +426,8 @@ fn track_maps_to_song() {
         )
         .expect("valid metadata"),
     );
-    let album = crate::features::music_library::domain::Album::new(
-        crate::features::music_library::domain::AlbumId::new(),
+    let album = whio_library::domain::Album::new(
+        whio_library::domain::AlbumId::new(),
         "album".to_owned(),
         None,
         None,
@@ -445,7 +445,7 @@ fn track_maps_to_song() {
             Some(album),
             None,
             None,
-            crate::features::music_library::domain::LibraryState::default(),
+            whio_library::domain::LibraryState::default(),
             Vec::new(),
         ),
         SourceTags::Off,
@@ -565,18 +565,16 @@ fn the_order_parameter_is_an_explicit_direction() {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_local(
     pool: sqlx::PgPool,
 ) {
-    use crate::features::{
-        music_library::{catalogue::ProviderError, domain::YOUTUBE_MUSIC_PROVIDER_ID},
-        playlists::managed::editorial::{
-            ChartCountry, Charts, EditorialPlaylistTracks, EditorialTrack, MoodParams, MoodSection,
-            PlaylistSearch as EdSearch, PlaylistTrackLimit, WatchRadioLimit,
-        },
-    };
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use whio_library::{catalogue::ProviderError, domain::YOUTUBE_MUSIC_PROVIDER_ID};
+    use whio_playlists::managed::editorial::{
+        ChartCountry, Charts, EditorialPlaylistTracks, EditorialTrack, MoodParams, MoodSection,
+        PlaylistSearch as EdSearch, PlaylistTrackLimit, WatchRadioLimit,
+    };
 
     struct StubEditorial {
         delay: Duration,
@@ -651,7 +649,7 @@ async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_
             credential: cred_id,
         }),
         key.clone(),
-        crate::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     ));
     let token = session::mint(UserId::from_uuid(user_id), cred_id, &key);
 
@@ -662,8 +660,7 @@ async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_
         Arc::clone(&store) as Arc<dyn StateStore>,
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(crate::features::playlists::playlists_over(&store))
-            as Arc<dyn crate::features::playlists::PlaylistStore>,
+        Arc::new(whio_playlists::playlists_over(&store)) as Arc<dyn whio_playlists::PlaylistStore>,
         library,
     ));
 

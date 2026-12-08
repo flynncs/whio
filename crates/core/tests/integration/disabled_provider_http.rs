@@ -1,6 +1,6 @@
 use sqlx::PgPool;
 use std::sync::Arc;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
+use whio_library::test_support::PostgresTrackRepository;
 
 use crate::support;
 
@@ -12,14 +12,13 @@ use axum::{
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
-use whio_core::{
-    features::music_library::catalogue::CatalogueProvider,
-    features::music_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-    features::music_library::test_support::CatalogueWrite,
-    features::playback::PlaybackProvider,
-    integrations::ytm::catalogue::YtmCatalogue,
-    integrations::ytm::playback::YtmPlayback,
+use whio_core::integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback};
+use whio_library::{
+    catalogue::CatalogueProvider,
+    domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+    test_support::CatalogueWrite,
 };
+use whio_playback::PlaybackProvider;
 
 fn source() -> SourceIdentity {
     SourceIdentity::new(
@@ -72,7 +71,7 @@ async fn response_body(response: axum::response::Response) -> Value {
     serde_json::from_slice(&body).unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn disabled_youtube_returns_a_safe_catalogue_error(pool: PgPool) {
     let (app, _) = app(pool.clone()).await;
     let response = app
@@ -95,7 +94,7 @@ async fn disabled_youtube_returns_a_safe_catalogue_error(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn disabled_youtube_returns_a_safe_playback_error(pool: PgPool) {
     let (app, track_id) = app(pool.clone()).await;
     let response = app

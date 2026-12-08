@@ -21,32 +21,30 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_core::{
     app::{
         database::Database,
         music::{LibraryWiring, W4Dependencies, construct},
     },
-    features::{
-        music_library::{
-            PostgresTrackRepository,
-            catalogue::{CatalogueProvider, DedupMode},
-            domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-            test_support::CatalogueWrite,
-        },
-        playlists::{
-            jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh, enqueue_refresh},
-            managed::{
-                EditorialRefresher, ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistProvision,
-                ManagedPlaylistService, ManagedTags, NamingGroup, PostgresManagedPlaylistStore,
-                PostgresRecordingLookup, RefreshCadence, RefreshError, RefreshOutcome,
-                RefreshRunStatus, TemplateKey,
-            },
-        },
-    },
     integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport},
 };
+use whio_library::{
+    PostgresTrackRepository,
+    catalogue::{CatalogueProvider, DedupMode},
+    domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+    test_support::CatalogueWrite,
+};
+use whio_listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_platform::clock::Clock;
+use whio_playlists::{
+    jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh, enqueue_refresh},
+    managed::{
+        EditorialRefresher, ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistProvision,
+        ManagedPlaylistService, ManagedTags, NamingGroup, PostgresManagedPlaylistStore,
+        PostgresRecordingLookup, RefreshCadence, RefreshError, RefreshOutcome, RefreshRunStatus,
+        TemplateKey,
+    },
+};
 use whio_resolver_api::apis::configuration::Configuration;
 
 use crate::support::worker::Worker;
@@ -220,7 +218,7 @@ async fn sources(pool: &PgPool, track: Uuid) -> Vec<String> {
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_music_video_upgrades_in_place_and_failures_keep_the_tracks(pool: PgPool) {
     let fake = Fake::default();
     let base = serve(fake.clone()).await;
@@ -305,7 +303,7 @@ async fn a_music_video_upgrades_in_place_and_failures_keep_the_tracks(pool: PgPo
     assert_eq!(runs[2].summary_json.as_ref().unwrap()["kept_videos"], 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_worker_runs_a_queued_refresh(pool: PgPool) {
     Database::connect(&crate::support::worker::database_url(&pool))
         .await
@@ -349,7 +347,7 @@ async fn the_worker_runs_a_queued_refresh(pool: PgPool) {
     assert_eq!(entries(&pool, &playlist).await.len(), 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_worker_runs_a_queued_personalized_on_repeat_refresh(pool: PgPool) {
     Database::connect(&crate::support::worker::database_url(&pool))
         .await
@@ -385,7 +383,7 @@ async fn the_worker_runs_a_queued_personalized_on_repeat_refresh(pool: PgPool) {
             )
             .await
             .unwrap();
-        whio_core::features::listens::PostgresListenStore::new(repo.pool().clone())
+        whio_listens::PostgresListenStore::new(repo.pool().clone())
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,

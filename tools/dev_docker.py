@@ -1035,9 +1035,8 @@ def check(args, cargo_args, test_args):
                 arguments.extend(('--env', f'DATABASE_URL=postgres://whio:{profile["postgres_password"]}@postgres:5432/whio'))
             if os.environ.get('WHIO_TEST_WORKER_PRODUCTION_INTERVALS'):
                 arguments.extend(('--env', 'WHIO_TEST_WORKER_PRODUCTION_INTERVALS=1'))
-            arguments.extend(('builder', 'timeout', '--signal=TERM', '--kill-after=5s', f'{args.timeout}s', 'cargo', 'test', '--locked', '--color', 'never', '--manifest-path', 'crates/core/Cargo.toml'))
-            if args.postgres:
-                arguments.extend(('--features', 'postgres-integration'))
+            arguments.extend(('builder', 'timeout', '--signal=TERM', '--kill-after=5s', f'{args.timeout}s',
+                              *checks.cargo_test(cargo_args, args.postgres, 'Cargo.toml')))
             arguments.extend((*cargo_args, '--', f'--test-threads={args.threads}', *test_args))
             print(f'check runtime=docker; mode={"postgres" if args.postgres else "unit"}; two Cargo jobs; timeout={args.timeout}s', flush=True)
             code, executed, elapsed = checks.run_tests(arguments, dev.clean_environment(), path / 'logs/check.log',

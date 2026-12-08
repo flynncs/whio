@@ -11,41 +11,37 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::features::metadata::{
+use crate::app::http::native::{
+    auth::{AuthenticatedPrincipal, NativeState},
+    errors::ApiError,
+    library::{page_limit, reject_unknown},
+};
+use whio_discovery::{
+    DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
+    FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
+};
+use whio_library::{
+    artwork::ArtworkAssetDescriptor,
+    catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
+    domain::ArtistId,
+};
+use whio_metadata::{
     ArtistInformation, MetadataService, RefreshDemand, RefreshStatus, artist_information,
 };
-use crate::{
-    app::http::native::{
-        auth::{AuthenticatedPrincipal, NativeState},
-        errors::ApiError,
-        library::{page_limit, reject_unknown},
+use whio_metadata::{
+    MetadataProfile, RefreshOutcome, RefreshPhase,
+    domain::{
+        AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
+        FieldValue, Freshness, Presence, StoredFact,
     },
-    features::{
-        discovery::{
-            DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
-            FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
-        },
-        metadata::{
-            MetadataProfile, RefreshOutcome, RefreshPhase,
-            domain::{
-                AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
-                FieldValue, Freshness, Presence, StoredFact,
-            },
-            licences::LicenceTerms,
-        },
-        music_library::{
-            artwork::ArtworkAssetDescriptor,
-            catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
-            domain::ArtistId,
-        },
-    },
+    licences::LicenceTerms,
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct ArtistInfoState {
     pub(crate) library: Arc<LibraryService>,
-    pub(crate) credential: crate::features::auth::Access,
+    pub(crate) credential: whio_auth::Access,
     pub(crate) profile: MetadataProfile,
     pub(crate) language: String,
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
@@ -55,7 +51,7 @@ pub(crate) struct ArtistInfoState {
 impl ArtistInfoState {
     pub(crate) fn with_defaults(
         library: Arc<LibraryService>,
-        credential: crate::features::auth::Access,
+        credential: whio_auth::Access,
         profile: MetadataProfile,
         language: String,
         discovery: Option<Arc<DiscoveryService>>,

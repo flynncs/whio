@@ -4,28 +4,8 @@ use async_trait::async_trait;
 use tokio::net::TcpListener;
 
 use super::config::Config;
-use crate::features::listens::DeliveryStore;
 use crate::{
     app::{AppState, database::Database},
-    features::{
-        auth::users,
-        listens::destinations::DestinationValidator,
-        metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore},
-        music_library::{
-            ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
-            catalogue::{CatalogueProvider, LibraryService},
-            domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
-            library::LibraryRegistrationError,
-        },
-        playback::{
-            CatalogueNextTracks, PlaybackProvider, StreamingService, TrackDurationError,
-            TrackDurations,
-            activity::PlaybackActivityService,
-            delivery::StreamDelivery,
-            media::{self, HttpMediaFetcher},
-            providers::{LocalPlaybackProvider, ProviderError},
-        },
-    },
     integrations::{
         listenbrainz::ListenBrainzAdapter,
         musicbrainz::client::MusicBrainzClient,
@@ -35,6 +15,23 @@ use crate::{
             playback::YtmPlayback,
         },
     },
+};
+use whio_auth::users;
+use whio_library::{
+    ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
+    catalogue::{CatalogueProvider, LibraryService},
+    domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
+    library::LibraryRegistrationError,
+};
+use whio_listens::DeliveryStore;
+use whio_listens::destinations::DestinationValidator;
+use whio_metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore};
+use whio_playback::{
+    CatalogueNextTracks, PlaybackProvider, StreamingService, TrackDurationError, TrackDurations,
+    activity::PlaybackActivityService,
+    delivery::StreamDelivery,
+    media::{self, HttpMediaFetcher},
+    providers::{LocalPlaybackProvider, ProviderError},
 };
 
 pub(crate) async fn shutdown_signal() {
@@ -69,8 +66,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     whio_platform::telemetry::init(&config.telemetry);
 
     let database = Arc::new(Database::connect(&config.database_url).await?);
-    let _spool_directory =
-        crate::features::playback::delivery::SpoolDirectory::open(&config.spool_dir).await?;
+    let _spool_directory = whio_playback::delivery::SpoolDirectory::open(&config.spool_dir).await?;
     let state = build_state(&config, database.clone()).await?;
     let listener = TcpListener::bind(config.bind_address).await?;
 
@@ -79,7 +75,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let scanner = state.scanner_handle();
     register_then_scan(state.library_registry().register(&config.libraries), || {
         scanner.start();
-        scanner.trigger(crate::features::music_library::library::ScanMode::Incremental);
+        scanner.trigger(whio_library::library::ScanMode::Incremental);
     })
     .await?;
 
@@ -87,7 +83,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _watcher = if media_roots.is_empty() {
         None
     } else {
-        match crate::features::music_library::library::watch(&media_roots, Arc::clone(&scanner)) {
+        match whio_library::library::watch(&media_roots, Arc::clone(&scanner)) {
             Ok(watcher) => Some(watcher),
             Err(error) => {
                 tracing::warn!(%error, "media watcher could not start");
@@ -111,14 +107,15 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     let ytm_playback = Arc::new(YtmPlayback::new(transport.clone()));
     let ytm_catalogue = Arc::new(YtmCatalogue::new(transport.clone()));
 
-    let access = crate::features::auth::Access {
+    let access = whio_auth::Access {
         directory: Arc::new(users::directory(database.pool())),
         native: Arc::new(match &config.oidc {
-            Some(oidc) => crate::features::auth::sessions::service(database.pool())
-                .with_trusted_origin(&oidc.public_url),
-            None => crate::features::auth::sessions::service(database.pool()),
+            Some(oidc) => {
+                whio_auth::sessions::service(database.pool()).with_trusted_origin(&oidc.public_url)
+            }
+            None => whio_auth::sessions::service(database.pool()),
         }),
-        facades: Arc::new(crate::features::auth::app_logins::credentials(
+        facades: Arc::new(whio_auth::app_logins::credentials(
             database.pool(),
             config.credential_key.clone(),
             config.auth_failure_throttle,
@@ -141,7 +138,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             .map_err(ProviderError::request)?,
     );
     let musicbrainz = musicbrainz_client(config)?;
-    let destinations = Arc::new(crate::features::listens::destinations::service(
+    let destinations = Arc::new(whio_listens::destinations::service(
         database.pool(),
         Some(config.credential_key.clone()),
         destination_validator(&listenbrainz),
@@ -175,7 +172,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         youtube_media_suffixes,
     ));
     let converter = Arc::new(
-        crate::features::playback::media::FfmpegConverter::probe(
+        whio_playback::media::FfmpegConverter::probe(
             config.ffmpeg_binary.clone(),
             config.max_playback_conversions,
         )
@@ -231,7 +228,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         Arc::clone(&music.completion),
         musicbrainz.as_ref(),
     )?;
-    let transcode_signer = Arc::new(crate::features::playback::TranscodeSigner::from_key(
+    let transcode_signer = Arc::new(whio_playback::TranscodeSigner::from_key(
         config
             .credential_key
             .derive_subkey(b"whio-transcode-token-v1"),
@@ -269,7 +266,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         state = state.with_metadata_service(Arc::clone(metadata));
     }
     if let Some(oidc) = &config.oidc {
-        let login = crate::features::auth::sessions::OidcLogin::new(
+        let login = whio_auth::sessions::OidcLogin::new(
             whio_oidc::OidcClient::new(oidc.clone()),
             config.credential_key.clone(),
             state.access().native,
@@ -306,7 +303,7 @@ impl TrackDurations for LibraryTrackDurations {
 async fn media_cache(
     config: &Config,
     pool: sqlx::PgPool,
-) -> Option<Arc<crate::features::playback::cache::MediaCache>> {
+) -> Option<Arc<whio_playback::cache::MediaCache>> {
     let settings = config.playback_cache.as_ref()?;
     let root = match prepare_cache_dir(&settings.dir).await {
         Ok(root) => root,
@@ -325,11 +322,9 @@ async fn media_cache(
         ttl_days = settings.ttl.as_secs() / 86_400,
         "playback cache enabled"
     );
-    Some(Arc::new(crate::features::playback::cache::MediaCache::new(
+    Some(Arc::new(whio_playback::cache::MediaCache::new(
         root,
-        Arc::new(crate::features::playback::cache::PgPlaybackCacheStore::new(
-            pool,
-        )),
+        Arc::new(whio_playback::cache::PgPlaybackCacheStore::new(pool)),
     )))
 }
 
@@ -356,10 +351,10 @@ fn dunce_path(path: std::path::PathBuf) -> std::path::PathBuf {
 }
 
 pub(crate) struct WorkerState {
-    pub(crate) metadata: Arc<crate::features::metadata::MetadataService>,
-    pub(crate) subjects: Option<Arc<dyn crate::features::metadata::SubjectSource>>,
-    pub(crate) delivery: Option<Arc<crate::features::listens::delivery::DeliveryService>>,
-    pub(crate) acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
+    pub(crate) metadata: Arc<whio_metadata::MetadataService>,
+    pub(crate) subjects: Option<Arc<dyn whio_metadata::SubjectSource>>,
+    pub(crate) delivery: Option<Arc<whio_listens::delivery::DeliveryService>>,
+    pub(crate) acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
     pub(crate) playlists: Option<Arc<crate::app::playlists::PlaylistJobs>>,
 }
 
@@ -370,7 +365,7 @@ pub(crate) fn worker_state(
     let youtube_transport = ytm_transport(config)?;
     let listenbrainz = Arc::new(ListenBrainzAdapter::new().map_err(ProviderError::request)?);
     let musicbrainz = musicbrainz_client(config)?;
-    let destinations = Arc::new(crate::features::listens::destinations::service(
+    let destinations = Arc::new(whio_listens::destinations::service(
         pool.clone(),
         Some(config.credential_key.clone()),
         destination_validator(&listenbrainz),
@@ -383,21 +378,19 @@ pub(crate) fn worker_state(
         &destinations,
         musicbrainz.as_ref(),
     )?;
-    let catalogue_providers: Vec<
-        Arc<dyn crate::features::music_library::catalogue::CatalogueProvider>,
-    > = youtube_transport
-        .as_ref()
-        .map(|transport| {
-            vec![
-                Arc::new(crate::integrations::ytm::catalogue::YtmCatalogue::new(
-                    Some(Arc::clone(transport)),
-                ))
-                    as Arc<dyn crate::features::music_library::catalogue::CatalogueProvider>,
-            ]
-        })
-        .unwrap_or_default();
+    let catalogue_providers: Vec<Arc<dyn whio_library::catalogue::CatalogueProvider>> =
+        youtube_transport
+            .as_ref()
+            .map(|transport| {
+                vec![
+                    Arc::new(crate::integrations::ytm::catalogue::YtmCatalogue::new(
+                        Some(Arc::clone(transport)),
+                    )) as Arc<dyn whio_library::catalogue::CatalogueProvider>,
+                ]
+            })
+            .unwrap_or_default();
     let enabled_providers: Vec<&'static str> = if youtube_transport.is_some() {
-        vec![crate::features::music_library::domain::YOUTUBE_MUSIC_PROVIDER_ID]
+        vec![whio_library::domain::YOUTUBE_MUSIC_PROVIDER_ID]
     } else {
         Vec::new()
     };
@@ -502,14 +495,13 @@ fn destination_validator(adapter: &Arc<ListenBrainzAdapter>) -> Arc<dyn Destinat
 
 fn listen_sender(
     adapter: &Arc<ListenBrainzAdapter>,
-) -> Arc<dyn crate::features::listens::delivery::ListenSender> {
-    Arc::clone(adapter) as Arc<dyn crate::features::listens::delivery::ListenSender>
+) -> Arc<dyn whio_listens::delivery::ListenSender> {
+    Arc::clone(adapter) as Arc<dyn whio_listens::delivery::ListenSender>
 }
 
-fn spawn_capability_warmer(capabilities: Arc<crate::features::metadata::CapabilitySnapshot>) {
+fn spawn_capability_warmer(capabilities: Arc<whio_metadata::CapabilitySnapshot>) {
     tokio::spawn(async move {
-        let mut ticker =
-            tokio::time::interval(crate::features::metadata::capabilities::CAPABILITY_TTL / 2);
+        let mut ticker = tokio::time::interval(whio_metadata::capabilities::CAPABILITY_TTL / 2);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
         loop {
@@ -527,14 +519,14 @@ fn build_w4(
     pool: sqlx::PgPool,
     youtube_transport: &Option<Arc<whio_resolver_api::apis::configuration::Configuration>>,
     listenbrainz: &Arc<ListenBrainzAdapter>,
-    destinations: &Arc<crate::features::listens::destinations::DestinationService>,
+    destinations: &Arc<whio_listens::destinations::DestinationService>,
     musicbrainz: Option<&Arc<MusicBrainzClient>>,
 ) -> Result<crate::app::music::W4Dependencies, ProviderError> {
-    let mut providers: Vec<Arc<dyn crate::features::metadata::DocumentProvider>> = Vec::new();
+    let mut providers: Vec<Arc<dyn whio_metadata::DocumentProvider>> = Vec::new();
     if let Some(transport) = youtube_transport {
         providers.push(Arc::new(
             crate::integrations::ytm::documents::ResolverDocuments::new(
-                crate::features::metadata::selection::YOUTUBE_MUSIC.to_owned(),
+                whio_metadata::selection::YOUTUBE_MUSIC.to_owned(),
                 Arc::clone(transport),
             ),
         ));
@@ -544,9 +536,9 @@ fn build_w4(
             Arc::clone(client),
         );
         for provider_id in [
-            crate::features::metadata::selection::MUSICBRAINZ,
-            crate::features::metadata::selection::WIKIPEDIA,
-            crate::features::metadata::selection::COMMONS,
+            whio_metadata::selection::MUSICBRAINZ,
+            whio_metadata::selection::WIKIPEDIA,
+            whio_metadata::selection::COMMONS,
         ] {
             providers.push(Arc::new(documents.for_provider(provider_id)));
         }
@@ -566,15 +558,13 @@ fn build_w4(
             .map_err(ProviderError::request)?,
         ));
     }
-    let documents = Arc::new(
-        crate::features::metadata::DocumentProviders::new(providers)
-            .map_err(ProviderError::request)?,
-    );
-    let capability_source: Arc<dyn crate::features::metadata::CapabilitySource> =
-        Arc::clone(&documents) as Arc<dyn crate::features::metadata::CapabilitySource>;
-    let capabilities = Arc::new(crate::features::metadata::CapabilitySnapshot::new(
+    let documents =
+        Arc::new(whio_metadata::DocumentProviders::new(providers).map_err(ProviderError::request)?);
+    let capability_source: Arc<dyn whio_metadata::CapabilitySource> =
+        Arc::clone(&documents) as Arc<dyn whio_metadata::CapabilitySource>;
+    let capabilities = Arc::new(whio_metadata::CapabilitySnapshot::new(
         capability_source,
-        crate::features::metadata::capabilities::CAPABILITY_TTL,
+        whio_metadata::capabilities::CAPABILITY_TTL,
     ));
     spawn_capability_warmer(Arc::clone(&capabilities));
 
@@ -592,7 +582,7 @@ fn build_w4(
             capabilities,
             order: config.metadata_source_order.clone(),
             adapter_version: METADATA_ADAPTER_VERSION.to_owned(),
-            jitter: Arc::new(crate::features::metadata::freshness::SystemJitter::new()),
+            jitter: Arc::new(whio_metadata::freshness::SystemJitter::new()),
         })
     };
 
@@ -604,17 +594,14 @@ fn build_w4(
         budget_bytes: config.artwork_cache_bytes,
     });
 
-    let delivery_store: Arc<dyn DeliveryStore> = Arc::new(
-        crate::features::listens::PostgresDeliveryStore::new(pool.clone()),
-    );
-    let delivery_source: Arc<dyn crate::features::listens::delivery::ListenSource> = Arc::new(
-        crate::features::listens::delivery::LibraryListenSource::new(Arc::new(
+    let delivery_store: Arc<dyn DeliveryStore> =
+        Arc::new(whio_listens::PostgresDeliveryStore::new(pool.clone()));
+    let delivery_source: Arc<dyn whio_listens::delivery::ListenSource> =
+        Arc::new(whio_listens::delivery::LibraryListenSource::new(Arc::new(
             PostgresTrackRepository::new(pool.clone()),
-        )),
-    );
-    let sender: Arc<dyn crate::features::listens::delivery::ListenSender> =
-        listen_sender(listenbrainz);
-    let delivery_destinations: Arc<dyn crate::features::listens::delivery::DeliveryDestinations> =
+        )));
+    let sender: Arc<dyn whio_listens::delivery::ListenSender> = listen_sender(listenbrainz);
+    let delivery_destinations: Arc<dyn whio_listens::delivery::DeliveryDestinations> =
         Arc::new(IdentityDestinations::new(Arc::clone(destinations)));
 
     Ok(crate::app::music::W4Dependencies {
@@ -630,21 +617,21 @@ fn build_w4(
 }
 
 struct IdentityDestinations {
-    destinations: Arc<crate::features::listens::destinations::DestinationService>,
+    destinations: Arc<whio_listens::destinations::DestinationService>,
 }
 
 impl IdentityDestinations {
-    fn new(destinations: Arc<crate::features::listens::destinations::DestinationService>) -> Self {
+    fn new(destinations: Arc<whio_listens::destinations::DestinationService>) -> Self {
         Self { destinations }
     }
 }
 
 #[async_trait::async_trait]
-impl crate::features::listens::delivery::DeliveryDestinations for IdentityDestinations {
+impl whio_listens::delivery::DeliveryDestinations for IdentityDestinations {
     async fn enabled_destinations(
         &self,
         user_id: uuid::Uuid,
-    ) -> Result<Vec<(uuid::Uuid, String)>, crate::features::listens::delivery::DeliveryError> {
+    ) -> Result<Vec<(uuid::Uuid, String)>, whio_listens::delivery::DeliveryError> {
         self.destinations
             .enabled_destinations(user_id)
             .await
@@ -656,8 +643,8 @@ impl crate::features::listens::delivery::DeliveryDestinations for IdentityDestin
         user_id: uuid::Uuid,
         provider_id: &str,
     ) -> Result<
-        Option<crate::features::listens::destinations::DestinationCredential>,
-        crate::features::listens::delivery::DeliveryError,
+        Option<whio_listens::destinations::DestinationCredential>,
+        whio_listens::delivery::DeliveryError,
     > {
         self.destinations
             .enabled_credential(user_id, provider_id)
@@ -667,26 +654,22 @@ impl crate::features::listens::delivery::DeliveryDestinations for IdentityDestin
 }
 
 fn destination_failure(
-    error: crate::features::listens::destinations::DestinationError,
-) -> crate::features::listens::delivery::DeliveryError {
-    use crate::features::listens::delivery::DeliveryError;
+    error: whio_listens::destinations::DestinationError,
+) -> whio_listens::delivery::DeliveryError {
+    use whio_listens::delivery::DeliveryError;
 
     match error {
-        crate::features::listens::destinations::DestinationError::Disabled => {
-            DeliveryError::Unavailable
-        }
-        crate::features::listens::destinations::DestinationError::Unavailable => {
+        whio_listens::destinations::DestinationError::Disabled => DeliveryError::Unavailable,
+        whio_listens::destinations::DestinationError::Unavailable => {
             DeliveryError::ProviderUnavailable
         }
-        crate::features::listens::destinations::DestinationError::InvalidCredential => {
+        whio_listens::destinations::DestinationError::InvalidCredential => {
             DeliveryError::CredentialRejected
         }
-        crate::features::listens::destinations::DestinationError::Repository(_)
-        | crate::features::listens::destinations::DestinationError::NotFound
-        | crate::features::listens::destinations::DestinationError::AlreadyConnected
-        | crate::features::listens::destinations::DestinationError::Unsupported => {
-            DeliveryError::Disabled
-        }
+        whio_listens::destinations::DestinationError::Repository(_)
+        | whio_listens::destinations::DestinationError::NotFound
+        | whio_listens::destinations::DestinationError::AlreadyConnected
+        | whio_listens::destinations::DestinationError::Unsupported => DeliveryError::Disabled,
     }
 }
 
@@ -702,9 +685,9 @@ async fn register_then_scan<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::metadata::{CapabilityError, CapabilitySource, Snapshot};
-    use crate::features::music_library::test_support::TrackRepositoryError;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use whio_library::test_support::TrackRepositoryError;
+    use whio_metadata::{CapabilityError, CapabilitySource, Snapshot};
 
     struct CountingCapabilities(Arc<AtomicUsize>);
 
@@ -720,9 +703,9 @@ mod tests {
     #[tokio::test]
     async fn the_capability_warmer_holds_an_advertisement_before_any_read() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let snapshot = Arc::new(crate::features::metadata::CapabilitySnapshot::new(
+        let snapshot = Arc::new(whio_metadata::CapabilitySnapshot::new(
             Arc::new(CountingCapabilities(Arc::clone(&calls))),
-            crate::features::metadata::capabilities::CAPABILITY_TTL,
+            whio_metadata::capabilities::CAPABILITY_TTL,
         ));
 
         spawn_capability_warmer(Arc::clone(&snapshot));
@@ -745,9 +728,9 @@ mod tests {
 
         let result = register_then_scan(
             async {
-                Err::<Vec<crate::features::music_library::library::Library>, _>(
-                    LibraryRegistrationError::Store(TrackRepositoryError::Unavailable),
-                )
+                Err::<Vec<whio_library::library::Library>, _>(LibraryRegistrationError::Store(
+                    TrackRepositoryError::Unavailable,
+                ))
             },
             move || flag.store(true, Ordering::SeqCst),
         )
@@ -789,9 +772,9 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn the_startup_sequence_registers_before_a_real_scan(pool: sqlx::PgPool) {
-        use crate::features::music_library::{
+        use whio_library::{
             library::{LibraryRegistration, LibraryRegistry, ScanMode, ScanService},
             test_support::{
                 CatalogueWrite, LibraryStore, PostgresLibraryStore, PostgresTrackRepository,
@@ -813,7 +796,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("whio-startup-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::copy(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tagged.flac"),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../library/tests/fixtures/tagged.flac"),
             root.join("a.flac"),
         )
         .unwrap();

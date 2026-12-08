@@ -6,8 +6,8 @@ use super::{
     dto::{Queue, Song},
     service,
 };
-use crate::features::music_library::domain::TrackId;
-use crate::features::queue::{RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueSnapshot};
+use whio_library::domain::TrackId;
+use whio_queue::{RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueSnapshot};
 
 fn song(id: &str, title: &str) -> Song {
     Song {
@@ -138,25 +138,23 @@ mod persistence {
                 state::{NavidromeQueueState, NavidromeState},
             },
         },
-        features::{
-            auth::{
-                app_logins::{
-                    Facade, FacadeAccount, FacadeAccountId, FacadeCredentialService,
-                    test_support::{FacadeAccountRepository, StoredAppPassword},
-                },
-                users::{
-                    domain::{User, UserId},
-                    secrets::CredentialKey,
-                    service::UserDirectory,
-                    test_support::{CredentialRepository, CredentialStoreError},
-                },
-            },
-            music_library::{
-                catalogue::DedupMode,
-                domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-                test_support::{CatalogueWrite, PostgresTrackRepository},
-            },
+    };
+    use whio_auth::{
+        app_logins::{
+            Facade, FacadeAccount, FacadeAccountId, FacadeCredentialService,
+            test_support::{FacadeAccountRepository, StoredAppPassword},
         },
+        users::{
+            domain::{User, UserId},
+            secrets::CredentialKey,
+            service::UserDirectory,
+            test_support::{CredentialRepository, CredentialStoreError},
+        },
+    };
+    use whio_library::{
+        catalogue::DedupMode,
+        domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+        test_support::{CatalogueWrite, PostgresTrackRepository},
     };
     use whio_platform::request::{RequestContext, RequestId};
 
@@ -277,7 +275,7 @@ mod persistence {
         let credential = Arc::new(FacadeCredentialService::new(
             store_credentials.clone(),
             key,
-            crate::features::auth::users::LoginThrottleConfig::default(),
+            whio_auth::users::LoginThrottleConfig::default(),
         ));
         let state = NavidromeQueueState {
             navidrome: NavidromeState {
@@ -374,7 +372,7 @@ mod persistence {
         })
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_saved_queue_reads_back_in_the_saved_order(pool: PgPool) {
         let (user, credential) = principal(&pool, "flynn").await;
         let fixture = fixture(pool, vec![(user, credential)]);
@@ -406,7 +404,7 @@ mod persistence {
         assert_eq!(body["changedBy"], "flynn");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_second_principal_reads_empty_and_leaves_the_first_queue_alone(pool: PgPool) {
         let (first_user, first_credential) = principal(&pool, "flynn").await;
         let (second_user, second_credential) = principal(&pool, "sam").await;
@@ -438,7 +436,7 @@ mod persistence {
         assert_eq!(body["changedBy"], "flynn");
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_repeated_track_keeps_every_occurrence(pool: PgPool) {
         let (user, credential) = principal(&pool, "flynn").await;
         let fixture = fixture(pool, vec![(user, credential)]);
@@ -476,7 +474,7 @@ mod persistence {
         assert_eq!(body["position"], 1_000);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_position_the_store_cannot_carry_is_rejected(pool: PgPool) {
         let (user, credential) = principal(&pool, "flynn").await;
         let fixture = fixture(pool, vec![(user, credential)]);
@@ -519,7 +517,7 @@ mod persistence {
         assert_eq!(body["position"], boundary);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn an_unknown_track_id_is_rejected_without_writing(pool: PgPool) {
         let (user, credential) = principal(&pool, "flynn").await;
         let fixture = fixture(pool, vec![(user, credential)]);
@@ -553,7 +551,7 @@ mod persistence {
         assert_eq!(body["position"], 500);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn an_empty_save_and_an_absent_queue_answer_alike(pool: PgPool) {
         let (user, credential) = principal(&pool, "flynn").await;
         let (other, other_credential) = principal(&pool, "sam").await;
@@ -580,7 +578,7 @@ mod persistence {
         assert_eq!(never_saved, no_queue());
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_forged_token_is_refused(pool: PgPool) {
         let (user, credential) = principal(&pool, "flynn").await;
         let fixture = fixture(pool, vec![(user, credential)]);

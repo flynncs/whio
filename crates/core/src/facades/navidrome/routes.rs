@@ -7,26 +7,22 @@ use axum::{
 
 use uuid::Uuid;
 
-use crate::features::playlists::{
+use crate::facades::navidrome::state::{NavidromeQueueState, NavidromeState};
+use whio_library::{
+    domain::{
+        AlbumId, AlbumListFilter, ArtistId, ArtistListFilter, FullTextSelector, IdSet,
+        MAX_PAGE_LIMIT, PageLimit, Range, RoleSelector, RoleSet, SelectorText, SortDirection,
+        TrackId, TrackListFilter, TrackOrder,
+    },
+    library::{LibraryId, LibraryRegistry},
+};
+use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_playlists::PlaylistError;
+use whio_playlists::{
     CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryError,
     PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch,
 };
-use crate::{
-    facades::navidrome::state::{NavidromeQueueState, NavidromeState},
-    features::{
-        music_library::{
-            domain::{
-                AlbumId, AlbumListFilter, ArtistId, ArtistListFilter, FullTextSelector, IdSet,
-                MAX_PAGE_LIMIT, PageLimit, Range, RoleSelector, RoleSet, SelectorText,
-                SortDirection, TrackId, TrackListFilter, TrackOrder,
-            },
-            library::{LibraryId, LibraryRegistry},
-        },
-        playlists::PlaylistError,
-        queue::RestoreQueueError,
-    },
-};
-use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_queue::RestoreQueueError;
 
 use super::{
     auth::NdToken,

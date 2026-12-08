@@ -6,11 +6,11 @@ use std::{
 };
 
 use crate::facades::{PlaylistNaming, SourceTags};
-use crate::features::auth::users::secrets;
-use crate::features::metadata::{
+use reqwest::Url;
+use whio_auth::users::secrets;
+use whio_metadata::{
     ARTIST_DISPLAY_PROFILE, MetadataProfile, domain::FieldId, selection::FieldOrder,
 };
-use reqwest::Url;
 use whio_platform::config::{invalid, parse_timeout};
 
 const DEFAULT_BIND_ADDRESS: &str = "127.0.0.1:3000";
@@ -24,14 +24,14 @@ const MAX_METADATA_LANGUAGE_CHARS: usize = 35;
 const DEFAULT_ARTWORK_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 const KNOWN_METADATA_SOURCES: [&str; 8] = [
-    crate::features::metadata::selection::YOUTUBE_MUSIC,
-    crate::features::metadata::selection::THEAUDIODB,
-    crate::features::metadata::selection::MUSICBRAINZ,
-    crate::features::metadata::selection::WIKIPEDIA,
-    crate::features::metadata::selection::COMMONS,
-    crate::features::metadata::selection::LISTENBRAINZ,
-    crate::features::metadata::selection::LASTFM,
-    crate::features::metadata::selection::LOCAL,
+    whio_metadata::selection::YOUTUBE_MUSIC,
+    whio_metadata::selection::THEAUDIODB,
+    whio_metadata::selection::MUSICBRAINZ,
+    whio_metadata::selection::WIKIPEDIA,
+    whio_metadata::selection::COMMONS,
+    whio_metadata::selection::LISTENBRAINZ,
+    whio_metadata::selection::LASTFM,
+    whio_metadata::selection::LOCAL,
 ];
 
 const DATABASE_URL: &str = "WHIO_DATABASE_URL";
@@ -63,15 +63,14 @@ const DEFAULT_PLAYBACK_CACHE_MAX_BYTES: u64 = 10 * 1024 * 1024 * 1024;
 const MIN_PLAYBACK_CACHE_MAX_BYTES: u64 = 64 * 1024 * 1024;
 const DEFAULT_MAX_PLAYBACK_SESSIONS: usize = 16;
 const DEFAULT_MAX_PLAYBACK_CONVERSIONS: usize =
-    crate::features::playback::media::DEFAULT_FFMPEG_MAX_CONVERSIONS;
+    whio_playback::media::DEFAULT_FFMPEG_MAX_CONVERSIONS;
 const DEFAULT_PLAYBACK_EXACT_LENGTH_WAIT_MS: u64 =
-    crate::features::playback::delivery::DEFAULT_EXACT_LENGTH_WAIT_MS;
-const MAX_PLAYBACK_EXACT_LENGTH_WAIT_MS: u64 =
-    crate::features::playback::delivery::MAX_EXACT_LENGTH_WAIT_MS;
+    whio_playback::delivery::DEFAULT_EXACT_LENGTH_WAIT_MS;
+const MAX_PLAYBACK_EXACT_LENGTH_WAIT_MS: u64 = whio_playback::delivery::MAX_EXACT_LENGTH_WAIT_MS;
 const DEFAULT_PLAYBACK_PREFETCH_TRACKS: usize = 1;
 const MAX_PLAYBACK_PREFETCH_TRACKS: usize = 3;
 const DEFAULT_PLAYBACK_SPOOL_IDLE_SECONDS: u64 =
-    crate::features::playback::delivery::DEFAULT_SPOOL_IDLE_SECONDS;
+    whio_playback::delivery::DEFAULT_SPOOL_IDLE_SECONDS;
 const MAX_PLAYBACK_SPOOL_IDLE_SECONDS: u64 = 86_400;
 const YOUTUBE_MEDIA_SUFFIX: &str = "WHIO_YOUTUBE_MEDIA_SUFFIX";
 const ARTWORK_HOST_SUFFIXES: &str = "WHIO_ARTWORK_HOST_SUFFIXES";
@@ -105,14 +104,13 @@ const DEFAULT_WORKER_HEARTBEAT_RESCUE_INTERVAL_MILLISECONDS: u64 = 30_000;
 const DEFAULT_WORKER_RETRY_BASE_DELAY_MILLISECONDS: u64 = 1_000;
 const DEFAULT_WORKER_RETRY_MAX_DELAY_MILLISECONDS: u64 = 86_400_000;
 
-const DEFAULT_YOUTUBE_MEDIA_SUFFIX: &str =
-    crate::features::playback::media::DEFAULT_YOUTUBE_MEDIA_SUFFIX;
+const DEFAULT_YOUTUBE_MEDIA_SUFFIX: &str = whio_playback::media::DEFAULT_YOUTUBE_MEDIA_SUFFIX;
 
 #[derive(Debug)]
 pub(crate) struct Config {
     pub(crate) bind_address: SocketAddr,
     pub(crate) trusted_proxies: Vec<IpAddr>,
-    pub(crate) auth_failure_throttle: crate::features::auth::users::LoginThrottleConfig,
+    pub(crate) auth_failure_throttle: whio_auth::users::LoginThrottleConfig,
     pub(crate) database_url: String,
     pub(crate) credential_key: secrets::CredentialKey,
     pub(crate) oidc: Option<whio_oidc::Config>,
@@ -128,7 +126,7 @@ pub(crate) struct Config {
     pub(crate) max_playback_sessions: usize,
     pub(crate) max_playback_conversions: usize,
     pub(crate) ffmpeg_binary: std::path::PathBuf,
-    pub(crate) client_formats: crate::features::playback::ClientFormats,
+    pub(crate) client_formats: whio_playback::ClientFormats,
     pub(crate) playback_exact_length_wait: Duration,
     pub(crate) playback_prefetch_tracks: usize,
     pub(crate) playback_spool_idle_seconds: u64,
@@ -139,10 +137,10 @@ pub(crate) struct Config {
     pub(crate) artwork_host_suffixes: Vec<String>,
     pub(crate) source_tags: SourceTags,
     pub(crate) playlist_naming: PlaylistNaming,
-    pub(crate) dedup_mode: crate::features::music_library::catalogue::DedupMode,
+    pub(crate) dedup_mode: whio_library::catalogue::DedupMode,
     pub(crate) search_response_budget: Duration,
-    pub(crate) libraries: Vec<crate::features::music_library::library::LibraryRegistration>,
-    pub(crate) acquisition: crate::features::acquisition::config::AcquisitionConfig,
+    pub(crate) libraries: Vec<whio_library::library::LibraryRegistration>,
+    pub(crate) acquisition: whio_acquisition::config::AcquisitionConfig,
     pub(crate) worker: WorkerConfig,
 }
 
@@ -361,8 +359,8 @@ impl Config {
             .unwrap_or_else(|| std::path::PathBuf::from("ffmpeg"));
 
         let client_formats = match vars.get(PLAYBACK_CLIENT_FORMATS) {
-            None => crate::features::playback::ClientFormats::default(),
-            Some(raw) => crate::features::playback::ClientFormats::parse(raw).ok_or_else(|| {
+            None => whio_playback::ClientFormats::default(),
+            Some(raw) => whio_playback::ClientFormats::parse(raw).ok_or_else(|| {
                 invalid(
                     PLAYBACK_CLIENT_FORMATS,
                     raw,
@@ -444,11 +442,11 @@ impl Config {
         };
         let max_spool_bytes = spool_limit(
             "WHIO_SPOOL_MAX_BYTES",
-            crate::features::playback::delivery::DEFAULT_MAX_SPOOL_BYTES,
+            whio_playback::delivery::DEFAULT_MAX_SPOOL_BYTES,
         )?;
         let spool_budget_bytes = spool_limit(
             "WHIO_SPOOL_BUDGET_BYTES",
-            crate::features::playback::delivery::DEFAULT_SPOOL_BUDGET_BYTES,
+            whio_playback::delivery::DEFAULT_SPOOL_BUDGET_BYTES,
         )?;
         if max_spool_bytes > spool_budget_bytes {
             return Err(invalid(
@@ -464,8 +462,7 @@ impl Config {
             .filter(|raw| !raw.is_empty())
             .unwrap_or_else(|| DEFAULT_YOUTUBE_MEDIA_SUFFIX.to_owned());
 
-        let default_artwork_suffixes =
-            crate::features::music_library::artwork::DEFAULT_HOST_SUFFIXES.join(",");
+        let default_artwork_suffixes = whio_library::artwork::DEFAULT_HOST_SUFFIXES.join(",");
         let artwork_host_suffixes = parse_suffixes(
             vars.get(ARTWORK_HOST_SUFFIXES)
                 .map(String::as_str)
@@ -490,8 +487,8 @@ impl Config {
             Some(raw) => parse_media_roots(raw)?,
         };
 
-        let media_roots = crate::features::music_library::library::deduplicated_roots(&libraries);
-        let acquisition = crate::features::acquisition::config::AcquisitionConfig::from_vars(
+        let media_roots = whio_library::library::deduplicated_roots(&libraries);
+        let acquisition = whio_acquisition::config::AcquisitionConfig::from_vars(
             vars,
             integrations.slskd.is_some(),
             integrations.musicbrainz.is_some(),
@@ -503,9 +500,9 @@ impl Config {
             .map(String::as_str)
             .unwrap_or("suppress")
         {
-            "off" => crate::features::music_library::catalogue::DedupMode::Off,
-            "shadow" => crate::features::music_library::catalogue::DedupMode::Shadow,
-            "suppress" => crate::features::music_library::catalogue::DedupMode::Suppress,
+            "off" => whio_library::catalogue::DedupMode::Off,
+            "shadow" => whio_library::catalogue::DedupMode::Shadow,
+            "suppress" => whio_library::catalogue::DedupMode::Suppress,
             raw => {
                 return Err(invalid(
                     "WHIO_DEDUP_MODE",
@@ -616,7 +613,7 @@ impl Config {
         let playback_cache = parse_playback_cache(
             vars,
             &spool_dir,
-            &crate::features::music_library::library::deduplicated_roots(&libraries),
+            &whio_library::library::deduplicated_roots(&libraries),
         )?;
 
         Ok(Self {
@@ -658,7 +655,7 @@ impl Config {
     }
 
     pub(crate) fn media_roots(&self) -> Vec<std::path::PathBuf> {
-        crate::features::music_library::library::deduplicated_roots(&self.libraries)
+        whio_library::library::deduplicated_roots(&self.libraries)
     }
 }
 
@@ -767,7 +764,7 @@ fn parse_trusted_proxies(vars: &HashMap<String, String>) -> Result<Vec<IpAddr>, 
 
 fn parse_auth_failure_throttle(
     vars: &HashMap<String, String>,
-) -> Result<crate::features::auth::users::LoginThrottleConfig, ConfigError> {
+) -> Result<whio_auth::users::LoginThrottleConfig, ConfigError> {
     let burst_raw = vars
         .get(AUTH_FAILURE_BURST)
         .map(String::as_str)
@@ -792,7 +789,7 @@ fn parse_auth_failure_throttle(
                 "must be a positive number of seconds",
             )
         })?;
-    Ok(crate::features::auth::users::LoginThrottleConfig {
+    Ok(whio_auth::users::LoginThrottleConfig {
         burst,
         replenish: Duration::from_secs(replenish_seconds),
     })
@@ -937,10 +934,8 @@ fn parse_source_order(raw: &str) -> Result<FieldOrder, ConfigError> {
 
 fn parse_media_roots(
     raw: &str,
-) -> Result<Vec<crate::features::music_library::library::LibraryRegistration>, ConfigError> {
-    use crate::features::music_library::library::{
-        DEFAULT_LABEL, LibraryRegistration, is_label_token,
-    };
+) -> Result<Vec<whio_library::library::LibraryRegistration>, ConfigError> {
+    use whio_library::library::{DEFAULT_LABEL, LibraryRegistration, is_label_token};
 
     let mut entries: Vec<(String, std::path::PathBuf)> = Vec::new();
 
@@ -1080,7 +1075,7 @@ mod tests {
 
     #[test]
     fn dedup_defaults_to_suppression_and_accepts_rollback_modes() {
-        use crate::features::music_library::catalogue::DedupMode;
+        use whio_library::catalogue::DedupMode;
         assert_eq!(parse_config(&[]).unwrap().dedup_mode, DedupMode::Suppress);
         assert_eq!(
             parse_config(&[("WHIO_DEDUP_MODE", "off")])
@@ -1810,7 +1805,7 @@ mod tests {
 
     #[test]
     fn playback_conversion_config_parses_and_rejects_invalid_values() {
-        use crate::features::playback::ClientFormat;
+        use whio_playback::ClientFormat;
 
         let config = parse_config(&[
             (PLAYBACK_MAX_CONVERSIONS, "2"),

@@ -4,10 +4,8 @@ use async_trait::async_trait;
 use reqwest::{StatusCode, Url, header};
 use serde::{Deserialize, Serialize};
 
-use crate::features::listens::delivery::{
-    ListenSender, ScrobbleListen, SubmissionError, SubmissionOutcome,
-};
-use crate::features::listens::destinations::{
+use whio_listens::delivery::{ListenSender, ScrobbleListen, SubmissionError, SubmissionOutcome};
+use whio_listens::destinations::{
     DestinationProvider, DestinationValidator, ValidatedDestination, ValidationError,
 };
 use whio_platform::{http::USER_AGENT, pacing::CallLimiter};
@@ -286,21 +284,20 @@ pub mod documents_config;
 pub mod stream;
 
 #[async_trait]
-impl crate::features::metadata::DocumentProvider for documents_artist::ListenBrainzDocuments {
+impl whio_metadata::DocumentProvider for documents_artist::ListenBrainzDocuments {
     fn provider_id(&self) -> &str {
         "listenbrainz"
     }
-    async fn advertised(&self) -> Result<bool, crate::features::metadata::CapabilityError> {
+    async fn advertised(&self) -> Result<bool, whio_metadata::CapabilityError> {
         Ok(true)
     }
     async fn fetch(
         &self,
-        source: &crate::features::music_library::domain::SourceIdentity,
-        _profile: &crate::features::metadata::MetadataProfile,
+        source: &whio_library::domain::SourceIdentity,
+        _profile: &whio_metadata::MetadataProfile,
         _language: &str,
-        fields: &[crate::features::metadata::domain::FieldId],
-    ) -> Result<crate::features::metadata::DocumentOutcome, crate::features::metadata::DocumentError>
-    {
+        fields: &[whio_metadata::domain::FieldId],
+    ) -> Result<whio_metadata::DocumentOutcome, whio_metadata::DocumentError> {
         self.fetch_document(source, fields).await
     }
 }

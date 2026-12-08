@@ -1,17 +1,13 @@
 use std::sync::Arc;
 
-use crate::{
-    facades::{PlaylistNaming, SourceTags},
-    features::{
-        auth::{app_logins::FacadeCredentialService, users::service::UserDirectory},
-        music_library::{
-            catalogue::{CompletionService, LibraryService},
-            library::LibraryRegistry,
-        },
-        playlists::{PlaylistService, managed::editorial::EditorialCatalogue},
-        queue::RestoreQueueService,
-    },
+use crate::facades::{PlaylistNaming, SourceTags};
+use whio_auth::{app_logins::FacadeCredentialService, users::service::UserDirectory};
+use whio_library::{
+    catalogue::{CompletionService, LibraryService},
+    library::LibraryRegistry,
 };
+use whio_playlists::{PlaylistService, managed::editorial::EditorialCatalogue};
+use whio_queue::RestoreQueueService;
 
 #[derive(Clone)]
 pub(crate) struct NavidromeState {

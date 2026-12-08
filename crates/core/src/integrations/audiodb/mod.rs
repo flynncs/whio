@@ -13,15 +13,13 @@ use reqwest::Url;
 #[cfg(test)]
 use whio_platform::pacing::CallLimiter;
 
-use crate::features::{
-    metadata::{
-        capabilities::CapabilityError,
-        domain::FieldId,
-        providers::DocumentProvider,
-        refresh::{DocumentError, DocumentOutcome},
-        service::MetadataProfile,
-    },
-    music_library::domain::SourceIdentity,
+use whio_library::domain::SourceIdentity;
+use whio_metadata::{
+    capabilities::CapabilityError,
+    domain::FieldId,
+    providers::DocumentProvider,
+    refresh::{DocumentError, DocumentOutcome},
+    service::MetadataProfile,
 };
 
 pub struct AudioDbDocuments {
@@ -219,9 +217,8 @@ mod tests {
 
     fn source() -> SourceIdentity {
         SourceIdentity::new(
-            crate::features::music_library::domain::ProviderId::new("theaudiodb".to_owned())
-                .unwrap(),
-            crate::features::music_library::domain::SourceScope::Global,
+            whio_library::domain::ProviderId::new("theaudiodb".to_owned()).unwrap(),
+            whio_library::domain::SourceScope::Global,
             "cc197bad-dc9c-440d-a5b5-d52ba2e14234".to_owned(),
         )
         .unwrap()

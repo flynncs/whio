@@ -1,0 +1,45 @@
+[package]
+name = "whio-library"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "the music library: tracks, albums, artists, scanning, artwork and catalogue search"
+# feature: music_library
+
+[features]
+# fakes, store handles and seeding helpers for other crates' tests
+test-support = []
+postgres-integration = ["test-support", "whio-auth/postgres-integration"]
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+hex.workspace = true
+image.workspace = true
+jwalk.workspace = true
+lofty.workspace = true
+md-5.workspace = true
+notify.workspace = true
+notify-debouncer-full.workspace = true
+parking_lot.workspace = true
+rayon.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+unicode-normalization.workspace = true
+uuid.workspace = true
+whio-auth.workspace = true
+whio-platform.workspace = true
+
+[dev-dependencies]
+whio-auth = { workspace = true, features = ["test-support"] }
+whio-db.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+whio-platform = { workspace = true, features = ["test-support"] }

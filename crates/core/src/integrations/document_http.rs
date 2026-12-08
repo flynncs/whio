@@ -3,7 +3,7 @@ use std::time::Duration;
 use reqwest::{Response, StatusCode};
 use serde_json::Value;
 
-use crate::features::metadata::{
+use whio_metadata::{
     domain::FieldId,
     refresh::{DocumentError, DocumentFieldError},
 };

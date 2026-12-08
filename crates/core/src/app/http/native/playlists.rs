@@ -9,34 +9,30 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::features::playlists::{
+use crate::app::http::native::{
+    auth::AuthenticatedPrincipal,
+    errors::ApiError,
+    library::{TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected},
+};
+use whio_library::{
+    catalogue::{CatalogueError, LibraryService, ValidationError},
+    domain::{PlaylistId, TrackId},
+};
+use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
+use whio_playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
     PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch,
 };
-use crate::{
-    app::http::native::{
-        auth::AuthenticatedPrincipal,
-        errors::ApiError,
-        library::{TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected},
-    },
-    features::{
-        music_library::{
-            catalogue::{CatalogueError, LibraryService, ValidationError},
-            domain::{PlaylistId, TrackId},
-        },
-        playlists::{
-            PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
-            managed::{
-                ManagedPlaylistKind,
-                control::{
-                    DiscoverFilter, DiscoverablePlaylist, GeneratePromptInput, ManagedControlError,
-                    ManagedPlaylistControlService,
-                },
-            },
+use whio_playlists::{
+    PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
+    managed::{
+        ManagedPlaylistKind,
+        control::{
+            DiscoverFilter, DiscoverablePlaylist, GeneratePromptInput, ManagedControlError,
+            ManagedPlaylistControlService,
         },
     },
 };
-use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct PlaylistsState {
@@ -802,7 +798,7 @@ pub(crate) async fn unsubscribe(
 async fn set_subscription(
     state: PlaylistsState,
     context: RequestContext,
-    principal: crate::features::auth::users::domain::Principal,
+    principal: whio_auth::users::domain::Principal,
     raw_id: String,
     subscribed: bool,
 ) -> Result<Json<SubscriptionResponse>, PlaylistApiError> {

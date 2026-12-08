@@ -5,6 +5,9 @@ each folder under crates/core/src/features is a feature. non-test code in a
 feature may only name the features and integrations listed for it in
 ALLOWED, and never `app`, `facades` or `jobs`. tests are left alone.
 
+features already pulled out into their own crate (a `# feature: x` line in
+their Cargo.toml) are checked by their whio-* dependencies instead.
+
 when this fails: either the import is a mistake (move the code, or add a
 trait the other side implements), or the layering really changed and
 ALLOWED needs a line. new edges that make a cycle are always a mistake.
@@ -35,14 +38,19 @@ ALLOWED: dict[str, set[str]] = {
 NEVER = {"app", "facades", "jobs"}
 
 # single files allowed one extra edge, until they move out of the feature.
-# cli commands go to apps/cli in phase 3.
-EXCEPTIONS: set[tuple[str, str]] = {
-    ("playlists/managed/cli.rs", "app"),  # builds the whole library to sync
-}
+EXCEPTIONS: set[tuple[str, str]] = set()
 
 USE = re.compile(r"(?ms)^\s*(?:pub(?:\([a-z]+\))?\s+)?use\s+([^;]*?);")
 TOKEN = re.compile(r"::|[{},*]|\bas\b|[A-Za-z_][A-Za-z0-9_]*")
 INLINE = re.compile(r"\bcrate::((?:features|integrations)::\w+|app|facades|jobs)\b")
+CRATE_INLINE = re.compile(r"\bwhio_(\w+)::")
+CRATES = ROOT / "crates"
+# whio_x crate name -> the feature it holds
+CRATE_FEATURE = {
+    "whio_" + m.parent.name.replace("-", "_"): f.group(1)
+    for m in CRATES.glob("*/Cargo.toml")
+    if (f := re.search(r"(?m)^# feature: (\w+)$", m.read_text()))
+}
 
 
 def flatten(body: str) -> list[list[str]]:
@@ -77,6 +85,8 @@ def flatten(body: str) -> list[list[str]]:
 
 
 def target(path: list[str]) -> str | None:
+    if path and path[0] in CRATE_FEATURE:
+        return CRATE_FEATURE[path[0]]
     if len(path) < 2 or path[0] != "crate":
         return None
     if path[1] in NEVER:
@@ -122,7 +132,7 @@ def strip_test_modules(source: str) -> str:
 
 def main() -> int:
     problems = []
-    for feature_dir in sorted(p for p in FEATURES.iterdir() if p.is_dir()):
+    for feature_dir in sorted(p for p in FEATURES.glob("*") if p.is_dir()):
         feature = feature_dir.name
         allowed = ALLOWED.get(feature)
         if allowed is None:
@@ -139,6 +149,8 @@ def main() -> int:
                     names.add(target(path))
             for m in INLINE.finditer(source):
                 names.add(target(["crate", *m.group(1).split("::")]))
+            for m in CRATE_INLINE.finditer(source):
+                names.add(target(["whio_" + m.group(1)]))
             for name in sorted(n for n in names if n):
                 if name == feature:
                     continue
@@ -147,6 +159,18 @@ def main() -> int:
                 if name in NEVER or name not in allowed:
                     rel = file.relative_to(ROOT)
                     problems.append(f"{rel}: {feature} must not use {name}")
+    for manifest in sorted(CRATES.glob("*/Cargo.toml")):
+        text = manifest.read_text()
+        m = re.search(r"(?m)^# feature: (\w+)$", text)
+        if not m:
+            continue
+        feature = m.group(1)
+        deps = text.split("[dev-dependencies]")[0]
+        for dep in re.findall(r"(?m)^(whio-[a-z_-]+)", deps):
+            name = CRATE_FEATURE.get(dep.replace("-", "_"))
+            if name and name not in ALLOWED.get(feature, set()):
+                rel = manifest.relative_to(ROOT)
+                problems.append(f"{rel}: {feature} must not use {name}")
     for p in problems:
         print(p)
     if problems:

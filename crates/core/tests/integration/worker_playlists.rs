@@ -19,23 +19,19 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
-use whio_core::{
-    app::database::Database,
-    features::{
-        music_library::{
-            PostgresTrackRepository,
-            domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-            test_support::CatalogueWrite,
-        },
-        playlists::{
-            jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh},
-            managed::{ManagedPlaylistService, PostgresManagedPlaylistStore, RefreshRunStatus},
-            templates::daylist_provision,
-        },
-    },
+use whio_core::app::database::Database;
+use whio_library::{
+    PostgresTrackRepository,
+    domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+    test_support::CatalogueWrite,
 };
+use whio_listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_platform::clock::Clock;
+use whio_playlists::{
+    jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh},
+    managed::{ManagedPlaylistService, PostgresManagedPlaylistStore, RefreshRunStatus},
+    templates::daylist_provision,
+};
 
 use crate::support::worker::Worker;
 
@@ -106,7 +102,7 @@ async fn serve_fake_llm() -> (String, Arc<AtomicUsize>) {
     (base, calls)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn worker_refreshes_daylist_in_place_and_records_llm_telemetry(pool: PgPool) {
     Database::connect(&crate::support::worker::database_url(&pool))
         .await
@@ -145,7 +141,7 @@ async fn worker_refreshes_daylist_in_place_and_records_llm_telemetry(pool: PgPoo
             )
             .await
             .unwrap();
-        whio_core::features::listens::PostgresListenStore::new(repo.pool().clone())
+        whio_listens::PostgresListenStore::new(repo.pool().clone())
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,

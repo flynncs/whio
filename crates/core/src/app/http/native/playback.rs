@@ -7,17 +7,13 @@ use axum::{
     response::Response,
 };
 
-use crate::{
-    app::http::native::{auth::AuthenticatedPrincipal, playback_errors::ApiError},
-    features::{
-        music_library::domain::TrackId,
-        playback::{PlaybackError, StreamRequest},
-    },
-};
+use crate::app::http::native::{auth::AuthenticatedPrincipal, playback_errors::ApiError};
+use whio_library::domain::TrackId;
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_playback::{PlaybackError, StreamRequest};
 
 #[derive(Clone)]
-pub(crate) struct NativeState(pub(crate) Arc<crate::features::playback::StreamingService>);
+pub(crate) struct NativeState(pub(crate) Arc<whio_playback::StreamingService>);
 
 pub(crate) enum StreamFailure {
     InvalidId(uuid::Error),
@@ -32,7 +28,7 @@ pub(crate) async fn stream_response(
     headers: &HeaderMap,
     principal: &AuthenticatedPrincipal,
 ) -> Result<Response, StreamFailure> {
-    use crate::features::playback::delivery::into_response;
+    use whio_playback::delivery::into_response;
 
     let track_id = raw_id
         .parse::<TrackId>()

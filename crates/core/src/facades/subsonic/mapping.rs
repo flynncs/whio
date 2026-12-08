@@ -1,20 +1,20 @@
 use whio_subsonic_api::models;
 
-use crate::features::metadata::ArtistInformation;
-use crate::features::playlists::Playlist;
-use crate::{
-    facades::PlaylistNaming,
-    features::metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence},
-    features::music_library::artwork::CoverArtTarget,
-    features::music_library::catalogue::{AlbumDetail, ArtistDetail},
-    features::music_library::domain::{
+use crate::facades::PlaylistNaming;
+use whio_library::{
+    artwork::CoverArtTarget,
+    catalogue::{AlbumDetail, ArtistDetail},
+    domain::{
         AlbumEntry, AlbumSummary, AlbumTrack, Artist, ArtistSummary, GenreSummary, LibraryState,
         TrackView,
     },
-    features::music_library::library::Library,
-    features::playback::{ActivitySession, PlaybackState},
-    features::playlists::{PlaylistDetail, PlaylistEntry},
+    library::Library,
 };
+use whio_metadata::ArtistInformation;
+use whio_metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence};
+use whio_playback::{ActivitySession, PlaybackState};
+use whio_playlists::Playlist;
+use whio_playlists::{PlaylistDetail, PlaylistEntry};
 
 use super::payload::PayloadContext;
 use super::service::PlayQueueView;
@@ -773,18 +773,18 @@ fn no_queue_changed() -> chrono::DateTime<chrono::FixedOffset> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::metadata::RefreshStatus;
-    use crate::features::metadata::domain::{
-        EntityKey, FactSource, FieldValue, Freshness, MatchBasis, MetadataEntityKind,
-        MetadataRecord,
-    };
-    use crate::features::metadata::licences::{LicenceTerms, licence_terms};
-    use crate::features::music_library::domain::{
+    use whio_library::domain::{
         Album, AlbumId, Artist, ArtistId, ProviderId, SourceIdentity, SourceRepresentationFacts,
         SourceScope, Track, TrackId, TrackMetadata,
     };
-    use crate::features::playlists::PlaylistEntryId;
-    use crate::features::queue::MAX_RESTORE_QUEUE_ENTRIES;
+    use whio_metadata::RefreshStatus;
+    use whio_metadata::domain::{
+        EntityKey, FactSource, FieldValue, Freshness, MatchBasis, MetadataEntityKind,
+        MetadataRecord,
+    };
+    use whio_metadata::licences::{LicenceTerms, licence_terms};
+    use whio_playlists::PlaylistEntryId;
+    use whio_queue::MAX_RESTORE_QUEUE_ENTRIES;
 
     fn track(artists: &[&str]) -> Track {
         Track::new(
@@ -1084,7 +1084,7 @@ mod tests {
     fn information(artist: Artist, fields: Vec<FieldEntry>) -> ArtistInformation {
         ArtistInformation {
             cover_art: CoverArtTarget::artist(artist.id()).encode(),
-            artist: crate::features::music_library::catalogue::ArtistDetail {
+            artist: whio_library::catalogue::ArtistDetail {
                 artist: ArtistSummary::new(artist, 2),
                 albums: Vec::new(),
             },
@@ -1099,8 +1099,8 @@ mod tests {
             },
             portraits: Vec::new(),
             refresh: RefreshStatus {
-                state: crate::features::metadata::RefreshState {
-                    phase: crate::features::metadata::RefreshPhase::Idle,
+                state: whio_metadata::RefreshState {
+                    phase: whio_metadata::RefreshPhase::Idle,
                     identity_revision: "revision".to_owned(),
                     job_id: None,
                 },

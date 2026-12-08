@@ -18,23 +18,18 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_core::features::playlists::PlaylistStore;
-use whio_core::{
-    app::AppState,
-    facades::PlaylistNaming,
-    features::{
-        auth::users::secrets::CredentialKey,
-        music_library::{
-            catalogue::{LibraryService, SearchService},
-            domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-        },
-        playlists::{
-            PlaylistService,
-            managed::{
-                ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService,
-                ManagedPlaylistStore, PostgresManagedPlaylistStore,
-            },
-        },
+use whio_auth::users::secrets::CredentialKey;
+use whio_core::{app::AppState, facades::PlaylistNaming};
+use whio_library::{
+    catalogue::{LibraryService, SearchService},
+    domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+};
+use whio_playlists::PlaylistStore;
+use whio_playlists::{
+    PlaylistService,
+    managed::{
+        ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService,
+        ManagedPlaylistStore, PostgresManagedPlaylistStore,
     },
 };
 
@@ -54,20 +49,16 @@ struct Fixture {
 
 async fn fixture(pool: PgPool, naming: PlaylistNaming) -> Fixture {
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([13u8; 32])).unwrap();
-    let provisioning = whio_core::features::auth::users::provision(pool.clone());
+    let provisioning = whio_auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (_, secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
-        &pool,
-        &key,
-        "flynn",
-        "integration",
-    )
-    .await
-    .unwrap();
-    let credential = whio_core::features::auth::app_logins::test_support::database_access(
+    let (_, secret) =
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
+            .await
+            .unwrap();
+    let credential = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
     let ports = StorePorts::new(pool.clone());
     let library = Arc::new(LibraryService::new(
@@ -82,7 +73,7 @@ async fn fixture(pool: PgPool, naming: PlaylistNaming) -> Fixture {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -239,7 +230,7 @@ fn valid_until(value: &Value) -> chrono::DateTime<chrono::Utc> {
         .to_utc()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn opensubsonic_reports_readonly_and_valid_until_only_for_curated_playlists(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     create(&fixture, "Mine", None).await;
@@ -274,7 +265,7 @@ async fn opensubsonic_reports_readonly_and_valid_until_only_for_curated_playlist
     assert_eq!(valid_until(&detail["validUntil"]), next_refresh_at);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn grouped_naming_prefixes_the_folder_on_both_facades(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Grouped).await;
     create(&fixture, "Mine", None).await;
@@ -298,7 +289,7 @@ async fn grouped_naming_prefixes_the_folder_on_both_facades(pool: PgPool) {
     assert_eq!(body["name"], json!("Moods/Gym Music"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_search_matches_name_comment_and_tags(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     let gym = create(&fixture, "Gym Music", None).await;
@@ -337,7 +328,7 @@ async fn navidrome_playlist_search_matches_name_comment_and_tags(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn every_mutating_route_refuses_a_readonly_curated_playlist(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     let gym = create(&fixture, "Gym Music", None).await;
@@ -394,7 +385,7 @@ async fn every_mutating_route_refuses_a_readonly_curated_playlist(pool: PgPool) 
     assert_eq!(detail["songCount"], json!(1), "nothing changed");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_radio_requires_auth_and_returns_empty_list(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
 
@@ -418,7 +409,7 @@ async fn navidrome_radio_requires_auth_and_returns_empty_list(pool: PgPool) {
     assert_eq!(body_of(authed).await, json!([]));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn disabled_managed_playlist_is_hidden_from_clients_and_search(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     let visible = create(&fixture, "Daily Mix 1", None).await;
@@ -447,7 +438,7 @@ async fn disabled_managed_playlist_is_hidden_from_clients_and_search(pool: PgPoo
     assert_eq!(names(&json!(sub_list)), vec!["Daily Mix 1"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_song_search_boosts_tracks_from_matching_managed_playlist(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     let gym = create(&fixture, "Gym Music", None).await;
@@ -483,7 +474,7 @@ async fn navidrome_song_search_boosts_tracks_from_matching_managed_playlist(pool
     assert_eq!(titles, vec!["Push It", "Best Gym Music Mix"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn daily_mix_reprovision_syncs_metadata_and_hides_excess_mixes(pool: PgPool) {
     let fixture = fixture(pool.clone(), PlaylistNaming::Flat).await;
     let store: Arc<dyn ManagedPlaylistStore> = Arc::new(PostgresManagedPlaylistStore::new(pool));

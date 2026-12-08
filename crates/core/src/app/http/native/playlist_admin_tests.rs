@@ -15,21 +15,17 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crate::features::auth::users::secrets::CredentialKey;
-use crate::features::playlists::PlaylistStore;
-use crate::{
-    app::http::native::playlist_admin::{self, AdminState},
-    features::{
-        music_library::{
-            catalogue::LibraryService,
-            domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-            storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore},
-            test_support::PostgresTrackRepository,
-        },
-        playlists::{PlaylistEdit, PlaylistService},
-    },
+use crate::app::http::native::playlist_admin::{self, AdminState};
+use whio_auth::users::secrets::CredentialKey;
+use whio_library::{
+    catalogue::LibraryService,
+    domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+    storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore},
+    test_support::PostgresTrackRepository,
 };
 use whio_platform::request::{RequestContext, RequestId};
+use whio_playlists::PlaylistStore;
+use whio_playlists::{PlaylistEdit, PlaylistService};
 
 fn local_source(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(
@@ -104,7 +100,7 @@ struct Fixture {
 
 async fn fixture(pool: PgPool) -> Fixture {
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
-    let provision = crate::features::auth::users::provision(pool.clone());
+    let provision = whio_auth::users::provision(pool.clone());
     let owner = provision.create_user("admin-owner", "Owner").await.unwrap();
     let target = provision
         .create_user("admin-target", "Target")
@@ -112,7 +108,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         .unwrap();
     let admin = provision.create_user("admin-admin", "Admin").await.unwrap();
     provision.assign_admin("admin-admin").await.unwrap();
-    let (_, owner_secret) = crate::features::auth::app_logins::test_support::mint_app_password(
+    let (_, owner_secret) = whio_auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "admin-owner",
@@ -120,7 +116,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     )
     .await
     .unwrap();
-    let (_, target_secret) = crate::features::auth::app_logins::test_support::mint_app_password(
+    let (_, target_secret) = whio_auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "admin-target",
@@ -128,7 +124,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     )
     .await
     .unwrap();
-    let (_, admin_secret) = crate::features::auth::app_logins::test_support::mint_app_password(
+    let (_, admin_secret) = whio_auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "admin-admin",
@@ -144,14 +140,13 @@ async fn fixture(pool: PgPool) -> Fixture {
         Arc::clone(&store) as Arc<dyn StateStore>,
     ));
     let service = Arc::new(PlaylistService::new(
-        Arc::new(crate::features::playlists::playlists_over(&store))
-            as Arc<dyn crate::features::playlists::PlaylistStore>,
+        Arc::new(whio_playlists::playlists_over(&store)) as Arc<dyn whio_playlists::PlaylistStore>,
         library,
     ));
-    let credential = crate::features::auth::app_logins::test_support::database_access(
+    let credential = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        crate::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
     let app = app(AdminState {
         playlists: Arc::clone(&service),
@@ -225,7 +220,7 @@ impl Fixture {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_admin_transfer_through_the_admin_surface_moves_the_playlist(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, first) = fixture.shared_playlist().await;
@@ -292,11 +287,11 @@ async fn an_admin_transfer_through_the_admin_surface_moves_the_playlist(pool: Pg
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_non_admin_transfer_through_the_admin_surface_is_forbidden(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
-    let before = crate::features::playlists::playlists_over(&fixture.store)
+    let before = whio_playlists::playlists_over(&fixture.store)
         .find_playlist(&playlist_id)
         .await
         .unwrap()
@@ -313,7 +308,7 @@ async fn a_non_admin_transfer_through_the_admin_surface_is_forbidden(pool: PgPoo
     let body = body_of(response).await;
     assert_eq!(body["code"], "not_found");
     assert_eq!(
-        crate::features::playlists::playlists_over(&fixture.store)
+        whio_playlists::playlists_over(&fixture.store)
             .find_playlist(&playlist_id)
             .await
             .unwrap()
@@ -328,7 +323,7 @@ async fn a_non_admin_transfer_through_the_admin_surface_is_forbidden(pool: PgPoo
     let body = body_of(response).await;
     assert_eq!(body["code"], "forbidden");
     assert_eq!(
-        crate::features::playlists::playlists_over(&fixture.store)
+        whio_playlists::playlists_over(&fixture.store)
             .find_playlist(&playlist_id)
             .await
             .unwrap()
@@ -337,11 +332,11 @@ async fn a_non_admin_transfer_through_the_admin_surface_is_forbidden(pool: PgPoo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unknown_username_is_a_client_error_creating_nothing(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
-    let before = crate::features::playlists::playlists_over(&fixture.store)
+    let before = whio_playlists::playlists_over(&fixture.store)
         .find_playlist(&playlist_id)
         .await
         .unwrap()
@@ -373,7 +368,7 @@ async fn an_unknown_username_is_a_client_error_creating_nothing(pool: PgPool) {
     assert_eq!(users_after, users_before);
     assert_eq!(playlists_after, playlists_before);
     assert_eq!(
-        crate::features::playlists::playlists_over(&fixture.store)
+        whio_playlists::playlists_over(&fixture.store)
             .find_playlist(&playlist_id)
             .await
             .unwrap()
@@ -382,11 +377,11 @@ async fn an_unknown_username_is_a_client_error_creating_nothing(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_transfer_to_the_current_owner_is_reported_unchanged(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
-    let before = crate::features::playlists::playlists_over(&fixture.store)
+    let before = whio_playlists::playlists_over(&fixture.store)
         .find_playlist(&playlist_id)
         .await
         .unwrap()
@@ -401,7 +396,7 @@ async fn a_transfer_to_the_current_owner_is_reported_unchanged(pool: PgPool) {
     assert_eq!(body["revision"], before.revision());
     assert_eq!(body["updated_at"], before.updated_at().to_rfc3339());
     assert_eq!(
-        crate::features::playlists::playlists_over(&fixture.store)
+        whio_playlists::playlists_over(&fixture.store)
             .find_playlist(&playlist_id)
             .await
             .unwrap()
@@ -410,12 +405,12 @@ async fn a_transfer_to_the_current_owner_is_reported_unchanged(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_admin_edits_another_users_playlist_through_the_admin_surface(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
     let second = track(&fixture.store, "Second").await;
-    let before = crate::features::playlists::playlists_over(&fixture.store)
+    let before = whio_playlists::playlists_over(&fixture.store)
         .find_playlist(&playlist_id)
         .await
         .unwrap()
@@ -446,7 +441,7 @@ async fn an_admin_edits_another_users_playlist_through_the_admin_surface(pool: P
     let body = body_of(response).await;
     assert_eq!(body["code"], "forbidden");
     assert_eq!(
-        crate::features::playlists::playlists_over(&fixture.store)
+        whio_playlists::playlists_over(&fixture.store)
             .find_playlist(&playlist_id)
             .await
             .unwrap()
@@ -465,7 +460,7 @@ async fn an_admin_edits_another_users_playlist_through_the_admin_surface(pool: P
     assert_eq!(response.status(), StatusCode::CONFLICT);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_admin_edit_of_an_unknown_playlist_is_not_found(pool: PgPool) {
     let fixture = fixture(pool).await;
     let missing = PlaylistId::from_uuid(Uuid::now_v7());
@@ -480,7 +475,7 @@ async fn an_admin_edit_of_an_unknown_playlist_is_not_found(pool: PgPool) {
         .await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert_eq!(
-        crate::features::playlists::playlists_over(&fixture.store)
+        whio_playlists::playlists_over(&fixture.store)
             .find_playlist(&missing)
             .await
             .unwrap(),
@@ -488,7 +483,7 @@ async fn an_admin_edit_of_an_unknown_playlist_is_not_found(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_admin_surface_requires_authentication(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
@@ -504,11 +499,11 @@ async fn the_admin_surface_requires_authentication(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_malformed_transfer_body_is_rejected(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
-    let before = crate::features::playlists::playlists_over(&fixture.store)
+    let before = whio_playlists::playlists_over(&fixture.store)
         .find_playlist(&playlist_id)
         .await
         .unwrap()
@@ -532,7 +527,7 @@ async fn a_malformed_transfer_body_is_rejected(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
     assert_eq!(
-        crate::features::playlists::playlists_over(&fixture.store)
+        whio_playlists::playlists_over(&fixture.store)
             .find_playlist(&playlist_id)
             .await
             .unwrap()

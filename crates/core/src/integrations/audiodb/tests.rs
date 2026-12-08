@@ -1,8 +1,4 @@
 use super::*;
-use crate::features::metadata::{
-    domain::{FieldValue, MatchBasis},
-    refresh::{DocumentCandidate, DocumentFieldError},
-};
 use axum::{
     Router,
     body::Body,
@@ -19,6 +15,10 @@ use std::{
 };
 use tokio::net::TcpListener;
 use url::Url;
+use whio_metadata::{
+    domain::{FieldValue, MatchBasis},
+    refresh::{DocumentCandidate, DocumentFieldError},
+};
 
 use whio_platform::pacing::CallLimiter;
 
@@ -99,8 +99,8 @@ fn client(base: &Url, key: &str) -> client::AudioDbClient {
 
 fn source() -> SourceIdentity {
     SourceIdentity::new(
-        crate::features::music_library::domain::ProviderId::new("theaudiodb".to_owned()).unwrap(),
-        crate::features::music_library::domain::SourceScope::Global,
+        whio_library::domain::ProviderId::new("theaudiodb".to_owned()).unwrap(),
+        whio_library::domain::SourceScope::Global,
         MBID.to_owned(),
     )
     .unwrap()

@@ -18,12 +18,10 @@ mod native_artist_info {
     use tower::ServiceExt;
     use uuid::Uuid;
     use whio_core::app::AppState;
-    use whio_core::features::{
-        discovery::DiscoveryService,
-        music_library::{
-            catalogue::MAX_PAGE_LIMIT,
-            domain::{ArtistCredit, ArtistId},
-        },
+    use whio_discovery::DiscoveryService;
+    use whio_library::{
+        catalogue::MAX_PAGE_LIMIT,
+        domain::{ArtistCredit, ArtistId},
     };
 
     async fn send(app: &Router, method: &str, uri: &str) -> Response {
@@ -91,7 +89,7 @@ mod native_artist_info {
         )
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_info_requires_authentication(pool: PgPool) {
         let app = app_for(pool);
         let artist_id = ArtistId::new();
@@ -107,7 +105,7 @@ mod native_artist_info {
         assert_eq!(body["request_id"], support::TEST_REQUEST_ID);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_info_is_a_typed_503_without_a_configured_metadata_feature(pool: PgPool) {
         let app = app_for(pool.clone());
         let artist_id = artist(&pool, "Daft Punk", "mbid-daft-punk").await;
@@ -131,7 +129,7 @@ mod native_artist_info {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_discovery_serves_the_shared_basis_from_the_constructed_router(
         pool: PgPool,
     ) {
@@ -179,7 +177,7 @@ mod native_artist_info {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_discovery_is_a_typed_503_without_a_configured_discovery_service(
         pool: PgPool,
     ) {
@@ -199,7 +197,7 @@ mod native_artist_info {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_info_reports_an_unknown_artist(pool: PgPool) {
         let app = app_for(pool);
         let unknown = Uuid::now_v7();
@@ -218,7 +216,7 @@ mod native_artist_info {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_info_rejects_invalid_selectors(pool: PgPool) {
         let app = app_for(pool.clone());
         let artist_id = artist(&pool, "Daft Punk", "mbid-daft-punk").await;
@@ -259,24 +257,20 @@ mod native_artist_info {
         use async_trait::async_trait;
         use chrono::Utc;
         use whio_core::app::AppState;
-        use whio_core::features::discovery::DiscoveryService;
-        use whio_core::features::metadata::capabilities::{
+        use whio_discovery::DiscoveryService;
+        use whio_library::EnrichmentGuard;
+        use whio_library::catalogue::LibraryService;
+        use whio_library::domain::{ArtistId, ProviderId, SourceIdentity, SourceScope};
+        use whio_metadata::capabilities::{
             CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
         };
-        use whio_core::features::metadata::domain::FieldId;
-        use whio_core::features::metadata::freshness::NoJitter;
-        use whio_core::features::metadata::jobs::METADATA_REFRESH_KIND;
-        use whio_core::features::metadata::refresh::{
-            DocumentError, DocumentOutcome, MetadataDocuments,
-        };
-        use whio_core::features::metadata::selection::FieldOrder;
-        use whio_core::features::metadata::service::{MetadataProfile, MetadataService};
-        use whio_core::features::metadata::{MetadataStore, PostgresMetadataStore};
-        use whio_core::features::music_library::EnrichmentGuard;
-        use whio_core::features::music_library::catalogue::LibraryService;
-        use whio_core::features::music_library::domain::{
-            ArtistId, ProviderId, SourceIdentity, SourceScope,
-        };
+        use whio_metadata::domain::FieldId;
+        use whio_metadata::freshness::NoJitter;
+        use whio_metadata::jobs::METADATA_REFRESH_KIND;
+        use whio_metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
+        use whio_metadata::selection::FieldOrder;
+        use whio_metadata::service::{MetadataProfile, MetadataService};
+        use whio_metadata::{MetadataStore, PostgresMetadataStore};
 
         const WIKIPEDIA: &str = "wikipedia";
         const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;
@@ -377,7 +371,7 @@ mod native_artist_info {
             (whio_core::app::router(state), artist_id)
         }
 
-        #[sqlx::test]
+        #[sqlx::test(migrator = "whio_db::MIGRATOR")]
         async fn refresh_enrolment_is_one_coalesced_job_and_a_status_read_never_enrols(
             pool: PgPool,
         ) {

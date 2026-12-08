@@ -10,7 +10,7 @@ use crate::support;
 
 use support::app;
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn health_routes_return_their_status(pool: PgPool) {
     for (uri, expected_body) in [
         ("/health/live", r#"{"status":"ok"}"#),
@@ -39,7 +39,7 @@ async fn health_routes_return_their_status(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn missing_request_id_is_created(pool: PgPool) {
     let response = app(pool.clone(), vec![])
         .oneshot(
@@ -61,7 +61,7 @@ async fn missing_request_id_is_created(pool: PgPool) {
     assert!(Uuid::parse_str(request_id).is_ok());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn invalid_request_id_is_replaced(pool: PgPool) {
     let response = app(pool.clone(), vec![])
         .oneshot(
@@ -84,7 +84,7 @@ async fn invalid_request_id_is_replaced(pool: PgPool) {
     assert!(Uuid::parse_str(request_id).is_ok());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn not_found_returns_a_safe_error(pool: PgPool) {
     let response = app(pool.clone(), vec![])
         .oneshot(

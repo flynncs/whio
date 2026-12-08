@@ -1,6 +1,6 @@
 use crate::support;
 use sqlx::PgPool;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
+use whio_library::test_support::PostgresTrackRepository;
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -11,14 +11,11 @@ use axum::{
 };
 use support::{NATIVE_AUTH_QUERY, StorePorts, credential_service, router};
 use tower::ServiceExt;
-use whio_core::{
-    features::music_library::domain::{
-        ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata,
-    },
-    features::music_library::test_support::{CatalogueWrite, SourceFileFacts},
-    features::playback::PlaybackProvider,
-    features::playback::providers::LocalPlaybackProvider,
+use whio_library::{
+    domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+    test_support::{CatalogueWrite, SourceFileFacts},
 };
+use whio_playback::{PlaybackProvider, providers::LocalPlaybackProvider};
 
 const AUDIO_BYTES: &[u8] = b"local playback fixture bytes";
 
@@ -101,7 +98,7 @@ fn stream_request(track_id: &TrackId, range: Option<&str>) -> Request<Body> {
     request.body(Body::empty()).unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_local_track_streams_its_exact_bytes(pool: PgPool) {
     let (app, track_id, root) = app(pool.clone()).await;
 
@@ -122,7 +119,7 @@ async fn a_local_track_streams_its_exact_bytes(pool: PgPool) {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_local_track_serves_a_client_range(pool: PgPool) {
     let (app, track_id, root) = app(pool.clone()).await;
 
@@ -144,7 +141,7 @@ async fn a_local_track_serves_a_client_range(pool: PgPool) {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_local_track_rejects_an_unsatisfiable_range(pool: PgPool) {
     let (app, track_id, root) = app(pool.clone()).await;
 
@@ -162,7 +159,7 @@ async fn a_local_track_rejects_an_unsatisfiable_range(pool: PgPool) {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_vanished_local_file_does_not_stream(pool: PgPool) {
     let (app, track_id, root) = app(pool.clone()).await;
     std::fs::remove_dir_all(&root).unwrap();

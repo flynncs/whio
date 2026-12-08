@@ -1,6 +1,6 @@
 use crate::support;
 use sqlx::PgPool;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
+use whio_library::test_support::PostgresTrackRepository;
 
 use std::sync::Arc;
 
@@ -10,17 +10,16 @@ use axum::{
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
-use whio_core::{
-    app::AppState,
-    features::music_library::domain::{
+use whio_core::{app::AppState, integrations::ytm::playback::YtmPlayback};
+use whio_library::{
+    domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
         SourceScope, TrackMetadata,
     },
-    features::music_library::library::ScanService,
-    features::music_library::test_support::CatalogueWrite,
-    features::playback::PlaybackProvider,
-    integrations::ytm::playback::YtmPlayback,
+    library::ScanService,
+    test_support::CatalogueWrite,
 };
+use whio_playback::PlaybackProvider;
 
 use support::{StorePorts, credentials::database_credential_service};
 
@@ -119,17 +118,15 @@ async fn seeded_app(pool: PgPool) -> Seeded {
     let scanner = ScanService::new(ports.catalogue(), ports.sources(), vec![root]);
     scanner.start();
     let (search, library) = ports.bare_catalogue();
-    let library_state = Arc::new(
-        whio_core::features::music_library::library_state::LibraryStateService::new(
-            ports.state(),
-            ports.library(),
-        ),
-    );
-    let listens = Arc::new(whio_core::features::listens::ListenService::new(
+    let library_state = Arc::new(whio_library::library_state::LibraryStateService::new(
+        ports.state(),
+        ports.library(),
+    ));
+    let listens = Arc::new(whio_listens::ListenService::new(
         ports.listens(),
         ports.library(),
     ));
-    let play_activity = Arc::new(whio_core::features::playback::PlaybackActivityService::new(
+    let play_activity = Arc::new(whio_playback::PlaybackActivityService::new(
         listens,
         Arc::clone(&library),
     ));
@@ -206,7 +203,7 @@ async fn get_authed(app: axum::Router, uri: &str, token: &str) -> (StatusCode, V
     (status, serde_json::from_slice(&body).unwrap())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_star_rating_play_and_genre_routes(pool: PgPool) {
     let Seeded {
         app,
@@ -350,7 +347,7 @@ async fn subsonic_star_rating_play_and_genre_routes(pool: PgPool) {
     assert!(body["subsonic-response"]["starred2"]["song"].is_null());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_state_list_types_filter_their_membership(pool: PgPool) {
     let Seeded {
         app,
@@ -449,10 +446,10 @@ async fn subsonic_state_list_types_filter_their_membership(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_scan_status_reports_but_facades_cannot_start_a_scan(pool: PgPool) {
     let seeded = seeded_app(pool.clone()).await;
-    whio_core::features::auth::users::provision(pool.clone())
+    whio_auth::users::provision(pool.clone())
         .assign_admin("flynn")
         .await
         .unwrap();
@@ -474,7 +471,7 @@ async fn subsonic_scan_status_reports_but_facades_cannot_start_a_scan(pool: PgPo
     assert_eq!(body["subsonic-response"]["error"]["code"], json!(50));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_native_exposes_state_and_genres(pool: PgPool) {
     let seeded = seeded_app(pool.clone()).await;
     let auth = format!("u=flynn&v=1.16.1&c=test-client&p={}", seeded.secret);

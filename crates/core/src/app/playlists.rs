@@ -6,31 +6,19 @@ use std::sync::Arc;
 use sqlx::PgPool;
 use whio_resolver_api::apis::configuration::Configuration;
 
-use crate::{
-    features::{
-        music_library::catalogue::{CatalogueMaterializer, CatalogueProvider},
-        playlists::{
-            curators::PersonalizedRefresher,
-            managed::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
-            taste::TasteProfileService,
-        },
-    },
-    integrations::ytm::{
-        catalogue::YtmCatalogue,
-        editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
-    },
+use crate::integrations::ytm::{
+    catalogue::YtmCatalogue,
+    editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
 };
+use whio_library::catalogue::{CatalogueMaterializer, CatalogueProvider};
 use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
-
-/// What the playlist jobs need: the editorial & personalized refreshers, the
-/// taste service, and the pool they enqueue on.
-pub(crate) struct PlaylistJobs {
-    pub(crate) refresher: Arc<EditorialRefresher>,
-    pub(crate) personalized: Arc<PersonalizedRefresher>,
-    pub(crate) taste: Arc<TasteProfileService>,
-    pub(crate) pool: PgPool,
-}
+pub(crate) use whio_playlists::jobs::PlaylistJobs;
+use whio_playlists::{
+    curators::PersonalizedRefresher,
+    managed::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
+    taste::TasteProfileService,
+};
 
 pub(crate) fn taste_service(
     pool: PgPool,

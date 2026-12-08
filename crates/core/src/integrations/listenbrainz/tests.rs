@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Instant};
 
-use crate::features::listens::destinations::DestinationProvider;
+use whio_listens::destinations::DestinationProvider;
 use whio_platform::{http::USER_AGENT, pacing::CallLimiter};
 
 use super::*;

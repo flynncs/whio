@@ -13,11 +13,11 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::features::auth::sessions::domain::{ActiveSession, SessionToken};
-use crate::features::auth::sessions::login::{LoginError, OidcLogin, STATE_TTL_SECS};
-use crate::features::auth::sessions::service::NativeAuthService;
-use crate::features::auth::users::domain::Principal;
-use crate::features::auth::users::service::UserDirectory;
+use whio_auth::sessions::domain::{ActiveSession, SessionToken};
+use whio_auth::sessions::login::{LoginError, OidcLogin, STATE_TTL_SECS};
+use whio_auth::sessions::service::NativeAuthService;
+use whio_auth::users::domain::Principal;
+use whio_auth::users::service::UserDirectory;
 use whio_platform::http_response::{ErrorBody, error_response};
 use whio_platform::request::{RequestContext, RequestId};
 
@@ -277,8 +277,8 @@ pub(crate) async fn me(
             username: user.username,
             display_name: user.display_name,
             role: match user.role {
-                crate::features::auth::users::domain::UserRole::Member => Role::Member,
-                crate::features::auth::users::domain::UserRole::Admin => Role::Admin,
+                whio_auth::users::domain::UserRole::Member => Role::Member,
+                whio_auth::users::domain::UserRole::Admin => Role::Admin,
             },
         })
         .into_response(),

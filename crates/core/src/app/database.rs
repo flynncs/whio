@@ -31,7 +31,7 @@ impl Database {
             .await
             .map_err(DatabaseError::Connect)?;
 
-        sqlx::migrate!()
+        whio_db::MIGRATOR
             .run(&pool)
             .await
             .map_err(DatabaseError::Migrate)?;

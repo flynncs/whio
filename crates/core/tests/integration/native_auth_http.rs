@@ -24,20 +24,15 @@ use reqwest::Url;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
-use whio_core::{
-    app::AppState,
-    features::{
-        auth::{
-            app_logins::test_support::database_access,
-            sessions::{self, OidcLogin},
-            users::{self, LoginThrottleConfig, secrets::CredentialKey},
-        },
-        playback::PlaybackProvider,
-    },
-    integrations::ytm::playback::YtmPlayback,
+use whio_auth::{
+    app_logins::test_support::database_access,
+    sessions::{self, OidcLogin},
+    users::{self, LoginThrottleConfig, secrets::CredentialKey},
 };
+use whio_core::{app::AppState, integrations::ytm::playback::YtmPlayback};
 use whio_oidc::{Config, OidcClient};
 use whio_platform::clock::Clock;
+use whio_playback::PlaybackProvider;
 
 use crate::support::{self, StorePorts};
 
@@ -304,7 +299,7 @@ async fn sign_in(f: &Fixture, subject: &str) -> Reply {
     .await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_linked_identity_signs_in_and_out(pool: PgPool) {
     let f = fixture(pool).await;
 
@@ -334,7 +329,7 @@ async fn a_linked_identity_signs_in_and_out(pool: PgPool) {
 
     let stored: (i64,) =
         sqlx::query_as("SELECT count(*) FROM web_sessions WHERE token_digest = $1")
-            .bind(&whio_core::features::auth::users::secrets::lookup_digest(&session)[..])
+            .bind(&whio_auth::users::secrets::lookup_digest(&session)[..])
             .fetch_one(&f.pool)
             .await
             .unwrap();
@@ -356,7 +351,7 @@ async fn a_linked_identity_signs_in_and_out(pool: PgPool) {
     assert_eq!(me.status, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unlinked_identity_is_told_how_to_get_linked(pool: PgPool) {
     let f = fixture(pool).await;
 
@@ -381,7 +376,7 @@ async fn an_unlinked_identity_is_told_how_to_get_linked(pool: PgPool) {
     assert_eq!(me.json()["role"], json!("member"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_callback_without_its_login_cookie_or_state_is_refused(pool: PgPool) {
     let f = fixture(pool).await;
 
@@ -414,7 +409,7 @@ async fn a_callback_without_its_login_cookie_or_state_is_refused(pool: PgPool) {
     assert_eq!(cancelled.status, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_token_for_another_sign_in_attempt_is_rejected(pool: PgPool) {
     let f = fixture(pool).await;
 
@@ -436,7 +431,7 @@ async fn a_token_for_another_sign_in_attempt_is_rejected(pool: PgPool) {
     assert!(reply.cookie("whio_session").is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn return_to_never_leaves_the_site(pool: PgPool) {
     let f = fixture(pool).await;
     let (query, login_cookie) = authorize(&f, "sub-flynn", "//evil.test/x").await;
@@ -452,7 +447,7 @@ async fn return_to_never_leaves_the_site(pool: PgPool) {
     assert_eq!(reply.location(), "/");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_provider_key_rotation_heals_at_the_next_sign_in(pool: PgPool) {
     let f = fixture(pool).await;
     assert!(
@@ -470,7 +465,7 @@ async fn a_provider_key_rotation_heals_at_the_next_sign_in(pool: PgPool) {
     assert!(reply.cookie("whio_session").is_some());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_non_ascii_return_path_falls_back_home(pool: PgPool) {
     let f = fixture(pool).await;
     let (query, login_cookie) = authorize(&f, "sub-flynn", "/%C3%A9").await;
@@ -488,7 +483,7 @@ async fn a_non_ascii_return_path_falls_back_home(pool: PgPool) {
     assert!(reply.cookie("whio_session").is_some());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn sign_ins_started_in_two_tabs_both_complete(pool: PgPool) {
     let f = fixture(pool).await;
     let (first_query, first_cookie) = authorize(&f, "sub-flynn", "/one").await;
@@ -509,7 +504,7 @@ async fn sign_ins_started_in_two_tabs_both_complete(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn cookie_authenticated_writes_must_be_same_origin(pool: PgPool) {
     let f = fixture(pool).await;
     let session = sign_in(&f, "sub-flynn")
@@ -542,7 +537,7 @@ async fn cookie_authenticated_writes_must_be_same_origin(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_new_sign_in_replaces_the_previous_session(pool: PgPool) {
     let f = fixture(pool).await;
     let first = sign_in(&f, "sub-flynn")
@@ -581,7 +576,7 @@ async fn a_new_sign_in_replaces_the_previous_session(pool: PgPool) {
     assert_eq!(new.status, StatusCode::OK);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unlinking_ends_the_identitys_sessions(pool: PgPool) {
     let f = fixture(pool).await;
     let session = sign_in(&f, "sub-flynn")
@@ -603,7 +598,7 @@ async fn unlinking_ends_the_identitys_sessions(pool: PgPool) {
     assert_eq!(me.status, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn sign_in_routes_answer_not_found_when_unconfigured(pool: PgPool) {
     let access = database_access(
         pool.clone(),

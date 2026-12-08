@@ -1,8 +1,8 @@
 use sqlx::PgPool;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use uuid::Uuid;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
-use whio_core::features::music_library::{
+use whio_library::test_support::PostgresTrackRepository;
+use whio_library::{
     catalogue::{
         CatalogueSearch, DedupMode, SearchLimit, SearchOffset, SearchQuery, SearchRequest,
         SearchService, SearchWindow,
@@ -28,7 +28,7 @@ impl Fixture {
     async fn new(pool: PgPool) -> Self {
         let root = std::env::temp_dir().join(format!("whio-dedup-{}", Uuid::now_v7()));
         std::fs::create_dir_all(&root).unwrap();
-        let user = whio_core::features::auth::users::provision(pool.clone())
+        let user = whio_auth::users::provision(pool.clone())
             .create_user(&format!("dedup-{}", Uuid::now_v7()), "Dedup Search")
             .await
             .unwrap();
@@ -96,7 +96,7 @@ impl Fixture {
         &self,
         mode: DedupMode,
         budget: Duration,
-    ) -> Vec<whio_core::features::music_library::domain::TrackHit> {
+    ) -> Vec<whio_library::domain::TrackHit> {
         let service = SearchService::new(
             Arc::clone(&self.repository) as Arc<dyn LibraryRead>,
             Arc::clone(&self.repository) as Arc<dyn CatalogueWrite>,
@@ -130,7 +130,7 @@ fn metadata(title: &str) -> TrackMetadata {
     TrackMetadata::from_names(title.into(), vec!["Artist".into()], Some(240000)).unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn cached_remote_is_replaced_and_its_identity_and_local_album_survive(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     let local = f.local("Song", "song.flac").await;
@@ -165,7 +165,7 @@ async fn cached_remote_is_replaced_and_its_identity_and_local_album_survive(pool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn suppression_within_budget_replaces_the_remote_hit(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     let local = f.local("Song", "song.flac").await;
@@ -182,7 +182,7 @@ async fn suppression_within_budget_replaces_the_remote_hit(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn suppression_beyond_budget_keeps_the_remote_hit(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     let local = f.local("Song", "song.flac").await;
@@ -193,7 +193,7 @@ async fn suppression_beyond_budget_keeps_the_remote_hit(pool: PgPool) {
     assert!(hits.iter().any(|hit| hit.track().id() == local.id()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn off_and_shadow_are_unaffected(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     f.local("Song", "song.flac").await;
@@ -205,7 +205,7 @@ async fn off_and_shadow_are_unaffected(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn deleted_or_empty_local_file_keeps_remote_result(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     f.local("Song", "song.flac").await;
@@ -226,7 +226,7 @@ async fn deleted_or_empty_local_file_keeps_remote_result(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ambiguity_and_alternate_recordings_stay_separate(pool: PgPool) {
     for title in [
         "Song (Live)",
@@ -260,14 +260,14 @@ async fn ambiguity_and_alternate_recordings_stay_separate(pool: PgPool) {
 struct OneResult;
 
 #[async_trait::async_trait]
-impl whio_core::features::music_library::catalogue::CatalogueProvider for OneResult {
+impl whio_library::catalogue::CatalogueProvider for OneResult {
     async fn search_tracks(
         &self,
         _search: &CatalogueSearch,
         _context: &RequestContext,
     ) -> Result<
-        Vec<whio_core::features::music_library::catalogue::CatalogueCandidate>,
-        whio_core::features::music_library::catalogue::ProviderError,
+        Vec<whio_library::catalogue::CatalogueCandidate>,
+        whio_library::catalogue::ProviderError,
     > {
         let source = SourceIdentity::new(
             ProviderId::new("youtube_music".into()).unwrap(),
@@ -276,18 +276,14 @@ impl whio_core::features::music_library::catalogue::CatalogueProvider for OneRes
         )
         .unwrap();
         Ok(vec![
-            whio_core::features::music_library::catalogue::CatalogueCandidate::new(
-                source,
-                metadata("Song"),
-            )
-            .with_album(Some(
-                AlbumMetadata::new("Remote Compilation".into()).unwrap(),
-            )),
+            whio_library::catalogue::CatalogueCandidate::new(source, metadata("Song")).with_album(
+                Some(AlbumMetadata::new("Remote Compilation".into()).unwrap()),
+            ),
         ])
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn fresh_provider_result_uses_local_state_without_changing_album_or_sources(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     let local = f.local("Song", "song.flac").await;
@@ -300,14 +296,14 @@ async fn fresh_provider_result_uses_local_state_without_changing_album_or_source
         .set_album_track(album.id(), local.id(), &AlbumTrack::unplaced())
         .await
         .unwrap();
-    let user = whio_core::features::auth::users::provision(pool.clone())
+    let user = whio_auth::users::provision(pool.clone())
         .create_user("dedup-user", "Dedup User")
         .await
         .unwrap();
     f.repository
         .set_rating(
             user,
-            whio_core::features::music_library::domain::StateTarget::Track(local.id()),
+            whio_library::domain::StateTarget::Track(local.id()),
             Some(5),
         )
         .await
@@ -350,7 +346,7 @@ async fn fresh_provider_result_uses_local_state_without_changing_album_or_source
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn generic_demo_version_does_not_bypass_the_demo_veto(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     f.local("Song (Demo Version)", "song.flac").await;

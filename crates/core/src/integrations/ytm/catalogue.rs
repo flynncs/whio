@@ -8,7 +8,7 @@ use whio_resolver_api::{
     models::{CatalogueEntityRequest, CatalogueSearchRequest, SourceIdentity as SourceIdentityDto},
 };
 
-use crate::features::music_library::{
+use whio_library::{
     catalogue::{
         CatalogueCandidate, CataloguePage, CatalogueProvider, CatalogueSearch, FetchedAlbum,
         ProviderError, SearchOffset,
@@ -16,6 +16,8 @@ use crate::features::music_library::{
     domain::{AlbumMetadata, ArtistCredit, SourceIdentity, YOUTUBE_MUSIC_PROVIDER_ID},
 };
 use whio_platform::request::RequestContext;
+
+use mapping::candidate_from_dto;
 
 pub struct YtmCatalogue {
     transport: Option<Arc<Configuration>>,
@@ -64,9 +66,7 @@ impl CatalogueProvider for YtmCatalogue {
             .results
             .into_iter()
             .map(|candidate| {
-                candidate
-                    .try_into()
-                    .map_err(ProviderError::InvalidCatalogueData)
+                candidate_from_dto(candidate).map_err(ProviderError::InvalidCatalogueData)
             })
             .collect()
     }
@@ -168,9 +168,7 @@ impl CatalogueProvider for YtmCatalogue {
             .results
             .into_iter()
             .map(|candidate| {
-                candidate
-                    .try_into()
-                    .map_err(ProviderError::InvalidCatalogueData)
+                candidate_from_dto(candidate).map_err(ProviderError::InvalidCatalogueData)
             })
             .collect::<Result<Vec<_>, _>>()?;
         let reported_count = response
@@ -218,13 +216,11 @@ fn page_offset(offset: Option<i32>) -> Result<Option<SearchOffset>, ProviderErro
 }
 
 fn invalid_offset() -> ProviderError {
-    ProviderError::InvalidCatalogueData(
-        crate::features::music_library::domain::ValidationError::OutOfRange {
-            field: "offset",
-            min: 0,
-            max: i64::from(crate::features::music_library::catalogue::MAX_SEARCH_OFFSET),
-        },
-    )
+    ProviderError::InvalidCatalogueData(whio_library::domain::ValidationError::OutOfRange {
+        field: "offset",
+        min: 0,
+        max: i64::from(whio_library::catalogue::MAX_SEARCH_OFFSET),
+    })
 }
 
 pub(super) fn map_catalogue_transport_error<T>(error: TransportError<T>) -> ProviderError {
@@ -259,7 +255,7 @@ fn map_search_error(error: TransportError<SearchCatalogueError>) -> ProviderErro
     }
 }
 
-pub(super) mod mapping {
+pub mod mapping {
     use whio_resolver_api::models::{
         CatalogueAlbum as CatalogueAlbumDto, CatalogueAlbumCandidate as CatalogueAlbumCandidateDto,
         CatalogueArtist as CatalogueArtistDto,
@@ -267,9 +263,9 @@ pub(super) mod mapping {
         CatalogueCandidate as CatalogueCandidateDto, SourceIdentity as SourceIdentityDto,
     };
 
-    use crate::{
-        features::music_library::catalogue::{CatalogueCandidate, ProviderError},
-        features::music_library::domain::{
+    use whio_library::{
+        catalogue::{CatalogueCandidate, ProviderError},
+        domain::{
             AlbumMetadata, ArtistCredit, ArtworkRef, ProviderId, SourceIdentity, SourceScope,
             TrackMetadata, ValidationError,
         },
@@ -356,10 +352,10 @@ pub(super) mod mapping {
             .transpose()
     }
 
-    impl TryFrom<CatalogueCandidateDto> for CatalogueCandidate {
-        type Error = ValidationError;
-
-        fn try_from(candidate: CatalogueCandidateDto) -> Result<Self, Self::Error> {
+    pub fn candidate_from_dto(
+        candidate: CatalogueCandidateDto,
+    ) -> Result<CatalogueCandidate, ValidationError> {
+        {
             let provider_id = ProviderId::new(candidate.source.provider_id)?;
             let source = SourceIdentity::new(
                 provider_id,
@@ -451,7 +447,7 @@ pub(super) mod mapping {
 
         #[test]
         fn valid_dto_becomes_valid_domain_candidate() {
-            let candidate = CatalogueCandidate::try_from(candidate()).unwrap();
+            let candidate = candidate_from_dto(candidate()).unwrap();
 
             assert_eq!(candidate.source().provider_id().as_str(), "example_music");
             assert_eq!(candidate.source().external_id(), "example-source-id");
@@ -482,7 +478,7 @@ pub(super) mod mapping {
             }));
             dto.artwork_url = Some(Some("https://art.test/ram.jpg".to_owned()));
 
-            let candidate = CatalogueCandidate::try_from(dto).unwrap();
+            let candidate = candidate_from_dto(dto).unwrap();
 
             let album = candidate.album().expect("the dto album becomes metadata");
             assert_eq!(album.title(), "Random Access Memories");
@@ -514,7 +510,7 @@ pub(super) mod mapping {
             let mut dto = candidate();
             dto.track_number = Some(Some(4));
             dto.disc_number = Some(Some(2));
-            let mapped = CatalogueCandidate::try_from(dto).unwrap();
+            let mapped = candidate_from_dto(dto).unwrap();
             let membership = mapped.album_track(3);
             assert_eq!(membership.track_number(), Some(4));
             assert_eq!(membership.disc_number(), Some(2));
@@ -522,12 +518,12 @@ pub(super) mod mapping {
             for value in [0, -1, 65_536] {
                 let mut dto = candidate();
                 dto.track_number = Some(Some(value));
-                assert!(CatalogueCandidate::try_from(dto).is_err());
+                assert!(candidate_from_dto(dto).is_err());
             }
             let mut dto = candidate();
             dto.track_number = Some(None);
             dto.disc_number = Some(None);
-            let membership = CatalogueCandidate::try_from(dto).unwrap().album_track(0);
+            let membership = candidate_from_dto(dto).unwrap().album_track(0);
             assert_eq!(membership.track_number(), None);
             assert_eq!(membership.disc_number(), None);
         }
@@ -540,7 +536,7 @@ pub(super) mod mapping {
                 "album-video-id".to_owned(),
             )]);
 
-            let candidate = CatalogueCandidate::try_from(dto).unwrap();
+            let candidate = candidate_from_dto(dto).unwrap();
 
             assert_eq!(candidate.alternates().len(), 1);
             assert_eq!(candidate.alternates()[0].external_id(), "album-video-id");
@@ -556,7 +552,7 @@ pub(super) mod mapping {
             candidate.duration_ms = Some(Some(-1));
 
             assert!(matches!(
-                CatalogueCandidate::try_from(candidate),
+                candidate_from_dto(candidate),
                 Err(ValidationError::InvalidDuration)
             ));
         }

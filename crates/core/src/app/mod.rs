@@ -14,30 +14,26 @@ use std::sync::Arc;
 
 use axum::{Router, extract::FromRef};
 
-use crate::{
-    facades::{PlaylistNaming, SourceTags},
-    features::{
-        auth::sessions::OidcLogin,
-        discovery::DiscoveryService,
-        listens::{ListenService, delivery::DeliveryService, destinations::DestinationService},
-        metadata::MetadataService,
-        music_library::{
-            artwork::ArtworkService,
-            catalogue::{CompletionService, LibraryService, SearchService},
-            library::{LibraryRegistry, ScanService},
-            library_state::LibraryStateService,
-        },
-        playback::{StreamingService, activity::PlaybackActivityService},
-        playlists::{
-            PlaylistService,
-            managed::{control::ManagedPlaylistControlService, editorial::EditorialCatalogue},
-        },
-        queue::RestoreQueueService,
-    },
+use crate::facades::{PlaylistNaming, SourceTags};
+use whio_auth::sessions::OidcLogin;
+use whio_discovery::DiscoveryService;
+use whio_library::{
+    artwork::ArtworkService,
+    catalogue::{CompletionService, LibraryService, SearchService},
+    library::{LibraryRegistry, ScanService},
+    library_state::LibraryStateService,
 };
+use whio_listens::{ListenService, delivery::DeliveryService, destinations::DestinationService};
+use whio_metadata::MetadataService;
 use whio_platform::client_ip::ClientIpPolicy;
+use whio_playback::{StreamingService, activity::PlaybackActivityService};
+use whio_playlists::{
+    PlaylistService,
+    managed::{control::ManagedPlaylistControlService, editorial::EditorialCatalogue},
+};
+use whio_queue::RestoreQueueService;
 
-use crate::features::auth::Access;
+use whio_auth::Access;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -53,8 +49,7 @@ pub struct AppState {
     playback_activity: Arc<PlaybackActivityService>,
     access: Access,
     oidc_login: Option<Arc<OidcLogin>>,
-    facade_accounts:
-        Option<Arc<crate::features::auth::app_logins::provisioning::FacadeProvisioningService>>,
+    facade_accounts: Option<Arc<whio_auth::app_logins::provisioning::FacadeProvisioningService>>,
     database: Option<Arc<database::Database>>,
     library_state: Arc<LibraryStateService>,
     streaming: Arc<StreamingService>,
@@ -64,13 +59,13 @@ pub struct AppState {
     destinations: Option<Arc<DestinationService>>,
     delivery: Option<Arc<DeliveryService>>,
     metadata: Option<Arc<MetadataService>>,
-    metadata_profile: crate::features::metadata::MetadataProfile,
+    metadata_profile: whio_metadata::MetadataProfile,
     metadata_language: String,
     source_tags: SourceTags,
     playlist_naming: PlaylistNaming,
-    client_formats: crate::features::playback::ClientFormats,
-    transcode_signer: Arc<crate::features::playback::TranscodeSigner>,
-    acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
+    client_formats: whio_playback::ClientFormats,
+    transcode_signer: Arc<whio_playback::TranscodeSigner>,
+    acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
     pub(crate) client_ip_policy: Arc<ClientIpPolicy>,
 }
 
@@ -162,18 +157,12 @@ impl AppState {
         self
     }
 
-    pub fn with_client_formats(
-        mut self,
-        formats: crate::features::playback::ClientFormats,
-    ) -> Self {
+    pub fn with_client_formats(mut self, formats: whio_playback::ClientFormats) -> Self {
         self.client_formats = formats;
         self
     }
 
-    pub fn with_transcode_signer(
-        mut self,
-        signer: Arc<crate::features::playback::TranscodeSigner>,
-    ) -> Self {
+    pub fn with_transcode_signer(mut self, signer: Arc<whio_playback::TranscodeSigner>) -> Self {
         self.transcode_signer = signer;
         self
     }
@@ -185,7 +174,7 @@ impl AppState {
 
     pub fn with_metadata_defaults(
         mut self,
-        profile: crate::features::metadata::MetadataProfile,
+        profile: whio_metadata::MetadataProfile,
         language: String,
     ) -> Self {
         self.metadata_profile = profile;
@@ -193,7 +182,7 @@ impl AppState {
         self
     }
 
-    pub fn metadata_profile(&self) -> &crate::features::metadata::MetadataProfile {
+    pub fn metadata_profile(&self) -> &whio_metadata::MetadataProfile {
         &self.metadata_profile
     }
 
@@ -213,15 +202,13 @@ impl AppState {
 
     pub fn with_acquisition(
         mut self,
-        acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
+        acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
     ) -> Self {
         self.acquisition = acquisition;
         self
     }
 
-    pub(crate) fn acquisition(
-        &self,
-    ) -> Option<Arc<crate::features::acquisition::service::AcquisitionService>> {
+    pub(crate) fn acquisition(&self) -> Option<Arc<whio_acquisition::service::AcquisitionService>> {
         self.acquisition.clone()
     }
 
@@ -279,7 +266,7 @@ impl AppState {
         });
         let facade_accounts = database
             .as_ref()
-            .map(|db| Arc::new(crate::features::auth::app_logins::provision(db.pool())));
+            .map(|db| Arc::new(whio_auth::app_logins::provision(db.pool())));
         let queue = Arc::new(RestoreQueueService::disabled());
         let listen = Arc::new(ListenService::disabled());
         let playback_activity = Arc::new(PlaybackActivityService::disabled(Arc::clone(&library)));
@@ -307,12 +294,12 @@ impl AppState {
             destinations: None,
             delivery: None,
             metadata: None,
-            metadata_profile: crate::features::metadata::MetadataProfile::artist_display(),
+            metadata_profile: whio_metadata::MetadataProfile::artist_display(),
             metadata_language: "en".to_owned(),
             source_tags: SourceTags::Off,
             playlist_naming: PlaylistNaming::Flat,
-            client_formats: crate::features::playback::ClientFormats::default(),
-            transcode_signer: Arc::new(crate::features::playback::TranscodeSigner::ephemeral()),
+            client_formats: whio_playback::ClientFormats::default(),
+            transcode_signer: Arc::new(whio_playback::TranscodeSigner::ephemeral()),
             acquisition: None,
             client_ip_policy: Arc::new(ClientIpPolicy {
                 trusted_proxies: Vec::new(),
@@ -333,7 +320,7 @@ impl AppState {
     /// when the state has a database.
     pub fn with_facade_accounts(
         mut self,
-        provisioning: crate::features::auth::app_logins::provisioning::FacadeProvisioningService,
+        provisioning: whio_auth::app_logins::provisioning::FacadeProvisioningService,
     ) -> Self {
         self.facade_accounts = Some(Arc::new(provisioning));
         self

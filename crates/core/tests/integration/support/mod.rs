@@ -10,33 +10,27 @@ use async_trait::async_trait;
 use axum::Router;
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::{
-    app::AppState,
-    facades::SourceTags,
-    features::{
-        auth::users::service::UserDirectory,
-        music_library::{
-            artwork::ArtworkService,
-            catalogue::{
-                CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
-                LibraryService, ProviderError as CatalogueProviderError, SearchService,
-            },
-            domain::ProviderKind,
-            sources::SourceQueries,
-            test_support::{
-                CatalogueWrite, DuplicateReport, LibraryRead, PostgresTrackRepository,
-                SourceLookup, StateStore,
-            },
-        },
-        playback::{
-            PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService,
-            providers::ProviderError,
-        },
-        playlists::PlaylistService,
-        queue::RestoreQueueService,
+use whio_auth::users::service::UserDirectory;
+use whio_core::{app::AppState, facades::SourceTags};
+use whio_library::{
+    artwork::ArtworkService,
+    catalogue::{
+        CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService, LibraryService,
+        ProviderError as CatalogueProviderError, SearchService,
+    },
+    domain::ProviderKind,
+    sources::SourceQueries,
+    test_support::{
+        CatalogueWrite, DuplicateReport, LibraryRead, PostgresTrackRepository, SourceLookup,
+        StateStore,
     },
 };
 use whio_platform::request::RequestContext;
+use whio_playback::{
+    PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService, providers::ProviderError,
+};
+use whio_playlists::PlaylistService;
+use whio_queue::RestoreQueueService;
 
 #[derive(Clone, Default)]
 pub struct Capture(pub Arc<Mutex<Vec<u8>>>);
@@ -79,7 +73,7 @@ pub mod worker;
 // the single place test suites assemble app state; new services are wired
 // here once instead of in every suite
 pub fn router(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playback: Arc<StreamingService>,
@@ -88,7 +82,7 @@ pub fn router(
 }
 
 pub fn router_with_source_tags(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playback: Arc<StreamingService>,
@@ -100,7 +94,7 @@ pub fn router_with_source_tags(
 }
 
 pub fn router_with_artwork(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playback: Arc<StreamingService>,
@@ -112,7 +106,7 @@ pub fn router_with_artwork(
 }
 
 pub fn router_with_completion(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     completion: Arc<CompletionService>,
@@ -124,7 +118,7 @@ pub fn router_with_completion(
 }
 
 pub fn router_with_playlists(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playlists: Arc<PlaylistService>,
@@ -137,14 +131,14 @@ pub fn router_with_playlists(
 
 pub fn router_with_managed_playlists(
     pool: sqlx::PgPool,
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playlists: Arc<PlaylistService>,
     playback: Arc<StreamingService>,
 ) -> Router {
     let managed = Arc::new(
-        whio_core::features::playlists::managed::control::ManagedPlaylistControlService::new(
+        whio_playlists::managed::control::ManagedPlaylistControlService::new(
             pool,
             whio_platform::clock::Clock::system(),
         ),
@@ -157,7 +151,7 @@ pub fn router_with_managed_playlists(
 }
 
 pub fn router_with_queue(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     queue: Arc<RestoreQueueService>,
@@ -213,8 +207,8 @@ impl StorePorts {
         }
     }
 
-    pub fn listens(&self) -> Arc<dyn whio_core::features::listens::ListenStore> {
-        Arc::new(whio_core::features::listens::PostgresListenStore::new(
+    pub fn listens(&self) -> Arc<dyn whio_listens::ListenStore> {
+        Arc::new(whio_listens::PostgresListenStore::new(
             self.store.pool().clone(),
         ))
     }
@@ -288,7 +282,7 @@ impl StorePorts {
     }
 }
 
-// Each HTTP test supplies a disposable database through #[sqlx::test].
+// Each HTTP test supplies a disposable database through #[sqlx::test(migrator = "whio_db::MIGRATOR")].
 
 pub fn services(
     pool: PgPool,
@@ -363,8 +357,6 @@ impl tracing::Subscriber for SometimesInterested {
 }
 
 /// the postgres restore queue store over a test pool
-pub fn queue_store(pool: &PgPool) -> Arc<dyn whio_core::features::queue::RestoreQueueStore> {
-    Arc::new(whio_core::features::queue::PostgresQueueStore::new(
-        pool.clone(),
-    ))
+pub fn queue_store(pool: &PgPool) -> Arc<dyn whio_queue::RestoreQueueStore> {
+    Arc::new(whio_queue::PostgresQueueStore::new(pool.clone()))
 }

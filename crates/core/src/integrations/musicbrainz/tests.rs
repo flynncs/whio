@@ -122,8 +122,8 @@ fn client_with_limiter(base: &Url, limiter: Arc<CallLimiter>) -> MusicBrainzClie
 
 fn source() -> SourceIdentity {
     SourceIdentity::new(
-        crate::features::music_library::domain::ProviderId::new("musicbrainz".to_owned()).unwrap(),
-        crate::features::music_library::domain::SourceScope::Global,
+        whio_library::domain::ProviderId::new("musicbrainz".to_owned()).unwrap(),
+        whio_library::domain::SourceScope::Global,
         MBID.to_owned(),
     )
     .unwrap()

@@ -17,7 +17,8 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use whio_core::features::music_library::{
+use whio_core::app::AppState;
+use whio_library::{
     catalogue::{CatalogueCandidate, ProviderError as CatalogueProviderError},
     domain::{
         AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, ProviderKind, SourceIdentity,
@@ -29,13 +30,8 @@ use whio_core::features::music_library::{
         SourceFileFacts, StateStore,
     },
 };
-use whio_core::{
-    app::AppState,
-    features::playback::{
-        PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
-    },
-};
 use whio_platform::request::RequestContext;
+use whio_playback::{PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError};
 
 use support::{
     StorePorts, credentials::database_credential_service, router, router_with_completion, services,
@@ -235,7 +231,7 @@ fn selected_facts() -> SourceFileFacts {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_song_surfaces_share_representation_facts(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     let album = add_album(&fixture.store, "Discovery", Some("Daft Punk")).await;
@@ -288,7 +284,7 @@ async fn navidrome_song_surfaces_share_representation_facts(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_provider_only_song_reports_its_served_format(pool: PgPool) {
     let (credential, secret) = database_credential_service(pool.clone()).await;
     let ports = StorePorts::new(pool);
@@ -346,7 +342,7 @@ async fn navidrome_provider_only_song_reports_its_served_format(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_album_song_uses_requested_membership_and_art_target(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     let earlier = add_album(&fixture.store, "Aardvark", Some("Earlier Artist")).await;
@@ -386,7 +382,7 @@ async fn navidrome_album_song_uses_requested_membership_and_art_target(pool: PgP
     assert_eq!(songs[0]["coverArt"], json!(track.to_string()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn songs_without_a_title_enumerate_the_library(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     for (index, title) in ["Zebra", "Apple", "Mango"].iter().enumerate() {
@@ -406,7 +402,7 @@ async fn songs_without_a_title_enumerate_the_library(pool: PgPool) {
     assert_eq!(total(&headers), "3");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn title_filter_matches_song_and_album_text(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     let album = add_album(&fixture.store, "Glue Song", Some("Album Artist")).await;
@@ -426,7 +422,7 @@ async fn title_filter_matches_song_and_album_text(pool: PgPool) {
     assert_eq!(total(&headers), "2");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn title_filter_matches_normalised_text(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     for (index, title) in [
@@ -473,7 +469,7 @@ async fn title_filter_matches_normalised_text(pool: PgPool) {
     assert_eq!(total(&headers), "1");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn paging_past_25_is_honoured(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     seed(&fixture.store, 520).await;
@@ -516,7 +512,7 @@ async fn paging_past_25_is_honoured(pool: PgPool) {
     assert_eq!(body, json!({"error": "Invalid search parameters."}));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn total_is_the_page_total(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     seed(&fixture.store, 5).await;
@@ -541,7 +537,7 @@ async fn total_is_the_page_total(pool: PgPool) {
     assert_eq!(total(&headers), "5");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn deep_page_uses_the_shared_operation(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     seed(&fixture.store, 1_003).await;
@@ -558,7 +554,7 @@ async fn deep_page_uses_the_shared_operation(pool: PgPool) {
     assert_eq!(total(&headers), "1003");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_id_keeps_the_collection_read(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     let album = add_album(&fixture.store, "Discovery", Some("Daft Punk")).await;
@@ -597,7 +593,7 @@ async fn album_id_keeps_the_collection_read(pool: PgPool) {
     assert_eq!(body[0]["albumId"], json!(album.to_string()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_query_rejects_unknown_selectors_malformed_values_and_duplicate_scalars(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     add_track(&fixture.store, "path-a", "First").await;
@@ -646,7 +642,7 @@ async fn song_query_rejects_unknown_selectors_malformed_values_and_duplicate_sca
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_applies_registered_library_selector(pool: PgPool) {
     let (credential, secret) = database_credential_service(pool.clone()).await;
     let (search, library, playback) = services(pool.clone(), Vec::new());
@@ -697,9 +693,9 @@ async fn song_list_applies_registered_library_selector(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn invalid_song_queries_do_not_complete_provider_albums(pool: PgPool) {
-    use whio_core::features::music_library::{
+    use whio_library::{
         availability::ProviderRegistry,
         catalogue::{
             CatalogueProvider, CatalogueSearch, CompletionService, FetchedAlbum, LibraryService,
@@ -817,7 +813,7 @@ async fn invalid_song_queries_do_not_complete_provider_albums(pool: PgPool) {
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_sort_aliases_match_their_canonical_orders(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     for (index, album_title, album_artist, title) in [
@@ -866,9 +862,9 @@ async fn song_sort_aliases_match_their_canonical_orders(pool: PgPool) {
     assert_ne!(titles(&descending), titles(&ascending));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_applies_available_library_selectors_and_combinations(pool: PgPool) {
-    use whio_core::features::music_library::library_state::test_support::seed_play;
+    use whio_library::library_state::test_support::seed_play;
 
     let fixture = api_fixture(pool.clone()).await;
     let first_metadata = AlbumMetadata::new("First Album".to_owned())
@@ -1002,7 +998,7 @@ async fn song_list_applies_available_library_selectors_and_combinations(pool: Pg
     assert_eq!(body, json!({"error": "Invalid search parameters."}));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_song_query_keeps_context_filters_window_and_page_total(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     let album = add_album(&fixture.store, "Discovery", Some("Daft Punk")).await;
@@ -1033,7 +1029,7 @@ async fn album_song_query_keeps_context_filters_window_and_page_total(pool: PgPo
     assert_eq!(body[0]["trackNumber"], json!(2));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn repeated_album_selectors_dedupe_and_bound_the_id_set(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     let first_album = add_album(&fixture.store, "First Album", Some("Artist")).await;
@@ -1068,7 +1064,7 @@ async fn repeated_album_selectors_dedupe_and_bound_the_id_set(pool: PgPool) {
     assert_eq!(body, json!({"error": "Invalid search parameters."}));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unrated_song_omits_rating(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     let rated = add_track(&fixture.store, "path-a", "Rated").await;
@@ -1088,7 +1084,7 @@ async fn unrated_song_omits_rating(pool: PgPool) {
     assert!(body[1].get("rating").is_none(), "unrated omits rating");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn membership_facts_reach_the_dto(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     let album = add_album(&fixture.store, "Discovery", Some("Daft Punk")).await;
@@ -1115,7 +1111,7 @@ async fn membership_facts_reach_the_dto(pool: PgPool) {
     assert_eq!(body[1]["discNumber"], json!(1));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_artist_is_honest(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     let discovery = add_album(&fixture.store, "Discovery", Some("Daft Punk")).await;
@@ -1155,7 +1151,7 @@ async fn album_artist_is_honest(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search_service_is_untouched(pool: PgPool) {
     let fixture = api_fixture(pool).await;
     add_track(&fixture.store, "path-a", "Stored Song").await;
@@ -1178,7 +1174,7 @@ async fn search_service_is_untouched(pool: PgPool) {
     assert_eq!(total(&headers), "0");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn text_song_list_discovers_provider_tracks_without_engagement(pool: PgPool) {
     let candidate = CatalogueCandidate::new(
         SourceIdentity::new(
