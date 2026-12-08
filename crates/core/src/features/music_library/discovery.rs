@@ -4,18 +4,19 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::features::listens::ListenStore;
+use crate::features::listens::{ListenExtent, ListenOrder, ListenQuery, ListenWindow};
 use crate::features::metadata::domain::{
     AbsenceReason, CandidateItem, FieldId, FieldValue, Freshness, Presence,
 };
 use crate::features::metadata::{MetadataError, MetadataProfile, MetadataService};
 use crate::features::music_library::domain::{
-    Artist, ArtistCredit, ArtistId, ArtistSummary, EnrichmentSubject, IdSet, ListenExtent,
-    ListenOrder, ListenQuery, ListenWindow, MatchRecord, MatchStatus, PageLimit, ProviderId,
-    RecordingIndex, SourceIdentity, SourceScope, Track, TrackHit, TrackId, TrackListFilter,
-    TrackListScope, TrackOrder,
+    Artist, ArtistCredit, ArtistId, ArtistSummary, EnrichmentSubject, IdSet, MatchRecord,
+    MatchStatus, PageLimit, ProviderId, RecordingIndex, SourceIdentity, SourceScope, Track,
+    TrackHit, TrackId, TrackListFilter, TrackListScope, TrackOrder,
 };
 use crate::features::music_library::storage::contracts::{
-    LibraryRead, ListenStore, SourceLookup, StateStore, TrackRepositoryError,
+    LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
 
 const MUSICBRAINZ_PROVIDER: &str = "musicbrainz";

@@ -1,7 +1,7 @@
 //! the listen delivery jobs this feature enqueues: queue, kinds and payloads.
 //! the worker that runs them lives in `crate::jobs`.
 
-use crate::features::music_library::delivery::ListenIdentity;
+use crate::features::listens::delivery::ListenIdentity;
 use awa::JobArgs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

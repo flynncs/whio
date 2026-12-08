@@ -1,11 +1,9 @@
 use super::*;
+use crate::features::listens::ListenError;
+use crate::features::listens::{ListenOrigin, ListenSubmission};
 use crate::features::music_library::storage::contracts::{CatalogueWrite, LibraryRead, StateStore};
 use crate::features::music_library::{
-    domain::{
-        AlbumMetadata, ArtistCredit, ListenOrigin, ListenSubmission, ProviderId, SourceIdentity,
-        SourceScope, TrackMetadata,
-    },
-    history::ListenError,
+    domain::{AlbumMetadata, ArtistCredit, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
     library_state::test_support::{listen_service, seed_play},
     storage::postgres::PostgresTrackRepository,
 };

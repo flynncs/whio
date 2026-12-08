@@ -217,7 +217,6 @@ mod subsonic_discovery {
         AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
         SourceScope, TrackId, TrackMetadata,
     };
-    use whio_core::features::music_library::test_support::ListenStore;
 
     const SEED_MBID: &str = "mbid-http-seed";
     const PEER_MBID: &str = "mbid-http-peer";
@@ -388,7 +387,7 @@ mod subsonic_discovery {
             ports.library(),
             ports.sources(),
             ports.state(),
-            Arc::clone(&ports.store) as Arc<dyn ListenStore>,
+            ports.listens(),
         ));
         let state = AppState::new(credential, search, library, playback).with_discovery(discovery);
 
@@ -405,7 +404,7 @@ mod subsonic_discovery {
             ports.library(),
             ports.sources(),
             ports.state(),
-            Arc::clone(&ports.store) as Arc<dyn ListenStore>,
+            ports.listens(),
         ));
         let snapshot = Arc::new(CapabilitySnapshot::new(
             Arc::new(FixedCapabilities),

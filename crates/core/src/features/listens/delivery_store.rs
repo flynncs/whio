@@ -2,11 +2,11 @@ use async_trait::async_trait;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::features::music_library::delivery::{
+use crate::features::listens::delivery::{
     DeliveryFailure, DeliveryRow, DeliveryState, DeliveryStatus,
 };
 
-use super::TrackRepositoryError;
+use crate::features::music_library::TrackRepositoryError;
 
 #[async_trait]
 pub trait DeliveryStore: Send + Sync {

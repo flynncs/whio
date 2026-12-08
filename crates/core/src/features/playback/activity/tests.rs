@@ -5,15 +5,18 @@ use chrono::{DateTime, Duration, Utc};
 use parking_lot::Mutex;
 use uuid::Uuid;
 
+use crate::features::listens::ListenService;
+use crate::features::listens::{
+    ListenCount, ListenCoverage, ListenOrigin, ListenOutcome, ListenPage, ListenQuery, ListenStore,
+    ListenSubmission, ListenWindow,
+};
 use crate::features::music_library::{
     catalogue::LibraryService,
     domain::{
-        AlbumId, ArtworkRef, ListenCount, ListenCoverage, ListenOrigin, ListenOutcome, ListenPage,
-        ListenQuery, ListenSubmission, ListenWindow, SourceIdentity, Track, TrackId,
-        TrackListFilter, TrackMetadata, TrackOrder, TrackPage, TrackView,
+        AlbumId, ArtworkRef, SourceIdentity, Track, TrackId, TrackListFilter, TrackMetadata,
+        TrackOrder, TrackPage, TrackView,
     },
-    history::ListenService,
-    test_support::{LibraryRead, ListenStore, SourceLookup, StateStore, TrackRepositoryError},
+    test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError},
 };
 
 use super::{

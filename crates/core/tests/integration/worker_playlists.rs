@@ -19,6 +19,7 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
+use whio_core::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_core::{
     app::database::Database,
     features::music_library::playlists::jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh},
@@ -28,12 +29,9 @@ use whio_core::{
         },
         music_library::{
             PostgresTrackRepository,
-            domain::{
-                LOCAL_PROVIDER_ID, ListenExtent, ListenOrigin, ListenSubmission, ProviderId,
-                SourceIdentity, SourceScope, TrackMetadata,
-            },
+            domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
             playlists::templates::daylist_provision,
-            test_support::{CatalogueWrite, ListenStore},
+            test_support::CatalogueWrite,
         },
     },
     platform::clock::Clock,
@@ -147,16 +145,17 @@ async fn worker_refreshes_daylist_in_place_and_records_llm_telemetry(pool: PgPoo
             )
             .await
             .unwrap();
-        repo.submit_listen(&ListenSubmission::new(
-            user_id,
-            ListenOrigin::Native,
-            track.id().clone(),
-            now - chrono::TimeDelta::hours(i),
-            None,
-            Some(ListenExtent::new(0, 180_000, true)),
-        ))
-        .await
-        .unwrap();
+        whio_core::features::listens::PostgresListenStore::new(repo.pool().clone())
+            .submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::Native,
+                track.id().clone(),
+                now - chrono::TimeDelta::hours(i),
+                None,
+                Some(ListenExtent::new(0, 180_000, true)),
+            ))
+            .await
+            .unwrap();
     }
 
     let playlists = ManagedPlaylistService::new(

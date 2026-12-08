@@ -6,6 +6,9 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::features::listens::{
+    ListenExtent, ListenOrigin, ListenSessionId, ListenStore, ListenSubmission,
+};
 use crate::{
     features::{
         managed_playlists::{
@@ -23,11 +26,10 @@ use crate::{
             catalogue::{CatalogueCandidate, DedupMode, ProviderError},
             construct,
             domain::{
-                ArtistCredit, LOCAL_PROVIDER_ID, ListenExtent, ListenOrigin, ListenSessionId,
-                ListenSubmission, ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata,
-                YOUTUBE_MUSIC_PROVIDER_ID,
+                ArtistCredit, LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, Track,
+                TrackMetadata, YOUTUBE_MUSIC_PROVIDER_ID,
             },
-            storage::contracts::{CatalogueWrite, ListenStore},
+            storage::contracts::CatalogueWrite,
             taste::TasteProfileService,
         },
     },
@@ -212,30 +214,32 @@ async fn on_repeat_produces_deterministic_ordered_output_without_network(pool: P
 
     // Track 0: 5 recent qualified plays (highest)
     for d in 0..5 {
-        repo.submit_listen(&ListenSubmission::new(
-            user_id,
-            ListenOrigin::Native,
-            tracks[0].id().clone(),
-            now - TimeDelta::days(d),
-            None,
-            Some(ListenExtent::new(0, 180_000, true)),
-        ))
-        .await
-        .unwrap();
-    }
-    // Tracks 1..5: 2 recent plays each; Track 5 gets rating 1 (suppressed); Track 6 gets cooldown.
-    for (idx, track) in tracks.iter().enumerate().skip(1) {
-        for h in 1..=2 {
-            repo.submit_listen(&ListenSubmission::new(
+        crate::features::listens::listens_over(&repo)
+            .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,
-                track.id().clone(),
-                now - TimeDelta::hours(h + idx as i64 * 3),
+                tracks[0].id().clone(),
+                now - TimeDelta::days(d),
                 None,
                 Some(ListenExtent::new(0, 180_000, true)),
             ))
             .await
             .unwrap();
+    }
+    // Tracks 1..5: 2 recent plays each; Track 5 gets rating 1 (suppressed); Track 6 gets cooldown.
+    for (idx, track) in tracks.iter().enumerate().skip(1) {
+        for h in 1..=2 {
+            crate::features::listens::listens_over(&repo)
+                .submit_listen(&ListenSubmission::new(
+                    user_id,
+                    ListenOrigin::Native,
+                    track.id().clone(),
+                    now - TimeDelta::hours(h + idx as i64 * 3),
+                    None,
+                    Some(ListenExtent::new(0, 180_000, true)),
+                ))
+                .await
+                .unwrap();
         }
     }
     sqlx::query("INSERT INTO track_ratings (user_id, track_id, rating) VALUES ($1, $2, 1)")
@@ -247,16 +251,17 @@ async fn on_repeat_produces_deterministic_ordered_output_without_network(pool: P
 
     // Two skips -> Track 6 enters cooldown_track_ids via TasteProfileService.
     for idx in 0..2 {
-        repo.submit_listen(&ListenSubmission::new(
-            user_id,
-            ListenOrigin::ReportPlayback,
-            tracks[6].id().clone(),
-            now - TimeDelta::hours(idx + 1),
-            Some(ListenSessionId::new(format!("skip-{idx}")).unwrap()),
-            Some(ListenExtent::new(0, 10_000, false)),
-        ))
-        .await
-        .unwrap();
+        crate::features::listens::listens_over(&repo)
+            .submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::ReportPlayback,
+                tracks[6].id().clone(),
+                now - TimeDelta::hours(idx + 1),
+                Some(ListenSessionId::new(format!("skip-{idx}")).unwrap()),
+                Some(ListenExtent::new(0, 10_000, false)),
+            ))
+            .await
+            .unwrap();
     }
     let taste = Arc::new(TasteProfileService::from_pool(
         pool.clone(),
@@ -391,16 +396,17 @@ async fn discover_weekly_contains_zero_played_starred_or_cooldown_tracks(pool: P
     )
     .await;
 
-    repo.submit_listen(&ListenSubmission::new(
-        user_id,
-        ListenOrigin::Native,
-        played_seed.id().clone(),
-        now - TimeDelta::days(1),
-        None,
-        Some(ListenExtent::new(0, 180_000, true)),
-    ))
-    .await
-    .unwrap();
+    crate::features::listens::listens_over(&repo)
+        .submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::Native,
+            played_seed.id().clone(),
+            now - TimeDelta::days(1),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO track_favorites (user_id, track_id) VALUES ($1, $2)")
         .bind(user_id)
         .bind(starred_track.id().as_uuid())
@@ -408,16 +414,17 @@ async fn discover_weekly_contains_zero_played_starred_or_cooldown_tracks(pool: P
         .await
         .unwrap();
     for idx in 0..2 {
-        repo.submit_listen(&ListenSubmission::new(
-            user_id,
-            ListenOrigin::ReportPlayback,
-            cooldown_track.id().clone(),
-            now - TimeDelta::hours(idx + 1),
-            Some(ListenSessionId::new(format!("cd-{idx}")).unwrap()),
-            Some(ListenExtent::new(0, 8_000, false)),
-        ))
-        .await
-        .unwrap();
+        crate::features::listens::listens_over(&repo)
+            .submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::ReportPlayback,
+                cooldown_track.id().clone(),
+                now - TimeDelta::hours(idx + 1),
+                Some(ListenSessionId::new(format!("cd-{idx}")).unwrap()),
+                Some(ListenExtent::new(0, 8_000, false)),
+            ))
+            .await
+            .unwrap();
     }
 
     let taste = Arc::new(TasteProfileService::from_pool(
@@ -522,16 +529,17 @@ async fn algotorial_gym_retains_anchors_and_surfaces_user_affinities(pool: PgPoo
     )
     .await;
     for _ in 0..4 {
-        repo.submit_listen(&ListenSubmission::new(
-            user_id,
-            ListenOrigin::Native,
-            owned_gym_track.id().clone(),
-            now - TimeDelta::hours(2),
-            None,
-            Some(ListenExtent::new(0, 180_000, true)),
-        ))
-        .await
-        .unwrap();
+        crate::features::listens::listens_over(&repo)
+            .submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::Native,
+                owned_gym_track.id().clone(),
+                now - TimeDelta::hours(2),
+                None,
+                Some(ListenExtent::new(0, 180_000, true)),
+            ))
+            .await
+            .unwrap();
     }
 
     let taste = Arc::new(TasteProfileService::from_pool(
@@ -660,16 +668,17 @@ async fn llm_timeout_and_500_record_degraded_fallback_and_refresh_via_determinis
         "Taste Artist",
     )
     .await;
-    repo.submit_listen(&ListenSubmission::new(
-        user_id,
-        ListenOrigin::Native,
-        taste_track.id().clone(),
-        now - TimeDelta::hours(2),
-        None,
-        Some(ListenExtent::new(0, 180_000, true)),
-    ))
-    .await
-    .unwrap();
+    crate::features::listens::listens_over(&repo)
+        .submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::Native,
+            taste_track.id().clone(),
+            now - TimeDelta::hours(2),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
 
     for i in 1..=6 {
         create_track(
@@ -970,16 +979,17 @@ async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh
             &artist,
         )
         .await;
-        repo.submit_listen(&ListenSubmission::new(
-            user_id,
-            ListenOrigin::Native,
-            t.id().clone(),
-            now - TimeDelta::hours(i),
-            None,
-            Some(ListenExtent::new(0, 180_000, true)),
-        ))
-        .await
-        .unwrap();
+        crate::features::listens::listens_over(&repo)
+            .submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::Native,
+                t.id().clone(),
+                now - TimeDelta::hours(i),
+                None,
+                Some(ListenExtent::new(0, 180_000, true)),
+            ))
+            .await
+            .unwrap();
         cluster1_familiar_ids.push(*t.id().as_uuid());
     }
     let mut cluster1_fresh_ids = Vec::new();
@@ -1008,16 +1018,17 @@ async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh
             &artist,
         )
         .await;
-        repo.submit_listen(&ListenSubmission::new(
-            user_id,
-            ListenOrigin::Native,
-            t.id().clone(),
-            now - TimeDelta::hours(i),
-            None,
-            Some(ListenExtent::new(0, 180_000, true)),
-        ))
-        .await
-        .unwrap();
+        crate::features::listens::listens_over(&repo)
+            .submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::Native,
+                t.id().clone(),
+                now - TimeDelta::hours(i),
+                None,
+                Some(ListenExtent::new(0, 180_000, true)),
+            ))
+            .await
+            .unwrap();
         cluster2_familiar_ids.push(*t.id().as_uuid());
     }
     let mut cluster2_fresh_ids = Vec::new();
@@ -1256,16 +1267,17 @@ async fn daylist_updates_title_comment_and_artwork_in_place_across_simulated_hou
             &format!("Daylist Artist {i}"),
         )
         .await;
-        repo.submit_listen(&ListenSubmission::new(
-            user_id,
-            ListenOrigin::Native,
-            t.id().clone(),
-            if i <= 3 { tue_utc } else { sun_utc } - TimeDelta::minutes(10),
-            None,
-            Some(ListenExtent::new(0, 180_000, true)),
-        ))
-        .await
-        .unwrap();
+        crate::features::listens::listens_over(&repo)
+            .submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::Native,
+                t.id().clone(),
+                if i <= 3 { tue_utc } else { sun_utc } - TimeDelta::minutes(10),
+                None,
+                Some(ListenExtent::new(0, 180_000, true)),
+            ))
+            .await
+            .unwrap();
     }
 
     let taste = Arc::new(TasteProfileService::from_pool(pool.clone(), clock.clone()));

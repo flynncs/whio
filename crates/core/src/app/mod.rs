@@ -16,13 +16,13 @@ use axum::{Router, extract::FromRef};
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::identity::destinations::DestinationService,
+    features::listens::ListenService,
+    features::listens::delivery::DeliveryService,
     features::managed_playlists::editorial::EditorialCatalogue,
     features::metadata::MetadataService,
     features::music_library::artwork::ArtworkService,
     features::music_library::catalogue::{CompletionService, LibraryService, SearchService},
-    features::music_library::delivery::DeliveryService,
     features::music_library::discovery::DiscoveryService,
-    features::music_library::history::ListenService,
     features::music_library::library::{LibraryRegistry, ScanService},
     features::music_library::library_state::LibraryStateService,
     features::music_library::playlists::{PlaylistService, managed::ManagedPlaylistControlService},
@@ -369,7 +369,7 @@ impl FromRef<AppState> for crate::features::queue::api::QueueState {
     }
 }
 
-impl FromRef<AppState> for crate::features::music_library::api::history::HistoryState {
+impl FromRef<AppState> for crate::features::listens::api::HistoryState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             listen: Arc::clone(&state.listen),

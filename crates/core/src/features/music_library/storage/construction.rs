@@ -9,19 +9,22 @@ use super::super::{
         CatalogueMaterializer, CatalogueProvider, CompletionService, DedupMode, LibraryService,
         SearchService,
     },
-    delivery::{DeliveryDestinations, DeliveryService, ListenSender, ListenSource},
     discovery::DiscoveryService,
-    history::ListenService,
     library::{LibraryRegistry, ScanService},
     library_state::LibraryStateService,
     playlists::PlaylistService,
     sources::SourceQueries,
     storage::contracts::{
-        ArtworkStore, CatalogueWrite, DeliveryStore, LibraryRead, LibraryStore, ListenStore,
-        PlaylistCovers, PlaylistStore, SourceLookup, StateStore,
+        ArtworkStore, CatalogueWrite, LibraryRead, LibraryStore, PlaylistCovers, PlaylistStore,
+        SourceLookup, StateStore,
     },
     storage::postgres::{PostgresLibraryStore, PostgresTrackRepository},
 };
+use crate::features::listens::ListenService;
+use crate::features::listens::delivery::{
+    DeliveryDestinations, DeliveryService, ListenSender, ListenSource,
+};
+use crate::features::listens::{DeliveryStore, ListenStore, PostgresListenStore};
 use crate::features::metadata::{
     MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
     selection::FieldOrder, storage::MetadataStore,
@@ -109,10 +112,6 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
     });
     let queue_store = Arc::new(PostgresQueueStore::new(pool.clone()));
     let store = PostgresTrackRepository::new(pool.clone()).with_registry(registry.clone());
-    let store = match delivery.as_ref() {
-        Some(delivery) => store.with_delivery(Arc::clone(delivery)),
-        None => store,
-    };
     let store = Arc::new(store);
     let library_store: Arc<dyn LibraryStore> = Arc::new(PostgresLibraryStore::new(pool.clone()));
     let library_registry = Arc::new(LibraryRegistry::new(library_store));
@@ -120,7 +119,12 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
     let writes: Arc<dyn CatalogueWrite> = Arc::clone(&store) as Arc<dyn CatalogueWrite>;
     let sources: Arc<dyn SourceLookup> = Arc::clone(&store) as Arc<dyn SourceLookup>;
     let state: Arc<dyn StateStore> = Arc::clone(&store) as Arc<dyn StateStore>;
-    let listens: Arc<dyn ListenStore> = Arc::clone(&store) as Arc<dyn ListenStore>;
+    let listen_store = PostgresListenStore::new(pool.clone());
+    let listen_store = match delivery.as_ref() {
+        Some(delivery) => listen_store.with_delivery(Arc::clone(delivery)),
+        None => listen_store,
+    };
+    let listens: Arc<dyn ListenStore> = Arc::new(listen_store);
 
     let metadata = w4.metadata.map(|wiring| {
         Arc::new(MetadataService::new(
@@ -179,7 +183,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Arc::clone(&library_service),
     ));
     let listen = Arc::new(ListenService::new(
-        Arc::clone(&store) as Arc<dyn ListenStore>,
+        Arc::clone(&listens),
         Arc::clone(&library) as Arc<dyn LibraryRead>,
     ));
     let queue = Arc::new(RestoreQueueService::new(queue_store));

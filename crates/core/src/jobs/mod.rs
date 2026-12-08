@@ -27,7 +27,7 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
             kinds: &[metadata_refresh::register],
         },
         QueueRegistration {
-            name: crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE,
+            name: crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
             kinds: &[listening_delivery::register],
         },
         QueueRegistration {

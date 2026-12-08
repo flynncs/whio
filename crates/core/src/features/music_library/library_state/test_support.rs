@@ -4,20 +4,20 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::features::listens::ListenService;
+use crate::features::listens::{ListenOrigin, ListenOutcome, ListenStore, ListenSubmission};
 use crate::features::music_library::{
-    domain::{ListenOrigin, ListenOutcome, ListenSubmission, TrackId},
-    history::ListenService,
-    storage::{
-        contracts::{LibraryRead, ListenStore},
-        postgres::PostgresTrackRepository,
-    },
+    domain::TrackId,
+    storage::{contracts::LibraryRead, postgres::PostgresTrackRepository},
 };
 
 pub fn listen_service(pool: &PgPool) -> ListenService {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
 
     ListenService::new(
-        Arc::clone(&store) as Arc<dyn ListenStore>,
+        Arc::new(crate::features::listens::PostgresListenStore::new(
+            pool.clone(),
+        )) as Arc<dyn ListenStore>,
         store as Arc<dyn LibraryRead>,
     )
 }

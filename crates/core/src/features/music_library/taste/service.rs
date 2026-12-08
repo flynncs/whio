@@ -5,11 +5,10 @@ use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::music_library::{
-    PostgresTrackRepository,
-    domain::{ListenExtent, ListenOrigin, ListenOutcome, ListenSubmission, TrackId},
-    storage::contracts::ListenStore,
+use crate::features::listens::{
+    ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission,
 };
+use crate::features::music_library::domain::TrackId;
 use crate::integrations::llm::client::LlmChatClient;
 use crate::platform::clock::Clock;
 
@@ -41,7 +40,8 @@ impl TasteProfileService {
 
     pub fn from_pool(pool: PgPool, clock: Clock) -> Self {
         let store = Arc::new(PostgresTasteStore::new(pool.clone()));
-        let listens = Arc::new(PostgresTrackRepository::new(pool)) as Arc<dyn ListenStore>;
+        let listens = Arc::new(crate::features::listens::PostgresListenStore::new(pool))
+            as Arc<dyn ListenStore>;
         Self {
             store,
             listens,

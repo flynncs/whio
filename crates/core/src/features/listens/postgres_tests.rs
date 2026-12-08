@@ -1,13 +1,14 @@
-use super::PostgresTrackRepository;
-use crate::features::music_library::domain::{
+use crate::features::listens::ListenStore;
+use crate::features::listens::{ListenError, ListenService};
+use crate::features::listens::{
     ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenQuery, ListenSessionId,
-    ListenSubmission, ListenWindow, PageLimit, ProviderId, SourceIdentity, SourceScope, Track,
-    TrackId, TrackMetadata,
+    ListenSubmission, ListenWindow,
 };
-use crate::features::music_library::history::{ListenError, ListenService};
-use crate::features::music_library::storage::contracts::{
-    CatalogueWrite, LibraryRead, ListenStore, StateStore,
+use crate::features::music_library::PostgresTrackRepository;
+use crate::features::music_library::domain::{
+    PageLimit, ProviderId, SourceIdentity, SourceScope, Track, TrackId, TrackMetadata,
 };
+use crate::features::music_library::storage::contracts::{CatalogueWrite, LibraryRead, StateStore};
 use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -54,7 +55,7 @@ fn listen(
 
 fn service(store: &Arc<PostgresTrackRepository>) -> ListenService {
     ListenService::new(
-        Arc::clone(store) as Arc<dyn ListenStore>,
+        Arc::new(super::listens_over(store)) as Arc<dyn ListenStore>,
         Arc::clone(store) as Arc<dyn LibraryRead>,
     )
 }
@@ -555,7 +556,7 @@ async fn the_write_is_atomic(pool: PgPool) {
     assert_eq!(ledger_rows(&pool, principal, &unknown).await, 0);
     assert_eq!(counter(&pool, principal, &unknown).await, None);
 
-    let failed = repository
+    let failed = super::listens_over(&repository)
         .submit_listen(&ListenSubmission::new(
             principal,
             ListenOrigin::Native,
@@ -582,7 +583,7 @@ async fn the_write_is_atomic(pool: PgPool) {
     .await
     .unwrap();
 
-    let overflowed = repository
+    let overflowed = super::listens_over(&repository)
         .submit_listen(&listen(
             principal,
             ListenOrigin::Native,
@@ -600,11 +601,11 @@ async fn the_write_is_atomic(pool: PgPool) {
 #[sqlx::test]
 async fn unqualified_skip_never_enqueues_external_delivery(pool: PgPool) {
     use crate::features::identity::destinations::{DestinationCredential, DestinationProvider};
-    use crate::features::music_library::delivery::{
+    use crate::features::listens::DeliveryStore;
+    use crate::features::listens::delivery::{
         DeliveryDestinations, DeliveryError, DeliveryService, ListenSender, ListenSource,
         ScrobbleListen, SubmissionError, SubmissionOutcome,
     };
-    use crate::features::music_library::storage::contracts::DeliveryStore;
 
     struct ConnectedDirectory(Uuid);
 
@@ -644,20 +645,25 @@ async fn unqualified_skip_never_enqueues_external_delivery(pool: PgPool) {
         }
     }
 
-    let reader = Arc::new(PostgresTrackRepository::new(pool.clone()));
+    let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let destination_id = Uuid::now_v7();
     let delivery = Arc::new(DeliveryService::new(
-        Arc::clone(&reader) as Arc<dyn DeliveryStore>,
-        Arc::clone(&reader) as Arc<dyn ListenSource>,
+        Arc::new(super::PostgresDeliveryStore::new(pool.clone())) as Arc<dyn DeliveryStore>,
+        Arc::new(super::delivery::LibraryListenSource::new(
+            Arc::clone(&repository) as Arc<dyn LibraryRead>,
+        )) as Arc<dyn ListenSource>,
         Arc::new(UnusedSender),
         Arc::new(ConnectedDirectory(destination_id)),
     ));
-    let repository = Arc::new(PostgresTrackRepository::new(pool.clone()).with_delivery(delivery));
 
     let principal = Uuid::now_v7();
     insert_user(&pool, principal, "flynn").await;
     let track = create_track(&repository, "skip.flac").await;
-    let svc = service(&repository);
+    let svc = ListenService::new(
+        Arc::new(super::PostgresListenStore::new(pool.clone()).with_delivery(delivery))
+            as Arc<dyn ListenStore>,
+        Arc::clone(&repository) as Arc<dyn LibraryRead>,
+    );
 
     let outcome = svc
         .submit_listen(&listen(

@@ -18,12 +18,12 @@ use whio_core::{
     app::{AppState, router},
     features::{
         identity::{provision, secrets::CredentialKey},
+        listens::ListenService,
         music_library::{
             availability::ProviderRegistry,
             catalogue::{LibraryService, SearchService},
             domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-            history::ListenService,
-            test_support::{LibraryRead, ListenStore},
+            test_support::LibraryRead,
         },
         playback::PlaybackActivityService,
         queue::RestoreQueueService,
@@ -97,7 +97,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         ports.state(),
     ));
     let listen = Arc::new(ListenService::new(
-        Arc::clone(&ports.store) as Arc<dyn ListenStore>,
+        ports.listens(),
         Arc::clone(&ports.store) as Arc<dyn LibraryRead>,
     ));
     let activity = Arc::new(PlaybackActivityService::new(

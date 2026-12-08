@@ -3,12 +3,13 @@ use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::features::listens::{
+    ListenCount, ListenOutcome, ListenPage, ListenQuery, ListenStore, ListenSubmission,
+    ListenWindow,
+};
 use crate::features::music_library::{
-    domain::{
-        ListenCount, ListenOutcome, ListenPage, ListenQuery, ListenSubmission, ListenWindow,
-        TrackId,
-    },
-    storage::contracts::{LibraryRead, ListenStore, TrackRepositoryError},
+    domain::TrackId,
+    storage::contracts::{LibraryRead, TrackRepositoryError},
 };
 
 #[derive(Debug, Error)]

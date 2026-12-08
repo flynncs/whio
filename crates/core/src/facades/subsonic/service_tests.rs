@@ -1,6 +1,7 @@
 use super::*;
+use crate::features::listens::ListenStore;
 use crate::features::music_library::test_support::{
-    CatalogueWrite, LibraryRead, ListenStore, SourceLookup, StateStore, TrackRepositoryError,
+    CatalogueWrite, LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
 use crate::{
     features::identity::{
@@ -8,6 +9,7 @@ use crate::{
         domain::{Principal, UserId, UserRole},
         secrets::CredentialKey,
     },
+    features::listens::ListenService,
     features::metadata::capabilities::{
         CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
     },
@@ -23,7 +25,6 @@ use crate::{
     features::music_library::catalogue::{
         CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService, SearchService,
     },
-    features::music_library::history::ListenService,
     features::music_library::{
         domain::{
             AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, Resource,
@@ -1135,7 +1136,7 @@ fn discovery_over(repository: &Arc<PostgresTrackRepository>) -> DiscoveryService
         Arc::clone(repository) as Arc<dyn LibraryRead>,
         Arc::clone(repository) as Arc<dyn SourceLookup>,
         Arc::clone(repository) as Arc<dyn StateStore>,
-        Arc::clone(repository) as Arc<dyn ListenStore>,
+        Arc::new(crate::features::listens::listens_over(repository)) as Arc<dyn ListenStore>,
     )
 }
 
@@ -1897,7 +1898,8 @@ async fn reporting_fixture(pool: sqlx::PgPool, duration_ms: Option<u64>) -> Repo
         Arc::clone(&repository) as Arc<dyn StateStore>,
     ));
     let listens = Arc::new(ListenService::new(
-        Arc::clone(&repository) as Arc<dyn ListenStore>,
+        Arc::new(crate::features::listens::listens_over(&repository))
+            as Arc<dyn crate::features::listens::ListenStore>,
         Arc::clone(&repository) as Arc<dyn LibraryRead>,
     ));
     let activity = Arc::new(PlaybackActivityService::new(listens, Arc::clone(&library)));
@@ -3247,7 +3249,8 @@ async fn shared_composition_catalogue(
         Arc::clone(&counting) as Arc<dyn LibraryRead>,
         Arc::clone(&repository) as Arc<dyn SourceLookup>,
         Arc::clone(&repository) as Arc<dyn StateStore>,
-        Arc::clone(&repository) as Arc<dyn ListenStore>,
+        Arc::new(crate::features::listens::listens_over(&repository))
+            as Arc<dyn crate::features::listens::ListenStore>,
     ));
 
     (library, discovery, counting, data)

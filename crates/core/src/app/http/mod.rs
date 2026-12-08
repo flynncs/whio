@@ -13,7 +13,7 @@ use crate::{
     app::AppState,
     facades,
     features::identity,
-    features::{music_library, native_auth, playback, queue},
+    features::{listens, music_library, native_auth, playback, queue},
 };
 use axum::{Extension, middleware::from_fn};
 
@@ -111,11 +111,11 @@ pub(crate) fn router(state: AppState) -> Router {
             "/api/v1/playlists/{id}/entries/{entry_id}/move",
             post(music_library::api::playlists::move_entry),
         )
-        .route("/api/v1/listens", post(music_library::api::history::submit))
-        .route("/api/v1/history", get(music_library::api::history::read))
+        .route("/api/v1/listens", post(listens::api::submit))
+        .route("/api/v1/history", get(listens::api::read))
         .route(
             "/api/v1/activity",
-            get(music_library::api::history::activity).post(music_library::api::history::report),
+            get(listens::api::activity).post(listens::api::report),
         )
         .route(
             "/api/v1/queue",
@@ -187,7 +187,7 @@ pub(crate) fn router(state: AppState) -> Router {
             ),
         ))
         .merge(
-            music_library::delivery_routes().with_state(music_library::ListenDeliveryState {
+            listens::delivery_routes().with_state(listens::ListenDeliveryState {
                 delivery: state.delivery(),
                 credential: state.access(),
             }),

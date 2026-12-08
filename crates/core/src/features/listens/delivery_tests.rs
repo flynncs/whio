@@ -7,17 +7,18 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::features::identity::destinations::{DestinationCredential, DestinationProvider};
-use crate::features::music_library::delivery::{
+use crate::features::listens::DeliveryStore;
+use crate::features::listens::delivery::{
     DeliveryDestinations, DeliveryError, DeliveryFailure, DeliveryOutcome, DeliveryRow,
     DeliveryService, DeliveryState, DeliveryStatus, LISTEN_MINIMUM_TS, ListenIdentity,
     ListenPayload, ListenSender, ListenSource, PROVIDER_IDEMPOTENCE, SUBMISSION_CLIENT,
     ScrobbleListen, SubmissionError, SubmissionOutcome,
 };
+use crate::features::listens::{ListenOrigin, ListenSessionId, ListenSubmission};
 use crate::features::music_library::domain::{
-    Album, AlbumId, ArtistCredit, ListenOrigin, ListenSessionId, ListenSubmission, Track, TrackId,
-    TrackMetadata,
+    Album, AlbumId, ArtistCredit, Track, TrackId, TrackMetadata,
 };
-use crate::features::music_library::storage::contracts::{DeliveryStore, TrackRepositoryError};
+use crate::features::music_library::storage::contracts::TrackRepositoryError;
 
 fn track(title: &str, credits: Vec<ArtistCredit>, recording_mbid: Option<&str>) -> Track {
     let metadata = TrackMetadata::new(title.to_owned(), credits, Some(240_000))
@@ -964,7 +965,7 @@ fn the_delivery_job_payload_names_its_operation_and_row() {
     let destination_id = Uuid::now_v7();
     let delivery_id = Uuid::now_v7();
 
-    let payload = crate::features::music_library::delivery_jobs::ListeningDeliveryV1::for_delivery(
+    let payload = crate::features::listens::jobs::ListeningDeliveryV1::for_delivery(
         &listen,
         destination_id,
         delivery_id,
@@ -973,7 +974,7 @@ fn the_delivery_job_payload_names_its_operation_and_row() {
     assert_eq!(payload.delivery_id, delivery_id);
     assert_eq!(
         payload.operation_id,
-        crate::features::music_library::delivery_jobs::ListeningDeliveryV1::for_delivery(
+        crate::features::listens::jobs::ListeningDeliveryV1::for_delivery(
             &listen,
             destination_id,
             delivery_id
@@ -982,7 +983,7 @@ fn the_delivery_job_payload_names_its_operation_and_row() {
     );
     assert_ne!(
         payload.operation_id,
-        crate::features::music_library::delivery_jobs::ListeningDeliveryV1::for_delivery(
+        crate::features::listens::jobs::ListeningDeliveryV1::for_delivery(
             &listen,
             Uuid::now_v7(),
             delivery_id
@@ -994,7 +995,7 @@ fn the_delivery_job_payload_names_its_operation_and_row() {
 #[test]
 fn the_delivery_job_payload_has_no_credential_member() {
     let listen = ListenIdentity::from_submission(&submission(Uuid::now_v7(), Utc::now()));
-    let payload = crate::features::music_library::delivery_jobs::ListeningDeliveryV1::for_delivery(
+    let payload = crate::features::listens::jobs::ListeningDeliveryV1::for_delivery(
         &listen,
         Uuid::now_v7(),
         Uuid::now_v7(),
@@ -1015,15 +1016,15 @@ fn the_delivery_job_payload_has_no_credential_member() {
 #[test]
 fn the_delivery_queue_and_kind_are_stable() {
     assert_eq!(
-        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE,
+        crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
         "whio.listening.delivery"
     );
     assert_eq!(
-        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND,
+        crate::features::listens::jobs::LISTEN_DELIVERY_KIND,
         "whio.listening.deliver.v1"
     );
     assert_eq!(
-        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_MAX_ATTEMPTS,
+        crate::features::listens::jobs::LISTEN_DELIVERY_MAX_ATTEMPTS,
         8
     );
 }

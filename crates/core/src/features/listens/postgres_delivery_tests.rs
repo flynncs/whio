@@ -1,3 +1,4 @@
+use super::{PostgresDeliveryStore, PostgresListenStore, delivery::LibraryListenSource};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -8,20 +9,21 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::features::identity::destinations::{DestinationCredential, DestinationProvider};
-use crate::features::music_library::delivery::{
+use crate::features::listens::delivery::{
     DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, DeliveryState,
     ListenSender, ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
 };
-use crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_MAX_ATTEMPTS;
+use crate::features::listens::jobs::LISTEN_DELIVERY_MAX_ATTEMPTS;
+use crate::features::listens::{DeliveryStore, ListenStore};
+use crate::features::listens::{
+    ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission,
+};
 use crate::features::music_library::domain::{
-    ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission, ProviderId,
-    SourceIdentity, SourceScope, Track, TrackId, TrackMetadata,
+    ProviderId, SourceIdentity, SourceScope, Track, TrackId, TrackMetadata,
 };
-use crate::features::music_library::storage::contracts::{
-    CatalogueWrite, DeliveryStore, ListenStore, TrackRepositoryError,
-};
+use crate::features::music_library::storage::contracts::{CatalogueWrite, TrackRepositoryError};
 
-use super::PostgresTrackRepository;
+use crate::features::music_library::PostgresTrackRepository;
 
 #[derive(Default)]
 struct RecordingSender {
@@ -201,7 +203,7 @@ fn submission(
 }
 
 struct Harness {
-    store: Arc<PostgresTrackRepository>,
+    store: Arc<PostgresListenStore>,
     delivery: Arc<DeliveryService>,
     sender: Arc<RecordingSender>,
 }
@@ -212,15 +214,16 @@ fn service_for(
     answer: Result<SubmissionOutcome, SubmissionError>,
 ) -> Harness {
     let sender = Arc::new(RecordingSender::answering(answer));
-    let reader = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let delivery = Arc::new(DeliveryService::new(
-        Arc::clone(&reader) as Arc<dyn DeliveryStore>,
-        Arc::clone(&reader) as Arc<dyn ListenSource>,
+        Arc::new(PostgresDeliveryStore::new(pool.clone())) as Arc<dyn DeliveryStore>,
+        Arc::new(LibraryListenSource::new(Arc::new(
+            PostgresTrackRepository::new(pool.clone()),
+        ))) as Arc<dyn ListenSource>,
         Arc::clone(&sender) as Arc<dyn ListenSender>,
         Arc::new(destinations),
     ));
     let store =
-        Arc::new(PostgresTrackRepository::new(pool.clone()).with_delivery(Arc::clone(&delivery)));
+        Arc::new(PostgresListenStore::new(pool.clone()).with_delivery(Arc::clone(&delivery)));
 
     Harness {
         store,
@@ -327,11 +330,7 @@ async fn an_accepted_listen_records_one_row_and_one_job_per_destination(pool: Pg
 
     assert_eq!(delivery_rows(&pool, principal).await, 2);
     assert_eq!(
-        delivery_jobs(
-            &pool,
-            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND
-        )
-        .await,
+        delivery_jobs(&pool, crate::features::listens::jobs::LISTEN_DELIVERY_KIND).await,
         2
     );
     assert_eq!(listen_rows(&pool, principal).await, 1);
@@ -374,11 +373,7 @@ async fn a_forced_enqueue_failure_rolls_back_the_listen(pool: PgPool) {
     assert_eq!(listen_rows(&pool, principal).await, 0);
     assert_eq!(delivery_rows(&pool, principal).await, 0);
     assert_eq!(
-        delivery_jobs(
-            &pool,
-            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND
-        )
-        .await,
+        delivery_jobs(&pool, crate::features::listens::jobs::LISTEN_DELIVERY_KIND).await,
         0
     );
 }
@@ -410,11 +405,7 @@ async fn a_duplicate_listen_records_no_delivery_and_no_job(pool: PgPool) {
     assert_eq!(listen_rows(&pool, principal).await, 1);
     assert_eq!(delivery_rows(&pool, principal).await, 1);
     assert_eq!(
-        delivery_jobs(
-            &pool,
-            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND
-        )
-        .await,
+        delivery_jobs(&pool, crate::features::listens::jobs::LISTEN_DELIVERY_KIND).await,
         1
     );
 }
@@ -439,11 +430,7 @@ async fn a_listen_without_an_enabled_destination_is_still_accepted(pool: PgPool)
     assert_eq!(listen_rows(&pool, principal).await, 1);
     assert_eq!(delivery_rows(&pool, principal).await, 0);
     assert_eq!(
-        delivery_jobs(
-            &pool,
-            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND
-        )
-        .await,
+        delivery_jobs(&pool, crate::features::listens::jobs::LISTEN_DELIVERY_KIND).await,
         0
     );
 }
@@ -773,7 +760,7 @@ async fn the_listen_payload_reads_canonical_members(pool: PgPool) {
     )
     .await;
     attach_release(&pool, &track, "release-1").await;
-    let store = PostgresTrackRepository::new(pool.clone());
+    let store = LibraryListenSource::new(Arc::new(PostgresTrackRepository::new(pool.clone())));
 
     let payload = ListenSource::listen_payload(&store, *track.id().as_uuid())
         .await
@@ -980,7 +967,7 @@ async fn await_terminal_job(pool: &PgPool, delivery_id: Uuid, within: Duration) 
 
 async fn start_delivery_worker(pool: &PgPool, delivery: Arc<DeliveryService>) -> awa::Client {
     let builder = awa::Client::builder(pool.clone()).state(delivery).queue(
-        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE,
+        crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
         awa::QueueConfig {
             max_workers: 1,
             poll_interval: Duration::from_millis(20),
@@ -1278,7 +1265,7 @@ async fn an_empty_mbid_cannot_be_stored_and_a_zero_duration_is_omitted(pool: PgP
         .await
         .unwrap();
 
-    let store = PostgresTrackRepository::new(pool.clone());
+    let store = LibraryListenSource::new(Arc::new(PostgresTrackRepository::new(pool.clone())));
     let payload = ListenSource::listen_payload(&store, track_id)
         .await
         .unwrap()

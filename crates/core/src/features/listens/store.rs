@@ -1,11 +1,11 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{
-    ListenCount, ListenOutcome, ListenPage, ListenQuery, ListenSubmission, ListenWindow, TrackId,
-};
+use crate::features::music_library::{TrackRepositoryError, domain::TrackId};
 
-use super::TrackRepositoryError;
+use super::domain::{
+    ListenCount, ListenOutcome, ListenPage, ListenQuery, ListenSubmission, ListenWindow,
+};
 
 #[async_trait]
 pub trait ListenStore: Send + Sync {
