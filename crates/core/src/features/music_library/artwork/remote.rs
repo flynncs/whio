@@ -1,6 +1,6 @@
 use reqwest::header::CONTENT_TYPE;
 
-use crate::platform::http::FetchError;
+use whio_platform::http::FetchError;
 
 /// Images are bounded well below the audio spool budget.
 pub(crate) const MAX_ARTWORK_BYTES: u64 = 8 * 1024 * 1024;

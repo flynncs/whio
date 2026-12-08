@@ -1,13 +1,11 @@
-use crate::{
-    features::playback::{DeliveryError, PlaybackError},
-    platform::{
-        http_response::{error_response, invalid_request_response},
-        request::RequestContext,
-    },
-};
+use crate::features::playback::{DeliveryError, PlaybackError};
 use axum::{
     http::{HeaderValue, StatusCode, header::CONTENT_RANGE},
     response::{IntoResponse, Response},
+};
+use whio_platform::{
+    http_response::{error_response, invalid_request_response},
+    request::RequestContext,
 };
 
 pub(crate) enum ApiError {
@@ -167,10 +165,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::{
-        features::music_library::sources::SourceQueryError, features::playback::TrackDurationError,
-        platform::request::RequestId,
-    };
+    use crate::features::{music_library::sources::SourceQueryError, playback::TrackDurationError};
+    use whio_platform::request::RequestId;
 
     fn context() -> RequestContext {
         RequestContext::new(RequestId::new("request-123".to_owned()).unwrap())

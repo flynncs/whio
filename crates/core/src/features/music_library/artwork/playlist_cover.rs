@@ -8,7 +8,7 @@ use bytes::Bytes;
 use md5::{Digest, Md5};
 
 use crate::features::music_library::domain::{PlaylistId, TrackId};
-use crate::platform::http::{self as media};
+use whio_platform::http as media;
 
 use super::super::{CoverArtTarget, mosaic, remote};
 use super::{

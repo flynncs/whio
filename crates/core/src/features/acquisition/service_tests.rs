@@ -27,7 +27,7 @@ use crate::features::acquisition::service::{
 use crate::features::acquisition::storage::PostgresAcquisitionStore;
 use crate::features::music_library::catalogue::{CompletionService, LibraryService, SearchService};
 use crate::features::music_library::test_support::PostgresTrackRepository;
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 struct Hold {
     entered: tokio::sync::mpsc::UnboundedSender<()>,
@@ -592,7 +592,7 @@ async fn a_request_and_its_job_commit_together(pool: PgPool) {
         .unwrap();
 
     assert!(outcome.created);
-    let jobs = crate::platform::jobs::phase(
+    let jobs = whio_platform::jobs::phase(
         &pool,
         "whio.acquisition",
         "whio.acquisition.advance.v1",
@@ -1992,7 +1992,7 @@ impl crate::features::music_library::catalogue::CatalogueProvider for AlbumFixtu
     async fn search_tracks(
         &self,
         _search: &crate::features::music_library::catalogue::CatalogueSearch,
-        _context: &crate::platform::request::RequestContext,
+        _context: &whio_platform::request::RequestContext,
     ) -> Result<
         Vec<crate::features::music_library::catalogue::CatalogueCandidate>,
         crate::features::music_library::catalogue::ProviderError,
@@ -2003,7 +2003,7 @@ impl crate::features::music_library::catalogue::CatalogueProvider for AlbumFixtu
     async fn fetch_album(
         &self,
         _source: &crate::features::music_library::domain::SourceIdentity,
-        _context: &crate::platform::request::RequestContext,
+        _context: &whio_platform::request::RequestContext,
     ) -> Result<
         crate::features::music_library::catalogue::FetchedAlbum,
         crate::features::music_library::catalogue::ProviderError,
@@ -2873,7 +2873,7 @@ impl crate::features::music_library::catalogue::CatalogueProvider for HeldProvid
     async fn search_tracks(
         &self,
         _search: &crate::features::music_library::catalogue::CatalogueSearch,
-        _context: &crate::platform::request::RequestContext,
+        _context: &whio_platform::request::RequestContext,
     ) -> Result<
         Vec<crate::features::music_library::catalogue::CatalogueCandidate>,
         crate::features::music_library::catalogue::ProviderError,
@@ -2884,7 +2884,7 @@ impl crate::features::music_library::catalogue::CatalogueProvider for HeldProvid
     async fn fetch_album(
         &self,
         _source: &crate::features::music_library::domain::SourceIdentity,
-        _context: &crate::platform::request::RequestContext,
+        _context: &whio_platform::request::RequestContext,
     ) -> Result<
         crate::features::music_library::catalogue::FetchedAlbum,
         crate::features::music_library::catalogue::ProviderError,

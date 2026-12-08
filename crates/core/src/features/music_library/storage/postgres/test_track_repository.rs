@@ -2816,12 +2816,10 @@ async fn dedup_candidates_hydrate_with_a_one_connection_pool(pool: PgPool) {
 #[sqlx::test]
 
 async fn search_suppression_uses_postgres_candidates_and_keeps_saved_remote_identity(pool: PgPool) {
-    use crate::{
-        features::music_library::catalogue::{
-            SearchLimit, SearchOffset, SearchQuery, SearchRequest, SearchService, SearchWindow,
-        },
-        platform::request::{RequestContext, RequestId},
+    use crate::features::music_library::catalogue::{
+        SearchLimit, SearchOffset, SearchQuery, SearchRequest, SearchService, SearchWindow,
     };
+    use whio_platform::request::{RequestContext, RequestId};
     let root = std::env::temp_dir().join(format!("whio-pg-dedup-{}", Uuid::now_v7()));
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("song.flac"), b"media").unwrap();

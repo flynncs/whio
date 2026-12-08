@@ -8,7 +8,7 @@ use axum::{
 };
 use tracing::Instrument;
 
-use crate::platform::{
+use whio_platform::{
     client_ip::{self, ClientIpPolicy},
     request::{RequestContext, RequestId},
 };
@@ -60,7 +60,7 @@ pub(crate) async fn request_id(
     let query = request
         .uri()
         .query()
-        .map(crate::platform::redact::redact_query);
+        .map(whio_platform::redact::redact_query);
     let subsonic_client = subsonic_client(request.uri().query());
     let client_ip = client_ip.map(|ip| ip.to_string());
     let health = route.starts_with("/health/");

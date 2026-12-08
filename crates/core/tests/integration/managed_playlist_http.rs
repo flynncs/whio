@@ -487,7 +487,7 @@ async fn navidrome_song_search_boosts_tracks_from_matching_managed_playlist(pool
 async fn daily_mix_reprovision_syncs_metadata_and_hides_excess_mixes(pool: PgPool) {
     let fixture = fixture(pool.clone(), PlaylistNaming::Flat).await;
     let store: Arc<dyn ManagedPlaylistStore> = Arc::new(PostgresManagedPlaylistStore::new(pool));
-    let service = ManagedPlaylistService::new(store, whio_core::platform::clock::Clock::system());
+    let service = ManagedPlaylistService::new(store, whio_platform::clock::Clock::system());
     let now = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
 
     let make_mix = |idx: usize, comment: &str, tags: &[&str], cluster: &str| {

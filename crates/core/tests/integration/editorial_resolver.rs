@@ -31,8 +31,8 @@ use whio_core::{
         },
     },
     integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport},
-    platform::request::{RequestContext, RequestId},
 };
+use whio_platform::request::{RequestContext, RequestId};
 use whio_resolver_api::apis::configuration::Configuration;
 
 const ALL_CAPABILITIES: &[&str] = &[

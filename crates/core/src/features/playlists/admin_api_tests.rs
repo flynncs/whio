@@ -29,7 +29,7 @@ use crate::features::{
         admin_api::{self, AdminState},
     },
 };
-use crate::platform::request::{RequestContext, RequestId};
+use whio_platform::request::{RequestContext, RequestId};
 
 fn local_source(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(

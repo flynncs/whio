@@ -10,7 +10,7 @@ use crate::features::{
     },
     music_library::domain::SourceIdentity,
 };
-use crate::platform::pacing::CallLimiter;
+use whio_platform::pacing::CallLimiter;
 
 const PROVIDER: &str = "listenbrainz";
 const TOP_TRACKS_SCOPE: &str = "listenbrainz.popularity.top-recordings-for-artist";

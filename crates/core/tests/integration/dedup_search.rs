@@ -2,20 +2,18 @@ use sqlx::PgPool;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use uuid::Uuid;
 use whio_core::features::music_library::test_support::PostgresTrackRepository;
-use whio_core::{
-    features::music_library::catalogue::{
+use whio_core::features::music_library::{
+    catalogue::{
         CatalogueSearch, DedupMode, SearchLimit, SearchOffset, SearchQuery, SearchRequest,
         SearchService, SearchWindow,
     },
-    features::music_library::domain::{
+    domain::{
         AlbumMetadata, AlbumTrack, ProviderId, SourceIdentity, SourceScope, StateTarget, Track,
         TrackMetadata,
     },
-    features::music_library::test_support::{
-        CatalogueWrite, LibraryRead, SourceFileFacts, SourceLookup, StateStore,
-    },
-    platform::request::{RequestContext, RequestId},
+    test_support::{CatalogueWrite, LibraryRead, SourceFileFacts, SourceLookup, StateStore},
 };
+use whio_platform::request::{RequestContext, RequestId};
 
 const WITHIN_BUDGET: Duration = Duration::from_secs(10);
 const BEYOND_BUDGET: Duration = Duration::ZERO;

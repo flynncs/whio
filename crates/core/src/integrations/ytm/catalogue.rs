@@ -8,17 +8,14 @@ use whio_resolver_api::{
     models::{CatalogueEntityRequest, CatalogueSearchRequest, SourceIdentity as SourceIdentityDto},
 };
 
-use crate::{
-    features::music_library::catalogue::ProviderError,
-    features::music_library::catalogue::{
+use crate::features::music_library::{
+    catalogue::{
         CatalogueCandidate, CataloguePage, CatalogueProvider, CatalogueSearch, FetchedAlbum,
-        SearchOffset,
+        ProviderError, SearchOffset,
     },
-    features::music_library::domain::{
-        AlbumMetadata, ArtistCredit, SourceIdentity, YOUTUBE_MUSIC_PROVIDER_ID,
-    },
-    platform::request::RequestContext,
+    domain::{AlbumMetadata, ArtistCredit, SourceIdentity, YOUTUBE_MUSIC_PROVIDER_ID},
 };
+use whio_platform::request::RequestContext;
 
 pub struct YtmCatalogue {
     transport: Option<Arc<Configuration>>,

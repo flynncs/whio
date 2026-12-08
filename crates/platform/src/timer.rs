@@ -37,8 +37,8 @@ impl Timer for TokioTimer {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod manual {
+#[cfg(any(test, feature = "test-support"))]
+pub mod manual {
     use std::{
         collections::BTreeMap,
         sync::{
@@ -52,7 +52,7 @@ pub(crate) mod manual {
 
     use super::Timer;
 
-    pub(crate) struct ManualTimer {
+    pub struct ManualTimer {
         sender: tokio::sync::watch::Sender<Duration>,
         waits: tokio::sync::watch::Sender<BTreeMap<u64, Duration>>,
         next_wait: AtomicU64,
@@ -72,7 +72,7 @@ pub(crate) mod manual {
     }
 
     impl ManualTimer {
-        pub(crate) fn new() -> Arc<Self> {
+        pub fn new() -> Arc<Self> {
             let (sender, _) = tokio::sync::watch::channel(Duration::ZERO);
 
             let (waits, _) = tokio::sync::watch::channel(BTreeMap::new());
@@ -84,22 +84,22 @@ pub(crate) mod manual {
             })
         }
 
-        pub(crate) fn advance(&self, by: Duration) {
+        pub fn advance(&self, by: Duration) {
             self.sender.send_modify(|now| *now += by);
         }
 
-        pub(crate) async fn await_waiter(&self) {
+        pub async fn await_waiter(&self) {
             self.await_wait(|waits| !waits.is_empty()).await;
         }
 
         #[cfg_attr(not(unix), allow(dead_code))]
-        pub(crate) async fn await_deadline(&self, deadline: Duration) {
+        pub async fn await_deadline(&self, deadline: Duration) {
             self.await_wait(|waits| waits.values().any(|value| *value == deadline))
                 .await;
         }
 
         #[cfg_attr(not(unix), allow(dead_code))]
-        pub(crate) fn waiting(&self) -> usize {
+        pub fn waiting(&self) -> usize {
             self.waits.borrow().len()
         }
 

@@ -1,12 +1,10 @@
 use std::{collections::BTreeSet, sync::Arc};
 
-use crate::{
-    features::music_library::{
-        domain::{MatchDecision, MatchRecord, ProviderKind, RecordingIndex, TrackHit},
-        storage::contracts::{LibraryRead, SourceLookup, StateStore},
-    },
-    platform::request::RequestContext,
+use crate::features::music_library::{
+    domain::{MatchDecision, MatchRecord, ProviderKind, RecordingIndex, TrackHit},
+    storage::contracts::{LibraryRead, SourceLookup, StateStore},
 };
+use whio_platform::request::RequestContext;
 
 use super::CANDIDATE_LIMIT;
 
@@ -165,7 +163,7 @@ async fn local_available(
         let Some(relative) = facts.path.as_deref() else {
             continue;
         };
-        let Some(path) = crate::platform::source_path::local_path(root, relative) else {
+        let Some(path) = whio_platform::source_path::local_path(root, relative) else {
             continue;
         };
         if tokio::fs::metadata(path)
@@ -262,15 +260,13 @@ fn record(id: impl Into<String>, hit: &TrackHit) -> MatchRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::music_library::domain::{ProviderId, SourceIdentity, SourceScope};
     #[cfg(feature = "postgres-integration")]
     use crate::features::music_library::{
         domain::{Track, TrackId, TrackMetadata},
         storage::postgres::PostgresTrackRepository,
     };
-    use crate::{
-        features::music_library::domain::{ProviderId, SourceIdentity, SourceScope},
-        platform::request::RequestId,
-    };
+    use whio_platform::request::RequestId;
 
     fn provider_source() -> SourceIdentity {
         SourceIdentity::new(

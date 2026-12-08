@@ -2,7 +2,7 @@ use std::{collections::HashMap, net::IpAddr, num::NonZeroU32, sync::Mutex, time:
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LoginThrottleConfig {

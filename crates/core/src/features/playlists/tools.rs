@@ -40,8 +40,8 @@ use crate::{
         },
     },
     integrations::llm::types::ToolDefinition,
-    platform::request::RequestContext,
 };
+use whio_platform::request::RequestContext;
 
 const DEFAULT_TOOL_TRACK_LIMIT: usize = 20;
 const MAX_TOOL_TRACK_LIMIT: usize = 50;
@@ -1401,7 +1401,7 @@ mod tests {
             },
         },
     };
-    use crate::platform::request::RequestId;
+    use whio_platform::request::RequestId;
 
     fn tid(n: u128) -> TrackId {
         TrackId::from_uuid(Uuid::from_u128(n))

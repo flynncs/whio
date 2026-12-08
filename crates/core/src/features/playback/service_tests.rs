@@ -8,14 +8,13 @@ use axum::{
 use parking_lot::Mutex;
 
 use super::*;
-use crate::{
-    features::music_library::domain::{
-        AlbumId, ArtworkRef, ProviderId, SourceIdentity, SourceScope,
+use crate::features::{
+    music_library::domain::{AlbumId, ArtworkRef, ProviderId, SourceIdentity, SourceScope},
+    playback::{
+        MediaMetadata, PlayableMedia, PlaybackUrl, SourceKey, StreamRequest, media::MediaFetchError,
     },
-    features::playback::media::MediaFetchError,
-    features::playback::{MediaMetadata, PlayableMedia, PlaybackUrl, SourceKey, StreamRequest},
-    platform::request::RequestId,
 };
+use whio_platform::request::RequestId;
 
 struct QueueProvider {
     responses: Mutex<VecDeque<Result<PlayableMedia, ProviderError>>>,

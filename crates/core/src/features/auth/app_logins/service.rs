@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::features::auth::users::secrets::{CredentialKey, decrypt_secret, lookup_digest};
 use crate::features::auth::users::service::AuthError;
 use crate::features::auth::users::throttle::{LoginThrottle, LoginThrottleConfig};
-use crate::platform::{clock::Clock, request::RequestContext};
+use whio_platform::{clock::Clock, request::RequestContext};
 
 use super::domain::{Facade, FacadeAccount, FacadePrincipal, PresentedAuth};
 use super::storage::repository::FacadeAccountRepository;

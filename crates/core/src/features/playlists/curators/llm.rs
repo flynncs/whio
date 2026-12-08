@@ -28,8 +28,8 @@ use crate::{
         client::LlmChatClient,
         types::{ChatMessage, ChatRequest, ToolChoice},
     },
-    platform::request::{RequestContext, RequestId},
 };
+use whio_platform::request::{RequestContext, RequestId};
 
 pub struct LlmPlaylistCurator {
     llm: Arc<dyn LlmChatClient>,

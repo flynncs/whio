@@ -23,25 +23,23 @@ use serde_json::{Value, json};
 use support::{NATIVE_AUTH_QUERY, StorePorts, credential_service, router};
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_core::{
-    features::music_library::catalogue::{
-        CatalogueCandidate, CatalogueProvider, CatalogueSearch,
-        ProviderError as CatalogueProviderError,
+use whio_core::features::{
+    music_library::{
+        catalogue::{
+            CatalogueCandidate, CatalogueProvider, CatalogueSearch,
+            ProviderError as CatalogueProviderError,
+        },
+        domain::{ProviderId, ProviderKind, SourceIdentity, SourceScope, TrackId, TrackMetadata},
     },
-    features::music_library::domain::{
-        ProviderId, ProviderKind, SourceIdentity, SourceScope, TrackId, TrackMetadata,
-    },
-    features::playback::delivery::{DEFAULT_MAX_SESSIONS, StreamDelivery},
-    features::playback::media::{
-        FfmpegConverter, MediaBody, MediaFetchError, MediaFetcher, MediaInfo,
-    },
-    features::playback::providers::ProviderError,
-    features::playback::{
+    playback::{
         ClientFormats, MediaMetadata, PlayableMedia, PlaybackProvider, PlaybackSource, PlaybackUrl,
         ResolvedPlayback, StreamingService,
+        delivery::{DEFAULT_MAX_SESSIONS, StreamDelivery},
+        media::{FfmpegConverter, MediaBody, MediaFetchError, MediaFetcher, MediaInfo},
+        providers::ProviderError,
     },
-    platform::request::RequestContext,
 };
+use whio_platform::request::RequestContext;
 
 struct StubProvider {
     candidate: CatalogueCandidate,

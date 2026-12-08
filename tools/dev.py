@@ -140,8 +140,8 @@ def source_root(root=None):
 def source_files(root=None):
     root = source_root(root)
     files = []
-    for directory in ('crates/core', 'crates/resolver-client-generated', 'crates/subsonic-types-generated',
-                      'apps/ytm-resolver'):
+    crates = sorted(f'crates/{path.name}' for path in (root / 'crates').iterdir() if path.is_dir())
+    for directory in (*crates, 'apps/ytm-resolver'):
         base = root / directory
         for parent, directories, names in os.walk(base):
             directories[:] = [name for name in directories if name not in

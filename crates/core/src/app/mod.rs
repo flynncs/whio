@@ -34,8 +34,8 @@ use crate::{
         },
         queue::RestoreQueueService,
     },
-    platform::client_ip::ClientIpPolicy,
 };
+use whio_platform::client_ip::ClientIpPolicy;
 
 use crate::features::auth::Access;
 
@@ -274,7 +274,7 @@ impl AppState {
         let managed_playlists = database.as_ref().map(|db| {
             Arc::new(ManagedPlaylistControlService::new(
                 db.pool(),
-                crate::platform::clock::Clock::system(),
+                whio_platform::clock::Clock::system(),
             ))
         });
         let facade_accounts = database

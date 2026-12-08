@@ -1,6 +1,6 @@
 use std::{path::PathBuf, time::Duration};
 
-use crate::platform::config::{ConfigError, Vars, invalid, parse_timeout};
+use whio_platform::config::{ConfigError, Vars, invalid, parse_timeout};
 
 const ACQUISITION_ENABLED: &str = "WHIO_ACQUISITION_ENABLED";
 const COMMAND: &str = "WHIO_BEETS_COMMAND";

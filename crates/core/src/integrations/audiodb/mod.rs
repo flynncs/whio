@@ -11,7 +11,7 @@ use chrono::Utc;
 use reqwest::Url;
 
 #[cfg(test)]
-use crate::platform::pacing::CallLimiter;
+use whio_platform::pacing::CallLimiter;
 
 use crate::features::{
     metadata::{

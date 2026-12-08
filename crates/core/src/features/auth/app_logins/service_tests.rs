@@ -206,7 +206,7 @@ fn manual_clock() -> (Clock, Arc<Mutex<chrono::DateTime<chrono::Utc>>>) {
 }
 
 fn context() -> RequestContext {
-    RequestContext::new(crate::platform::request::RequestId::generate())
+    RequestContext::new(whio_platform::request::RequestId::generate())
 }
 
 fn context_with_ip(ip: &str) -> RequestContext {

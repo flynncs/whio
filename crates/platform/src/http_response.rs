@@ -10,7 +10,7 @@ use super::request::RequestContext;
 
 /// Every JSON error whio returns.
 #[derive(Serialize, ToSchema)]
-pub(crate) struct ErrorBody {
+pub struct ErrorBody {
     /// stable, machine-readable
     code: &'static str,
     /// for people; may change
@@ -19,7 +19,7 @@ pub(crate) struct ErrorBody {
     request_id: String,
 }
 
-pub(crate) fn error_response(
+pub fn error_response(
     status: StatusCode,
     code: &'static str,
     message: &'static str,
@@ -36,7 +36,7 @@ pub(crate) fn error_response(
         .into_response()
 }
 
-pub(crate) fn invalid_request_response(context: RequestContext) -> Response {
+pub fn invalid_request_response(context: RequestContext) -> Response {
     error_response(
         StatusCode::BAD_REQUEST,
         "invalid_request",

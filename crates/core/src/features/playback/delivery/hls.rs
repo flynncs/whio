@@ -11,13 +11,11 @@ use parking_lot::Mutex;
 use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
 
-use crate::{
-    features::playback::media::{
-        ConversionInput, HlsRunState, HlsSegmentRequest, HlsSegmentRun, HlsSegmenter,
-    },
-    features::playback::{DeliveryError, SourceKey, TranscodeSpec},
-    platform::clock::Clock,
+use crate::features::playback::{
+    DeliveryError, SourceKey, TranscodeSpec,
+    media::{ConversionInput, HlsRunState, HlsSegmentRequest, HlsSegmentRun, HlsSegmenter},
 };
+use whio_platform::clock::Clock;
 
 pub const DEFAULT_HLS_SEGMENT_SECONDS: u32 = 4;
 pub const HLS_PLAYLIST_CONTENT_TYPE: &str = "application/vnd.apple.mpegurl";

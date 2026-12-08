@@ -1,17 +1,15 @@
-use crate::{
-    features::music_library::{
-        artwork::ArtworkError,
-        catalogue::{CatalogueError, ProviderError as CatalogueProviderError, ValidationError},
-    },
-    platform::{
-        http_response::{error_response, invalid_request_response},
-        request::RequestContext,
-    },
+use crate::features::music_library::{
+    artwork::ArtworkError,
+    catalogue::{CatalogueError, ProviderError as CatalogueProviderError, ValidationError},
 };
 use axum::{
     extract::rejection::JsonRejection,
     http::StatusCode,
     response::{IntoResponse, Response},
+};
+use whio_platform::{
+    http_response::{error_response, invalid_request_response},
+    request::RequestContext,
 };
 
 pub(crate) enum ApiError {
@@ -119,7 +117,7 @@ fn artwork_error_details(
     error: &crate::features::music_library::artwork::ArtworkError,
 ) -> (StatusCode, &'static str, &'static str) {
     use crate::features::music_library::artwork::ArtworkError;
-    use crate::platform::http::FetchError;
+    use whio_platform::http::FetchError;
 
     match error {
         ArtworkError::Fetch(FetchError::Request(_)) => (

@@ -11,26 +11,24 @@ use std::str::FromStr;
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::{
-    features::{
-        auth::users::api::native::AuthenticatedPrincipal,
-        music_library::{
-            api::errors::ApiError,
-            catalogue::{
-                AlbumListFilter, AlbumListScope, AlbumOrder, ArtistListFilter, ArtistSort,
-                MAX_PAGE_LIMIT, PageLimit, SearchHit, SearchLimit, SearchOffset, SearchQuery,
-                SearchWindow, TrackListFilter, TrackListScope, TrackOrder, ValidationError,
-            },
-            domain::{
-                AlbumId, AlbumSummary, AlbumTrack, ArtistId, ArtistSummary, Availability,
-                FullTextSelector, IdSet, RandomSeed, Range, Resource, RoleSelector, RoleSet,
-                SelectorText, SortDirection, TrackView,
-            },
-            library::LibraryId,
+use crate::features::{
+    auth::users::api::native::AuthenticatedPrincipal,
+    music_library::{
+        api::errors::ApiError,
+        catalogue::{
+            AlbumListFilter, AlbumListScope, AlbumOrder, ArtistListFilter, ArtistSort,
+            MAX_PAGE_LIMIT, PageLimit, SearchHit, SearchLimit, SearchOffset, SearchQuery,
+            SearchWindow, TrackListFilter, TrackListScope, TrackOrder, ValidationError,
         },
+        domain::{
+            AlbumId, AlbumSummary, AlbumTrack, ArtistId, ArtistSummary, Availability,
+            FullTextSelector, IdSet, RandomSeed, Range, Resource, RoleSelector, RoleSet,
+            SelectorText, SortDirection, TrackView,
+        },
+        library::LibraryId,
     },
-    platform::{raw_query::RawQuery, request::RequestContext},
 };
+use whio_platform::{raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct NativeState {
@@ -152,7 +150,7 @@ pub(crate) async fn artwork(
     _principal: AuthenticatedPrincipal,
     axum::extract::Path(cover_id): axum::extract::Path<String>,
     headers: axum::http::HeaderMap,
-    query: crate::platform::raw_query::RawQuery,
+    query: whio_platform::raw_query::RawQuery,
 ) -> Result<axum::response::Response, ApiError> {
     use crate::features::music_library::artwork::{
         ArtworkOutcome, CoverArtTarget,

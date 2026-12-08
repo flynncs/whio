@@ -157,8 +157,8 @@ mod persistence {
                 test_support::{CatalogueWrite, PostgresTrackRepository},
             },
         },
-        platform::request::{RequestContext, RequestId},
     };
+    use whio_platform::request::{RequestContext, RequestId};
 
     struct StubCredentials {
         principals: Vec<(UserId, Uuid)>,

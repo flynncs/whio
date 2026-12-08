@@ -9,12 +9,13 @@ use whio_resolver_api::{
     models::{PlaybackResolveRequest, SourceIdentity as SourceIdentityDto},
 };
 
-use crate::{
-    features::music_library::domain::ProviderKind,
-    features::playback::providers::ProviderError,
-    features::playback::{PlayableMedia, PlaybackProvider, PlaybackSource, ResolvedPlayback},
-    platform::request::RequestContext,
+use crate::features::{
+    music_library::domain::ProviderKind,
+    playback::{
+        PlayableMedia, PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
+    },
 };
+use whio_platform::request::RequestContext;
 
 pub struct YtmPlayback {
     transport: Option<Arc<Configuration>>,

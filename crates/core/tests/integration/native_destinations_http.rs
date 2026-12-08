@@ -33,8 +33,8 @@ use whio_core::{
         },
     },
     integrations::listenbrainz::{ListenBrainzAdapter, SUBMIT_PATH, VALIDATE_PATH},
-    platform::pacing::CallLimiter,
 };
+use whio_platform::pacing::CallLimiter;
 
 const PASSWORD: &str = "whio-test-password";
 const TOKEN: &str = "secret-destination-token";

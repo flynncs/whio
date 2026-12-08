@@ -1,18 +1,18 @@
 use tracing_subscriber::prelude::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LogFormat {
+pub enum LogFormat {
     Text,
     Json,
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct TelemetryConfig {
-    pub(crate) format: LogFormat,
-    pub(crate) filter: String,
+pub struct TelemetryConfig {
+    pub format: LogFormat,
+    pub filter: String,
 }
 
-pub(crate) fn init(config: &TelemetryConfig) {
+pub fn init(config: &TelemetryConfig) {
     let filter = tracing_subscriber::EnvFilter::new(&config.filter);
     match config.format {
         LogFormat::Text => tracing_subscriber::registry()

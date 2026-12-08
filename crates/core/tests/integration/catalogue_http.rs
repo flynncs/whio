@@ -42,7 +42,7 @@ impl CatalogueProvider for ProviderOnlyTrack {
     async fn search_tracks(
         &self,
         _search: &whio_core::features::music_library::catalogue::CatalogueSearch,
-        _context: &whio_core::platform::request::RequestContext,
+        _context: &whio_platform::request::RequestContext,
     ) -> Result<Vec<CatalogueCandidate>, ProviderError> {
         Ok(vec![CatalogueCandidate::new(
             SourceIdentity::new(

@@ -2,7 +2,7 @@ use std::{fmt, time::Duration};
 
 use reqwest::Url;
 
-use crate::platform::config::{ConfigError, Vars, invalid, parse_timeout, secret};
+use whio_platform::config::{ConfigError, Vars, invalid, parse_timeout, secret};
 
 const LLM_ENABLED: &str = "WHIO_LLM_ENABLED";
 const LLM_BASE_URL: &str = "WHIO_LLM_BASE_URL";

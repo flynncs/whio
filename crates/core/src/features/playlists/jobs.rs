@@ -5,10 +5,10 @@
 //! playlist that is due; refreshes are coalesced per playlist, so a slow or
 //! retrying refresh is never doubled.
 
-use crate::platform::jobs::{self, PendingJob};
 use awa::JobArgs;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use whio_platform::jobs::{self, PendingJob};
 
 pub const PLAYLISTS_QUEUE: &str = "whio.jobs.playlists";
 

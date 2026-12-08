@@ -1,4 +1,4 @@
-use crate::platform::config::{ConfigError, Vars, secret};
+use whio_platform::config::{ConfigError, Vars, secret};
 
 const ENABLED: &str = "WHIO_AUDIODB_ENABLED";
 const KEY: &str = "WHIO_AUDIODB_KEY";
@@ -12,7 +12,7 @@ pub(crate) fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
     let enabled = match vars.get(ENABLED) {
         Some(raw) => raw
             .parse()
-            .map_err(|_| crate::platform::config::invalid(ENABLED, raw, "must be true or false"))?,
+            .map_err(|_| whio_platform::config::invalid(ENABLED, raw, "must be true or false"))?,
         None => false,
     };
     if !enabled {

@@ -37,7 +37,7 @@ impl CallLimiter {
         self.reserve_at((self.now)())
     }
 
-    pub(crate) fn reserve_at(&self, now: Instant) -> Duration {
+    pub fn reserve_at(&self, now: Instant) -> Duration {
         let mut earliest = match self.earliest.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),

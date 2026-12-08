@@ -14,21 +14,24 @@ use axum::{
 };
 use serde_json::json;
 use whio_core::{
-    features::music_library::catalogue::{
-        CatalogueCandidate, CatalogueProvider, CatalogueSearch,
-        ProviderError as CatalogueProviderError, SearchLimit, SearchQuery,
+    features::{
+        music_library::{
+            catalogue::{
+                CatalogueCandidate, CatalogueProvider, CatalogueSearch,
+                ProviderError as CatalogueProviderError, SearchLimit, SearchQuery,
+            },
+            domain::{
+                ProviderId, SourceIdentity, SourceScope, ValidationError as TrackValidationError,
+            },
+        },
+        playback::{
+            PlayableMedia, PlaybackProvider, PlaybackSource,
+            ValidationError as PlaybackValidationError, providers::ProviderError,
+        },
     },
-    features::music_library::domain::{
-        ProviderId, SourceIdentity, SourceScope, ValidationError as TrackValidationError,
-    },
-    features::playback::providers::ProviderError,
-    features::playback::{
-        PlayableMedia, PlaybackProvider, PlaybackSource, ValidationError as PlaybackValidationError,
-    },
-    integrations::ytm::catalogue::YtmCatalogue,
-    integrations::ytm::playback::YtmPlayback,
-    platform::request::{RequestContext, RequestId},
+    integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback},
 };
+use whio_platform::request::{RequestContext, RequestId};
 use whio_resolver_api::{
     apis::configuration::Configuration,
     models::{

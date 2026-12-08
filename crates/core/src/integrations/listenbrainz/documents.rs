@@ -11,8 +11,8 @@ use crate::{
         document_http::{self, NotFoundIs},
         listenbrainz::stream,
     },
-    platform::pacing::CallLimiter,
 };
+use whio_platform::pacing::CallLimiter;
 
 const API: &str = "https://api.listenbrainz.org/";
 const LABS: &str = "https://labs.api.listenbrainz.org/";
@@ -164,7 +164,7 @@ impl ListenBrainzClient {
 }
 
 fn platform_user_agent() -> &'static str {
-    crate::platform::http::USER_AGENT
+    whio_platform::http::USER_AGENT
 }
 
 #[cfg(test)]

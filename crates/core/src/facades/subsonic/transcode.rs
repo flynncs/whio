@@ -11,9 +11,9 @@ use axum::{
 use serde::Deserialize;
 use whio_subsonic_api::models;
 
-use crate::{
-    features::music_library::domain::TrackId,
-    features::playback::{
+use crate::features::{
+    music_library::domain::TrackId,
+    playback::{
         ClientCapabilities, CodecLimitation, CodecProfileRule, DeliveryProtocol,
         DirectPlayProfileRule, LimitationComparison, LimitationName, StreamInfo,
         TranscodingProfileRule,
@@ -23,9 +23,8 @@ use crate::{
         },
         evaluate_decision,
     },
-    platform::raw_query::RawQuery,
-    platform::request::RequestContext,
 };
+use whio_platform::{raw_query::RawQuery, request::RequestContext};
 
 use super::{
     SubsonicAuth, SubsonicError,

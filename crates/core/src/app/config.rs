@@ -10,8 +10,8 @@ use crate::features::auth::users::secrets;
 use crate::features::metadata::{
     ARTIST_DISPLAY_PROFILE, MetadataProfile, domain::FieldId, selection::FieldOrder,
 };
-use crate::platform::config::{invalid, parse_timeout};
 use reqwest::Url;
+use whio_platform::config::{invalid, parse_timeout};
 
 const DEFAULT_BIND_ADDRESS: &str = "127.0.0.1:3000";
 const DEFAULT_LOG_LEVEL: &str = "info";
@@ -116,7 +116,7 @@ pub(crate) struct Config {
     pub(crate) database_url: String,
     pub(crate) credential_key: secrets::CredentialKey,
     pub(crate) oidc: Option<crate::integrations::oidc::Config>,
-    pub(crate) telemetry: crate::platform::telemetry::TelemetryConfig,
+    pub(crate) telemetry: whio_platform::telemetry::TelemetryConfig,
     pub(crate) integrations: crate::integrations::IntegrationsConfig,
     pub(crate) metadata_store_budget_bytes: u64,
     pub(crate) metadata_artist_profile: MetadataProfile,
@@ -168,7 +168,7 @@ pub(crate) struct WorkerConfig {
     pub(crate) retry_policy: crate::jobs::RetryPolicy,
 }
 
-pub(crate) use crate::platform::config::ConfigError;
+pub(crate) use whio_platform::config::ConfigError;
 
 impl Config {
     pub(crate) fn from_env() -> Result<Self, ConfigError> {
@@ -224,8 +224,8 @@ impl Config {
 
         let format_raw = vars.get(LOG_FORMAT).map(String::as_str).unwrap_or("text");
         let format = match format_raw {
-            "text" => crate::platform::telemetry::LogFormat::Text,
-            "json" => crate::platform::telemetry::LogFormat::Json,
+            "text" => whio_platform::telemetry::LogFormat::Text,
+            "json" => whio_platform::telemetry::LogFormat::Json,
             _ => return Err(invalid(LOG_FORMAT, format_raw, "must be text or json")),
         };
         let filter_raw = vars
@@ -246,7 +246,7 @@ impl Config {
                 .parse::<tracing::Level>()
                 .map_err(|_| invalid("WHIO_LOG_LEVEL", filter_raw, "must be a tracing level"))?;
         }
-        let telemetry = crate::platform::telemetry::TelemetryConfig {
+        let telemetry = whio_platform::telemetry::TelemetryConfig {
             format,
             filter: filter_raw.to_owned(),
         };
@@ -1036,7 +1036,7 @@ mod tests {
         let default = parse_config(&[]).unwrap();
         assert_eq!(
             default.telemetry.format,
-            crate::platform::telemetry::LogFormat::Text
+            whio_platform::telemetry::LogFormat::Text
         );
         assert_eq!(default.telemetry.filter, "info");
 
@@ -1048,7 +1048,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             json.telemetry.format,
-            crate::platform::telemetry::LogFormat::Json
+            whio_platform::telemetry::LogFormat::Json
         );
         assert_eq!(
             json.telemetry.filter,

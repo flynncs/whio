@@ -988,7 +988,7 @@ mod tests {
             super::super::client::WikipediaHosts::Fixed(base),
             "mb-agent".to_owned(),
             "wiki-agent".to_owned(),
-            Arc::new(crate::platform::pacing::CallLimiter::new(
+            Arc::new(whio_platform::pacing::CallLimiter::new(
                 std::time::Duration::ZERO,
             )),
         )

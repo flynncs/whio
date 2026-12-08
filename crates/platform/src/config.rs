@@ -1,9 +1,9 @@
 use std::{collections::HashMap, fs, time::Duration};
 
-pub(crate) type Vars = HashMap<String, String>;
+pub type Vars = HashMap<String, String>;
 
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum ConfigError {
+pub enum ConfigError {
     #[error("invalid {name}: `{value}` ({reason})")]
     Invalid {
         name: &'static str,
@@ -19,7 +19,7 @@ pub(crate) enum ConfigError {
     },
 }
 
-pub(crate) fn invalid(name: &'static str, value: &str, reason: &'static str) -> ConfigError {
+pub fn invalid(name: &'static str, value: &str, reason: &'static str) -> ConfigError {
     ConfigError::Invalid {
         name,
         value: value.to_owned(),
@@ -27,7 +27,7 @@ pub(crate) fn invalid(name: &'static str, value: &str, reason: &'static str) -> 
     }
 }
 
-pub(crate) fn parse_timeout(
+pub fn parse_timeout(
     vars: &Vars,
     name: &'static str,
     default_seconds: u64,
@@ -47,7 +47,7 @@ pub(crate) fn parse_timeout(
     Ok(Duration::from_secs(seconds))
 }
 
-pub(crate) fn secret(
+pub fn secret(
     vars: &Vars,
     name: &'static str,
     file_name: &'static str,

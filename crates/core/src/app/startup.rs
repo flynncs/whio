@@ -66,7 +66,7 @@ pub(crate) async fn shutdown_signal() {
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
 
-    crate::platform::telemetry::init(&config.telemetry);
+    whio_platform::telemetry::init(&config.telemetry);
 
     let database = Arc::new(Database::connect(&config.database_url).await?);
     let _spool_directory =
@@ -258,7 +258,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             .with_client_formats(config.client_formats.clone())
             .with_transcode_signer(transcode_signer)
             .with_acquisition(acquisition)
-            .with_client_ip_policy(crate::platform::client_ip::ClientIpPolicy {
+            .with_client_ip_policy(whio_platform::client_ip::ClientIpPolicy {
                 trusted_proxies: config.trusted_proxies.clone(),
             });
 
@@ -273,7 +273,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             crate::integrations::oidc::OidcClient::new(oidc.clone()),
             config.credential_key.clone(),
             state.access().native,
-            crate::platform::clock::Clock::system(),
+            whio_platform::clock::Clock::system(),
         );
         state = state.with_oidc_login(Arc::new(login));
     }

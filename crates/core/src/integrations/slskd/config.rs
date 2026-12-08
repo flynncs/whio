@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use reqwest::Url;
 
-use crate::platform::config::{ConfigError, Vars, invalid, parse_timeout, secret};
+use whio_platform::config::{ConfigError, Vars, invalid, parse_timeout, secret};
 
 const ENABLED: &str = "WHIO_SLSKD_ENABLED";
 const URL: &str = "WHIO_SLSKD_URL";

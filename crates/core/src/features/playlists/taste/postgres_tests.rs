@@ -10,7 +10,7 @@ use crate::features::music_library::{
     domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
     storage::contracts::CatalogueWrite,
 };
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 use super::domain::TimeBucketKey;
 use super::service::TasteProfileService;

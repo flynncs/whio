@@ -41,8 +41,8 @@ use whio_core::{
         queue::{RestoreQueueSave, RestoreQueueService},
     },
     integrations::ytm::playback::YtmPlayback,
-    platform::{clock::Clock, request::RequestContext},
 };
+use whio_platform::{clock::Clock, request::RequestContext};
 
 use support::credentials::credential_service_with_roles;
 use support::{
@@ -1004,20 +1004,19 @@ async fn source_tags_reach_an_album_track_listing(pool: PgPool) {
 #[sqlx::test]
 async fn opening_a_partial_provider_album_completes_it_over_the_facade(pool: PgPool) {
     use async_trait::async_trait;
-    use whio_core::{
-        features::music_library::availability::ProviderRegistry,
-        features::music_library::catalogue::ProviderError,
-        features::music_library::catalogue::{
+    use whio_core::features::music_library::{
+        availability::ProviderRegistry,
+        catalogue::{
             CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
-            FetchedAlbum, LibraryService, SearchService,
+            FetchedAlbum, LibraryService, ProviderError, SearchService,
         },
-        features::music_library::domain::{
+        domain::{
             AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
             TrackMetadata,
         },
-        features::music_library::test_support::CatalogueWrite,
-        platform::request::RequestContext,
+        test_support::CatalogueWrite,
     };
+    use whio_platform::request::RequestContext;
 
     fn provider_source(external_id: &str) -> SourceIdentity {
         SourceIdentity::new(

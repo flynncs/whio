@@ -14,7 +14,7 @@ use crate::features::auth::users::secrets::{
     CredentialKey, decrypt_secret, encrypt_secret, generate_app_secret, lookup_digest,
 };
 use crate::features::auth::users::service::AuthError;
-use crate::platform::request::{RequestContext, RequestId};
+use whio_platform::request::{RequestContext, RequestId};
 
 fn test_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")

@@ -8,16 +8,14 @@ use axum::{
 };
 use serde::Serialize;
 
-use crate::{
-    features::auth::{
-        app_logins::{Facade, FacadeCredentialService},
-        sessions::NativeAuthService,
-        users::{api::query_auth, domain::Principal, service::AuthError},
-    },
-    platform::{
-        raw_query::RawQuery,
-        request::{RequestContext, RequestId},
-    },
+use crate::features::auth::{
+    app_logins::{Facade, FacadeCredentialService},
+    sessions::NativeAuthService,
+    users::{api::query_auth, domain::Principal, service::AuthError},
+};
+use whio_platform::{
+    raw_query::RawQuery,
+    request::{RequestContext, RequestId},
 };
 
 #[derive(Clone)]

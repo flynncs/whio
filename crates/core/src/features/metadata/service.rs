@@ -18,7 +18,7 @@ use crate::features::metadata::{
     storage::{MetadataRepositoryError, MetadataStore},
 };
 use crate::features::music_library::domain::EnrichmentSubject;
-use crate::platform::jobs::Enqueued;
+use whio_platform::jobs::Enqueued;
 
 pub const ARTIST_DISPLAY_PROFILE: &str = "artist-display.v1";
 pub const METADATA_ADAPTER_VERSION: &str = "v1";

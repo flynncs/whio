@@ -3998,8 +3998,30 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+ "whio-platform",
  "whio-resolver-api",
  "whio-subsonic-api",
+]
+
+[[package]]
+name = "whio-platform"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "awa",
+ "axum",
+ "chrono",
+ "form_urlencoded",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]

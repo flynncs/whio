@@ -8,10 +8,8 @@ use whio_subsonic_api::models;
 use super::envelope::failed_response;
 use super::query_auth;
 
-use crate::{
-    features::auth::app_logins::{Facade, PresentedAuth},
-    platform::raw_query::RawQuery,
-};
+use crate::features::auth::app_logins::{Facade, PresentedAuth};
+use whio_platform::raw_query::RawQuery;
 
 /// Query credentials plus the facade they were presented to. The Subsonic
 /// router is mounted for both facades; each mount tags its requests with an
