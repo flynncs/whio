@@ -24,7 +24,7 @@ use crate::features::{
     },
     playlists::{PlaylistEdit, PlaylistError, PlaylistService},
 };
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 fn local_source(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(

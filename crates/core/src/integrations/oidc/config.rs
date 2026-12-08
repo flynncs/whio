@@ -1,6 +1,6 @@
 use reqwest::Url;
 
-use crate::platform::config::{ConfigError, Vars, invalid, secret};
+use whio_platform::config::{ConfigError, Vars, invalid, secret};
 
 const ISSUER_URL: &str = "WHIO_OIDC_ISSUER_URL";
 const CLIENT_ID: &str = "WHIO_OIDC_CLIENT_ID";

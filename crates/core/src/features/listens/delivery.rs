@@ -16,7 +16,7 @@ use crate::features::music_library::domain::{Album, ArtistCredit, Track, TrackId
 use crate::features::music_library::storage::contracts::{LibraryRead, TrackRepositoryError};
 
 use super::{DeliveryStore, ListenSubmission};
-use crate::platform::jobs::{JobsError, PendingJob, enqueue};
+use whio_platform::jobs::{JobsError, PendingJob, enqueue};
 
 pub const LISTEN_MINIMUM_TS: i64 = 1_033_430_400;
 pub const PROVIDER_IDEMPOTENCE: &str = "timestamp_only";

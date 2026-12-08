@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::features::music_library::catalogue::{CompletionService, LibraryService};
 use crate::features::music_library::domain::{AlbumId, TrackId};
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 use super::config::AcquisitionConfig;
 use super::domain::{

@@ -47,10 +47,10 @@ use crate::{
         },
     },
     integrations::llm::client::LlmChatClient,
-    platform::{
-        clock::Clock,
-        request::{RequestContext, RequestId},
-    },
+};
+use whio_platform::{
+    clock::Clock,
+    request::{RequestContext, RequestId},
 };
 
 const DEFAULT_PLAYLIST_TRACKS: usize = 35;

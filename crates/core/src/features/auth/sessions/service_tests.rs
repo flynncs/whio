@@ -11,7 +11,7 @@ use super::service::NativeAuthService;
 use super::storage::NativeAuthStoreError;
 use super::test_support::MemoryNativeAuthStore;
 use crate::features::auth::users::domain::UserId;
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 const POLICY: SessionPolicy = SessionPolicy {
     idle: Duration::from_secs(3600),

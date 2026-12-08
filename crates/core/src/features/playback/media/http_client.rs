@@ -5,13 +5,13 @@ use reqwest::{
 
 use tokio_stream::StreamExt;
 
-use crate::platform::http as policy;
 use crate::{
     features::playback::PlayableMedia,
     features::playback::media::{
         ByteRange, MediaBody, MediaFetchError, MediaFetcher, MediaInfo, ports::MediaByteStream,
     },
 };
+use whio_platform::http as policy;
 
 #[derive(Clone)]
 pub struct HttpMediaFetcher {

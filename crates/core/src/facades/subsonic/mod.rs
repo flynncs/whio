@@ -17,24 +17,21 @@ use axum::{
 };
 use whio_subsonic_api::models;
 
-use crate::{
-    features::{
-        auth::{
-            app_logins::FacadePrincipal,
-            users::{
-                domain::{Principal, UserRole},
-                service::AuthError,
-            },
+use crate::features::{
+    auth::{
+        app_logins::FacadePrincipal,
+        users::{
+            domain::{Principal, UserRole},
+            service::AuthError,
         },
-        music_library::{
-            catalogue::{SearchLimit, SearchOffset, SearchWindow, SearchWindows},
-            domain::{RandomSeed, Resource},
-            library::{ScanMode, ScanRequestError},
-        },
-        playback::{DeliveryError, PlaybackError, StreamRequest},
-        playlists::PlaylistError,
     },
-    platform::{http::FetchError, raw_query::RawQuery, request::RequestContext},
+    music_library::{
+        catalogue::{SearchLimit, SearchOffset, SearchWindow, SearchWindows},
+        domain::{RandomSeed, Resource},
+        library::{ScanMode, ScanRequestError},
+    },
+    playback::{DeliveryError, PlaybackError, StreamRequest},
+    playlists::PlaylistError,
 };
 pub(crate) use auth::SubsonicAuth;
 use auth::SubsonicError;
@@ -53,6 +50,7 @@ use envelope::{
 };
 use payload::PayloadContext;
 use state::SubsonicState;
+use whio_platform::{http::FetchError, raw_query::RawQuery, request::RequestContext};
 
 fn payload_context(state: &SubsonicState, query: &RawQuery) -> PayloadContext {
     PayloadContext::new(state.source_tags(), query.get("c"), state.client_formats())

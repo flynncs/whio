@@ -5,7 +5,7 @@ use awa::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::platform::jobs::{Enqueued, JobsError, PendingJob};
+use whio_platform::jobs::{Enqueued, JobsError, PendingJob};
 
 use super::retry::{RetryPolicy, RetryableWorker};
 
@@ -233,7 +233,7 @@ pub async fn enqueue(
     tx: &mut sqlx::PgConnection,
     operation_id: Uuid,
 ) -> Result<Enqueued, JobsError> {
-    crate::platform::jobs::enqueue(
+    whio_platform::jobs::enqueue(
         tx,
         PendingJob {
             queue: PROBE_QUEUE,
@@ -251,7 +251,7 @@ pub async fn enqueue_coalesced(
     pool: &sqlx::PgPool,
     operation_id: Uuid,
 ) -> Result<Enqueued, JobsError> {
-    crate::platform::jobs::enqueue_coalesced(
+    whio_platform::jobs::enqueue_coalesced(
         pool,
         PendingJob {
             queue: PROBE_QUEUE,
@@ -270,7 +270,7 @@ pub async fn enqueue_slow(
     operation_id: Uuid,
     ignore_cancel: bool,
 ) -> Result<Enqueued, JobsError> {
-    crate::platform::jobs::enqueue(
+    whio_platform::jobs::enqueue(
         tx,
         PendingJob {
             queue: PROBE_QUEUE,
@@ -291,7 +291,7 @@ pub async fn enqueue_failing(
     tx: &mut sqlx::PgConnection,
     operation_id: Uuid,
 ) -> Result<Enqueued, JobsError> {
-    crate::platform::jobs::enqueue(
+    whio_platform::jobs::enqueue(
         tx,
         PendingJob {
             queue: PROBE_QUEUE,

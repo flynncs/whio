@@ -11,33 +11,31 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::{
-    features::{
-        auth::users::api::native::{AuthenticatedPrincipal, NativeState},
-        discovery::{
-            DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
-            FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
-        },
-        metadata::{
-            MetadataProfile, RefreshOutcome, RefreshPhase,
-            domain::{
-                AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
-                FieldValue, Freshness, Presence, StoredFact,
-            },
-            licences::LicenceTerms,
-        },
-        music_library::{
-            api::{
-                errors::ApiError,
-                native::{page_limit, reject_unknown},
-            },
-            artwork::ArtworkAssetDescriptor,
-            catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
-            domain::{ArtistId, ArtistInformation, RefreshDemand, RefreshStatus},
-        },
+use crate::features::{
+    auth::users::api::native::{AuthenticatedPrincipal, NativeState},
+    discovery::{
+        DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
+        FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
     },
-    platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext},
+    metadata::{
+        MetadataProfile, RefreshOutcome, RefreshPhase,
+        domain::{
+            AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
+            FieldValue, Freshness, Presence, StoredFact,
+        },
+        licences::LicenceTerms,
+    },
+    music_library::{
+        api::{
+            errors::ApiError,
+            native::{page_limit, reject_unknown},
+        },
+        artwork::ArtworkAssetDescriptor,
+        catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
+        domain::{ArtistId, ArtistInformation, RefreshDemand, RefreshStatus},
+    },
 };
+use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct ArtistInfoState {

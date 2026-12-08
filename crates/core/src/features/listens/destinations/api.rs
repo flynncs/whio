@@ -9,19 +9,17 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::{
-    features::{
-        auth::users::{
-            api::native::{AuthenticatedPrincipal, NativeState},
-            domain::Principal,
-        },
-        listens::destinations::{DestinationError, DestinationService, DestinationStatus},
+use crate::features::{
+    auth::users::{
+        api::native::{AuthenticatedPrincipal, NativeState},
+        domain::Principal,
     },
-    platform::{
-        http_response::{error_response, invalid_request_response},
-        raw_query::RawQuery,
-        request::RequestContext,
-    },
+    listens::destinations::{DestinationError, DestinationService, DestinationStatus},
+};
+use whio_platform::{
+    http_response::{error_response, invalid_request_response},
+    raw_query::RawQuery,
+    request::RequestContext,
 };
 
 #[derive(Clone)]

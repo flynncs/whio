@@ -33,7 +33,7 @@ use crate::features::music_library::{
     domain::{ArtistCredit, EnrichmentSubject, ProviderId, SourceIdentity, SourceScope},
     test_support::{CatalogueWrite, PostgresTrackRepository},
 };
-use crate::platform::jobs::Enqueued;
+use whio_platform::jobs::Enqueued;
 
 const MAX_STORED_BYTES: u64 = 4 * 1024 * 1024;
 

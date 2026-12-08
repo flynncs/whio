@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use crate::platform::config::{ConfigError, Vars, invalid, parse_timeout};
+use whio_platform::config::{ConfigError, Vars, invalid, parse_timeout};
 
 const ENABLED: &str = "WHIO_ACQUISITION_ENABLED";
 const STAGING_DIR: &str = "WHIO_ACQUISITION_STAGING_DIR";

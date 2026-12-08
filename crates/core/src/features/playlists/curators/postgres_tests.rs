@@ -35,8 +35,8 @@ use crate::{
             taste::TasteProfileService,
         },
     },
-    platform::{clock::Clock, request::RequestContext},
 };
+use whio_platform::{clock::Clock, request::RequestContext};
 
 use super::PersonalizedRefresher;
 

@@ -45,8 +45,8 @@ use whio_core::{
         },
     },
     integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport},
-    platform::clock::Clock,
 };
+use whio_platform::clock::Clock;
 use whio_resolver_api::apis::configuration::Configuration;
 
 use crate::support::worker::Worker;

@@ -7,14 +7,12 @@ use axum::{
     response::Response,
 };
 
-use crate::{
-    features::{
-        auth::users::api::native::AuthenticatedPrincipal,
-        music_library::domain::TrackId,
-        playback::{PlaybackError, StreamRequest, api::errors::ApiError},
-    },
-    platform::{raw_query::RawQuery, request::RequestContext},
+use crate::features::{
+    auth::users::api::native::AuthenticatedPrincipal,
+    music_library::domain::TrackId,
+    playback::{PlaybackError, StreamRequest, api::errors::ApiError},
 };
+use whio_platform::{raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct NativeState(pub(crate) Arc<crate::features::playback::StreamingService>);

@@ -23,7 +23,7 @@ use uuid::Uuid;
 use crate::features::acquisition::ports::{
     AcquisitionTarget, ImportError, ImportJob, ImportOutcome, ImportedItem, Importer,
 };
-use crate::platform::timer::{Timer, TokioTimer};
+use whio_platform::timer::{Timer, TokioTimer};
 
 const LIST_FORMAT: &str = "$mb_albumid $mb_trackid $path";
 const READ_CHUNK: usize = 8192;

@@ -7,7 +7,7 @@ use tokio_stream::Stream;
 
 use crate::features::playback::PlayableMedia;
 use crate::features::playback::{DeliveryError, Representation, TranscodeSpec};
-use crate::platform::http::FetchError as MediaFetchError;
+use whio_platform::http::FetchError as MediaFetchError;
 
 #[derive(Debug, Clone)]
 pub struct MediaInfo {

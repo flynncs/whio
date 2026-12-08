@@ -7,7 +7,7 @@ use uuid::Uuid;
 use crate::features::acquisition::jobs::{
     ACQUISITION_MAX_ATTEMPTS, ACQUISITION_PRIORITY, ACQUISITION_QUEUE, AcquisitionAdvanceV1,
 };
-use crate::platform::jobs::{PendingJob, enqueue};
+use whio_platform::jobs::{PendingJob, enqueue};
 
 use super::domain::{
     AcquisitionOrigin, Attempt, AttemptFile, AttemptState, AttemptUpdate, FinishIntent, OriginKind,
@@ -27,7 +27,7 @@ pub enum StorageError {
     Database(#[source] sqlx::Error),
 
     #[error("job enqueue failed")]
-    Enqueue(#[source] crate::platform::jobs::JobsError),
+    Enqueue(#[source] whio_platform::jobs::JobsError),
 
     #[error("acquisition storage is inconsistent")]
     Inconsistent,

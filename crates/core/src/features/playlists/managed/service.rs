@@ -5,7 +5,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::features::music_library::domain::{PlaylistId, TrackId};
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 use super::domain::{
     ManagedPlaylist, ManagedPlaylistProvision, ManagedPlaylistRefresh,

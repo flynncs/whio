@@ -18,7 +18,7 @@ use crate::features::playback::providers::ProviderError;
 use crate::integrations::beets::Beets;
 use crate::integrations::musicbrainz::client::MusicBrainzClient;
 use crate::integrations::slskd::Slskd;
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 struct OwnershipLibrary {
     library: Arc<LibraryService>,

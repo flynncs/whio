@@ -27,16 +27,16 @@ jobs:
           shared-key: rust
 
       - name: Check formatting
-        run: cargo fmt --manifest-path crates/core/Cargo.toml --all -- --check
+        run: cargo fmt --all -- --check
 
-      - name: Lint core
-        run: cargo clippy --locked --manifest-path crates/core/Cargo.toml --all-targets -- -D warnings
+      - name: Lint
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ffmpeg
 
-      - name: Test core
-        run: cargo test --locked --manifest-path crates/core/Cargo.toml
+      - name: Test
+        run: cargo test --locked --workspace
 
   web-api-types:
     runs-on: ubuntu-latest
@@ -114,8 +114,8 @@ jobs:
         env:
           DATABASE_URL: postgres://whio:whio-test@localhost:5432/whio
         run: >-
-          cargo test --locked --manifest-path crates/core/Cargo.toml
-          --features postgres-integration
+          cargo test --locked --workspace
+          --features whio-core/postgres-integration
 
   python:
     runs-on: ubuntu-latest

@@ -1341,27 +1341,27 @@ async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeou
         async fn charts(
             &self,
             _country: &ChartCountry,
-            _context: &whio_core::platform::request::RequestContext,
+            _context: &whio_platform::request::RequestContext,
         ) -> Result<Charts, ProviderError> {
             unreachable!()
         }
         async fn mood_categories(
             &self,
-            _context: &whio_core::platform::request::RequestContext,
+            _context: &whio_platform::request::RequestContext,
         ) -> Result<Vec<MoodSection>, ProviderError> {
             unreachable!()
         }
         async fn mood_playlists(
             &self,
             _params: &MoodParams,
-            _context: &whio_core::platform::request::RequestContext,
+            _context: &whio_platform::request::RequestContext,
         ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
             unreachable!()
         }
         async fn search_playlists(
             &self,
             _search: &EdSearch,
-            _context: &whio_core::platform::request::RequestContext,
+            _context: &whio_platform::request::RequestContext,
         ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
             Ok(Vec::new())
@@ -1370,7 +1370,7 @@ async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeou
             &self,
             _source: &SourceIdentity,
             _limit: PlaylistTrackLimit,
-            _context: &whio_core::platform::request::RequestContext,
+            _context: &whio_platform::request::RequestContext,
         ) -> Result<EditorialPlaylistTracks, ProviderError> {
             unreachable!()
         }
@@ -1378,7 +1378,7 @@ async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeou
             &self,
             _seed: &SourceIdentity,
             _limit: WatchRadioLimit,
-            _context: &whio_core::platform::request::RequestContext,
+            _context: &whio_platform::request::RequestContext,
         ) -> Result<Vec<EditorialTrack>, ProviderError> {
             unreachable!()
         }

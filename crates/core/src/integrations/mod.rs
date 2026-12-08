@@ -8,7 +8,7 @@ pub mod oidc;
 pub mod slskd;
 pub mod ytm;
 
-use crate::platform::config::{ConfigError, Vars};
+use whio_platform::config::{ConfigError, Vars};
 
 #[derive(Debug)]
 pub struct IntegrationsConfig {

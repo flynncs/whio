@@ -21,8 +21,8 @@ use crate::{
             templates::all_personalized_provisions_for_user,
         },
     },
-    platform::clock::Clock,
 };
+use whio_platform::clock::Clock;
 
 use super::{
     EditorialRefresher, ManagedPlaylistError, ManagedPlaylistKind, ManagedPlaylistService,

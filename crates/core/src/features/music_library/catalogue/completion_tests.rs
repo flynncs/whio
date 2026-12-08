@@ -6,19 +6,19 @@ use std::sync::{
 use async_trait::async_trait;
 
 use super::*;
-use crate::{
-    features::music_library::catalogue::{CatalogueCandidate, CataloguePage, CatalogueSearch},
-    features::music_library::{
-        domain::{
-            AlbumId, AlbumListFilter, AlbumMetadata, AlbumOrder, AlbumTrack, ArtistCredit,
-            ArtistListFilter, ArtistSort, FullTextSelector, IdSet, ProviderId, SourceScope,
-            TrackListFilter, TrackMetadata, TrackOrder,
-        },
-        storage::contracts::{LibraryRead, StateStore},
-        storage::postgres::PostgresTrackRepository,
+use crate::features::music_library::{
+    catalogue::{CatalogueCandidate, CataloguePage, CatalogueSearch},
+    domain::{
+        AlbumId, AlbumListFilter, AlbumMetadata, AlbumOrder, AlbumTrack, ArtistCredit,
+        ArtistListFilter, ArtistSort, FullTextSelector, IdSet, ProviderId, SourceScope,
+        TrackListFilter, TrackMetadata, TrackOrder,
     },
-    platform::request::RequestContext,
+    storage::{
+        contracts::{LibraryRead, StateStore},
+        postgres::PostgresTrackRepository,
+    },
 };
+use whio_platform::request::RequestContext;
 
 fn provider_source(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(
@@ -497,7 +497,7 @@ async fn artist_detail_completes_each_provider_discography_once(pool: sqlx::PgPo
             crate::features::music_library::domain::AlbumOrder::Name,
             &filter,
             None,
-            &RequestContext::new(crate::platform::request::RequestId::generate()),
+            &RequestContext::new(whio_platform::request::RequestId::generate()),
         )
         .await
         .unwrap();
@@ -829,7 +829,7 @@ async fn text_list_pages_discover_before_reading_and_widen_each_scope(pool: sqlx
         calls: Arc::clone(&calls),
     });
     let completion = list_completion(&repository, provider);
-    let context = RequestContext::new(crate::platform::request::RequestId::generate());
+    let context = RequestContext::new(whio_platform::request::RequestId::generate());
     let limit = PageLimit::new(10).unwrap();
 
     let empty_album_page = completion
@@ -912,7 +912,7 @@ async fn a_list_request_discovers_one_provider_page(pool: sqlx::PgPool) {
             calls: Arc::clone(&calls),
         }),
     );
-    let context = RequestContext::new(crate::platform::request::RequestId::generate());
+    let context = RequestContext::new(whio_platform::request::RequestId::generate());
     let limit = PageLimit::new(100).unwrap();
 
     completion
@@ -995,7 +995,7 @@ async fn deep_text_track_page_discovers_one_provider_page(pool: sqlx::PgPool) {
         }),
     );
     let filter = TrackListFilter::new().with_title(selector("needle"));
-    let context = RequestContext::new(crate::platform::request::RequestId::generate());
+    let context = RequestContext::new(whio_platform::request::RequestId::generate());
 
     let page = completion
         .track_page(
@@ -1028,7 +1028,7 @@ async fn text_track_discovery_access_fails_for_an_unknown_album(pool: sqlx::PgPo
     let filter = TrackListFilter::new()
         .with_title(selector("missing"))
         .with_album_id(Some(IdSet::new([AlbumId::new()]).unwrap()));
-    let context = RequestContext::new(crate::platform::request::RequestId::generate());
+    let context = RequestContext::new(whio_platform::request::RequestId::generate());
 
     let result = completion
         .track_page(
@@ -1062,7 +1062,7 @@ async fn padded_maximum_selector_is_discoverable_and_keeps_its_raw_query(pool: s
     let selector = FullTextSelector::new(&query).unwrap().unwrap();
     assert!(FullTextSelector::new(&format!(" {} ", "x".repeat(501))).is_err());
     let filter = TrackListFilter::new().with_title(Some(selector));
-    let context = RequestContext::new(crate::platform::request::RequestId::generate());
+    let context = RequestContext::new(whio_platform::request::RequestId::generate());
 
     let page = completion
         .track_page(
@@ -1137,7 +1137,7 @@ async fn text_album_discovery_errors_follow_search3_rules(pool: sqlx::PgPool) {
         }),
     );
     let filter = AlbumListFilter::new().with_name(selector("beabadoobee"));
-    let context = RequestContext::new(crate::platform::request::RequestId::generate());
+    let context = RequestContext::new(whio_platform::request::RequestId::generate());
     let error = access
         .album_page(
             0,

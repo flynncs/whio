@@ -1,5 +1,5 @@
 use super::*;
-use crate::{features::metadata::refresh::DocumentFieldError, platform::pacing::CallLimiter};
+use crate::features::metadata::refresh::DocumentFieldError;
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -16,6 +16,7 @@ use std::{
 };
 use tokio::net::TcpListener;
 use url::Url;
+use whio_platform::pacing::CallLimiter;
 
 const MBID: &str = "cc197bad-dc9c-440d-a5b5-d52ba2e14234";
 const USER_AGENT: &str = "whio/1.0 ( https://example.test/contact )";
@@ -444,7 +445,7 @@ async fn the_token_is_not_logged_or_echoed_in_an_error() {
 
 #[test]
 fn configured_token_and_algorithm_read_the_metadata_environment() {
-    let vars = crate::platform::config::Vars::from([
+    let vars = whio_platform::config::Vars::from([
         (
             "WHIO_LISTENBRAINZ_METADATA_ENABLED".to_owned(),
             "true".to_owned(),
@@ -463,7 +464,7 @@ fn configured_token_and_algorithm_read_the_metadata_environment() {
         .unwrap();
     assert_eq!(config.token, "resolved-token");
     assert_eq!(config.algorithm, "pinned-algorithm-id");
-    let vars = crate::platform::config::Vars::from([
+    let vars = whio_platform::config::Vars::from([
         (
             "WHIO_LISTENBRAINZ_METADATA_ENABLED".to_owned(),
             "true".to_owned(),

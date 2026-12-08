@@ -34,8 +34,8 @@ use whio_core::{
             templates::daylist_provision,
         },
     },
-    platform::clock::Clock,
 };
+use whio_platform::clock::Clock;
 
 use crate::support::worker::Worker;
 

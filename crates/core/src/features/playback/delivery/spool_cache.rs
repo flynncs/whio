@@ -8,12 +8,10 @@ use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 use tokio::sync::OnceCell;
 
-use crate::{
-    features::playback::{
-        Representation, SourceAudio, SourceKey, delivery::ActiveSpool, media::MediaInfo,
-    },
-    platform::clock::Clock,
+use crate::features::playback::{
+    Representation, SourceAudio, SourceKey, delivery::ActiveSpool, media::MediaInfo,
 };
+use whio_platform::clock::Clock;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct SpoolKey {
@@ -251,16 +249,14 @@ mod tests {
     use tokio::sync::Semaphore;
 
     use super::*;
-    use crate::{
-        features::{
-            music_library::domain::{ProviderId, SourceIdentity, SourceScope},
-            playback::{
-                PlaybackSource,
-                media::{MediaBody, MediaFetchError},
-            },
+    use crate::features::{
+        music_library::domain::{ProviderId, SourceIdentity, SourceScope},
+        playback::{
+            PlaybackSource,
+            media::{MediaBody, MediaFetchError},
         },
-        platform::clock::Clock,
     };
+    use whio_platform::clock::Clock;
 
     fn source(external_id: &str) -> SourceKey {
         SourceKey::new(

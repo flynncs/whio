@@ -2,7 +2,7 @@ use std::path::{Component, Path, PathBuf};
 
 /// a stored path is relative to the root it was scanned under. anything that
 /// could leave that root is not a path this scanner wrote.
-pub(crate) fn local_path(root: &str, relative: &str) -> Option<PathBuf> {
+pub fn local_path(root: &str, relative: &str) -> Option<PathBuf> {
     let relative = Path::new(relative);
 
     if relative.is_absolute()

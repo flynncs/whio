@@ -491,7 +491,7 @@ impl whio_core::features::music_library::catalogue::CatalogueProvider for AlbumS
     async fn search_tracks(
         &self,
         _search: &whio_core::features::music_library::catalogue::CatalogueSearch,
-        _context: &whio_core::platform::request::RequestContext,
+        _context: &whio_platform::request::RequestContext,
     ) -> Result<
         Vec<whio_core::features::music_library::catalogue::CatalogueCandidate>,
         whio_core::features::music_library::catalogue::ProviderError,
@@ -502,7 +502,7 @@ impl whio_core::features::music_library::catalogue::CatalogueProvider for AlbumS
     async fn search_albums(
         &self,
         search: &whio_core::features::music_library::catalogue::CatalogueSearch,
-        _context: &whio_core::platform::request::RequestContext,
+        _context: &whio_platform::request::RequestContext,
     ) -> Result<
         whio_core::features::music_library::catalogue::CataloguePage<AlbumMetadata>,
         whio_core::features::music_library::catalogue::ProviderError,
@@ -615,7 +615,7 @@ impl whio_core::features::music_library::catalogue::CatalogueProvider for Artist
     async fn search_tracks(
         &self,
         _search: &whio_core::features::music_library::catalogue::CatalogueSearch,
-        _context: &whio_core::platform::request::RequestContext,
+        _context: &whio_platform::request::RequestContext,
     ) -> Result<
         Vec<whio_core::features::music_library::catalogue::CatalogueCandidate>,
         whio_core::features::music_library::catalogue::ProviderError,
@@ -626,7 +626,7 @@ impl whio_core::features::music_library::catalogue::CatalogueProvider for Artist
     async fn search_artists(
         &self,
         search: &whio_core::features::music_library::catalogue::CatalogueSearch,
-        _context: &whio_core::platform::request::RequestContext,
+        _context: &whio_platform::request::RequestContext,
     ) -> Result<
         whio_core::features::music_library::catalogue::CataloguePage<ArtistCredit>,
         whio_core::features::music_library::catalogue::ProviderError,
@@ -1161,7 +1161,7 @@ async fn navidrome_artist_detail_completes_multiple_sources_and_pages_trackless_
         async fn search_tracks(
             &self,
             _search: &CatalogueSearch,
-            _context: &whio_core::platform::request::RequestContext,
+            _context: &whio_platform::request::RequestContext,
         ) -> Result<Vec<CatalogueCandidate>, ProviderError> {
             Ok(Vec::new())
         }
@@ -1169,7 +1169,7 @@ async fn navidrome_artist_detail_completes_multiple_sources_and_pages_trackless_
         async fn fetch_artist_albums(
             &self,
             source: &SourceIdentity,
-            _context: &whio_core::platform::request::RequestContext,
+            _context: &whio_platform::request::RequestContext,
         ) -> Result<Vec<AlbumMetadata>, ProviderError> {
             let mut calls = self.calls.lock().unwrap();
             let count = calls.entry(source.external_id().to_owned()).or_default();

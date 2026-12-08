@@ -20,7 +20,7 @@ use std::{
 use tokio::net::TcpListener;
 use url::Url;
 
-use crate::platform::pacing::CallLimiter;
+use whio_platform::pacing::CallLimiter;
 
 const FIXTURE: &str = include_str!("fixtures/audiodb_artist_document.json");
 const LANGUAGES: &str = include_str!("fixtures/audiodb_artist_document_language_member.json");
@@ -259,7 +259,7 @@ async fn the_key_is_not_logged_or_echoed_in_an_error() {
 
 #[test]
 fn configured_key_reads_the_resolver_environment() {
-    let vars = crate::platform::config::Vars::from([
+    let vars = whio_platform::config::Vars::from([
         ("WHIO_AUDIODB_ENABLED".to_owned(), "true".to_owned()),
         ("WHIO_AUDIODB_KEY".to_owned(), "  resolved-key  ".to_owned()),
     ]);
@@ -267,7 +267,7 @@ fn configured_key_reads_the_resolver_environment() {
         config::from_vars(&vars).unwrap().unwrap().key,
         "resolved-key"
     );
-    let vars = crate::platform::config::Vars::from([(
+    let vars = whio_platform::config::Vars::from([(
         "WHIO_AUDIODB_ENABLED".to_owned(),
         "false".to_owned(),
     )]);

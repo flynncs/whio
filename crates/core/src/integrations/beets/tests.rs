@@ -11,8 +11,8 @@ use crate::features::acquisition::ports::{
     AcquisitionTarget, ImportError, ImportJob, ImportOutcome, Importer, MbId,
 };
 
-use crate::platform::timer::Timer;
-use crate::platform::timer::manual::ManualTimer;
+use whio_platform::timer::Timer;
+use whio_platform::timer::manual::ManualTimer;
 
 use super::{Beets, config};
 

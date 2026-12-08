@@ -5,7 +5,7 @@ use parking_lot::Mutex;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 use crate::features::listens::{ListenError, ListenService};
 use crate::features::listens::{

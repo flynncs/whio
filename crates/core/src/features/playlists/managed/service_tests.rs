@@ -14,7 +14,7 @@ use crate::features::playlists::managed::{
     RefreshRunStatus, RefreshStrategy,
 };
 use crate::features::playlists::{CommentPatch, PlaylistStore};
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 fn local_source(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(

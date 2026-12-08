@@ -16,18 +16,27 @@ WORKDIR /workspace
 
 CMD ["cargo", "watch", "--poll", "--why", "-w", "crates", "-w", "Cargo.toml", "-x", "run -p whio-core --bin whio-api"]
 
+# every crate's manifest and nothing else, so dependency builds cache until a
+# Cargo.toml or the lockfile changes
+FROM rust-base AS manifests
+
+COPY crates ./crates
+RUN find crates -type f ! -name Cargo.toml ! -name Cargo.lock -delete \
+    && find crates -type d -empty -delete
+
 FROM rust-base AS deps
 
 COPY Cargo.toml Cargo.lock ./
-COPY crates/core/Cargo.toml ./crates/core/
-COPY crates/resolver-client-generated/Cargo.toml ./crates/resolver-client-generated/
-COPY crates/subsonic-types-generated/Cargo.toml ./crates/subsonic-types-generated/
+COPY --from=manifests /workspace/crates ./crates
 
-RUN mkdir -p crates/core/src/bin crates/resolver-client-generated/src crates/subsonic-types-generated/src \
-    && printf 'fn main() {}\n' > crates/core/src/main.rs \
-    && printf 'fn main() {}\n' > crates/core/src/bin/whio-cli.rs \
-    && printf 'fn main() {}\n' > crates/core/src/bin/whio-worker.rs \
-    && touch crates/core/src/lib.rs crates/resolver-client-generated/src/lib.rs crates/subsonic-types-generated/src/lib.rs
+# stub every lib and bin target so cargo can build just the dependencies
+RUN for manifest in crates/*/Cargo.toml; do \
+        dir="$(dirname "$manifest")"; \
+        mkdir -p "$dir/src" && touch "$dir/src/lib.rs"; \
+        sed -n 's/^path = "\(.*\.rs\)"$/\1/p' "$manifest" | while read -r bin; do \
+            mkdir -p "$dir/$(dirname "$bin")" && printf 'fn main() {}\n' > "$dir/$bin"; \
+        done; \
+    done
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
@@ -35,12 +44,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM deps AS builder
 
-COPY crates/core/src ./crates/core/src
-COPY crates/core/migrations ./crates/core/migrations
-COPY crates/resolver-client-generated/src ./crates/resolver-client-generated/src
-COPY crates/subsonic-types-generated/src ./crates/subsonic-types-generated/src
+COPY crates ./crates
 
-RUN find crates/core/src crates/resolver-client-generated/src crates/subsonic-types-generated/src -type f -exec touch {} +
+RUN find crates -type f -name '*.rs' -exec touch {} +
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \

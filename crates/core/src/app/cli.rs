@@ -71,9 +71,9 @@ pub enum CliError {
     Taste(#[from] taste_cli::TasteError),
 }
 
-impl From<crate::platform::config::ConfigError> for CliError {
-    fn from(error: crate::platform::config::ConfigError) -> Self {
-        use crate::platform::config::ConfigError;
+impl From<whio_platform::config::ConfigError> for CliError {
+    fn from(error: whio_platform::config::ConfigError) -> Self {
+        use whio_platform::config::ConfigError;
         match error {
             ConfigError::Missing { name } => Self::MissingConfig(name),
             ConfigError::Invalid { name, reason, .. }
@@ -372,7 +372,7 @@ pub async fn run() -> Result<(), CliError> {
             .await?
         }
         Operation::PruneProviderDuplicates { apply } => {
-            let mut vars: crate::platform::config::Vars = dotenv.into_iter().collect();
+            let mut vars: whio_platform::config::Vars = dotenv.into_iter().collect();
             vars.extend(env::vars());
             vars.insert("WHIO_DATABASE_URL".to_owned(), database_url);
             if let Some(key) = credential_key_flag {
@@ -394,7 +394,7 @@ pub async fn run() -> Result<(), CliError> {
             playlists_cli::sync_personalized(&database.pool(), &user).await?
         }
         Operation::RefreshPlaylists { target } => {
-            let mut vars: crate::platform::config::Vars = dotenv.into_iter().collect();
+            let mut vars: whio_platform::config::Vars = dotenv.into_iter().collect();
             vars.extend(env::vars());
             vars.insert("WHIO_DATABASE_URL".to_owned(), database_url);
             if let Some(key) = credential_key_flag {
@@ -448,7 +448,7 @@ pub async fn run() -> Result<(), CliError> {
             subscribed,
         } => playlists_cli::subscribe(&database.pool(), &user, &playlist_id, subscribed).await?,
         Operation::TasteRecompute { user } => {
-            let mut vars: crate::platform::config::Vars = dotenv.into_iter().collect();
+            let mut vars: whio_platform::config::Vars = dotenv.into_iter().collect();
             vars.extend(env::vars());
             let llm = match crate::integrations::llm::config::from_vars(&vars)? {
                 Some(cfg) => Some(std::sync::Arc::new(
@@ -470,7 +470,7 @@ pub async fn run() -> Result<(), CliError> {
 }
 
 async fn prune_protected_origins(
-    vars: &crate::platform::config::Vars,
+    vars: &whio_platform::config::Vars,
     pool: sqlx::PgPool,
 ) -> Result<Vec<crate::features::music_library::domain::TrackId>, CliError> {
     if !crate::features::acquisition::config::AcquisitionConfig::enabled_from_vars(vars)? {

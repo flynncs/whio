@@ -1,10 +1,10 @@
 use super::domain::{CatalogueCandidate, CataloguePage, CatalogueSearch, FetchedAlbum};
-use crate::{
-    features::music_library::catalogue::ProviderError,
-    features::music_library::domain::{AlbumMetadata, ArtistCredit, SourceIdentity},
-    platform::request::RequestContext,
+use crate::features::music_library::{
+    catalogue::ProviderError,
+    domain::{AlbumMetadata, ArtistCredit, SourceIdentity},
 };
 use async_trait::async_trait;
+use whio_platform::request::RequestContext;
 
 #[async_trait]
 pub trait CatalogueProvider: Send + Sync {

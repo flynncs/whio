@@ -3,16 +3,16 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::{
-    features::music_library::{
+use crate::features::{
+    music_library::{
         domain::{ProviderKind, SourceScope},
         sources::{SourceQueries, SourceQueryError},
     },
-    features::playback::providers::ProviderError,
-    features::playback::{LocalMedia, PlaybackProvider, PlaybackSource, ResolvedPlayback},
-    platform::request::RequestContext,
-    platform::source_path::local_path,
+    playback::{
+        LocalMedia, PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
+    },
 };
+use whio_platform::{request::RequestContext, source_path::local_path};
 
 pub struct LocalPlaybackProvider {
     sources: Arc<SourceQueries>,
@@ -122,16 +122,12 @@ fn repository_error(error: SourceQueryError) -> ProviderError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        features::music_library::domain::{
-            AlbumId, ArtworkRef, ProviderId, SourceIdentity, TrackId,
-        },
-        features::music_library::test_support::{
-            SourceFileFacts, SourceLookup, TrackRepositoryError,
-        },
-        platform::request::RequestId,
+    use crate::features::music_library::{
+        domain::{AlbumId, ArtworkRef, ProviderId, SourceIdentity, TrackId},
+        test_support::{SourceFileFacts, SourceLookup, TrackRepositoryError},
     };
     use std::path::{Path, PathBuf};
+    use whio_platform::request::RequestId;
 
     struct FileFacts {
         source: SourceIdentity,

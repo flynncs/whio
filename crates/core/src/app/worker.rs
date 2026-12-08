@@ -84,7 +84,7 @@ impl WorkerHealth {
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
 
-    crate::platform::telemetry::init(&config.telemetry);
+    whio_platform::telemetry::init(&config.telemetry);
 
     let worker = config.worker.clone();
     let registered = jobs::queues();

@@ -8,7 +8,7 @@ use super::domain::{
 };
 use super::storage::{NativeAuthStore, NativeAuthStoreError};
 use crate::features::auth::users::domain::UserId;
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 /// Native sign-in: which provider identities belong to which user, and the
 /// web sessions those sign-ins open. The source of truth for native routes.

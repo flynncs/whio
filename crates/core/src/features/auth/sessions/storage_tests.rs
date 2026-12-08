@@ -65,7 +65,7 @@ async fn expiry_is_enforced_by_the_query(pool: PgPool) {
     );
     let short = super::NativeAuthService::new(
         std::sync::Arc::new(super::storage::PostgresNativeAuthStore::new(pool.clone())),
-        crate::platform::clock::Clock::system(),
+        whio_platform::clock::Clock::system(),
         SessionPolicy {
             idle: Duration::from_secs(3600),
             absolute: Duration::from_secs(1),

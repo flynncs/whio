@@ -9,8 +9,8 @@ use crate::{
         managed::ManagedPlaylistKind, templates::all_personalized_provisions_for_user,
     },
     integrations::llm::client::LlmChatClient,
-    platform::clock::Clock,
 };
+use whio_platform::clock::Clock;
 
 use super::{TasteError, TasteProfileService};
 

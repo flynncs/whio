@@ -4,21 +4,18 @@ use tokio::sync::{Semaphore, mpsc, oneshot};
 use tracing::Instrument;
 use uuid::Uuid;
 
-use crate::{
-    features::music_library::catalogue::ProviderError,
-    features::music_library::catalogue::{
-        CatalogueProvider, CatalogueSearch, SearchLimit, SearchOffset, SearchQuery,
+use crate::features::music_library::{
+    catalogue::{
+        CatalogueProvider, CatalogueSearch, ProviderError, SearchLimit, SearchOffset, SearchQuery,
     },
-    features::music_library::{
-        domain::{
-            AlbumId, AlbumSummary, ArtistId, ArtistListFilter, ArtistSummary, MatchQuality,
-            SearchConfidence, SearchTerms, TrackId, TrackListScope, ValidationError,
-            best_field_quality,
-        },
-        storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore},
+    domain::{
+        AlbumId, AlbumSummary, ArtistId, ArtistListFilter, ArtistSummary, MatchQuality,
+        SearchConfidence, SearchTerms, TrackId, TrackListScope, ValidationError,
+        best_field_quality,
     },
-    platform::request::RequestContext,
+    storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore},
 };
+use whio_platform::request::RequestContext;
 
 use super::{CatalogueError, DedupMode};
 

@@ -20,10 +20,10 @@ use crate::features::acquisition::ports::{
     BackendHealth, CandidateLimit, CandidateSearch, Rejection, RemoteTransfer, SearchText, Slot,
     TransferError, TransferHandle, TransferInput, TransferPhase, TransferRequest,
 };
-use crate::platform::config::{ConfigError, Vars};
+use whio_platform::config::{ConfigError, Vars};
 
-use crate::platform::timer::Timer;
-use crate::platform::timer::manual::ManualTimer;
+use whio_platform::timer::Timer;
+use whio_platform::timer::manual::ManualTimer;
 
 use super::{Slskd, config};
 

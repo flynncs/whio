@@ -19,7 +19,7 @@ pub mod test_support {
     use super::service::{AcquisitionPorts, AcquisitionService};
     use super::storage::PostgresAcquisitionStore;
     use crate::features::music_library::catalogue::LibraryService;
-    use crate::platform::clock::Clock;
+    use whio_platform::clock::Clock;
 
     pub fn service(
         pool: PgPool,

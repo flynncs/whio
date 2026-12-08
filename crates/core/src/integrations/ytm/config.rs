@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use reqwest::Url;
 
-use crate::platform::config::{ConfigError, Vars, invalid, parse_timeout};
+use whio_platform::config::{ConfigError, Vars, invalid, parse_timeout};
 
 const YOUTUBE_ENABLED: &str = "WHIO_YOUTUBE_ENABLED";
 const RESOLVER_URL: &str = "WHIO_YOUTUBE_RESOLVER_URL";

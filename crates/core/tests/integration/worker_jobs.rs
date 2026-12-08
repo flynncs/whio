@@ -10,8 +10,8 @@ use uuid::Uuid;
 use whio_core::{
     app::database::Database,
     jobs::probe::{PROBE_FAILING_MAX_ATTEMPTS, PROBE_QUEUE},
-    platform::jobs::Enqueued,
 };
+use whio_platform::jobs::Enqueued;
 
 use crate::support;
 

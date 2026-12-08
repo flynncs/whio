@@ -3,19 +3,17 @@ use std::{path::Path, sync::Arc};
 use bytes::Bytes;
 use md5::{Digest, Md5};
 
-use crate::{
-    features::music_library::library::{
-        EmbeddedPicture, LOCAL_MAX_PICTURE_BYTES, TagError, read_cover_art, sniff_picture,
+use crate::features::music_library::{
+    domain::{
+        AlbumEntry, AlbumId, ArtistId, PlaylistId, ProviderKind, SourceIdentity, SourceKind,
+        SourceScope, TrackId,
     },
-    features::music_library::{
-        domain::{
-            AlbumEntry, AlbumId, ArtistId, PlaylistId, ProviderKind, SourceIdentity, SourceKind,
-            SourceScope, TrackId,
-        },
-        storage::contracts::{LibraryRead, PlaylistCovers, SourceLookup, TrackRepositoryError},
-    },
-    platform::http::{self as media, FetchError as MediaFetchError},
-    platform::source_path::local_path,
+    library::{EmbeddedPicture, LOCAL_MAX_PICTURE_BYTES, TagError, read_cover_art, sniff_picture},
+    storage::contracts::{LibraryRead, PlaylistCovers, SourceLookup, TrackRepositoryError},
+};
+use whio_platform::{
+    http::{self as media, FetchError as MediaFetchError},
+    source_path::local_path,
 };
 
 use super::{

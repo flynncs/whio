@@ -6,8 +6,8 @@ use serde_json::Value;
 use crate::{
     features::metadata::refresh::DocumentError,
     integrations::document_http::{self, NotFoundIs},
-    platform::{self, pacing::CallLimiter},
 };
+use whio_platform::pacing::CallLimiter;
 
 const BASE_URL: &str = "https://www.theaudiodb.com/";
 const PACE: Duration = Duration::from_secs(3);
@@ -35,7 +35,7 @@ impl AudioDbClient {
         let mut headers = reqwest::header::HeaderMap::new();
         headers.insert(
             header::USER_AGENT,
-            header::HeaderValue::from_static(platform::http::USER_AGENT),
+            header::HeaderValue::from_static(whio_platform::http::USER_AGENT),
         );
         let client = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)

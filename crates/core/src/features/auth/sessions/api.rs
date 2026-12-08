@@ -18,8 +18,8 @@ use super::login::{LoginError, OidcLogin, STATE_TTL_SECS};
 use super::service::NativeAuthService;
 use crate::features::auth::users::domain::Principal;
 use crate::features::auth::users::service::UserDirectory;
-use crate::platform::http_response::{ErrorBody, error_response};
-use crate::platform::request::{RequestContext, RequestId};
+use whio_platform::http_response::{ErrorBody, error_response};
+use whio_platform::request::{RequestContext, RequestId};
 
 pub(crate) const SESSION_COOKIE: &str = "whio_session";
 

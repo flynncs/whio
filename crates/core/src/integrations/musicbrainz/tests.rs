@@ -16,7 +16,7 @@ use std::{
 use tokio::net::TcpListener;
 use url::Url;
 
-use crate::platform::pacing::CallLimiter;
+use whio_platform::pacing::CallLimiter;
 
 const ARTIST: &str = include_str!("fixtures/controlled_musicbrainz_artist_document.json");
 const WIKIDATA: &str = include_str!("fixtures/controlled_wikidata_entity.json");
@@ -239,7 +239,7 @@ async fn the_wikipedia_extract_call_uses_the_action_api() {
 
 #[tokio::test]
 async fn the_wikimedia_user_agent_falls_back_to_the_musicbrainz_one() {
-    let vars = crate::platform::config::Vars::from([(
+    let vars = whio_platform::config::Vars::from([(
         "WHIO_MUSICBRAINZ_USER_AGENT".to_owned(),
         "shared-agent".to_owned(),
     )]);
@@ -415,7 +415,7 @@ async fn the_user_agent_is_not_logged_or_echoed_in_an_error() {
 
 #[test]
 fn configured_user_agents_read_the_resolver_environment() {
-    let vars = crate::platform::config::Vars::from([
+    let vars = whio_platform::config::Vars::from([
         (
             "WHIO_MUSICBRAINZ_USER_AGENT".to_owned(),
             "  whio/1.0 ( a )  ".to_owned(),

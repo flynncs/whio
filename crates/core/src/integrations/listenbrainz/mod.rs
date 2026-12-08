@@ -7,12 +7,10 @@ use serde::{Deserialize, Serialize};
 use crate::features::listens::delivery::{
     ListenSender, ScrobbleListen, SubmissionError, SubmissionOutcome,
 };
-use crate::{
-    features::listens::destinations::{
-        DestinationProvider, DestinationValidator, ValidatedDestination, ValidationError,
-    },
-    platform::{http::USER_AGENT, pacing::CallLimiter},
+use crate::features::listens::destinations::{
+    DestinationProvider, DestinationValidator, ValidatedDestination, ValidationError,
 };
+use whio_platform::{http::USER_AGENT, pacing::CallLimiter};
 
 pub const HOST: &str = "api.listenbrainz.org";
 pub const VALIDATE_PATH: &str = "/1/validate-token";

@@ -18,7 +18,7 @@ use whio_core::features::music_library::domain::{
 use whio_core::features::music_library::test_support::{
     CatalogueWrite, LibraryRead, PostgresTrackRepository,
 };
-use whio_core::platform::request::{RequestContext, RequestId};
+use whio_platform::request::{RequestContext, RequestId};
 
 use crate::support;
 
@@ -524,7 +524,7 @@ async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums
     let now = chrono::Utc::now();
     let managed_svc = ManagedPlaylistService::new(
         Arc::new(PostgresManagedPlaylistStore::new(pool.clone())),
-        whio_core::platform::clock::Clock::system(),
+        whio_platform::clock::Clock::system(),
     );
     let provisioned = managed_svc
         .provision(

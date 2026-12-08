@@ -35,8 +35,8 @@ use whio_core::{
         playlists::PlaylistService,
         queue::RestoreQueueService,
     },
-    platform::request::RequestContext,
 };
+use whio_platform::request::RequestContext;
 
 #[derive(Clone, Default)]
 pub struct Capture(pub Arc<Mutex<Vec<u8>>>);
@@ -146,7 +146,7 @@ pub fn router_with_managed_playlists(
     let managed = Arc::new(
         whio_core::features::playlists::managed::control::ManagedPlaylistControlService::new(
             pool,
-            whio_core::platform::clock::Clock::system(),
+            whio_platform::clock::Clock::system(),
         ),
     );
     whio_core::app::router(

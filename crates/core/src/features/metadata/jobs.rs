@@ -2,12 +2,12 @@
 //! the worker that runs them lives in `crate::jobs`.
 
 use crate::features::metadata::{domain::MetadataEntityKind, service::RefreshPhase};
-use crate::platform::jobs::{Enqueued, JobPhase, JobsError, PendingJob};
 use awa::JobArgs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
+use whio_platform::jobs::{Enqueued, JobPhase, JobsError, PendingJob};
 
 pub const METADATA_REFRESH_QUEUE: &str = "whio.metadata.refresh";
 
@@ -67,7 +67,7 @@ pub struct ObservedPhase {
 }
 
 pub async fn request(pool: &PgPool, payload: &MetadataRefreshV1) -> Result<Enqueued, JobsError> {
-    crate::platform::jobs::enqueue_coalesced(
+    whio_platform::jobs::enqueue_coalesced(
         pool,
         PendingJob {
             queue: METADATA_REFRESH_QUEUE,
@@ -82,7 +82,7 @@ pub async fn request(pool: &PgPool, payload: &MetadataRefreshV1) -> Result<Enque
 }
 
 pub async fn phase(pool: &PgPool, operation_id: Uuid) -> Result<Option<ObservedPhase>, JobsError> {
-    crate::platform::jobs::phase(
+    whio_platform::jobs::phase(
         pool,
         METADATA_REFRESH_QUEUE,
         METADATA_REFRESH_KIND,

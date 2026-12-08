@@ -19,23 +19,21 @@ use whio_resolver_api::{
 };
 
 use super::catalogue::{advertises, map_catalogue_transport_error, mapping};
-use crate::{
-    features::{
-        music_library::{
-            catalogue::{CatalogueCandidate, ProviderError},
-            domain::{
-                ArtworkRef, ProviderId, SourceIdentity, SourceScope, ValidationError,
-                YOUTUBE_MUSIC_PROVIDER_ID,
-            },
-        },
-        playlists::managed::editorial::{
-            ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
-            EditorialTrack, MoodCategory, MoodParams, MoodSection, PlaylistSearch,
-            PlaylistSearchScope, PlaylistTrackLimit, VideoType, WatchRadioLimit,
+use crate::features::{
+    music_library::{
+        catalogue::{CatalogueCandidate, ProviderError},
+        domain::{
+            ArtworkRef, ProviderId, SourceIdentity, SourceScope, ValidationError,
+            YOUTUBE_MUSIC_PROVIDER_ID,
         },
     },
-    platform::request::RequestContext,
+    playlists::managed::editorial::{
+        ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
+        EditorialTrack, MoodCategory, MoodParams, MoodSection, PlaylistSearch, PlaylistSearchScope,
+        PlaylistTrackLimit, VideoType, WatchRadioLimit,
+    },
 };
+use whio_platform::request::RequestContext;
 
 /// Editorial calls in flight at once. Refreshes are background work, so a
 /// small budget keeps them from crowding the resolver.

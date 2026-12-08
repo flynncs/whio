@@ -13,7 +13,7 @@ use super::service::NativeAuthService;
 use super::storage::NativeAuthStoreError;
 use crate::features::auth::users::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
 use crate::integrations::oidc::{OidcClient, OidcError};
-use crate::platform::clock::Clock;
+use whio_platform::clock::Clock;
 
 const STATE_AAD: &[u8] = b"oidc-login";
 /// How long the provider round trip may take.

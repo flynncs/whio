@@ -27,14 +27,14 @@ pub struct Slskd {
     pub(super) search_timeout: Duration,
     pub(super) poll_interval: Duration,
     pub(super) search_grace: Duration,
-    pub(super) timer: std::sync::Arc<dyn crate::platform::timer::Timer>,
+    pub(super) timer: std::sync::Arc<dyn whio_platform::timer::Timer>,
 }
 
 impl Slskd {
     pub fn new(config: &config::Config) -> Result<Self, reqwest::Error> {
         let client = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
-            .user_agent(crate::platform::http::USER_AGENT)
+            .user_agent(whio_platform::http::USER_AGENT)
             .build()?;
 
         Ok(Self {
@@ -44,7 +44,7 @@ impl Slskd {
             search_timeout: config.search_timeout,
             poll_interval: POLL_INTERVAL,
             search_grace: SEARCH_GRACE,
-            timer: std::sync::Arc::new(crate::platform::timer::TokioTimer::new()),
+            timer: std::sync::Arc::new(whio_platform::timer::TokioTimer::new()),
         })
     }
 
@@ -55,11 +55,11 @@ impl Slskd {
         search_timeout: Duration,
         poll_interval: Duration,
         search_grace: Duration,
-        timer: std::sync::Arc<dyn crate::platform::timer::Timer>,
+        timer: std::sync::Arc<dyn whio_platform::timer::Timer>,
     ) -> Result<Self, reqwest::Error> {
         let client = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
-            .user_agent(crate::platform::http::USER_AGENT)
+            .user_agent(whio_platform::http::USER_AGENT)
             .build()?;
 
         Ok(Self {

@@ -1,4 +1,5 @@
-use crate::{features::auth::app_logins::PresentedAuth, platform::raw_query::RawQuery};
+use crate::features::auth::app_logins::PresentedAuth;
+use whio_platform::raw_query::RawQuery;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum QueryAuthError {

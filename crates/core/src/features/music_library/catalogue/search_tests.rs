@@ -19,23 +19,20 @@ use tracing::field::{Field, Visit};
 use tracing_subscriber::{Layer, layer::SubscriberExt};
 
 use super::*;
-use crate::{
-    features::music_library::catalogue::{
+use crate::features::music_library::{
+    catalogue::{
         ArtistListFilter, CatalogueCandidate, CataloguePage, RoleSelector, RoleSet, SearchKind,
         SearchLimit, SearchOffset, SearchQuery, SearchRequest, SearchWindow, SearchWindows,
     },
-    features::music_library::{
-        domain::{
-            Album, AlbumId, AlbumMetadata, AlbumSummary, AlbumTrack, Artist, ArtistCredit,
-            ArtistId, ArtistSummary, ArtworkRef, ProviderId, SourceIdentity, SourceScope, Track,
-            TrackListScope, TrackMetadata,
-        },
-        storage::contracts::TrackRepositoryError,
-        storage::postgres::PostgresTrackRepository,
+    domain::{
+        Album, AlbumId, AlbumMetadata, AlbumSummary, AlbumTrack, Artist, ArtistCredit, ArtistId,
+        ArtistSummary, ArtworkRef, ProviderId, SourceIdentity, SourceScope, Track, TrackListScope,
+        TrackMetadata,
     },
-    platform::request::RequestId,
+    storage::{contracts::TrackRepositoryError, postgres::PostgresTrackRepository},
 };
 use uuid::Uuid;
+use whio_platform::request::RequestId;
 
 fn is_owned(sources: &[SourceIdentity]) -> bool {
     sources.iter().any(|source| {

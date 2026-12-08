@@ -6,8 +6,8 @@ use serde_json::Value;
 use crate::{
     features::metadata::refresh::DocumentError,
     integrations::document_http::{self, NotFoundIs},
-    platform::{self, pacing::CallLimiter},
 };
+use whio_platform::pacing::CallLimiter;
 
 const MUSICBRAINZ: &str = "https://musicbrainz.org/";
 const WIKIDATA: &str = "https://www.wikidata.org/";
@@ -56,7 +56,7 @@ impl MusicBrainzClient {
     ) -> Result<Self, reqwest::Error> {
         let client = reqwest::Client::builder()
             .timeout(WIKI_TIMEOUT)
-            .user_agent(platform::http::USER_AGENT)
+            .user_agent(whio_platform::http::USER_AGENT)
             .build()?;
         Ok(Self {
             client,

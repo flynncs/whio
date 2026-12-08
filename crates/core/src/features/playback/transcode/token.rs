@@ -6,11 +6,11 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{
-    features::music_library::domain::TrackId,
-    features::playback::transcode::{DeliveryProtocol, TranscodeSpec},
-    platform::clock::Clock,
+use crate::features::{
+    music_library::domain::TrackId,
+    playback::transcode::{DeliveryProtocol, TranscodeSpec},
 };
+use whio_platform::clock::Clock;
 
 pub const DEFAULT_TRANSCODE_TOKEN_TTL_SECONDS: i64 = 86_400;
 const TOKEN_VERSION: u8 = 1;

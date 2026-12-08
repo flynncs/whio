@@ -66,8 +66,8 @@ use crate::features::music_library::storage::contracts::ArtworkStore;
 use crate::features::music_library::test_support::{
     LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
-use crate::platform::raw_query::RawQuery;
-use crate::platform::request::{RequestContext, RequestId};
+use whio_platform::raw_query::RawQuery;
+use whio_platform::request::{RequestContext, RequestId};
 
 fn now() -> DateTime<Utc> {
     Utc::now()

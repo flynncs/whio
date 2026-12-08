@@ -1,4 +1,4 @@
-use crate::platform::{
+use whio_platform::{
     config::{ConfigError, Vars},
     http::USER_AGENT,
 };
@@ -17,7 +17,7 @@ pub(crate) fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
     let enabled = match vars.get(ENABLED) {
         Some(raw) => raw
             .parse()
-            .map_err(|_| crate::platform::config::invalid(ENABLED, raw, "must be true or false"))?,
+            .map_err(|_| whio_platform::config::invalid(ENABLED, raw, "must be true or false"))?,
         None => true,
     };
     if !enabled {

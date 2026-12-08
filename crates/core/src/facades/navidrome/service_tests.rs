@@ -12,10 +12,10 @@ use crate::features::music_library::domain::{
 use crate::features::music_library::test_support::{
     CatalogueWrite, LibraryRead, PostgresTrackRepository, SourceLookup, StateStore,
 };
-use crate::platform::request::{RequestContext, RequestId};
 use async_trait::async_trait;
 use std::sync::Arc;
 use uuid::Uuid;
+use whio_platform::request::{RequestContext, RequestId};
 
 struct StubCredentialStore {
     user: UserId,

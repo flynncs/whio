@@ -6,7 +6,7 @@ async fn disabled_acquisition_provides_no_prune_protection_without_reading_stora
     pool: sqlx::PgPool,
 ) {
     pool.close().await;
-    let vars = crate::platform::config::Vars::from([(
+    let vars = whio_platform::config::Vars::from([(
         "WHIO_ACQUISITION_ENABLED".to_owned(),
         "false".to_owned(),
     )]);
@@ -17,7 +17,7 @@ async fn disabled_acquisition_provides_no_prune_protection_without_reading_stora
             .is_empty()
     );
     assert!(
-        prune_protected_origins(&crate::platform::config::Vars::new(), pool)
+        prune_protected_origins(&whio_platform::config::Vars::new(), pool)
             .await
             .unwrap()
             .is_empty()
@@ -26,7 +26,7 @@ async fn disabled_acquisition_provides_no_prune_protection_without_reading_stora
 
 #[test]
 fn cli_configuration_errors_do_not_echo_credentials() {
-    let error = CliError::from(crate::platform::config::ConfigError::Invalid {
+    let error = CliError::from(whio_platform::config::ConfigError::Invalid {
         name: "WHIO_CREDENTIAL_KEY",
         value: "private-key".to_owned(),
         reason: "must be valid base64",

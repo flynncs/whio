@@ -5,8 +5,8 @@ use uuid::Uuid;
 use whio_core::{
     app::database::Database,
     jobs::probe::{PROBE_KIND, PROBE_QUEUE},
-    platform::jobs::Enqueued,
 };
+use whio_platform::jobs::Enqueued;
 
 use crate::support;
 

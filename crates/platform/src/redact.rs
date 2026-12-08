@@ -1,6 +1,6 @@
 const SECRET_KEYS: [&str; 7] = ["p", "t", "s", "apiKey", "password", "token", "jwt"];
 
-pub(crate) fn redact_query(query: &str) -> String {
+pub fn redact_query(query: &str) -> String {
     query
         .split('&')
         .map(|parameter| {

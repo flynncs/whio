@@ -994,7 +994,7 @@ async fn fork_copies_readonly_managed_playlist_into_editable_copy(pool: PgPool) 
                 pool.clone(),
             ),
         ),
-        whio_core::platform::clock::Clock::system(),
+        whio_platform::clock::Clock::system(),
     );
     let now = chrono::Utc::now();
     let provisioned = svc
@@ -1110,7 +1110,7 @@ async fn discover_subscriptions_and_refresh_enforce_visibility_and_ownership(poo
                 pool.clone(),
             ),
         ),
-        whio_core::platform::clock::Clock::system(),
+        whio_platform::clock::Clock::system(),
     );
     let now = chrono::Utc::now();
     let public_editorial = svc

@@ -66,11 +66,11 @@ pub struct OidcClient {
 impl OidcClient {
     pub fn new(config: Config) -> Self {
         let http = reqwest::Client::builder()
-            .connect_timeout(crate::platform::http::CONNECT_TIMEOUT)
+            .connect_timeout(whio_platform::http::CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
             // the flow must not follow redirects (SSRF guard, per the spec)
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent(crate::platform::http::USER_AGENT)
+            .user_agent(whio_platform::http::USER_AGENT)
             .build()
             .expect("oidc client builds");
         Self {

@@ -19,7 +19,7 @@ pub use storage::{NativeAuthStore, NativeAuthStoreError};
 pub fn service(pool: sqlx::PgPool) -> NativeAuthService {
     NativeAuthService::new(
         Arc::new(storage::PostgresNativeAuthStore::new(pool)),
-        crate::platform::clock::Clock::system(),
+        whio_platform::clock::Clock::system(),
         SessionPolicy::default(),
     )
 }
@@ -77,7 +77,7 @@ pub mod test_support {
     ) -> super::NativeAuthService {
         super::NativeAuthService::new(
             store,
-            crate::platform::clock::Clock::system(),
+            whio_platform::clock::Clock::system(),
             super::SessionPolicy::default(),
         )
     }

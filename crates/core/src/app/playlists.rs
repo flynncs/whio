@@ -22,8 +22,8 @@ use crate::{
             editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
         },
     },
-    platform::clock::Clock,
 };
+use whio_platform::clock::Clock;
 
 /// What the playlist jobs need: the editorial & personalized refreshers, the
 /// taste service, and the pool they enqueue on.
