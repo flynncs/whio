@@ -418,7 +418,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::integrations::llm::config::LlmApiKey;
+    use crate::config::LlmApiKey;
 
     fn test_config() -> Config {
         Config {

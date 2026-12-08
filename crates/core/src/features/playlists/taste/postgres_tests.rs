@@ -269,7 +269,7 @@ async fn weekly_clusters_populate_3_to_6_non_overlapping_artist_groups(pool: PgP
 
     use crate::features::playlists::managed::studio_match::normalize_name;
     use crate::features::playlists::taste::TasteCluster;
-    use crate::integrations::llm::{
+    use whio_llm::{
         client::LlmChatClient,
         types::{ChatMessage, ChatRequest, ChatResponse, LlmError, TokenUsage, ToolCall},
     };

@@ -1,0 +1,16 @@
+[package]
+name = "whio-oidc"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "openid connect authorization code flow with pkce"
+
+[dependencies]
+openidconnect.workspace = true
+reqwest.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+whio-platform.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

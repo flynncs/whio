@@ -43,7 +43,7 @@ impl Config {
     }
 }
 
-pub(crate) fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
+pub fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
     let Some(raw_issuer) = vars.get(ISSUER_URL).filter(|raw| !raw.trim().is_empty()) else {
         return Ok(None);
     };

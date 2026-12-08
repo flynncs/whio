@@ -9,7 +9,7 @@ use crate::features::listens::{
     ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission,
 };
 use crate::features::music_library::domain::TrackId;
-use crate::integrations::llm::client::LlmChatClient;
+use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
 
 use super::clusters::{TasteCluster, synthesize_clusters};

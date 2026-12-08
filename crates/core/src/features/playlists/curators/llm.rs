@@ -8,26 +8,24 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::{
-    features::{
-        music_library::catalogue::{CatalogueCandidate, CatalogueProvider},
-        playlists::{
-            curator::{
-                CuratedCandidateRef, CurationError, CurationMetrics, CurationRequest,
-                CurationResult, PlaylistCuratorPort,
-            },
-            managed::{ManagedPlaylistKind, editorial::EditorialCatalogue},
-            quality_gates::{
-                QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates,
-            },
-            taste::UserTasteProfile,
-            tools::{PlaylistToolBackend, PlaylistToolSession, RegisteredCandidate},
+use crate::features::{
+    music_library::catalogue::{CatalogueCandidate, CatalogueProvider},
+    playlists::{
+        curator::{
+            CuratedCandidateRef, CurationError, CurationMetrics, CurationRequest, CurationResult,
+            PlaylistCuratorPort,
         },
+        managed::{ManagedPlaylistKind, editorial::EditorialCatalogue},
+        quality_gates::{
+            QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates,
+        },
+        taste::UserTasteProfile,
+        tools::{PlaylistToolBackend, PlaylistToolSession, RegisteredCandidate},
     },
-    integrations::llm::{
-        client::LlmChatClient,
-        types::{ChatMessage, ChatRequest, ToolChoice},
-    },
+};
+use whio_llm::{
+    client::LlmChatClient,
+    types::{ChatMessage, ChatRequest, ToolChoice},
 };
 use whio_platform::request::{RequestContext, RequestId};
 
@@ -444,10 +442,8 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::{
-        features::music_library::domain::TrackId,
-        integrations::llm::types::{ChatResponse, LlmError, TokenUsage, ToolCall},
-    };
+    use crate::features::music_library::domain::TrackId;
+    use whio_llm::types::{ChatResponse, LlmError, TokenUsage, ToolCall};
 
     struct SequenceLlm {
         responses: Vec<Result<ChatResponse, LlmError>>,

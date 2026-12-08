@@ -15,14 +15,12 @@ use crate::{
             taste::TasteProfileService,
         },
     },
-    integrations::{
-        llm::client::LlmChatClient,
-        ytm::{
-            catalogue::YtmCatalogue,
-            editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
-        },
+    integrations::ytm::{
+        catalogue::YtmCatalogue,
+        editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
     },
 };
+use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
 
 /// What the playlist jobs need: the editorial & personalized refreshers, the

@@ -2,9 +2,7 @@ pub mod audiodb;
 pub mod beets;
 pub(crate) mod document_http;
 pub mod listenbrainz;
-pub mod llm;
 pub mod musicbrainz;
-pub mod oidc;
 pub mod slskd;
 pub mod ytm;
 
@@ -18,7 +16,7 @@ pub struct IntegrationsConfig {
     pub listenbrainz_documents: Option<listenbrainz::documents_config::Config>,
     pub slskd: Option<slskd::config::Config>,
     pub beets: Option<beets::config::Config>,
-    pub llm: Option<llm::config::Config>,
+    pub llm: Option<whio_llm::config::Config>,
 }
 
 impl IntegrationsConfig {
@@ -30,7 +28,7 @@ impl IntegrationsConfig {
             listenbrainz_documents: listenbrainz::documents_config::from_vars(vars)?,
             slskd: slskd::config::from_vars(vars)?,
             beets: beets::config::from_vars(vars)?,
-            llm: llm::config::from_vars(vars)?,
+            llm: whio_llm::config::from_vars(vars)?,
         })
     }
 

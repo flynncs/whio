@@ -34,11 +34,9 @@ use whio_core::{
         },
         playback::PlaybackProvider,
     },
-    integrations::{
-        oidc::{Config, OidcClient},
-        ytm::playback::YtmPlayback,
-    },
+    integrations::ytm::playback::YtmPlayback,
 };
+use whio_oidc::{Config, OidcClient};
 use whio_platform::clock::Clock;
 
 use crate::support::{self, StorePorts};

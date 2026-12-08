@@ -4,12 +4,10 @@ use std::{path::Path, sync::Arc};
 
 use sqlx::PgPool;
 
-use crate::{
-    features::playlists::{
-        managed::ManagedPlaylistKind, templates::all_personalized_provisions_for_user,
-    },
-    integrations::llm::client::LlmChatClient,
+use crate::features::playlists::{
+    managed::ManagedPlaylistKind, templates::all_personalized_provisions_for_user,
 };
+use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
 
 use super::{TasteError, TasteProfileService};

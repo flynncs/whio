@@ -3998,9 +3998,37 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+ "whio-llm",
+ "whio-oidc",
  "whio-platform",
  "whio-resolver-api",
  "whio-subsonic-api",
+]
+
+[[package]]
+name = "whio-llm"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.20",
+ "tokio",
+ "tracing",
+ "whio-platform",
+]
+
+[[package]]
+name = "whio-oidc"
+version = "0.1.0"
+dependencies = [
+ "openidconnect",
+ "reqwest",
+ "thiserror 2.0.20",
+ "tokio",
+ "whio-platform",
 ]
 
 [[package]]

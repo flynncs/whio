@@ -1,0 +1,20 @@
+[package]
+name = "whio-llm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "a small openai-compatible chat client with tool calls"
+
+[dependencies]
+async-trait.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+whio-platform.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

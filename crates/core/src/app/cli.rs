@@ -450,12 +450,12 @@ pub async fn run() -> Result<(), CliError> {
         Operation::TasteRecompute { user } => {
             let mut vars: whio_platform::config::Vars = dotenv.into_iter().collect();
             vars.extend(env::vars());
-            let llm = match crate::integrations::llm::config::from_vars(&vars)? {
+            let llm = match whio_llm::config::from_vars(&vars)? {
                 Some(cfg) => Some(std::sync::Arc::new(
-                    crate::integrations::llm::client::OpenAiCompatClient::new(cfg)
+                    whio_llm::client::OpenAiCompatClient::new(cfg)
                         .map_err(crate::features::playback::providers::ProviderError::request)?,
                 )
-                    as std::sync::Arc<dyn crate::integrations::llm::client::LlmChatClient>),
+                    as std::sync::Arc<dyn whio_llm::client::LlmChatClient>),
                 None => None,
             };
             taste_cli::recompute(&database.pool(), &user, llm).await?

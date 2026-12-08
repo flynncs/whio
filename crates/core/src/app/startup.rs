@@ -270,7 +270,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     }
     if let Some(oidc) = &config.oidc {
         let login = crate::features::auth::sessions::OidcLogin::new(
-            crate::integrations::oidc::OidcClient::new(oidc.clone()),
+            whio_oidc::OidcClient::new(oidc.clone()),
             config.credential_key.clone(),
             state.access().native,
             whio_platform::clock::Clock::system(),
@@ -477,16 +477,14 @@ fn ytm_transport(
 
 fn llm_client(
     config: &Config,
-) -> Result<Option<Arc<dyn crate::integrations::llm::client::LlmChatClient>>, ProviderError> {
+) -> Result<Option<Arc<dyn whio_llm::client::LlmChatClient>>, ProviderError> {
     config
         .integrations
         .llm
         .as_ref()
         .map(|llm_cfg| {
-            crate::integrations::llm::client::OpenAiCompatClient::new(llm_cfg.clone())
-                .map(|client| {
-                    Arc::new(client) as Arc<dyn crate::integrations::llm::client::LlmChatClient>
-                })
+            whio_llm::client::OpenAiCompatClient::new(llm_cfg.clone())
+                .map(|client| Arc::new(client) as Arc<dyn whio_llm::client::LlmChatClient>)
                 .map_err(ProviderError::request)
         })
         .transpose()
