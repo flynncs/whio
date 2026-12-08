@@ -5,7 +5,7 @@ use std::{
 
 use uuid::Uuid;
 
-use super::TrackId;
+use crate::features::music_library::domain::TrackId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RestoreQueueEntryId(Uuid);

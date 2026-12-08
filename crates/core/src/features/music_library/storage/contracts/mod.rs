@@ -7,7 +7,6 @@ mod history;
 mod libraries;
 mod library;
 mod playlist;
-mod queue;
 mod state;
 
 pub use artwork::ArtworkStore;
@@ -19,5 +18,4 @@ pub use history::ListenStore;
 pub use libraries::LibraryStore;
 pub use library::{LibraryRead, SourceLookup};
 pub use playlist::{PlaylistCovers, PlaylistStore};
-pub use queue::RestoreQueueStore;
 pub use state::{DuplicateReport, Retention, StateStore};

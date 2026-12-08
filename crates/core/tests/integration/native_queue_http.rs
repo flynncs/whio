@@ -14,9 +14,8 @@ use whio_core::features::music_library::{
     availability::ProviderRegistry,
     catalogue::{LibraryService, SearchService},
     domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-    queue::{MAX_RESTORE_QUEUE_ENTRIES, RestoreQueueService},
-    test_support::RestoreQueueStore,
 };
+use whio_core::features::queue::{MAX_RESTORE_QUEUE_ENTRIES, RestoreQueueService};
 
 use support::{StorePorts, credentials::database_credential_service, router_with_queue};
 
@@ -50,7 +49,7 @@ fn metadata(title: &str) -> TrackMetadata {
 
 async fn fixture(pool: PgPool) -> Fixture {
     let (credential, secret) = database_credential_service(pool.clone()).await;
-    let ports = StorePorts::new(pool);
+    let ports = StorePorts::new(pool.clone());
     let library = Arc::new(
         LibraryService::new(ports.library(), ports.sources(), ports.state())
             .with_registry(ProviderRegistry::with_enabled(Vec::new())),
@@ -61,9 +60,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         ports.sources(),
         ports.state(),
     ));
-    let queue = Arc::new(RestoreQueueService::new(
-        Arc::clone(&ports.store) as Arc<dyn RestoreQueueStore>
-    ));
+    let queue = Arc::new(RestoreQueueService::new(support::queue_store(&pool)));
     let playback = ports.streaming(Vec::new());
     let app = router_with_queue(credential, search, library, queue, playback);
 

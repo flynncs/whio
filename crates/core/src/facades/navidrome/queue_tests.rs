@@ -6,9 +6,8 @@ use super::{
     dto::{Queue, Song},
     service,
 };
-use crate::features::music_library::domain::{
-    RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueSnapshot, TrackId,
-};
+use crate::features::music_library::domain::TrackId;
+use crate::features::queue::{RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueSnapshot};
 
 fn song(id: &str, title: &str) -> Song {
     Song {

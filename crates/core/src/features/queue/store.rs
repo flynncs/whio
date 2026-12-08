@@ -1,11 +1,9 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{
-    RestoreQueueSnapshot, RestoreQueueWrite, RestoreQueueWriteOutcome,
-};
+use crate::features::music_library::TrackRepositoryError;
 
-use super::TrackRepositoryError;
+use super::domain::{RestoreQueueSnapshot, RestoreQueueWrite, RestoreQueueWriteOutcome};
 
 #[async_trait]
 pub trait RestoreQueueStore: Send + Sync {

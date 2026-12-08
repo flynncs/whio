@@ -3,12 +3,11 @@ use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::features::music_library::{
-    domain::{
-        RestoreQueueSnapshot, RestoreQueueValidationError, RestoreQueueWrite,
-        RestoreQueueWriteOutcome, TrackId,
-    },
-    storage::contracts::{RestoreQueueStore, TrackRepositoryError},
+use crate::features::music_library::{TrackRepositoryError, domain::TrackId};
+
+use super::{
+    RestoreQueueSnapshot, RestoreQueueStore, RestoreQueueValidationError, RestoreQueueWrite,
+    RestoreQueueWriteOutcome,
 };
 
 #[derive(Debug, Error)]

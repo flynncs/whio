@@ -3,16 +3,24 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::features::music_library::{
-    domain::{
-        RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueSnapshot, RestoreQueueValidationError,
-        RestoreQueueWrite, RestoreQueueWriteOutcome, TrackId,
-    },
-    queue::MAX_RESTORE_QUEUE_ENTRIES,
-    storage::contracts::{RestoreQueueStore, TrackRepositoryError},
+    TrackRepositoryError, domain::TrackId, storage::postgres::decode::repository_error,
 };
 
-use super::PgStore;
-use super::decode::repository_error;
+use super::{
+    MAX_RESTORE_QUEUE_ENTRIES, RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueSnapshot,
+    RestoreQueueStore, RestoreQueueValidationError, RestoreQueueWrite, RestoreQueueWriteOutcome,
+};
+
+/// the restore queue tables in postgres.
+pub struct PostgresQueueStore {
+    pool: PgPool,
+}
+
+impl PostgresQueueStore {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
 
 #[derive(sqlx::FromRow)]
 struct RestoreQueueRow {
@@ -117,7 +125,7 @@ async fn first_unknown_track(
 }
 
 #[async_trait]
-impl RestoreQueueStore for PgStore {
+impl RestoreQueueStore for PostgresQueueStore {
     async fn read_restore_queue(
         &self,
         user: Uuid,

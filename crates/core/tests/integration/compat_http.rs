@@ -7,7 +7,7 @@ use whio_core::features::music_library::domain::{
 use whio_core::features::music_library::history::ListenService;
 use whio_core::features::music_library::test_support::{
     CatalogueWrite, LibraryRead, ListenStore, PlaylistStore, PostgresTrackRepository,
-    RestoreQueueStore, SourceFileFacts, StateStore,
+    SourceFileFacts, StateStore,
 };
 
 use std::sync::Arc;
@@ -31,12 +31,12 @@ use whio_core::{
     features::music_library::catalogue::{LibraryService, SearchService},
     features::music_library::library_state::LibraryStateService,
     features::music_library::playlists::PlaylistService,
-    features::music_library::queue::{RestoreQueueSave, RestoreQueueService},
     features::playback::providers::ProviderError,
     features::playback::{
         ClientFormats, PlaybackActivityService, PlaybackProvider, PlaybackSource, ResolvedPlayback,
         StreamingService,
     },
+    features::queue::{RestoreQueueSave, RestoreQueueService},
     integrations::ytm::playback::YtmPlayback,
     platform::{clock::Clock, request::RequestContext},
 };
@@ -2958,9 +2958,7 @@ async fn queue_fixture(pool: PgPool) -> QueueFixture {
         ports.sources(),
         ports.state(),
     ));
-    let queue = Arc::new(RestoreQueueService::new(
-        Arc::clone(&ports.store) as Arc<dyn RestoreQueueStore>
-    ));
+    let queue = Arc::new(RestoreQueueService::new(support::queue_store(&pool)));
     let playback = ports.streaming(vec![]);
 
     QueueFixture {
@@ -4281,9 +4279,7 @@ async fn payload_fixture(pool: PgPool, formats: ClientFormats) -> PayloadFixture
         Arc::clone(&ports.store) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
     ));
-    let queue = Arc::new(RestoreQueueService::new(
-        Arc::clone(&ports.store) as Arc<dyn RestoreQueueStore>
-    ));
+    let queue = Arc::new(RestoreQueueService::new(support::queue_store(&pool)));
     let listens = Arc::new(ListenService::new(
         Arc::clone(&ports.store) as Arc<dyn ListenStore>,
         Arc::clone(&ports.store) as Arc<dyn LibraryRead>,

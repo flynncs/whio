@@ -17,7 +17,7 @@ use crate::{
     },
     features::music_library::library::{LibraryId, LibraryRegistry},
     features::music_library::playlists::PlaylistError,
-    features::music_library::queue::RestoreQueueError,
+    features::queue::RestoreQueueError,
     platform::raw_query::RawQuery,
     platform::request::RequestContext,
 };

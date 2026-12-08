@@ -26,10 +26,10 @@ use crate::{
     features::music_library::library::{LibraryRegistry, ScanService},
     features::music_library::library_state::LibraryStateService,
     features::music_library::playlists::{PlaylistService, managed::ManagedPlaylistControlService},
-    features::music_library::queue::RestoreQueueService,
     features::native_auth::OidcLogin,
     features::playback::StreamingService,
     features::playback::activity::PlaybackActivityService,
+    features::queue::RestoreQueueService,
     platform::client_ip::ClientIpPolicy,
 };
 
@@ -360,7 +360,7 @@ impl FromRef<AppState> for crate::features::music_library::api::playlists::Playl
     }
 }
 
-impl FromRef<AppState> for crate::features::music_library::api::queue::QueueState {
+impl FromRef<AppState> for crate::features::queue::api::QueueState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             queue: Arc::clone(&state.queue),

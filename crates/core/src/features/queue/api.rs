@@ -17,12 +17,12 @@ use crate::{
         api::errors::ApiError,
         api::native::{TrackPageItem, offset, page_limit, reject_unknown},
         catalogue::{CatalogueError, LibraryService, ValidationError},
-        domain::{
-            RestoreQueueEntry, RestoreQueueSnapshot, RestoreQueueValidationError, TrackId,
-            TrackView,
-        },
-        queue::{RestoreQueueError, RestoreQueueSave, RestoreQueueService},
+        domain::{TrackId, TrackView},
         storage::contracts::TrackRepositoryError,
+    },
+    features::queue::{
+        RestoreQueueEntry, RestoreQueueError, RestoreQueueSave, RestoreQueueService,
+        RestoreQueueSnapshot, RestoreQueueValidationError,
     },
     platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext},
 };
@@ -333,7 +333,7 @@ pub(crate) async fn clear(
 #[cfg(test)]
 mod tests {
     use super::BOUND_MESSAGE;
-    use crate::features::music_library::queue::MAX_RESTORE_QUEUE_ENTRIES;
+    use crate::features::queue::MAX_RESTORE_QUEUE_ENTRIES;
 
     #[test]
     fn the_bound_message_names_the_configured_bound() {
