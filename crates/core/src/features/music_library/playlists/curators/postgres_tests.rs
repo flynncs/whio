@@ -1143,7 +1143,7 @@ async fn daylist_updates_title_comment_and_artwork_in_place_across_simulated_hou
         atomic::{AtomicUsize, Ordering},
     };
 
-    use crate::facades::PlaylistNaming;
+    use crate::features::music_library::playlists::PlaylistNaming;
     use crate::features::music_library::playlists::templates::daylist_provision;
     use crate::integrations::llm::{
         client::LlmChatClient,

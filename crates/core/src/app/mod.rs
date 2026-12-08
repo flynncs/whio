@@ -15,9 +15,7 @@ use axum::{Router, extract::FromRef};
 
 use crate::{
     facades::{PlaylistNaming, SourceTags},
-    features::facade_access::FacadeCredentialService,
     features::identity::destinations::DestinationService,
-    features::identity::service::UserDirectory,
     features::managed_playlists::editorial::EditorialCatalogue,
     features::metadata::MetadataService,
     features::music_library::artwork::ArtworkService,
@@ -29,21 +27,13 @@ use crate::{
     features::music_library::library_state::LibraryStateService,
     features::music_library::playlists::{PlaylistService, managed::ManagedPlaylistControlService},
     features::music_library::queue::RestoreQueueService,
-    features::native_auth::{NativeAuthService, OidcLogin},
+    features::native_auth::OidcLogin,
     features::playback::StreamingService,
     features::playback::activity::PlaybackActivityService,
     platform::client_ip::ClientIpPolicy,
 };
 
-/// The two credential planes the HTTP layer needs: native users with their
-/// sign-in sessions, and facade accounts that only the compatibility facades
-/// consult.
-#[derive(Clone)]
-pub struct Access {
-    pub directory: Arc<UserDirectory>,
-    pub native: Arc<NativeAuthService>,
-    pub facades: Arc<FacadeCredentialService>,
-}
+use crate::features::identity::Access;
 
 #[derive(Clone)]
 pub struct AppState {

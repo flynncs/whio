@@ -24,8 +24,8 @@ pub mod test_support {
         pool: sqlx::PgPool,
         key: CredentialKey,
         throttle: LoginThrottleConfig,
-    ) -> crate::app::Access {
-        crate::app::Access {
+    ) -> crate::features::identity::Access {
+        crate::features::identity::Access {
             directory: Arc::new(crate::features::identity::directory(pool.clone())),
             native: Arc::new(crate::features::native_auth::service(pool.clone())),
             facades: Arc::new(super::credentials(pool, key, throttle)),

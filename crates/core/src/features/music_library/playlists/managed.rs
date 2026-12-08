@@ -571,8 +571,8 @@ fn contains_pattern(term: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::facades::PlaylistNaming;
     use crate::features::music_library::domain::{Playlist, PlaylistCuration, PlaylistId};
+    use crate::features::music_library::playlists::PlaylistNaming;
 
     #[test]
     fn sanitize_strips_folder_prefix_and_preserves_clean_naming_modes() {

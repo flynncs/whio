@@ -29,7 +29,7 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct AdminState {
     pub(crate) playlists: Arc<PlaylistService>,
-    pub(crate) credential: crate::app::Access,
+    pub(crate) credential: crate::features::identity::Access,
 }
 
 impl FromRef<AdminState> for NativeState {

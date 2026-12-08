@@ -8,10 +8,7 @@ use whio_resolver_api::apis::configuration::Configuration;
 
 use crate::{
     features::{
-        managed_playlists::{
-            EditorialRefresher, ManagedPlaylistService, PostgresManagedPlaylistStore,
-            PostgresRecordingLookup,
-        },
+        managed_playlists::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
         music_library::{
             catalogue::{CatalogueMaterializer, CatalogueProvider},
             playlists::curators::PersonalizedRefresher,
@@ -73,10 +70,7 @@ pub(crate) fn personalized_refresher(
 }
 
 pub(crate) fn service(pool: PgPool) -> Arc<ManagedPlaylistService> {
-    Arc::new(ManagedPlaylistService::new(
-        Arc::new(PostgresManagedPlaylistStore::new(pool)),
-        Clock::system(),
-    ))
+    Arc::new(ManagedPlaylistService::from_pool(pool))
 }
 
 pub(crate) fn refresher(

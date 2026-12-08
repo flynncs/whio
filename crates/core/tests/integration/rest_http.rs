@@ -33,7 +33,7 @@ use whio_core::{
     integrations::ytm::playback::YtmPlayback,
 };
 
-fn app(pool: PgPool, credential: whio_core::app::Access) -> axum::Router {
+fn app(pool: PgPool, credential: whio_core::features::identity::Access) -> axum::Router {
     let ports = StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();
     let playback = ports.streaming(vec![

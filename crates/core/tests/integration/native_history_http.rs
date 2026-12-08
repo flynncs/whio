@@ -79,7 +79,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         auth.push(auth_query(username, &secret));
     }
 
-    let credential: whio_core::app::Access =
+    let credential: whio_core::features::identity::Access =
         whio_core::features::facade_access::test_support::database_access(
             pool.clone(),
             key,

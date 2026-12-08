@@ -10,11 +10,11 @@ use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use uuid::Uuid;
-use whio_core::app::Access;
 use whio_core::features::facade_access::{
     Facade, FacadeAccount, FacadeCredentialService,
     test_support::{FacadeAccountRepository, StoredAppPassword, account_id},
 };
+use whio_core::features::identity::Access;
 use whio_core::features::identity::{
     LoginThrottleConfig,
     domain::{User, UserId, UserRole},

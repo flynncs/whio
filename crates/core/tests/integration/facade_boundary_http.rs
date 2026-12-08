@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use whio_core::{
-    app::Access,
     features::facade_access::{self, Facade},
+    features::identity::Access,
     features::identity::{self, LoginThrottleConfig, secrets::CredentialKey},
     features::playback::PlaybackProvider,
     integrations::ytm::playback::YtmPlayback,

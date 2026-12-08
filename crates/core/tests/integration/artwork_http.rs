@@ -35,7 +35,7 @@ fn credential_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")
 }
 
-fn credentials() -> (whio_core::app::Access, Uuid, CredentialKey) {
+fn credentials() -> (whio_core::features::identity::Access, Uuid, CredentialKey) {
     let key = credential_key();
     let store = Arc::new(MemoryCredentialStore::new());
     let user_id = UserId::from_uuid(Uuid::now_v7());

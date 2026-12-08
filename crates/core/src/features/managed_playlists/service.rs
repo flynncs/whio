@@ -39,6 +39,14 @@ impl ManagedPlaylistService {
         Self { store, clock }
     }
 
+    /// the postgres-backed service on the system clock.
+    pub fn from_pool(pool: sqlx::PgPool) -> Self {
+        Self::new(
+            Arc::new(super::PostgresManagedPlaylistStore::new(pool)),
+            Clock::system(),
+        )
+    }
+
     pub async fn ensure_system_curator(&self) -> Result<Uuid, ManagedPlaylistError> {
         Ok(self.store.ensure_system_curator().await?)
     }

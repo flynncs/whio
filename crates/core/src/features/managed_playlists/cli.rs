@@ -144,7 +144,8 @@ pub async fn sync_personalized(pool: &PgPool, user: &str) -> Result<(), Playlist
     let taste = TasteProfileService::from_pool(pool.clone(), Clock::system());
     let user_id = taste.resolve_user_id(user).await?;
     let profile = taste.get_profile(user_id).await?;
-    let playlists = crate::app::playlists::service(pool.clone());
+    let playlists =
+        crate::features::managed_playlists::ManagedPlaylistService::from_pool(pool.clone());
 
     let provisions = all_personalized_provisions_for_user(user_id, profile.as_ref(), Utc::now())?;
     let daily_mix_count = provisions

@@ -31,7 +31,8 @@ pub async fn recompute(
         None => service.recompute_for_user(user_id).await?,
     };
 
-    let playlists = crate::app::playlists::service(pool.clone());
+    let playlists =
+        crate::features::managed_playlists::ManagedPlaylistService::from_pool(pool.clone());
     let mut provisioned = 0_usize;
     match all_personalized_provisions_for_user(profile.user_id, Some(&profile), profile.computed_at)
     {
