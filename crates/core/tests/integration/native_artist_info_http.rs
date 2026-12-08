@@ -18,10 +18,12 @@ mod native_artist_info {
     use tower::ServiceExt;
     use uuid::Uuid;
     use whio_core::app::AppState;
-    use whio_core::features::music_library::{
-        catalogue::MAX_PAGE_LIMIT,
+    use whio_core::features::{
         discovery::DiscoveryService,
-        domain::{ArtistCredit, ArtistId},
+        music_library::{
+            catalogue::MAX_PAGE_LIMIT,
+            domain::{ArtistCredit, ArtistId},
+        },
     };
 
     async fn send(app: &Router, method: &str, uri: &str) -> Response {
@@ -257,6 +259,7 @@ mod native_artist_info {
         use async_trait::async_trait;
         use chrono::Utc;
         use whio_core::app::AppState;
+        use whio_core::features::discovery::DiscoveryService;
         use whio_core::features::metadata::capabilities::{
             CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
         };
@@ -271,7 +274,6 @@ mod native_artist_info {
         use whio_core::features::metadata::{MetadataStore, PostgresMetadataStore};
         use whio_core::features::music_library::EnrichmentGuard;
         use whio_core::features::music_library::catalogue::LibraryService;
-        use whio_core::features::music_library::discovery::DiscoveryService;
         use whio_core::features::music_library::domain::{
             ArtistId, ProviderId, SourceIdentity, SourceScope,
         };

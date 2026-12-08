@@ -7,6 +7,7 @@ pub use startup::run;
 
 pub mod database;
 pub(crate) mod http;
+pub mod music;
 pub mod worker;
 
 use std::sync::Arc;
@@ -17,12 +18,12 @@ use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
         auth::sessions::OidcLogin,
+        discovery::DiscoveryService,
         listens::{ListenService, delivery::DeliveryService, destinations::DestinationService},
         metadata::MetadataService,
         music_library::{
             artwork::ArtworkService,
             catalogue::{CompletionService, LibraryService, SearchService},
-            discovery::DiscoveryService,
             library::{LibraryRegistry, ScanService},
             library_state::LibraryStateService,
         },

@@ -12,16 +12,16 @@ use crate::features::playlists::{Playlist, PlaylistOrder, PlaylistSearch};
 use crate::{
     features::{
         auth::users::{domain::Principal, service::UserDirectory},
+        discovery::{
+            DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
+            SimilarTracksRequest, TopItem, TopRequest,
+        },
         metadata::MetadataProfile,
         music_library::{
             catalogue::{
                 CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
                 ProviderError, SearchHit, SearchQuery, SearchRequest, SearchService, SearchWindows,
                 TrackListFilter, TrackOrder,
-            },
-            discovery::{
-                DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
-                SimilarTracksRequest, TopItem, TopRequest,
             },
             domain::{
                 AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistInformation,

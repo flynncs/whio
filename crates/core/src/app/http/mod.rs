@@ -179,15 +179,17 @@ pub(crate) fn router(state: AppState) -> Router {
                 credential: state.access(),
             },
         ))
-        .merge(music_library::api::artist_info::routes().with_state(
-            music_library::api::artist_info::ArtistInfoState::with_defaults(
-                std::sync::Arc::clone(&state.library),
-                state.access(),
-                state.metadata_profile().clone(),
-                state.metadata_language().to_owned(),
-                state.discovery_service(),
+        .merge(
+            crate::features::discovery::artist_info_api::routes().with_state(
+                crate::features::discovery::artist_info_api::ArtistInfoState::with_defaults(
+                    std::sync::Arc::clone(&state.library),
+                    state.access(),
+                    state.metadata_profile().clone(),
+                    state.metadata_language().to_owned(),
+                    state.discovery_service(),
+                ),
             ),
-        ))
+        )
         .merge(
             listens::delivery_routes().with_state(listens::ListenDeliveryState {
                 delivery: state.delivery(),

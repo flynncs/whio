@@ -25,6 +25,12 @@ use crate::features::auth::users::domain::{Principal, User, UserId, UserRole};
 use crate::features::auth::users::secrets::CredentialKey;
 use crate::features::auth::users::service::UserDirectory;
 use crate::features::auth::users::test_support::{CredentialRepository, CredentialStoreError};
+use crate::features::discovery::artist_info_api::{
+    ArtistInfoState, info, refresh, related, request_refresh, top,
+};
+use crate::features::discovery::{
+    DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest,
+};
 use crate::features::listens::ListenStore;
 use crate::features::listens::{
     ListenCount, ListenCoverage, ListenOutcome, ListenPage, ListenQuery, ListenSubmission,
@@ -46,17 +52,11 @@ use crate::features::metadata::selection::{
 };
 use crate::features::metadata::service::{MetadataProfile, MetadataService, RefreshOutcome};
 use crate::features::metadata::storage::{CommitOutcome, MetadataRepositoryError, MetadataStore};
-use crate::features::music_library::api::artist_info::{
-    ArtistInfoState, info, refresh, related, request_refresh, top,
-};
 use crate::features::music_library::artwork::{
     ArtworkAssetDescriptor, ArtworkCache, ArtworkRole, ArtworkVariant,
 };
 use crate::features::music_library::catalogue::{
     LibraryService, MAX_PAGE_LIMIT, TrackListFilter, TrackOrder, TrackPage,
-};
-use crate::features::music_library::discovery::{
-    DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest,
 };
 use crate::features::music_library::domain::{
     AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, PageLimit, ProviderId, RefreshDemand,

@@ -7,10 +7,9 @@ use chrono::{TimeDelta, Utc};
 use sqlx::PgPool;
 
 use crate::{
+    app::music::{LibraryWiring, W4Dependencies, construct},
     features::{
-        music_library::{
-            LibraryWiring, W4Dependencies, catalogue::DedupMode, construct, domain::PlaylistId,
-        },
+        music_library::{catalogue::DedupMode, domain::PlaylistId},
         playlists::{
             PlaylistError,
             curators::{PersonalizedRefresher, is_personalized},

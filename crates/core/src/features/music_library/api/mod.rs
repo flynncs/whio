@@ -1,4 +1,3 @@
-pub(crate) mod artist_info;
 pub(crate) mod cli;
 pub(crate) mod errors;
 pub(crate) mod native;

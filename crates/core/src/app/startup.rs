@@ -12,7 +12,7 @@ use crate::{
         listens::destinations::DestinationValidator,
         metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore},
         music_library::{
-            self, ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
+            ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
             catalogue::{CatalogueProvider, LibraryService},
             domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
             library::LibraryRegistrationError,
@@ -156,7 +156,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         musicbrainz.as_ref(),
     )?;
 
-    let music = music_library::construct(music_library::LibraryWiring {
+    let music = crate::app::music::construct(crate::app::music::LibraryWiring {
         pool: database.pool(),
         providers: catalogue_providers,
         enabled_providers,
@@ -401,7 +401,7 @@ pub(crate) fn worker_state(
     } else {
         Vec::new()
     };
-    let music = music_library::construct(music_library::LibraryWiring {
+    let music = crate::app::music::construct(crate::app::music::LibraryWiring {
         pool: pool.clone(),
         providers: catalogue_providers,
         enabled_providers,
@@ -531,7 +531,7 @@ fn build_w4(
     listenbrainz: &Arc<ListenBrainzAdapter>,
     destinations: &Arc<crate::features::listens::destinations::DestinationService>,
     musicbrainz: Option<&Arc<MusicBrainzClient>>,
-) -> Result<music_library::W4Dependencies, ProviderError> {
+) -> Result<crate::app::music::W4Dependencies, ProviderError> {
     let mut providers: Vec<Arc<dyn crate::features::metadata::DocumentProvider>> = Vec::new();
     if let Some(transport) = youtube_transport {
         providers.push(Arc::new(
@@ -588,7 +588,7 @@ fn build_w4(
             config.metadata_store_budget_bytes,
         ));
 
-        Some(music_library::MetadataWiring {
+        Some(crate::app::music::MetadataWiring {
             store,
             documents,
             capabilities,
@@ -600,7 +600,7 @@ fn build_w4(
 
     let artwork_store: Arc<PostgresTrackRepository> =
         Arc::new(PostgresTrackRepository::new(pool.clone()));
-    let artwork_cache = Some(music_library::ArtworkCacheWiring {
+    let artwork_cache = Some(crate::app::music::ArtworkCacheWiring {
         store: Arc::clone(&artwork_store) as Arc<dyn ArtworkStore>,
         root: config.artwork_cache_dir.clone(),
         budget_bytes: config.artwork_cache_bytes,
@@ -619,10 +619,10 @@ fn build_w4(
     let delivery_destinations: Arc<dyn crate::features::listens::delivery::DeliveryDestinations> =
         Arc::new(IdentityDestinations::new(Arc::clone(destinations)));
 
-    Ok(music_library::W4Dependencies {
+    Ok(crate::app::music::W4Dependencies {
         metadata,
         artwork_cache,
-        delivery: Some(music_library::DeliveryWiring {
+        delivery: Some(crate::app::music::DeliveryWiring {
             store: delivery_store,
             source: delivery_source,
             sender,
