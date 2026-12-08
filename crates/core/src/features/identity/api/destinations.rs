@@ -25,11 +25,14 @@ use crate::{
 #[derive(Clone)]
 pub struct DestinationState {
     pub(crate) destinations: Arc<DestinationService>,
-    pub(crate) credential: crate::app::Access,
+    pub(crate) credential: crate::features::identity::Access,
 }
 
 impl DestinationState {
-    pub fn new(destinations: Arc<DestinationService>, credential: crate::app::Access) -> Self {
+    pub fn new(
+        destinations: Arc<DestinationService>,
+        credential: crate::features::identity::Access,
+    ) -> Self {
         Self {
             destinations,
             credential,

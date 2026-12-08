@@ -1,5 +1,6 @@
 //! principals and client credentials; storage design in ADR-002
 
+mod access;
 pub(crate) mod api;
 pub mod destinations;
 pub mod domain;
@@ -8,6 +9,7 @@ pub mod secrets;
 pub mod service;
 mod storage;
 pub(crate) mod throttle;
+pub use access::Access;
 pub use storage::repository::CredentialStoreError;
 pub use throttle::LoginThrottleConfig;
 

@@ -167,11 +167,11 @@ impl crate::features::facade_access::test_support::FacadeAccountRepository
     }
 }
 
-fn credential_service() -> crate::app::Access {
+fn credential_service() -> crate::features::identity::Access {
     let encoded = STANDARD_NO_PAD.encode([9u8; 32]);
     let key = CredentialKey::from_base64(&encoded).expect("a credential key");
 
-    crate::app::Access {
+    crate::features::identity::Access {
         directory: Arc::new(UserDirectory::new(Arc::new(UnavailableCredentials))),
         native: Arc::new(crate::features::native_auth::test_support::memory_service(
             Arc::new(crate::features::native_auth::test_support::MemoryNativeAuthStore::default()),

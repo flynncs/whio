@@ -24,8 +24,8 @@ pub(crate) struct NativeState {
     pub(crate) facades: Arc<FacadeCredentialService>,
 }
 
-impl From<&crate::app::Access> for NativeState {
-    fn from(access: &crate::app::Access) -> Self {
+impl From<&crate::features::identity::Access> for NativeState {
+    fn from(access: &crate::features::identity::Access) -> Self {
         Self {
             directory: Arc::clone(&access.directory),
             native: Arc::clone(&access.native),

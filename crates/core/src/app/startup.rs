@@ -107,7 +107,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     let ytm_playback = Arc::new(YtmPlayback::new(transport.clone()));
     let ytm_catalogue = Arc::new(YtmCatalogue::new(transport.clone()));
 
-    let access = crate::app::Access {
+    let access = crate::features::identity::Access {
         directory: Arc::new(identity::directory(database.pool())),
         native: Arc::new(match &config.oidc {
             Some(oidc) => crate::features::native_auth::service(database.pool())

@@ -964,7 +964,7 @@ fn the_delivery_job_payload_names_its_operation_and_row() {
     let destination_id = Uuid::now_v7();
     let delivery_id = Uuid::now_v7();
 
-    let payload = crate::jobs::listening_delivery::ListeningDeliveryV1::for_delivery(
+    let payload = crate::features::music_library::delivery_jobs::ListeningDeliveryV1::for_delivery(
         &listen,
         destination_id,
         delivery_id,
@@ -973,7 +973,7 @@ fn the_delivery_job_payload_names_its_operation_and_row() {
     assert_eq!(payload.delivery_id, delivery_id);
     assert_eq!(
         payload.operation_id,
-        crate::jobs::listening_delivery::ListeningDeliveryV1::for_delivery(
+        crate::features::music_library::delivery_jobs::ListeningDeliveryV1::for_delivery(
             &listen,
             destination_id,
             delivery_id
@@ -982,7 +982,7 @@ fn the_delivery_job_payload_names_its_operation_and_row() {
     );
     assert_ne!(
         payload.operation_id,
-        crate::jobs::listening_delivery::ListeningDeliveryV1::for_delivery(
+        crate::features::music_library::delivery_jobs::ListeningDeliveryV1::for_delivery(
             &listen,
             Uuid::now_v7(),
             delivery_id
@@ -994,7 +994,7 @@ fn the_delivery_job_payload_names_its_operation_and_row() {
 #[test]
 fn the_delivery_job_payload_has_no_credential_member() {
     let listen = ListenIdentity::from_submission(&submission(Uuid::now_v7(), Utc::now()));
-    let payload = crate::jobs::listening_delivery::ListeningDeliveryV1::for_delivery(
+    let payload = crate::features::music_library::delivery_jobs::ListeningDeliveryV1::for_delivery(
         &listen,
         Uuid::now_v7(),
         Uuid::now_v7(),
@@ -1015,15 +1015,15 @@ fn the_delivery_job_payload_has_no_credential_member() {
 #[test]
 fn the_delivery_queue_and_kind_are_stable() {
     assert_eq!(
-        crate::jobs::listening_delivery::LISTEN_DELIVERY_QUEUE,
+        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE,
         "whio.listening.delivery"
     );
     assert_eq!(
-        crate::jobs::listening_delivery::LISTEN_DELIVERY_KIND,
+        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND,
         "whio.listening.deliver.v1"
     );
     assert_eq!(
-        crate::jobs::listening_delivery::LISTEN_DELIVERY_MAX_ATTEMPTS,
+        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_MAX_ATTEMPTS,
         8
     );
 }

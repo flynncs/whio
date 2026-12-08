@@ -23,6 +23,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use whio_core::{
     app::database::Database,
+    features::music_library::playlists::jobs::{
+        PLAYLISTS_QUEUE, enqueue_personalized_refresh, enqueue_refresh,
+    },
     features::{
         managed_playlists::{
             EditorialRefresher, ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistProvision,
@@ -42,7 +45,6 @@ use whio_core::{
         },
     },
     integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport},
-    jobs::playlists::{PLAYLISTS_QUEUE, enqueue_personalized_refresh, enqueue_refresh},
     platform::clock::Clock,
 };
 use whio_resolver_api::apis::configuration::Configuration;

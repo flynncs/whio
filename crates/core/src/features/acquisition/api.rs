@@ -30,7 +30,7 @@ fn unknown_query(query: &RawQuery, allowed: &[&str]) -> bool {
 #[derive(Clone)]
 pub(crate) struct AcquisitionState {
     pub(crate) service: Option<Arc<AcquisitionService>>,
-    pub(crate) credential: crate::app::Access,
+    pub(crate) credential: crate::features::identity::Access,
 }
 
 impl FromRef<AcquisitionState> for NativeState {

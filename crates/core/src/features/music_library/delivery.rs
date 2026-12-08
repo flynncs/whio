@@ -8,12 +8,12 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::features::identity::destinations::DestinationCredential;
-use crate::features::music_library::domain::{Album, ArtistCredit, ListenSubmission, Track};
-use crate::features::music_library::storage::contracts::{DeliveryStore, TrackRepositoryError};
-use crate::jobs::listening_delivery::{
+use crate::features::music_library::delivery_jobs::{
     LISTEN_DELIVERY_MAX_ATTEMPTS, LISTEN_DELIVERY_PRIORITY, LISTEN_DELIVERY_QUEUE,
     ListeningDeliveryV1,
 };
+use crate::features::music_library::domain::{Album, ArtistCredit, ListenSubmission, Track};
+use crate::features::music_library::storage::contracts::{DeliveryStore, TrackRepositoryError};
 use crate::platform::jobs::{JobsError, PendingJob, enqueue};
 
 pub const LISTEN_MINIMUM_TS: i64 = 1_033_430_400;

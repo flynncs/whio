@@ -4,7 +4,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use sqlx::{PgConnection, PgPool, Row, postgres::PgRow};
 use uuid::Uuid;
 
-use crate::jobs::acquisition::{
+use crate::features::acquisition::jobs::{
     ACQUISITION_MAX_ATTEMPTS, ACQUISITION_PRIORITY, ACQUISITION_QUEUE, AcquisitionAdvanceV1,
 };
 use crate::platform::jobs::{PendingJob, enqueue};

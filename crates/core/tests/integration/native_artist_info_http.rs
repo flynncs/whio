@@ -263,6 +263,7 @@ mod native_artist_info {
         };
         use whio_core::features::metadata::domain::FieldId;
         use whio_core::features::metadata::freshness::NoJitter;
+        use whio_core::features::metadata::jobs::METADATA_REFRESH_KIND;
         use whio_core::features::metadata::refresh::{
             DocumentError, DocumentOutcome, MetadataDocuments,
         };
@@ -276,7 +277,6 @@ mod native_artist_info {
             ArtistId, ProviderId, SourceIdentity, SourceScope,
         };
         use whio_core::features::music_library::test_support::ListenStore;
-        use whio_core::jobs::metadata_refresh::METADATA_REFRESH_KIND;
 
         const WIKIPEDIA: &str = "wikipedia";
         const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;

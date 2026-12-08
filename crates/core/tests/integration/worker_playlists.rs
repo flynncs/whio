@@ -21,6 +21,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use whio_core::{
     app::database::Database,
+    features::music_library::playlists::jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh},
     features::{
         managed_playlists::{
             ManagedPlaylistService, PostgresManagedPlaylistStore, RefreshRunStatus,
@@ -35,7 +36,6 @@ use whio_core::{
             test_support::{CatalogueWrite, ListenStore},
         },
     },
-    jobs::playlists::{PLAYLISTS_QUEUE, enqueue_personalized_refresh},
     platform::clock::Clock,
 };
 

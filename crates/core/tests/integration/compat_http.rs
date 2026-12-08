@@ -50,7 +50,7 @@ use support::{
 
 fn role_app(
     pool: PgPool,
-    credential: whio_core::app::Access,
+    credential: whio_core::features::identity::Access,
 ) -> (
     axum::Router,
     Arc<whio_core::features::music_library::library::ScanService>,
@@ -76,7 +76,7 @@ fn auth_query(username: &str, secret: &str) -> String {
     format!("u={username}&v=1.16.1&c=test-client&p={secret}")
 }
 
-fn app(pool: PgPool, credential: whio_core::app::Access) -> axum::Router {
+fn app(pool: PgPool, credential: whio_core::features::identity::Access) -> axum::Router {
     let ports = StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();
     let playback = ports.streaming(vec![
@@ -111,7 +111,10 @@ async fn get_status_bounded(app: axum::Router, uri: &str, limit: usize) -> (Stat
     (status, serde_json::from_slice(&body).unwrap())
 }
 
-async fn browse_app(pool: PgPool, credential: whio_core::app::Access) -> axum::Router {
+async fn browse_app(
+    pool: PgPool,
+    credential: whio_core::features::identity::Access,
+) -> axum::Router {
     use whio_core::features::music_library::domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
         TrackMetadata,
@@ -262,7 +265,7 @@ async fn subsonic_browse_lists_albums_artists_and_songs(pool: PgPool) {
 
 async fn artist_scope_app(
     pool: PgPool,
-    credential: whio_core::app::Access,
+    credential: whio_core::features::identity::Access,
 ) -> (axum::Router, Arc<PostgresTrackRepository>) {
     use whio_core::features::music_library::domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
@@ -2919,7 +2922,7 @@ async fn enumerated_song_children_carry_the_membership_facts(pool: PgPool) {
 
 struct QueueFixture {
     app: axum::Router,
-    credential: whio_core::app::Access,
+    credential: whio_core::features::identity::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     queue: Arc<RestoreQueueService>,
