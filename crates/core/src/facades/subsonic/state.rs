@@ -1,11 +1,6 @@
 use std::sync::Arc;
 
-use crate::{
-    facades::{PlaylistNaming, SourceTags},
-    features::playback::{
-        ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner,
-    },
-};
+use crate::facades::{PlaylistNaming, SourceTags};
 use whio_auth::{app_logins::FacadeCredentialService, users::service::UserDirectory};
 use whio_discovery::DiscoveryService;
 use whio_library::{
@@ -14,6 +9,7 @@ use whio_library::{
     library::{LibraryRegistry, ScanService},
     library_state::LibraryStateService,
 };
+use whio_playback::{ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner};
 use whio_playlists::PlaylistService;
 use whio_queue::RestoreQueueService;
 

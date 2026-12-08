@@ -16,7 +16,8 @@ use whio_auth::{
     app_logins::{self, Facade},
     users::{self, LoginThrottleConfig, secrets::CredentialKey},
 };
-use whio_core::{features::playback::PlaybackProvider, integrations::ytm::playback::YtmPlayback};
+use whio_core::integrations::ytm::playback::YtmPlayback;
+use whio_playback::PlaybackProvider;
 
 use crate::support::{self, StorePorts, router};
 

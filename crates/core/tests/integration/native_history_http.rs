@@ -15,10 +15,7 @@ use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
 use whio_auth::users::{provision, secrets::CredentialKey};
-use whio_core::{
-    app::{AppState, router},
-    features::playback::PlaybackActivityService,
-};
+use whio_core::app::{AppState, router};
 use whio_library::{
     availability::ProviderRegistry,
     catalogue::{LibraryService, SearchService},
@@ -26,6 +23,7 @@ use whio_library::{
     test_support::LibraryRead,
 };
 use whio_listens::ListenService;
+use whio_playback::PlaybackActivityService;
 use whio_queue::RestoreQueueService;
 
 use support::StorePorts;

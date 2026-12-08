@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use whio_resolver_api::apis::configuration::Configuration;
 
-use crate::features::playback::providers::ProviderError;
+use whio_playback::providers::ProviderError;
 
 pub fn resolver_client(
     base_url: reqwest::Url,

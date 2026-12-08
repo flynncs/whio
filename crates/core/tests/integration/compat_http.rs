@@ -25,20 +25,16 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
 use whio_auth::users::secrets::CredentialKey;
-use whio_core::{
-    app::AppState,
-    facades::SourceTags,
-    features::playback::{
-        ClientFormats, PlaybackActivityService, PlaybackProvider, PlaybackSource, ResolvedPlayback,
-        StreamingService, providers::ProviderError,
-    },
-    integrations::ytm::playback::YtmPlayback,
-};
+use whio_core::{app::AppState, facades::SourceTags, integrations::ytm::playback::YtmPlayback};
 use whio_library::{
     catalogue::{LibraryService, SearchService},
     library_state::LibraryStateService,
 };
 use whio_platform::{clock::Clock, request::RequestContext};
+use whio_playback::{
+    ClientFormats, PlaybackActivityService, PlaybackProvider, PlaybackSource, ResolvedPlayback,
+    StreamingService, providers::ProviderError,
+};
 use whio_playlists::PlaylistService;
 use whio_queue::{RestoreQueueSave, RestoreQueueService};
 

@@ -13,13 +13,7 @@ use axum::{
     routing::{get, post},
 };
 use serde_json::json;
-use whio_core::{
-    features::playback::{
-        PlayableMedia, PlaybackProvider, PlaybackSource,
-        ValidationError as PlaybackValidationError, providers::ProviderError,
-    },
-    integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback},
-};
+use whio_core::integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback};
 use whio_library::{
     catalogue::{
         CatalogueProvider, CatalogueSearch, ProviderError as CatalogueProviderError, SearchLimit,
@@ -28,6 +22,10 @@ use whio_library::{
     domain::{ProviderId, SourceIdentity, SourceScope, ValidationError as TrackValidationError},
 };
 use whio_platform::request::{RequestContext, RequestId};
+use whio_playback::{
+    PlaybackProvider, PlaybackSource, ValidationError as PlaybackValidationError,
+    providers::ProviderError,
+};
 use whio_resolver_api::{
     apis::configuration::Configuration,
     models::{
@@ -156,7 +154,8 @@ fn invalid_candidate_dto_is_rejected() {
 
 #[test]
 fn valid_playback_dto_maps_to_domain_media() {
-    let playback = PlayableMedia::try_from(playback_dto()).unwrap();
+    let playback =
+        whio_core::integrations::ytm::playback::mapping::media_from_dto(playback_dto()).unwrap();
     let (url, headers, expires_at, metadata) = playback.into_parts();
 
     assert_eq!(url.as_url().as_str(), "https://media.example.test/audio");
@@ -174,7 +173,7 @@ fn invalid_playback_dto_is_rejected() {
     dto.media.duration_ms = Some(Some(-1));
 
     assert!(matches!(
-        PlayableMedia::try_from(dto),
+        whio_core::integrations::ytm::playback::mapping::media_from_dto(dto),
         Err(PlaybackValidationError::InvalidDuration)
     ));
 }

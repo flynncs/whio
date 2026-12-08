@@ -1,10 +1,7 @@
 use super::*;
-use crate::{
-    app::http::native::{
-        artist_info::{ArtistInfoState, related, top},
-        auth::AuthenticatedPrincipal,
-    },
-    features::playback::PlaybackActivityService,
+use crate::app::http::native::{
+    artist_info::{ArtistInfoState, related, top},
+    auth::AuthenticatedPrincipal,
 };
 use async_trait::async_trait;
 use axum::{
@@ -57,6 +54,7 @@ use whio_platform::{
     raw_query::RawQuery,
     request::{RequestContext, RequestId},
 };
+use whio_playback::PlaybackActivityService;
 
 use super::super::{enumeration_request, search_window};
 

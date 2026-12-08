@@ -1,4 +1,3 @@
-use crate::features::playback::{DeliveryError, PlaybackError};
 use axum::{
     http::{HeaderValue, StatusCode, header::CONTENT_RANGE},
     response::{IntoResponse, Response},
@@ -7,6 +6,7 @@ use whio_platform::{
     http_response::{error_response, invalid_request_response},
     request::RequestContext,
 };
+use whio_playback::{DeliveryError, PlaybackError};
 
 pub(crate) enum ApiError {
     InvalidTrackId {
@@ -137,21 +137,21 @@ fn playback_error_details(error: &PlaybackError) -> (StatusCode, &'static str, &
 }
 
 fn media_error_details(
-    error: &crate::features::playback::media::MediaFetchError,
+    error: &whio_playback::media::MediaFetchError,
 ) -> (StatusCode, &'static str, &'static str) {
     match error {
-        crate::features::playback::media::MediaFetchError::Request(_) => (
+        whio_playback::media::MediaFetchError::Request(_) => (
             StatusCode::SERVICE_UNAVAILABLE,
             "stream_unavailable",
             "The stream is temporarily unavailable",
         ),
-        crate::features::playback::media::MediaFetchError::UnexpectedStatus(_)
-        | crate::features::playback::media::MediaFetchError::DisallowedDestination
-        | crate::features::playback::media::MediaFetchError::MissingContentLength
-        | crate::features::playback::media::MediaFetchError::InvalidContentRange
-        | crate::features::playback::media::MediaFetchError::ResponseTooLarge
-        | crate::features::playback::media::MediaFetchError::Conversion
-        | crate::features::playback::media::MediaFetchError::RangesUnsupported => (
+        whio_playback::media::MediaFetchError::UnexpectedStatus(_)
+        | whio_playback::media::MediaFetchError::DisallowedDestination
+        | whio_playback::media::MediaFetchError::MissingContentLength
+        | whio_playback::media::MediaFetchError::InvalidContentRange
+        | whio_playback::media::MediaFetchError::ResponseTooLarge
+        | whio_playback::media::MediaFetchError::Conversion
+        | whio_playback::media::MediaFetchError::RangesUnsupported => (
             StatusCode::BAD_GATEWAY,
             "stream_failure",
             "The upstream media response was invalid",
@@ -165,9 +165,9 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::features::playback::TrackDurationError;
     use whio_library::sources::SourceQueryError;
     use whio_platform::request::RequestId;
+    use whio_playback::TrackDurationError;
 
     fn context() -> RequestContext {
         RequestContext::new(RequestId::new("request-123".to_owned()).unwrap())

@@ -4055,6 +4055,7 @@ dependencies = [
  "whio-metadata",
  "whio-oidc",
  "whio-platform",
+ "whio-playback",
  "whio-playlists",
  "whio-queue",
  "whio-resolver-api",
@@ -4201,6 +4202,38 @@ dependencies = [
  "tracing-subscriber",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "whio-playback"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "aws-lc-rs",
+ "axum",
+ "base64",
+ "bytes",
+ "chrono",
+ "hex",
+ "parking_lot",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+ "whio-db",
+ "whio-library",
+ "whio-listens",
+ "whio-platform",
+ "whio-queue",
 ]
 
 [[package]]

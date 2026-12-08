@@ -14,10 +14,7 @@ use std::sync::Arc;
 
 use axum::{Router, extract::FromRef};
 
-use crate::{
-    facades::{PlaylistNaming, SourceTags},
-    features::playback::{StreamingService, activity::PlaybackActivityService},
-};
+use crate::facades::{PlaylistNaming, SourceTags};
 use whio_auth::sessions::OidcLogin;
 use whio_discovery::DiscoveryService;
 use whio_library::{
@@ -29,6 +26,7 @@ use whio_library::{
 use whio_listens::{ListenService, delivery::DeliveryService, destinations::DestinationService};
 use whio_metadata::MetadataService;
 use whio_platform::client_ip::ClientIpPolicy;
+use whio_playback::{StreamingService, activity::PlaybackActivityService};
 use whio_playlists::{
     PlaylistService,
     managed::{control::ManagedPlaylistControlService, editorial::EditorialCatalogue},
@@ -65,8 +63,8 @@ pub struct AppState {
     metadata_language: String,
     source_tags: SourceTags,
     playlist_naming: PlaylistNaming,
-    client_formats: crate::features::playback::ClientFormats,
-    transcode_signer: Arc<crate::features::playback::TranscodeSigner>,
+    client_formats: whio_playback::ClientFormats,
+    transcode_signer: Arc<whio_playback::TranscodeSigner>,
     acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
     pub(crate) client_ip_policy: Arc<ClientIpPolicy>,
 }
@@ -159,18 +157,12 @@ impl AppState {
         self
     }
 
-    pub fn with_client_formats(
-        mut self,
-        formats: crate::features::playback::ClientFormats,
-    ) -> Self {
+    pub fn with_client_formats(mut self, formats: whio_playback::ClientFormats) -> Self {
         self.client_formats = formats;
         self
     }
 
-    pub fn with_transcode_signer(
-        mut self,
-        signer: Arc<crate::features::playback::TranscodeSigner>,
-    ) -> Self {
+    pub fn with_transcode_signer(mut self, signer: Arc<whio_playback::TranscodeSigner>) -> Self {
         self.transcode_signer = signer;
         self
     }
@@ -306,8 +298,8 @@ impl AppState {
             metadata_language: "en".to_owned(),
             source_tags: SourceTags::Off,
             playlist_naming: PlaylistNaming::Flat,
-            client_formats: crate::features::playback::ClientFormats::default(),
-            transcode_signer: Arc::new(crate::features::playback::TranscodeSigner::ephemeral()),
+            client_formats: whio_playback::ClientFormats::default(),
+            transcode_signer: Arc::new(whio_playback::TranscodeSigner::ephemeral()),
             acquisition: None,
             client_ip_policy: Arc::new(ClientIpPolicy {
                 trusted_proxies: Vec::new(),

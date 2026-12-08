@@ -16,9 +16,7 @@ use md5::{Digest, Md5};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use whio_auth::users::secrets::generate_app_secret;
-use whio_core::{
-    app::AppState, features::playback::PlaybackProvider, integrations::ytm::playback::YtmPlayback,
-};
+use whio_core::{app::AppState, integrations::ytm::playback::YtmPlayback};
 use whio_library::{
     domain::{
         AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
@@ -30,6 +28,7 @@ use whio_library::{
         TrackRepositoryError,
     },
 };
+use whio_playback::PlaybackProvider;
 
 fn app(pool: PgPool, credential: whio_auth::Access) -> axum::Router {
     let ports = StorePorts::new(pool.clone());

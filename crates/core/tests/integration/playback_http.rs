@@ -23,13 +23,6 @@ use serde_json::{Value, json};
 use support::{NATIVE_AUTH_QUERY, StorePorts, credential_service, router};
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_core::features::playback::{
-    ClientFormats, MediaMetadata, PlayableMedia, PlaybackProvider, PlaybackSource, PlaybackUrl,
-    ResolvedPlayback, StreamingService,
-    delivery::{DEFAULT_MAX_SESSIONS, StreamDelivery},
-    media::{FfmpegConverter, MediaBody, MediaFetchError, MediaFetcher, MediaInfo},
-    providers::ProviderError,
-};
 use whio_library::{
     catalogue::{
         CatalogueCandidate, CatalogueProvider, CatalogueSearch,
@@ -38,6 +31,13 @@ use whio_library::{
     domain::{ProviderId, ProviderKind, SourceIdentity, SourceScope, TrackId, TrackMetadata},
 };
 use whio_platform::request::RequestContext;
+use whio_playback::{
+    ClientFormats, MediaMetadata, PlayableMedia, PlaybackProvider, PlaybackSource, PlaybackUrl,
+    ResolvedPlayback, StreamingService,
+    delivery::{DEFAULT_MAX_SESSIONS, StreamDelivery},
+    media::{FfmpegConverter, MediaBody, MediaFetchError, MediaFetcher, MediaInfo},
+    providers::ProviderError,
+};
 
 struct StubProvider {
     candidate: CatalogueCandidate,
@@ -231,7 +231,7 @@ fn app_with_upstream_media(
                 content_type,
             }),
             std::env::temp_dir(),
-            whio_core::features::playback::delivery::DEFAULT_MAX_SESSIONS,
+            whio_playback::delivery::DEFAULT_MAX_SESSIONS,
         )),
     ));
 
@@ -1017,7 +1017,7 @@ async fn youtube_dash_mp4_aac_remuxes_to_faststart_mp4_and_reuses_cache_across_r
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_remuxed_youtube_track_is_replayed_from_the_disk_cache_without_resolving(pool: PgPool) {
-    use whio_core::features::playback::cache::{MediaCache, PgPlaybackCacheStore};
+    use whio_playback::cache::{MediaCache, PgPlaybackCacheStore};
 
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../library/tests/fixtures/aac.m4a"),

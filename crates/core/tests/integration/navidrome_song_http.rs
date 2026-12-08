@@ -17,12 +17,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use whio_core::{
-    app::AppState,
-    features::playback::{
-        PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
-    },
-};
+use whio_core::app::AppState;
 use whio_library::{
     catalogue::{CatalogueCandidate, ProviderError as CatalogueProviderError},
     domain::{
@@ -36,6 +31,7 @@ use whio_library::{
     },
 };
 use whio_platform::request::RequestContext;
+use whio_playback::{PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError};
 
 use support::{
     StorePorts, credentials::database_credential_service, router, router_with_completion, services,

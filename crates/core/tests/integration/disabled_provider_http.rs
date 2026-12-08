@@ -12,15 +12,13 @@ use axum::{
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
-use whio_core::{
-    features::playback::PlaybackProvider,
-    integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback},
-};
+use whio_core::integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback};
 use whio_library::{
     catalogue::CatalogueProvider,
     domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
     test_support::CatalogueWrite,
 };
+use whio_playback::PlaybackProvider;
 
 fn source() -> SourceIdentity {
     SourceIdentity::new(

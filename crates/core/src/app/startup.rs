@@ -6,14 +6,6 @@ use tokio::net::TcpListener;
 use super::config::Config;
 use crate::{
     app::{AppState, database::Database},
-    features::playback::{
-        CatalogueNextTracks, PlaybackProvider, StreamingService, TrackDurationError,
-        TrackDurations,
-        activity::PlaybackActivityService,
-        delivery::StreamDelivery,
-        media::{self, HttpMediaFetcher},
-        providers::{LocalPlaybackProvider, ProviderError},
-    },
     integrations::{
         listenbrainz::ListenBrainzAdapter,
         musicbrainz::client::MusicBrainzClient,
@@ -34,6 +26,13 @@ use whio_library::{
 use whio_listens::DeliveryStore;
 use whio_listens::destinations::DestinationValidator;
 use whio_metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore};
+use whio_playback::{
+    CatalogueNextTracks, PlaybackProvider, StreamingService, TrackDurationError, TrackDurations,
+    activity::PlaybackActivityService,
+    delivery::StreamDelivery,
+    media::{self, HttpMediaFetcher},
+    providers::{LocalPlaybackProvider, ProviderError},
+};
 
 pub(crate) async fn shutdown_signal() {
     let ctrl_c = async {
@@ -67,8 +66,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     whio_platform::telemetry::init(&config.telemetry);
 
     let database = Arc::new(Database::connect(&config.database_url).await?);
-    let _spool_directory =
-        crate::features::playback::delivery::SpoolDirectory::open(&config.spool_dir).await?;
+    let _spool_directory = whio_playback::delivery::SpoolDirectory::open(&config.spool_dir).await?;
     let state = build_state(&config, database.clone()).await?;
     let listener = TcpListener::bind(config.bind_address).await?;
 
@@ -174,7 +172,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         youtube_media_suffixes,
     ));
     let converter = Arc::new(
-        crate::features::playback::media::FfmpegConverter::probe(
+        whio_playback::media::FfmpegConverter::probe(
             config.ffmpeg_binary.clone(),
             config.max_playback_conversions,
         )
@@ -230,7 +228,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         Arc::clone(&music.completion),
         musicbrainz.as_ref(),
     )?;
-    let transcode_signer = Arc::new(crate::features::playback::TranscodeSigner::from_key(
+    let transcode_signer = Arc::new(whio_playback::TranscodeSigner::from_key(
         config
             .credential_key
             .derive_subkey(b"whio-transcode-token-v1"),
@@ -305,7 +303,7 @@ impl TrackDurations for LibraryTrackDurations {
 async fn media_cache(
     config: &Config,
     pool: sqlx::PgPool,
-) -> Option<Arc<crate::features::playback::cache::MediaCache>> {
+) -> Option<Arc<whio_playback::cache::MediaCache>> {
     let settings = config.playback_cache.as_ref()?;
     let root = match prepare_cache_dir(&settings.dir).await {
         Ok(root) => root,
@@ -324,11 +322,9 @@ async fn media_cache(
         ttl_days = settings.ttl.as_secs() / 86_400,
         "playback cache enabled"
     );
-    Some(Arc::new(crate::features::playback::cache::MediaCache::new(
+    Some(Arc::new(whio_playback::cache::MediaCache::new(
         root,
-        Arc::new(crate::features::playback::cache::PgPlaybackCacheStore::new(
-            pool,
-        )),
+        Arc::new(whio_playback::cache::PgPlaybackCacheStore::new(pool)),
     )))
 }
 

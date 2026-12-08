@@ -11,14 +11,7 @@ use axum::Router;
 use sqlx::PgPool;
 use uuid::Uuid;
 use whio_auth::users::service::UserDirectory;
-use whio_core::{
-    app::AppState,
-    facades::SourceTags,
-    features::playback::{
-        PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService,
-        providers::ProviderError,
-    },
-};
+use whio_core::{app::AppState, facades::SourceTags};
 use whio_library::{
     artwork::ArtworkService,
     catalogue::{
@@ -33,6 +26,9 @@ use whio_library::{
     },
 };
 use whio_platform::request::RequestContext;
+use whio_playback::{
+    PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService, providers::ProviderError,
+};
 use whio_playlists::PlaylistService;
 use whio_queue::RestoreQueueService;
 

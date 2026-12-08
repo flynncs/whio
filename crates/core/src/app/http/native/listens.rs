@@ -11,16 +11,10 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{
-    app::http::native::{
-        auth::{AuthenticatedPrincipal, NativeState},
-        errors::ApiError,
-        library::{offset, page_limit, page_response, reject_unknown},
-    },
-    features::playback::{
-        ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
-        PlaybackReport, PlaybackState,
-    },
+use crate::app::http::native::{
+    auth::{AuthenticatedPrincipal, NativeState},
+    errors::ApiError,
+    library::{offset, page_limit, page_response, reject_unknown},
 };
 use whio_library::{
     catalogue::{CatalogueError, ValidationError},
@@ -35,6 +29,10 @@ use whio_listens::{
     delivery::{DeliveryError, DeliveryService, DeliveryState},
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
+use whio_playback::{
+    ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
+    PlaybackReport, PlaybackState,
+};
 
 #[derive(Clone)]
 pub(crate) struct HistoryState {

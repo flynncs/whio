@@ -10,9 +10,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
-use whio_core::{
-    app::AppState, features::playback::PlaybackProvider, integrations::ytm::playback::YtmPlayback,
-};
+use whio_core::{app::AppState, integrations::ytm::playback::YtmPlayback};
 use whio_library::{
     domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
@@ -21,6 +19,7 @@ use whio_library::{
     library::ScanService,
     test_support::CatalogueWrite,
 };
+use whio_playback::PlaybackProvider;
 
 use support::{StorePorts, credentials::database_credential_service};
 
@@ -127,7 +126,7 @@ async fn seeded_app(pool: PgPool) -> Seeded {
         ports.listens(),
         ports.library(),
     ));
-    let play_activity = Arc::new(whio_core::features::playback::PlaybackActivityService::new(
+    let play_activity = Arc::new(whio_playback::PlaybackActivityService::new(
         listens,
         Arc::clone(&library),
     ));

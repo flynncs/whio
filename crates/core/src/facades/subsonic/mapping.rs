@@ -1,9 +1,6 @@
 use whio_subsonic_api::models;
 
-use crate::{
-    facades::PlaylistNaming,
-    features::playback::{ActivitySession, PlaybackState},
-};
+use crate::facades::PlaylistNaming;
 use whio_library::{
     artwork::CoverArtTarget,
     catalogue::{AlbumDetail, ArtistDetail},
@@ -15,6 +12,7 @@ use whio_library::{
 };
 use whio_metadata::ArtistInformation;
 use whio_metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence};
+use whio_playback::{ActivitySession, PlaybackState};
 use whio_playlists::Playlist;
 use whio_playlists::{PlaylistDetail, PlaylistEntry};
 

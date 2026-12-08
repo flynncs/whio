@@ -53,7 +53,7 @@ pub(crate) enum WorkerError {
     Join(#[source] tokio::task::JoinError),
 
     #[error("a required worker dependency could not be constructed")]
-    Dependency(#[source] crate::features::playback::providers::ProviderError),
+    Dependency(#[source] whio_playback::providers::ProviderError),
 }
 
 #[derive(Serialize)]
@@ -113,9 +113,7 @@ async fn spawn_playback_cache_sweep(
     config: &Config,
     pool: PgPool,
 ) -> Option<tokio::task::JoinHandle<()>> {
-    use crate::features::playback::cache::{
-        ORPHAN_GRACE, PgPlaybackCacheStore, SweepConfig, sweep,
-    };
+    use whio_playback::cache::{ORPHAN_GRACE, PgPlaybackCacheStore, SweepConfig, sweep};
 
     let settings = config.playback_cache.as_ref()?;
     let root = match super::startup::prepare_cache_dir(&settings.dir).await {

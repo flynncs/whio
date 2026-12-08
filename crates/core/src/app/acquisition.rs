@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 
 use crate::app::config::Config;
-use crate::features::playback::providers::ProviderError;
 use crate::integrations::beets::Beets;
 use crate::integrations::musicbrainz::client::MusicBrainzClient;
 use crate::integrations::slskd::Slskd;
@@ -17,6 +16,7 @@ use whio_acquisition::storage::PostgresAcquisitionStore;
 use whio_library::TrackRepositoryError;
 use whio_library::catalogue::{CatalogueError, CompletionService, LibraryService};
 use whio_platform::clock::Clock;
+use whio_playback::providers::ProviderError;
 
 struct OwnershipLibrary {
     library: Arc<LibraryService>,

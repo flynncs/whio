@@ -132,7 +132,7 @@ def strip_test_modules(source: str) -> str:
 
 def main() -> int:
     problems = []
-    for feature_dir in sorted(p for p in FEATURES.iterdir() if p.is_dir()):
+    for feature_dir in sorted(p for p in FEATURES.glob("*") if p.is_dir()):
         feature = feature_dir.name
         allowed = ALLOWED.get(feature)
         if allowed is None:

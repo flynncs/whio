@@ -54,7 +54,7 @@ pub enum CliError {
     Acquisition(#[from] whio_acquisition::service::AcquisitionError),
 
     #[error(transparent)]
-    Provider(#[from] crate::features::playback::providers::ProviderError),
+    Provider(#[from] whio_playback::providers::ProviderError),
 
     #[error(transparent)]
     ManagedPlaylist(#[from] whio_playlists::managed::ManagedPlaylistError),
@@ -424,7 +424,7 @@ pub async fn run() -> Result<(), CliError> {
             let llm = match whio_llm::config::from_vars(&vars)? {
                 Some(cfg) => Some(std::sync::Arc::new(
                     whio_llm::client::OpenAiCompatClient::new(cfg)
-                        .map_err(crate::features::playback::providers::ProviderError::request)?,
+                        .map_err(whio_playback::providers::ProviderError::request)?,
                 )
                     as std::sync::Arc<dyn whio_llm::client::LlmChatClient>),
                 None => None,

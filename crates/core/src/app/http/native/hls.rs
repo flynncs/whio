@@ -9,22 +9,20 @@ use axum::{
     response::Response,
 };
 
-use crate::{
-    app::http::native::{
-        auth::AuthenticatedPrincipal, playback::NativeState, playback_errors::ApiError,
-    },
-    features::playback::{
-        AudioCodec, Container, TranscodeSpec,
-        delivery::{
-            DEFAULT_HLS_SEGMENT_SECONDS, HLS_PLAYLIST_CONTENT_TYPE, HLS_SEGMENT_CONTENT_TYPE,
-            build_vod_playlist,
-        },
-        transcode::MAX_ENCODE_BITRATE_KBPS,
-    },
+use crate::app::http::native::{
+    auth::AuthenticatedPrincipal, playback::NativeState, playback_errors::ApiError,
 };
 use whio_library::domain::TrackId;
 use whio_platform::{
     http_response::invalid_request_response, raw_query::RawQuery, request::RequestContext,
+};
+use whio_playback::{
+    AudioCodec, Container, TranscodeSpec,
+    delivery::{
+        DEFAULT_HLS_SEGMENT_SECONDS, HLS_PLAYLIST_CONTENT_TYPE, HLS_SEGMENT_CONTENT_TYPE,
+        build_vod_playlist,
+    },
+    transcode::MAX_ENCODE_BITRATE_KBPS,
 };
 
 pub(crate) async fn playlist(

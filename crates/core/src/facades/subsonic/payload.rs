@@ -1,5 +1,5 @@
 use crate::facades::SourceTags;
-use crate::features::playback::{ClientFormat, ClientFormats};
+use whio_playback::{ClientFormat, ClientFormats};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct PayloadContext {

@@ -63,15 +63,14 @@ const DEFAULT_PLAYBACK_CACHE_MAX_BYTES: u64 = 10 * 1024 * 1024 * 1024;
 const MIN_PLAYBACK_CACHE_MAX_BYTES: u64 = 64 * 1024 * 1024;
 const DEFAULT_MAX_PLAYBACK_SESSIONS: usize = 16;
 const DEFAULT_MAX_PLAYBACK_CONVERSIONS: usize =
-    crate::features::playback::media::DEFAULT_FFMPEG_MAX_CONVERSIONS;
+    whio_playback::media::DEFAULT_FFMPEG_MAX_CONVERSIONS;
 const DEFAULT_PLAYBACK_EXACT_LENGTH_WAIT_MS: u64 =
-    crate::features::playback::delivery::DEFAULT_EXACT_LENGTH_WAIT_MS;
-const MAX_PLAYBACK_EXACT_LENGTH_WAIT_MS: u64 =
-    crate::features::playback::delivery::MAX_EXACT_LENGTH_WAIT_MS;
+    whio_playback::delivery::DEFAULT_EXACT_LENGTH_WAIT_MS;
+const MAX_PLAYBACK_EXACT_LENGTH_WAIT_MS: u64 = whio_playback::delivery::MAX_EXACT_LENGTH_WAIT_MS;
 const DEFAULT_PLAYBACK_PREFETCH_TRACKS: usize = 1;
 const MAX_PLAYBACK_PREFETCH_TRACKS: usize = 3;
 const DEFAULT_PLAYBACK_SPOOL_IDLE_SECONDS: u64 =
-    crate::features::playback::delivery::DEFAULT_SPOOL_IDLE_SECONDS;
+    whio_playback::delivery::DEFAULT_SPOOL_IDLE_SECONDS;
 const MAX_PLAYBACK_SPOOL_IDLE_SECONDS: u64 = 86_400;
 const YOUTUBE_MEDIA_SUFFIX: &str = "WHIO_YOUTUBE_MEDIA_SUFFIX";
 const ARTWORK_HOST_SUFFIXES: &str = "WHIO_ARTWORK_HOST_SUFFIXES";
@@ -105,8 +104,7 @@ const DEFAULT_WORKER_HEARTBEAT_RESCUE_INTERVAL_MILLISECONDS: u64 = 30_000;
 const DEFAULT_WORKER_RETRY_BASE_DELAY_MILLISECONDS: u64 = 1_000;
 const DEFAULT_WORKER_RETRY_MAX_DELAY_MILLISECONDS: u64 = 86_400_000;
 
-const DEFAULT_YOUTUBE_MEDIA_SUFFIX: &str =
-    crate::features::playback::media::DEFAULT_YOUTUBE_MEDIA_SUFFIX;
+const DEFAULT_YOUTUBE_MEDIA_SUFFIX: &str = whio_playback::media::DEFAULT_YOUTUBE_MEDIA_SUFFIX;
 
 #[derive(Debug)]
 pub(crate) struct Config {
@@ -128,7 +126,7 @@ pub(crate) struct Config {
     pub(crate) max_playback_sessions: usize,
     pub(crate) max_playback_conversions: usize,
     pub(crate) ffmpeg_binary: std::path::PathBuf,
-    pub(crate) client_formats: crate::features::playback::ClientFormats,
+    pub(crate) client_formats: whio_playback::ClientFormats,
     pub(crate) playback_exact_length_wait: Duration,
     pub(crate) playback_prefetch_tracks: usize,
     pub(crate) playback_spool_idle_seconds: u64,
@@ -361,8 +359,8 @@ impl Config {
             .unwrap_or_else(|| std::path::PathBuf::from("ffmpeg"));
 
         let client_formats = match vars.get(PLAYBACK_CLIENT_FORMATS) {
-            None => crate::features::playback::ClientFormats::default(),
-            Some(raw) => crate::features::playback::ClientFormats::parse(raw).ok_or_else(|| {
+            None => whio_playback::ClientFormats::default(),
+            Some(raw) => whio_playback::ClientFormats::parse(raw).ok_or_else(|| {
                 invalid(
                     PLAYBACK_CLIENT_FORMATS,
                     raw,
@@ -444,11 +442,11 @@ impl Config {
         };
         let max_spool_bytes = spool_limit(
             "WHIO_SPOOL_MAX_BYTES",
-            crate::features::playback::delivery::DEFAULT_MAX_SPOOL_BYTES,
+            whio_playback::delivery::DEFAULT_MAX_SPOOL_BYTES,
         )?;
         let spool_budget_bytes = spool_limit(
             "WHIO_SPOOL_BUDGET_BYTES",
-            crate::features::playback::delivery::DEFAULT_SPOOL_BUDGET_BYTES,
+            whio_playback::delivery::DEFAULT_SPOOL_BUDGET_BYTES,
         )?;
         if max_spool_bytes > spool_budget_bytes {
             return Err(invalid(
@@ -1807,7 +1805,7 @@ mod tests {
 
     #[test]
     fn playback_conversion_config_parses_and_rejects_invalid_values() {
-        use crate::features::playback::ClientFormat;
+        use whio_playback::ClientFormat;
 
         let config = parse_config(&[
             (PLAYBACK_MAX_CONVERSIONS, "2"),

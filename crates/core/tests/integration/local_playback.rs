@@ -11,11 +11,11 @@ use axum::{
 };
 use support::{NATIVE_AUTH_QUERY, StorePorts, credential_service, router};
 use tower::ServiceExt;
-use whio_core::features::playback::{PlaybackProvider, providers::LocalPlaybackProvider};
 use whio_library::{
     domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
     test_support::{CatalogueWrite, SourceFileFacts},
 };
+use whio_playback::{PlaybackProvider, providers::LocalPlaybackProvider};
 
 const AUDIO_BYTES: &[u8] = b"local playback fixture bytes";
 
