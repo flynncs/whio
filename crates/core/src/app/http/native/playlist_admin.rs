@@ -13,19 +13,20 @@ use crate::features::playlists::{
     CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryId,
     PlaylistMetadataPatch,
 };
-use crate::features::{
-    auth::users::{
-        api::native::{AuthenticatedPrincipal, NativeState},
-        domain::Principal,
+use crate::{
+    app::http::native::{
+        auth::{AuthenticatedPrincipal, NativeState},
+        errors::ApiError,
+        library::rejected,
+        playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
     },
-    music_library::{
-        api::{errors::ApiError, native::rejected},
-        catalogue::ValidationError,
-        domain::{PlaylistId, TrackId},
-    },
-    playlists::{
-        PlaylistService,
-        api::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
+    features::{
+        auth::users::domain::Principal,
+        music_library::{
+            catalogue::ValidationError,
+            domain::{PlaylistId, TrackId},
+        },
+        playlists::PlaylistService,
     },
 };
 use whio_platform::{http_response::error_response, request::RequestContext};
@@ -275,5 +276,5 @@ pub(crate) fn routes() -> Router<AdminState> {
 }
 
 #[cfg(all(test, feature = "postgres-integration"))]
-#[path = "admin_api_tests.rs"]
+#[path = "playlist_admin_tests.rs"]
 mod tests;

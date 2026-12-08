@@ -22,7 +22,6 @@ FEATURES = ROOT / "crates" / "core" / "src" / "features"
 # what each feature may use besides `platform`. lower layers first.
 ALLOWED: dict[str, set[str]] = {
     "auth": set(),
-    # todo: library -> auth goes away when http handlers move to apps/api.
     "music_library": {"auth"},
     "metadata": {"music_library"},
     "queue": {"music_library", "auth"},
@@ -36,9 +35,8 @@ ALLOWED: dict[str, set[str]] = {
 NEVER = {"app", "facades", "jobs"}
 
 # single files allowed one extra edge, until they move out of the feature.
-# both go to apps/ in phase 3: http handlers to apps/api, cli to apps/cli.
+# cli commands go to apps/cli in phase 3.
 EXCEPTIONS: set[tuple[str, str]] = {
-    ("listens/api.rs", "playback"),  # the playback activity handlers
     ("playlists/managed/cli.rs", "app"),  # builds the whole library to sync
 }
 

@@ -14,28 +14,30 @@ use uuid::Uuid;
 use crate::features::metadata::{
     ArtistInformation, MetadataService, RefreshDemand, RefreshStatus, artist_information,
 };
-use crate::features::{
-    auth::users::api::native::{AuthenticatedPrincipal, NativeState},
-    discovery::{
-        DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
-        FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
+use crate::{
+    app::http::native::{
+        auth::{AuthenticatedPrincipal, NativeState},
+        errors::ApiError,
+        library::{page_limit, reject_unknown},
     },
-    metadata::{
-        MetadataProfile, RefreshOutcome, RefreshPhase,
-        domain::{
-            AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
-            FieldValue, Freshness, Presence, StoredFact,
+    features::{
+        discovery::{
+            DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
+            FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
         },
-        licences::LicenceTerms,
-    },
-    music_library::{
-        api::{
-            errors::ApiError,
-            native::{page_limit, reject_unknown},
+        metadata::{
+            MetadataProfile, RefreshOutcome, RefreshPhase,
+            domain::{
+                AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
+                FieldValue, Freshness, Presence, StoredFact,
+            },
+            licences::LicenceTerms,
         },
-        artwork::ArtworkAssetDescriptor,
-        catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
-        domain::ArtistId,
+        music_library::{
+            artwork::ArtworkAssetDescriptor,
+            catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
+            domain::ArtistId,
+        },
     },
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
@@ -881,5 +883,5 @@ fn timestamp(at: chrono::DateTime<chrono::Utc>) -> String {
 }
 
 #[cfg(test)]
-#[path = "artist_info_api_tests.rs"]
+#[path = "artist_info_tests.rs"]
 mod tests;

@@ -13,11 +13,11 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::app::http::native::sessions::{SignedIn, internal};
 use crate::features::auth::app_logins::{
     Facade, FacadeAccountId, FacadeCredentialService,
     provisioning::{FacadeProvisioningError, FacadeProvisioningService, OwnedFacadeAccount},
 };
-use crate::features::auth::sessions::api::{SignedIn, internal};
 use whio_platform::http_response::{ErrorBody, error_response, invalid_request_response};
 use whio_platform::request::RequestContext;
 

@@ -9,12 +9,12 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::features::{
-    auth::users::{
-        api::native::{AuthenticatedPrincipal, NativeState},
-        domain::Principal,
+use crate::{
+    app::http::native::auth::{AuthenticatedPrincipal, NativeState},
+    features::{
+        auth::users::domain::Principal,
+        listens::destinations::{DestinationError, DestinationService, DestinationStatus},
     },
-    listens::destinations::{DestinationError, DestinationService, DestinationStatus},
 };
 use whio_platform::{
     http_response::{error_response, invalid_request_response},
@@ -120,7 +120,7 @@ impl IntoResponse for DestinationApiError {
 }
 
 fn reject_unknown(query: &RawQuery, context: &RequestContext) -> Result<(), DestinationApiError> {
-    crate::features::music_library::api::native::reject_unknown(query, &[])
+    crate::app::http::native::library::reject_unknown(query, &[])
         .map_err(|_| DestinationApiError::InvalidRequest(context.clone()))
 }
 

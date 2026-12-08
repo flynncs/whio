@@ -11,20 +11,22 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::features::{
-    auth::users::api::native::AuthenticatedPrincipal,
-    music_library::{
-        api::{
-            errors::ApiError,
-            native::{TrackPageItem, offset, page_limit, reject_unknown},
-        },
-        catalogue::{CatalogueError, LibraryService, ValidationError},
-        domain::{TrackId, TrackView},
-        storage::contracts::TrackRepositoryError,
+use crate::{
+    app::http::native::{
+        auth::AuthenticatedPrincipal,
+        errors::ApiError,
+        library::{TrackPageItem, offset, page_limit, reject_unknown},
     },
-    queue::{
-        RestoreQueueEntry, RestoreQueueError, RestoreQueueSave, RestoreQueueService,
-        RestoreQueueSnapshot, RestoreQueueValidationError,
+    features::{
+        music_library::{
+            catalogue::{CatalogueError, LibraryService, ValidationError},
+            domain::{TrackId, TrackView},
+            storage::contracts::TrackRepositoryError,
+        },
+        queue::{
+            RestoreQueueEntry, RestoreQueueError, RestoreQueueSave, RestoreQueueService,
+            RestoreQueueSnapshot, RestoreQueueValidationError,
+        },
     },
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};

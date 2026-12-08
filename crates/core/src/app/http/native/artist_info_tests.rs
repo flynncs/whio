@@ -20,14 +20,14 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
 
-use crate::features::auth::users::api::native::AuthenticatedPrincipal;
+use crate::app::http::native::artist_info::{
+    ArtistInfoState, info, refresh, related, request_refresh, top,
+};
+use crate::app::http::native::auth::AuthenticatedPrincipal;
 use crate::features::auth::users::domain::{Principal, User, UserId, UserRole};
 use crate::features::auth::users::secrets::CredentialKey;
 use crate::features::auth::users::service::UserDirectory;
 use crate::features::auth::users::test_support::{CredentialRepository, CredentialStoreError};
-use crate::features::discovery::artist_info_api::{
-    ArtistInfoState, info, refresh, related, request_refresh, top,
-};
 use crate::features::discovery::{
     DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest,
 };

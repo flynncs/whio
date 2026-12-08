@@ -8,10 +8,13 @@ use axum::{
 };
 use serde::Serialize;
 
-use crate::features::auth::{
-    app_logins::{Facade, FacadeCredentialService},
-    sessions::NativeAuthService,
-    users::{api::query_auth, domain::Principal, service::AuthError},
+use crate::{
+    app::http::native::query_auth,
+    features::auth::{
+        app_logins::{Facade, FacadeCredentialService},
+        sessions::NativeAuthService,
+        users::{domain::Principal, service::AuthError},
+    },
 };
 use whio_platform::{
     raw_query::RawQuery,
@@ -66,15 +69,14 @@ where
             .unwrap_or_else(|| RequestId::generate().into_string());
 
         let native = NativeState::from_ref(state);
-        let session =
-            crate::features::auth::sessions::api::session_from_parts(parts, &native.native)
-                .await
-                .map_err(|rejection| {
-                    rejection.into_response(RequestContext::new(
-                        RequestId::new(request_id.clone()).expect("validated request ID"),
-                    ))
-                })?
-                .map(|session| session.user_id);
+        let session = crate::app::http::native::sessions::session_from_parts(parts, &native.native)
+            .await
+            .map_err(|rejection| {
+                rejection.into_response(RequestContext::new(
+                    RequestId::new(request_id.clone()).expect("validated request ID"),
+                ))
+            })?
+            .map(|session| session.user_id);
 
         let user_id = match session {
             Some(user_id) => user_id,

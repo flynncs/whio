@@ -7,10 +7,12 @@ use axum::{
     response::Response,
 };
 
-use crate::features::{
-    auth::users::api::native::AuthenticatedPrincipal,
-    music_library::domain::TrackId,
-    playback::{PlaybackError, StreamRequest, api::errors::ApiError},
+use crate::{
+    app::http::native::{auth::AuthenticatedPrincipal, playback_errors::ApiError},
+    features::{
+        music_library::domain::TrackId,
+        playback::{PlaybackError, StreamRequest},
+    },
 };
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
 
