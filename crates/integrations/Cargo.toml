@@ -9,7 +9,6 @@ description = "adapters to the outside: ytm resolver, musicbrainz, audiodb, list
 async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
-form_urlencoded.workspace = true
 libc.workspace = true
 parking_lot.workspace = true
 reqwest.workspace = true

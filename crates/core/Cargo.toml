@@ -3,6 +3,7 @@ name = "whio-core"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.97.1"
+description = "what every whio program shares: config, the database, wiring features and integrations together"
 
 [features]
 postgres-integration = ["whio-auth/postgres-integration", "whio-library/postgres-integration", "whio-metadata/postgres-integration", "whio-queue/postgres-integration", "whio-listens/postgres-integration", "whio-acquisition/postgres-integration", "whio-playlists/postgres-integration", "whio-playback/postgres-integration"]
@@ -23,42 +24,17 @@ whio-metadata.workspace = true
 whio-library.workspace = true
 whio-auth.workspace = true
 whio-platform.workspace = true
-axum.workspace = true
-lofty.workspace = true
-bytes.workspace = true
-serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
-tokio-stream.workspace = true
-tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 reqwest.workspace = true
 sqlx.workspace = true
 async-trait.workspace = true
-aws-lc-rs.workspace = true
-base64.workspace = true
-form_urlencoded.workspace = true
-hex.workspace = true
 md-5.workspace = true
-sha2.workspace = true
-subtle.workspace = true
 whio-resolver-api.workspace = true
-whio-subsonic-api.workspace = true
 chrono.workspace = true
-url.workspace = true
-serde_json.workspace = true
-parking_lot.workspace = true
-jwalk.workspace = true
-rayon.workspace = true
-unicode-normalization.workspace = true
-notify.workspace = true
-notify-debouncer-full.workspace = true
-image.workspace = true
-libc.workspace = true
-openidconnect.workspace = true
-utoipa.workspace = true
 
 [dev-dependencies]
 whio-playback = { workspace = true, features = ["test-support"] }
