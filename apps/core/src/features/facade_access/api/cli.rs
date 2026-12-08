@@ -39,7 +39,8 @@ pub(crate) async fn list_accounts(
     service: &FacadeProvisioningService,
     owner: &str,
 ) -> Result<(), FacadeProvisioningError> {
-    for account in service.list_accounts(owner).await? {
+    for listed in service.list_accounts(owner).await? {
+        let account = listed.account;
         println!(
             "{}\t{}\t{}\t{}{}",
             account.id,

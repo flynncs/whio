@@ -38,6 +38,20 @@ jobs:
       - name: Test core
         run: cargo test --locked --manifest-path apps/core/Cargo.toml
 
+  web-api-types:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check web api types drift
+        run: ./tools/generate-web-api-contract.sh --check
+
   postgres:
     runs-on: ubuntu-latest
     services:

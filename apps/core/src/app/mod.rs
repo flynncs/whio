@@ -59,6 +59,8 @@ pub struct AppState {
     playback_activity: Arc<PlaybackActivityService>,
     access: Access,
     oidc_login: Option<Arc<OidcLogin>>,
+    facade_accounts:
+        Option<Arc<crate::features::facade_access::provisioning::FacadeProvisioningService>>,
     database: Option<Arc<database::Database>>,
     library_state: Arc<LibraryStateService>,
     streaming: Arc<StreamingService>,
@@ -281,6 +283,9 @@ impl AppState {
                 crate::platform::clock::Clock::system(),
             ))
         });
+        let facade_accounts = database
+            .as_ref()
+            .map(|db| Arc::new(crate::features::facade_access::provision(db.pool())));
         let queue = Arc::new(RestoreQueueService::disabled());
         let listen = Arc::new(ListenService::disabled());
         let playback_activity = Arc::new(PlaybackActivityService::disabled(Arc::clone(&library)));
@@ -289,6 +294,7 @@ impl AppState {
             artwork: Arc::new(ArtworkService::disabled()),
             access,
             oidc_login: None,
+            facade_accounts,
             search,
             library,
             completion,
@@ -326,6 +332,16 @@ impl AppState {
 
     pub fn with_oidc_login(mut self, login: Arc<OidcLogin>) -> Self {
         self.oidc_login = Some(login);
+        self
+    }
+
+    /// Lets signed-in users manage their own facade accounts. Set by default
+    /// when the state has a database.
+    pub fn with_facade_accounts(
+        mut self,
+        provisioning: crate::features::facade_access::provisioning::FacadeProvisioningService,
+    ) -> Self {
+        self.facade_accounts = Some(Arc::new(provisioning));
         self
     }
 
@@ -390,6 +406,15 @@ impl FromRef<AppState> for crate::features::native_auth::api::WebAuthState {
             login: state.oidc_login.clone(),
             auth: Arc::clone(&state.access.native),
             directory: Arc::clone(&state.access.directory),
+        }
+    }
+}
+
+impl FromRef<AppState> for crate::features::facade_access::api::http::FacadeAccountsState {
+    fn from_ref(state: &AppState) -> Self {
+        Self {
+            provisioning: state.facade_accounts.clone(),
+            facades: Arc::clone(&state.access.facades),
         }
     }
 }

@@ -79,6 +79,7 @@ notify-debouncer-full = "0.7.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 libc = "0.2"
 openidconnect = { version = "4.1", default-features = false }
+utoipa = { version = "6", features = ["chrono", "uuid"] }
 
 [dev-dependencies]
 tower = { version = "0.5.3", features = ["util"] }

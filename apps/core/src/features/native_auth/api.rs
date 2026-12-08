@@ -3,18 +3,23 @@
 use std::sync::Arc;
 
 use axum::{
-    Json,
-    extract::{Query, State},
-    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    Extension, Json,
+    extract::{FromRef, FromRequestParts, Path, Query, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     response::{Html, IntoResponse, Response},
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
 
-use super::domain::SessionToken;
+use super::domain::{ActiveSession, SessionToken};
 use super::login::{LoginError, OidcLogin, STATE_TTL_SECS};
 use super::service::NativeAuthService;
-use crate::features::identity::api::native::AuthenticatedPrincipal;
+use crate::features::identity::domain::Principal;
 use crate::features::identity::service::UserDirectory;
+use crate::platform::http_response::{ErrorBody, error_response};
+use crate::platform::request::{RequestContext, RequestId};
 
 pub(crate) const SESSION_COOKIE: &str = "whio_session";
 
@@ -104,27 +109,30 @@ fn redirect(location: &str) -> Response {
     response
 }
 
-#[derive(Serialize)]
-struct ErrorBody {
-    code: &'static str,
-    message: &'static str,
-}
-
-fn error(status: StatusCode, code: &'static str, message: &'static str) -> Response {
-    (status, Json(ErrorBody { code, message })).into_response()
-}
-
 #[derive(Deserialize)]
 pub(crate) struct LoginQuery {
     return_to: Option<String>,
 }
 
+#[utoipa::path(
+    get,
+    path = "/auth/login",
+    operation_id = "login",
+    tag = "auth",
+    description = "starts sign-in: a browser navigation, not a fetch",
+    params(("return_to" = Option<String>, Query, description = "same-origin path to land on afterwards")),
+    responses(
+        (status = 303, description = "off to the identity provider"),
+        (status = 404, description = "sign-in is not configured on this server", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn login(
     State(state): State<WebAuthState>,
+    Extension(context): Extension<RequestContext>,
     Query(query): Query<LoginQuery>,
 ) -> Response {
     let Some(login) = state.login.as_ref() else {
-        return not_configured();
+        return not_configured(context);
     };
     match login.begin(query.return_to.as_deref()).await {
         Ok(redirect_to) => {
@@ -153,11 +161,12 @@ pub(crate) struct CallbackQuery {
 
 pub(crate) async fn callback(
     State(state): State<WebAuthState>,
+    Extension(context): Extension<RequestContext>,
     headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
 ) -> Response {
     let Some(login) = state.login.as_ref() else {
-        return not_configured();
+        return not_configured(context);
     };
     let secure = state.secure();
     let (Some(code), Some(flow_state), None) = (query.code, query.state, query.error) else {
@@ -199,27 +208,30 @@ pub(crate) async fn callback(
     response
 }
 
+#[utoipa::path(
+    post,
+    path = "/auth/logout",
+    operation_id = "logout",
+    tag = "auth",
+    responses(
+        (status = 204, description = "signed out, cookie cleared (also when already signed out)"),
+        (status = 403, description = "cross-origin request", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn logout(
     State(state): State<WebAuthState>,
+    Extension(context): Extension<RequestContext>,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
     if !same_origin_write(&method, &headers, state.auth.trusted_origin()) {
-        return error(
-            StatusCode::FORBIDDEN,
-            "cross_origin_request",
-            "Cross-origin requests are not allowed",
-        );
+        return SessionRejection::CrossOrigin.into_response(context);
     }
     if let Some(token) = session_token(&headers)
         && let Err(storage) = state.auth.end_session(&token).await
     {
         tracing::error!(error = %storage, "could not end a session at logout");
-        return error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "internal_error",
-            "An unexpected error occurred",
-        );
+        return internal(context);
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
     response
@@ -228,47 +240,288 @@ pub(crate) async fn logout(
     response
 }
 
-#[derive(Serialize)]
+/// The signed-in user.
+#[derive(Serialize, ToSchema)]
 pub(crate) struct Me {
-    id: String,
+    id: Uuid,
     username: String,
     display_name: String,
-    role: &'static str,
+    role: Role,
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Role {
+    Member,
+    Admin,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/me",
+    operation_id = "getMe",
+    tag = "me",
+    responses(
+        (status = 200, description = "the signed-in user", body = Me),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn me(
     State(state): State<WebAuthState>,
-    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    Extension(context): Extension<RequestContext>,
+    signed_in: SignedIn,
 ) -> Response {
-    match state.directory.user(principal.user_id).await {
+    match state.directory.user(signed_in.principal.user_id).await {
         Ok(Some(user)) => Json(Me {
-            id: user.id.to_string(),
+            id: user.id.as_uuid(),
             username: user.username,
             display_name: user.display_name,
-            role: user.role.as_str(),
+            role: match user.role {
+                crate::features::identity::domain::UserRole::Member => Role::Member,
+                crate::features::identity::domain::UserRole::Admin => Role::Admin,
+            },
         })
         .into_response(),
-        Ok(None) => error(
-            StatusCode::UNAUTHORIZED,
-            "authentication_failed",
-            "Invalid credentials",
-        ),
+        Ok(None) => unauthorized(context),
         Err(storage) => {
             tracing::error!(error = %storage, "user lookup failed");
-            error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal_error",
-                "An unexpected error occurred",
-            )
+            internal(context)
         }
     }
 }
 
-fn not_configured() -> Response {
-    error(
+/// One of the user's signed-in browsers.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Session {
+    id: Uuid,
+    created_at: DateTime<Utc>,
+    last_seen_at: DateTime<Utc>,
+    /// when the session ends if it goes unused
+    ends_at: DateTime<Utc>,
+    /// the session making this request
+    current: bool,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/me/sessions",
+    operation_id = "listSessions",
+    tag = "sessions",
+    responses(
+        (status = 200, description = "live sessions, newest first", body = [Session]),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
+pub(crate) async fn sessions(
+    State(state): State<WebAuthState>,
+    Extension(context): Extension<RequestContext>,
+    signed_in: SignedIn,
+) -> Response {
+    match state.auth.sessions_of(signed_in.principal.user_id).await {
+        Ok(sessions) => Json(
+            sessions
+                .into_iter()
+                .map(|session| Session {
+                    current: session.id == signed_in.session_id,
+                    id: session.id,
+                    created_at: session.created_at,
+                    last_seen_at: session.last_seen_at,
+                    ends_at: session.ends_at,
+                })
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Err(storage) => {
+            tracing::error!(error = %storage, "session listing failed");
+            internal(context)
+        }
+    }
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/me/sessions/{id}",
+    operation_id = "endSession",
+    tag = "sessions",
+    params(("id" = Uuid, Path, description = "session id")),
+    responses(
+        (status = 204, description = "signed out; ending the current session also clears its cookie"),
+        (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 404, description = "no such live session of yours", body = ErrorBody),
+    ),
+)]
+pub(crate) async fn end_session(
+    State(state): State<WebAuthState>,
+    Extension(context): Extension<RequestContext>,
+    signed_in: SignedIn,
+    Path(id): Path<Uuid>,
+) -> Response {
+    match state
+        .auth
+        .end_session_of(signed_in.principal.user_id, id)
+        .await
+    {
+        Ok(true) => {
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            if id == signed_in.session_id {
+                response
+                    .headers_mut()
+                    .append(header::SET_COOKIE, clear(SESSION_COOKIE, state.secure()));
+            }
+            response
+        }
+        Ok(false) => error_response(StatusCode::NOT_FOUND, "not_found", "Not found", context),
+        Err(storage) => {
+            tracing::error!(error = %storage, "ending a session failed");
+            internal(context)
+        }
+    }
+}
+
+/// How many sessions were ended.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Ended {
+    ended: u64,
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/me/sessions",
+    operation_id = "endOtherSessions",
+    tag = "sessions",
+    description = "signs out every other browser, keeping this one",
+    responses(
+        (status = 200, description = "other sessions ended", body = Ended),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
+pub(crate) async fn end_other_sessions(
+    State(state): State<WebAuthState>,
+    Extension(context): Extension<RequestContext>,
+    signed_in: SignedIn,
+) -> Response {
+    match state
+        .auth
+        .end_other_sessions(signed_in.principal.user_id, signed_in.session_id)
+        .await
+    {
+        Ok(ended) => Json(Ended { ended }).into_response(),
+        Err(storage) => {
+            tracing::error!(error = %storage, "ending other sessions failed");
+            internal(context)
+        }
+    }
+}
+
+/// The caller of a self-service route: a live web session and nothing else.
+/// Facade credentials never get here, not even through the transitional
+/// query bridge that other native routes still accept.
+pub(crate) struct SignedIn {
+    pub(crate) principal: Principal,
+    pub(crate) session_id: Uuid,
+}
+
+/// Why a presented session cookie was not accepted.
+pub(crate) enum SessionRejection {
+    CrossOrigin,
+    Storage,
+}
+
+impl SessionRejection {
+    pub(crate) fn into_response(self, context: RequestContext) -> Response {
+        match self {
+            Self::CrossOrigin => error_response(
+                StatusCode::FORBIDDEN,
+                "cross_origin_request",
+                "Cross-origin requests are not allowed",
+                context,
+            ),
+            Self::Storage => internal(context),
+        }
+    }
+}
+
+/// The live session behind the request's cookie, after the same-origin
+/// check for writes. `None` when there is no cookie or it is not live.
+pub(crate) async fn session_from_parts(
+    parts: &Parts,
+    auth: &NativeAuthService,
+) -> Result<Option<ActiveSession>, SessionRejection> {
+    let Some(token) = session_token(&parts.headers) else {
+        return Ok(None);
+    };
+    if !same_origin_write(&parts.method, &parts.headers, auth.trusted_origin()) {
+        return Err(SessionRejection::CrossOrigin);
+    }
+    auth.resolve_session(&token).await.map_err(|error| {
+        tracing::error!(%error, "session storage failed");
+        SessionRejection::Storage
+    })
+}
+
+pub(crate) fn request_context(parts: &Parts) -> RequestContext {
+    parts
+        .extensions
+        .get::<RequestContext>()
+        .cloned()
+        .unwrap_or_else(|| RequestContext::new(RequestId::generate()))
+}
+
+impl<S> FromRequestParts<S> for SignedIn
+where
+    S: Send + Sync,
+    WebAuthState: FromRef<S>,
+{
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let state = WebAuthState::from_ref(state);
+        let context = request_context(parts);
+        let session = session_from_parts(parts, &state.auth)
+            .await
+            .map_err(|rejection| rejection.into_response(context.clone()))?
+            .ok_or_else(|| unauthorized(context.clone()))?;
+        match state.directory.user(session.user_id).await {
+            Ok(Some(user)) => Ok(Self {
+                principal: Principal {
+                    user_id: user.id,
+                    role: user.role,
+                },
+                session_id: session.id,
+            }),
+            Ok(None) => Err(unauthorized(context)),
+            Err(error) => {
+                tracing::error!(%error, "user lookup failed");
+                Err(internal(context))
+            }
+        }
+    }
+}
+
+pub(crate) fn unauthorized(context: RequestContext) -> Response {
+    error_response(
+        StatusCode::UNAUTHORIZED,
+        "authentication_failed",
+        "Authentication is required",
+        context,
+    )
+}
+
+pub(crate) fn internal(context: RequestContext) -> Response {
+    error_response(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "internal_error",
+        "An unexpected error occurred",
+        context,
+    )
+}
+
+fn not_configured(context: RequestContext) -> Response {
+    error_response(
         StatusCode::NOT_FOUND,
         "sign_in_not_configured",
         "Sign-in is not configured on this server",
+        context,
     )
 }
 

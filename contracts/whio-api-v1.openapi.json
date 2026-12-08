@@ -1,0 +1,608 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "whio",
+    "description": "the native api behind the whio web app. sign in at /auth/login; every /api route then authenticates with the session cookie. writes must come from whio's own origin.",
+    "version": "1"
+  },
+  "paths": {
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "getMe",
+        "responses": {
+          "200": {
+            "description": "the signed-in user",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/facade-accounts": {
+      "get": {
+        "tags": [
+          "facade accounts"
+        ],
+        "operationId": "listFacadeAccounts",
+        "responses": {
+          "200": {
+            "description": "your active app logins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FacadeAccount"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "facade accounts"
+        ],
+        "operationId": "createFacadeAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFacadeAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "created; save the password now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedFacadeAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request, invalid_username or invalid_label",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "username_taken on that facade",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/facade-accounts/{id}": {
+      "delete": {
+        "tags": [
+          "facade accounts"
+        ],
+        "description": "revokes the account and every password under it",
+        "operationId": "revokeFacadeAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "facade account id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "revoked"
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such active account of yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/facade-accounts/{id}/password": {
+      "post": {
+        "tags": [
+          "facade accounts"
+        ],
+        "description": "replaces the account's passwords with a new one. apps using the old one get signed out",
+        "operationId": "rotateFacadeAccountPassword",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "facade account id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "save the new password now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewPassword"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such active account of yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "listSessions",
+        "responses": {
+          "200": {
+            "description": "live sessions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Session"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sessions"
+        ],
+        "description": "signs out every other browser, keeping this one",
+        "operationId": "endOtherSessions",
+        "responses": {
+          "200": {
+            "description": "other sessions ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ended"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/{id}": {
+      "delete": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "endSession",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "session id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "signed out; ending the current session also clears its cookie"
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such live session of yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "description": "starts sign-in: a browser navigation, not a fetch",
+        "operationId": "login",
+        "parameters": [
+          {
+            "name": "return_to",
+            "in": "query",
+            "description": "same-origin path to land on afterwards",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "off to the identity provider"
+          },
+          "404": {
+            "description": "sign-in is not configured on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "signed out, cookie cleared (also when already signed out)"
+          },
+          "403": {
+            "description": "cross-origin request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreatedFacadeAccount": {
+        "type": "object",
+        "description": "A new account and its password. The password is shown only this once.",
+        "required": [
+          "account",
+          "password"
+        ],
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/FacadeAccount"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "Ended": {
+        "type": "object",
+        "description": "How many sessions were ended.",
+        "required": [
+          "ended"
+        ],
+        "properties": {
+          "ended": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "description": "Every JSON error whio returns.",
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "stable, machine-readable"
+          },
+          "message": {
+            "type": "string",
+            "description": "for people; may change"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "quote this when reporting a problem"
+          }
+        }
+      },
+      "FacadeAccount": {
+        "type": "object",
+        "description": "An app login. It opens only its own facade, never the native API, and\nnever has admin rights.",
+        "required": [
+          "id",
+          "facade",
+          "username",
+          "label",
+          "migrated",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "facade": {
+            "$ref": "#/components/schemas/FacadeKind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string"
+          },
+          "migrated": {
+            "type": "boolean",
+            "description": "carried over from the old app passwords"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "FacadeKind": {
+        "type": "string",
+        "description": "Which app API an account opens.",
+        "enum": [
+          "subsonic",
+          "navidrome"
+        ]
+      },
+      "Me": {
+        "type": "object",
+        "description": "The signed-in user.",
+        "required": [
+          "id",
+          "username",
+          "display_name",
+          "role"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "username": {
+            "type": "string"
+          }
+        }
+      },
+      "NewFacadeAccount": {
+        "type": "object",
+        "required": [
+          "facade",
+          "username"
+        ],
+        "properties": {
+          "facade": {
+            "$ref": "#/components/schemas/FacadeKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "what it's for, e.g. \"navibeat on my phone\"; defaults to the username"
+          },
+          "username": {
+            "type": "string",
+            "description": "1 to 64 of letters, digits and `. _ - @ +`; unique per facade"
+          }
+        }
+      },
+      "NewPassword": {
+        "type": "object",
+        "description": "A fresh password. The old ones stopped working.",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "member",
+          "admin"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "description": "One of the user's signed-in browsers.",
+        "required": [
+          "id",
+          "created_at",
+          "last_seen_at",
+          "ends_at",
+          "current"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "boolean",
+            "description": "the session making this request"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "when the session ends if it goes unused"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "whio_session"
+      }
+    }
+  },
+  "security": [
+    {
+      "session": []
+    }
+  ]
+}

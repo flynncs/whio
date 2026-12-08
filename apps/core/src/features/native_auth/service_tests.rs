@@ -163,3 +163,44 @@ async fn session_tokens_never_print() {
     let token = h.service.start_session(h.user, None).await.unwrap();
     assert!(!format!("{token:?}").contains(token.expose()));
 }
+
+#[tokio::test]
+async fn listed_sessions_end_at_the_earlier_of_idle_and_absolute() {
+    let h = Harness::new();
+    let start = *h.now.lock().unwrap();
+    let old = h.service.start_session(h.user, None).await.unwrap();
+    // keep the first session in use until 30 minutes before its absolute end
+    for _ in 0..19 {
+        h.advance(Duration::from_secs(1800));
+        h.service.resolve(&old).await.unwrap();
+    }
+    h.service.start_session(h.user, None).await.unwrap();
+
+    let sessions = h.service.sessions_of(h.user).await.unwrap();
+    assert_eq!(sessions.len(), 2);
+    let now = start + chrono::Duration::hours(9) + chrono::Duration::minutes(30);
+    // newest first: idle-bound
+    assert_eq!(sessions[0].ends_at, now + chrono::Duration::hours(1));
+    // the old one hits its absolute limit first
+    assert_eq!(sessions[1].ends_at, start + chrono::Duration::hours(10));
+}
+
+#[tokio::test]
+async fn ending_other_sessions_keeps_the_named_one() {
+    let h = Harness::new();
+    let keep = h.service.start_session(h.user, None).await.unwrap();
+    let other = h.service.start_session(h.user, None).await.unwrap();
+    let kept = h.service.resolve_session(&keep).await.unwrap().unwrap();
+
+    assert_eq!(
+        h.service.end_other_sessions(h.user, kept.id).await.unwrap(),
+        1
+    );
+    assert_eq!(h.service.resolve(&keep).await.unwrap(), Some(h.user));
+    assert_eq!(h.service.resolve(&other).await.unwrap(), None);
+
+    let stranger = UserId::from_uuid(Uuid::now_v7());
+    assert!(!h.service.end_session_of(stranger, kept.id).await.unwrap());
+    assert!(h.service.end_session_of(h.user, kept.id).await.unwrap());
+    assert_eq!(h.service.resolve(&keep).await.unwrap(), None);
+}
