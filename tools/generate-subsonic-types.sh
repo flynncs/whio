@@ -5,7 +5,7 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 contract="$repo_root/contracts/subsonic/openapi.json"
-generated="$repo_root/apps/subsonic-types-generated"
+generated="$repo_root/crates/subsonic-types-generated"
 mode="${1:-generate}"
 expected_openapi_generator_version="7.24.0"
 
@@ -80,6 +80,6 @@ fi
 
 rm -rf "$generated/src/models"
 cp -R "$staging/src/models" "$generated/src/models"
-cargo fmt --manifest-path "$repo_root/apps/core/Cargo.toml" --all
+cargo fmt --manifest-path "$repo_root/crates/core/Cargo.toml" --all
 
 printf 'generated rust models in %s\n' "$generated/src/models"

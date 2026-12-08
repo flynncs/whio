@@ -393,7 +393,7 @@ def build(path, profile, persist=True, root=None, commit=None):
                 else:
                     compose(path, profile, 'up', '-d', 'builder', builder=True)
                     arguments = [*dev.docker_args(profile), 'compose', '-f', str(path / 'builder-compose.json'), 'exec', '-T', 'builder',
-                                 'timeout', '--signal=TERM', '--kill-after=5s', '900s', 'cargo', 'build', '--locked', '--color', 'never', '--manifest-path', 'apps/core/Cargo.toml', '--bins']
+                                 'timeout', '--signal=TERM', '--kill-after=5s', '900s', 'cargo', 'build', '--locked', '--color', 'never', '--manifest-path', 'crates/core/Cargo.toml', '--bins']
                     print(f'building Linux source {source_sha[:12]}; two compiler jobs', flush=True)
                     code, _, elapsed = checks.run_tests(arguments, dev.clean_environment(), path / 'logs/build.log', 900,
                                                         lambda: guard(profile), pass_fds=descriptors)
@@ -1035,7 +1035,7 @@ def check(args, cargo_args, test_args):
                 arguments.extend(('--env', f'DATABASE_URL=postgres://whio:{profile["postgres_password"]}@postgres:5432/whio'))
             if os.environ.get('WHIO_TEST_WORKER_PRODUCTION_INTERVALS'):
                 arguments.extend(('--env', 'WHIO_TEST_WORKER_PRODUCTION_INTERVALS=1'))
-            arguments.extend(('builder', 'timeout', '--signal=TERM', '--kill-after=5s', f'{args.timeout}s', 'cargo', 'test', '--locked', '--color', 'never', '--manifest-path', 'apps/core/Cargo.toml'))
+            arguments.extend(('builder', 'timeout', '--signal=TERM', '--kill-after=5s', f'{args.timeout}s', 'cargo', 'test', '--locked', '--color', 'never', '--manifest-path', 'crates/core/Cargo.toml'))
             if args.postgres:
                 arguments.extend(('--features', 'postgres-integration'))
             arguments.extend((*cargo_args, '--', f'--test-threads={args.threads}', *test_args))

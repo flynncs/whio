@@ -23,20 +23,20 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/core
+          workspaces: .
           shared-key: rust
 
       - name: Check formatting
-        run: cargo fmt --manifest-path apps/core/Cargo.toml --all -- --check
+        run: cargo fmt --manifest-path crates/core/Cargo.toml --all -- --check
 
       - name: Lint core
-        run: cargo clippy --locked --manifest-path apps/core/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --locked --manifest-path crates/core/Cargo.toml --all-targets -- -D warnings
 
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ffmpeg
 
       - name: Test core
-        run: cargo test --locked --manifest-path apps/core/Cargo.toml
+        run: cargo test --locked --manifest-path crates/core/Cargo.toml
 
   web-api-types:
     runs-on: ubuntu-latest
@@ -80,7 +80,7 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: apps/core
+          workspaces: .
           shared-key: postgres
 
       - name: Set up uv
@@ -114,7 +114,7 @@ jobs:
         env:
           DATABASE_URL: postgres://whio:whio-test@localhost:5432/whio
         run: >-
-          cargo test --locked --manifest-path apps/core/Cargo.toml
+          cargo test --locked --manifest-path crates/core/Cargo.toml
           --features postgres-integration
 
   python:

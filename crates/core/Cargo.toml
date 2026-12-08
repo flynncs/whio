@@ -84,11 +84,3 @@ utoipa = { version = "6", features = ["chrono", "uuid"] }
 [dev-dependencies]
 tower = { version = "0.5.3", features = ["util"] }
 tokio = { version = "1.53.1", features = ["test-util"] }
-
-[profile.dev]
-debug = "line-tables-only"
-
-[profile.release]
-strip = true
-lto = "thin"
-panic = "abort"

@@ -184,7 +184,7 @@ class DockerTests(unittest.TestCase):
             self.assertEqual(document['services'][name]['environment']['WHIO_MEDIA_ROOTS'], self.profile['media_root'])
 
     def test_source_mirror_updates_changed_files_and_deletes_removed_files(self):
-        repository = self.root / 'repo/apps/core/tests/fixtures'
+        repository = self.root / 'repo/crates/core/tests/fixtures'
         repository.mkdir(parents=True)
         changed = repository / 'changed.json'
         removed = repository / 'removed.json'
@@ -210,11 +210,11 @@ class DockerTests(unittest.TestCase):
             self.assertFalse((destination / removed.relative_to(dev.REPO)).exists())
 
     def test_source_snapshot_copies_binary_and_json_fixtures_and_hashes_changes(self):
-        fixture_root = self.root / 'repo/apps/core/tests/fixtures'
+        fixture_root = self.root / 'repo/crates/core/tests/fixtures'
         fixture_root.mkdir(parents=True)
         audio = fixture_root / 'tagged.flac'
         audio.write_bytes(b'fixture bytes')
-        response = self.root / 'repo/apps/core/src/integrations/musicbrainz/fixtures/artist.json'
+        response = self.root / 'repo/crates/core/src/integrations/musicbrainz/fixtures/artist.json'
         response.parent.mkdir(parents=True)
         response.write_text('{"artist": "controlled"}')
         dockerfiles = self.root / 'repo/docker'

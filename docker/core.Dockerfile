@@ -12,38 +12,39 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     cargo install cargo-watch --locked
 
-WORKDIR /workspace/apps/core
+WORKDIR /workspace
 
-CMD ["cargo", "watch", "--poll", "--why", "-w", ".", "-w", "../resolver-client-generated", "-w", "../subsonic-types-generated", "-x", "run"]
+CMD ["cargo", "watch", "--poll", "--why", "-w", "crates", "-w", "Cargo.toml", "-x", "run -p whio-core --bin whio-api"]
 
 FROM rust-base AS deps
 
-COPY apps/core/Cargo.toml apps/core/Cargo.lock ./apps/core/
-COPY apps/resolver-client-generated/Cargo.toml ./apps/resolver-client-generated/
-COPY apps/subsonic-types-generated/Cargo.toml ./apps/subsonic-types-generated/
+COPY Cargo.toml Cargo.lock ./
+COPY crates/core/Cargo.toml ./crates/core/
+COPY crates/resolver-client-generated/Cargo.toml ./crates/resolver-client-generated/
+COPY crates/subsonic-types-generated/Cargo.toml ./crates/subsonic-types-generated/
 
-RUN mkdir -p apps/core/src/bin apps/resolver-client-generated/src apps/subsonic-types-generated/src \
-    && printf 'fn main() {}\n' > apps/core/src/main.rs \
-    && printf 'fn main() {}\n' > apps/core/src/bin/whio-cli.rs \
-    && printf 'fn main() {}\n' > apps/core/src/bin/whio-worker.rs \
-    && touch apps/core/src/lib.rs apps/resolver-client-generated/src/lib.rs apps/subsonic-types-generated/src/lib.rs
+RUN mkdir -p crates/core/src/bin crates/resolver-client-generated/src crates/subsonic-types-generated/src \
+    && printf 'fn main() {}\n' > crates/core/src/main.rs \
+    && printf 'fn main() {}\n' > crates/core/src/bin/whio-cli.rs \
+    && printf 'fn main() {}\n' > crates/core/src/bin/whio-worker.rs \
+    && touch crates/core/src/lib.rs crates/resolver-client-generated/src/lib.rs crates/subsonic-types-generated/src/lib.rs
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo build --release --locked --manifest-path apps/core/Cargo.toml --bins
+    cargo build --release --locked -p whio-core --bins
 
 FROM deps AS builder
 
-COPY apps/core/src ./apps/core/src
-COPY apps/core/migrations ./apps/core/migrations
-COPY apps/resolver-client-generated/src ./apps/resolver-client-generated/src
-COPY apps/subsonic-types-generated/src ./apps/subsonic-types-generated/src
+COPY crates/core/src ./crates/core/src
+COPY crates/core/migrations ./crates/core/migrations
+COPY crates/resolver-client-generated/src ./crates/resolver-client-generated/src
+COPY crates/subsonic-types-generated/src ./crates/subsonic-types-generated/src
 
-RUN find apps/core/src apps/resolver-client-generated/src apps/subsonic-types-generated/src -type f -exec touch {} +
+RUN find crates/core/src crates/resolver-client-generated/src crates/subsonic-types-generated/src -type f -exec touch {} +
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo build --release --locked --manifest-path apps/core/Cargo.toml --bins
+    cargo build --release --locked -p whio-core --bins
 
 FROM debian:bookworm-slim AS runtime
 
@@ -52,9 +53,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=builder /workspace/apps/core/target/release/whio-api /usr/local/bin/whio-api
-COPY --from=builder /workspace/apps/core/target/release/whio-cli /usr/local/bin/whio-cli
-COPY --from=builder /workspace/apps/core/target/release/whio-worker /usr/local/bin/whio-worker
+COPY --from=builder /workspace/target/release/whio-api /usr/local/bin/whio-api
+COPY --from=builder /workspace/target/release/whio-cli /usr/local/bin/whio-cli
+COPY --from=builder /workspace/target/release/whio-worker /usr/local/bin/whio-worker
 
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
     WHIO_BIND_ADDRESS=0.0.0.0:3000
@@ -72,7 +73,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir beets==2.14.1
 
-COPY --from=builder /workspace/apps/core/target/release/whio-worker /usr/local/bin/whio-worker
+COPY --from=builder /workspace/target/release/whio-worker /usr/local/bin/whio-worker
 COPY docker/importer/beets.yaml /etc/whio/beets.yaml
 
 ENV HOME=/tmp \

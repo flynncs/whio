@@ -7,7 +7,7 @@ repo_root="$(cd -- "$script_dir/.." && pwd)"
 contract="$repo_root/contracts/resolver-v1.openapi.yaml"
 python_root="$repo_root/apps/ytm-resolver"
 python_generated="$python_root/app/generated/resolver_v1.py"
-rust_generated="$repo_root/apps/resolver-client-generated"
+rust_generated="$repo_root/crates/resolver-client-generated"
 mode="${1:-generate}"
 expected_openapi_generator_version="7.24.0"
 
@@ -99,7 +99,7 @@ cp "$rust_staging/Cargo.toml" "$rust_generated/Cargo.toml"
 cp -R "$rust_staging/src" "$rust_generated/src"
 cp "$python_staging" "$python_generated"
 
-cargo fmt --manifest-path "$repo_root/apps/core/Cargo.toml" --all
+cargo fmt --manifest-path "$repo_root/crates/core/Cargo.toml" --all
 
 printf 'generated python models in %s\n' "$python_generated"
 printf 'generated rust client in %s\n' "$rust_generated"
