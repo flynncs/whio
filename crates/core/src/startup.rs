@@ -79,7 +79,7 @@ pub struct WorkerState {
     pub subjects: Option<Arc<dyn whio_metadata::SubjectSource>>,
     pub delivery: Option<Arc<whio_listens::delivery::DeliveryService>>,
     pub acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
-    pub playlists: Option<Arc<crate::app::playlists::PlaylistJobs>>,
+    pub playlists: Option<Arc<crate::playlists::PlaylistJobs>>,
 }
 
 pub fn worker_state(config: &Config, pool: sqlx::PgPool) -> Result<WorkerState, ProviderError> {
@@ -115,7 +115,7 @@ pub fn worker_state(config: &Config, pool: sqlx::PgPool) -> Result<WorkerState, 
     } else {
         Vec::new()
     };
-    let music = crate::app::music::construct(crate::app::music::LibraryWiring {
+    let music = crate::music::construct(crate::music::LibraryWiring {
         pool: pool.clone(),
         providers: catalogue_providers,
         enabled_providers,
@@ -127,14 +127,14 @@ pub fn worker_state(config: &Config, pool: sqlx::PgPool) -> Result<WorkerState, 
     });
     let llm_client = llm_client(config)?;
     let playlists = youtube_transport.as_ref().map(|transport| {
-        let taste = crate::app::playlists::taste_service(pool.clone(), llm_client.clone());
-        Arc::new(crate::app::playlists::PlaylistJobs {
-            refresher: crate::app::playlists::refresher(
+        let taste = crate::playlists::taste_service(pool.clone(), llm_client.clone());
+        Arc::new(crate::playlists::PlaylistJobs {
+            refresher: crate::playlists::refresher(
                 pool.clone(),
                 transport,
                 Arc::clone(&music.materializer),
             ),
-            personalized: crate::app::playlists::personalized_refresher(
+            personalized: crate::playlists::personalized_refresher(
                 pool.clone(),
                 transport,
                 Arc::clone(&music.materializer),
@@ -145,7 +145,7 @@ pub fn worker_state(config: &Config, pool: sqlx::PgPool) -> Result<WorkerState, 
             pool: pool.clone(),
         })
     });
-    let acquisition = crate::app::acquisition::build(
+    let acquisition = crate::acquisition::build(
         config,
         pool,
         Arc::clone(&music.library),
@@ -244,7 +244,7 @@ pub fn build_w4(
     listenbrainz: &Arc<ListenBrainzAdapter>,
     destinations: &Arc<whio_listens::destinations::DestinationService>,
     musicbrainz: Option<&Arc<MusicBrainzClient>>,
-) -> Result<crate::app::music::W4Dependencies, ProviderError> {
+) -> Result<crate::music::W4Dependencies, ProviderError> {
     let mut providers: Vec<Arc<dyn whio_metadata::DocumentProvider>> = Vec::new();
     if let Some(transport) = youtube_transport {
         providers.push(Arc::new(
@@ -299,7 +299,7 @@ pub fn build_w4(
             config.metadata_store_budget_bytes,
         ));
 
-        Some(crate::app::music::MetadataWiring {
+        Some(crate::music::MetadataWiring {
             store,
             documents,
             capabilities,
@@ -311,7 +311,7 @@ pub fn build_w4(
 
     let artwork_store: Arc<PostgresTrackRepository> =
         Arc::new(PostgresTrackRepository::new(pool.clone()));
-    let artwork_cache = Some(crate::app::music::ArtworkCacheWiring {
+    let artwork_cache = Some(crate::music::ArtworkCacheWiring {
         store: Arc::clone(&artwork_store) as Arc<dyn ArtworkStore>,
         root: config.artwork_cache_dir.clone(),
         budget_bytes: config.artwork_cache_bytes,
@@ -327,10 +327,10 @@ pub fn build_w4(
     let delivery_destinations: Arc<dyn whio_listens::delivery::DeliveryDestinations> =
         Arc::new(IdentityDestinations::new(Arc::clone(destinations)));
 
-    Ok(crate::app::music::W4Dependencies {
+    Ok(crate::music::W4Dependencies {
         metadata,
         artwork_cache,
-        delivery: Some(crate::app::music::DeliveryWiring {
+        delivery: Some(crate::music::DeliveryWiring {
             store: delivery_store,
             source: delivery_source,
             sender,

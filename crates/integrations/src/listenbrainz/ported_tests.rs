@@ -1015,8 +1015,8 @@ async fn a_wrong_popularity_identity_is_a_resolution_failure() {
 
 #[test]
 fn no_controlled_fixture_carries_a_credential() {
-    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("src/listenbrainz/fixtures");
+    let directory =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/listenbrainz/fixtures");
     for entry in std::fs::read_dir(directory).unwrap() {
         let path = entry.unwrap().path();
         if !path

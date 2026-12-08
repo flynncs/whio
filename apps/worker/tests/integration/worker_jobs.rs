@@ -7,7 +7,7 @@ use std::{
 
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::app::database::Database;
+use whio_core::database::Database;
 use whio_platform::jobs::Enqueued;
 use whio_worker::jobs::probe::{PROBE_FAILING_MAX_ATTEMPTS, PROBE_QUEUE};
 

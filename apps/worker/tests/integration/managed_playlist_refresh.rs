@@ -21,7 +21,7 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::app::{
+use whio_core::{
     database::Database,
     music::{LibraryWiring, W4Dependencies, construct},
 };

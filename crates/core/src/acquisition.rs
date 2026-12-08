@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use sqlx::PgPool;
 
-use crate::app::config::Config;
+use crate::config::Config;
 use whio_acquisition::ports::{
     AcquisitionTarget, CandidateSearch, LibraryOwnership, MusicBrainzLookup, OwnershipError,
     RemoteTransfer,

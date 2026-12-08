@@ -148,7 +148,7 @@ mod persistence {
             test_support::{CredentialRepository, CredentialStoreError},
         },
     };
-    use whio_core::app::music::{LibraryWiring, W4Dependencies, construct};
+    use whio_core::music::{LibraryWiring, W4Dependencies, construct};
     use whio_library::{
         catalogue::DedupMode,
         domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},

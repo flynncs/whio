@@ -118,7 +118,7 @@ combined storage. max must not exceed the total budget. managed development
 profiles set smaller storage budgets than the core defaults.
 
 `WHIO_METADATA_ARTIST_PROFILE` / `WHIO_METADATA_SOURCE_ORDER`: profile and
-per-field provider order. accepted values: [config.rs](crates/core/src/app/config.rs).
+per-field provider order. accepted values: [config.rs](crates/core/src/config.rs).
 
 Progressive transcoding streams live (`200 OK` chunked) unless a byte `Range`
 or `estimateContentLength=true` requires a bounded length; local and prefetched

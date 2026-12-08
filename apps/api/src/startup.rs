@@ -2,9 +2,9 @@ use crate::AppState;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::net::TcpListener;
 use whio_auth::users;
-use whio_core::app::config::Config;
-use whio_core::app::database::Database;
-use whio_core::app::startup::*;
+use whio_core::config::Config;
+use whio_core::database::Database;
+use whio_core::startup::*;
 use whio_integrations::ytm::{
     catalogue::YtmCatalogue,
     editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
@@ -112,7 +112,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         musicbrainz.as_ref(),
     )?;
 
-    let music = whio_core::app::music::construct(whio_core::app::music::LibraryWiring {
+    let music = whio_core::music::construct(whio_core::music::LibraryWiring {
         pool: database.pool(),
         providers: catalogue_providers,
         enabled_providers,
@@ -180,7 +180,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         Arc::clone(&music.listen),
         Arc::clone(&music.library),
     ));
-    let acquisition = whio_core::app::acquisition::build(
+    let acquisition = whio_core::acquisition::build(
         config,
         database.pool(),
         Arc::clone(&music.library),

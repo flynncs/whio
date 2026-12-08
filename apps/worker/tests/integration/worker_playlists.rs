@@ -19,7 +19,7 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::app::database::Database;
+use whio_core::database::Database;
 use whio_library::{
     PostgresTrackRepository,
     domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},

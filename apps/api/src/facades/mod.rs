@@ -1,7 +1,7 @@
 pub(crate) mod navidrome;
 pub(crate) mod subsonic;
 
-pub use whio_core::app::source_tags::SourceTags;
+pub use whio_core::source_tags::SourceTags;
 pub use whio_playlists::PlaylistNaming;
 
 use axum::{

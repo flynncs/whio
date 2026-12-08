@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::http;
-use whio_core::app::database;
+use whio_core::database;
 
 use axum::{Router, extract::FromRef};
 

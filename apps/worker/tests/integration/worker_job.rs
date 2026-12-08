@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use sqlx::{Acquire, PgPool};
 use uuid::Uuid;
-use whio_core::app::database::Database;
+use whio_core::database::Database;
 use whio_platform::jobs::Enqueued;
 use whio_worker::jobs::probe::{PROBE_KIND, PROBE_QUEUE};
 
