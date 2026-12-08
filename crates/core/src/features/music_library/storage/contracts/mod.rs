@@ -4,7 +4,7 @@ mod enrichment;
 mod error;
 mod libraries;
 mod library;
-mod playlist;
+mod playlist_covers;
 mod state;
 
 pub use artwork::ArtworkStore;
@@ -13,5 +13,5 @@ pub use enrichment::EnrichmentGuard;
 pub use error::{SourceFileFacts, TrackRepositoryError};
 pub use libraries::LibraryStore;
 pub use library::{LibraryRead, SourceLookup};
-pub use playlist::{PlaylistCovers, PlaylistStore};
+pub use playlist_covers::PlaylistCovers;
 pub use state::{DuplicateReport, Retention, StateStore};

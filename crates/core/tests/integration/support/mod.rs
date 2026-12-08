@@ -20,7 +20,6 @@ use whio_core::{
         ProviderError as CatalogueProviderError, SearchService,
     },
     features::music_library::domain::ProviderKind,
-    features::music_library::playlists::PlaylistService,
     features::music_library::sources::SourceQueries,
     features::music_library::test_support::{
         CatalogueWrite, DuplicateReport, LibraryRead, PostgresTrackRepository, SourceLookup,
@@ -28,6 +27,7 @@ use whio_core::{
     },
     features::playback::providers::ProviderError,
     features::playback::{PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService},
+    features::playlists::PlaylistService,
     features::queue::RestoreQueueService,
     platform::request::RequestContext,
 };
@@ -138,7 +138,7 @@ pub fn router_with_managed_playlists(
     playback: Arc<StreamingService>,
 ) -> Router {
     let managed = Arc::new(
-        whio_core::features::music_library::playlists::managed::ManagedPlaylistControlService::new(
+        whio_core::features::playlists::managed::control::ManagedPlaylistControlService::new(
             pool,
             whio_core::platform::clock::Clock::system(),
         ),

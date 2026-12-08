@@ -6,11 +6,10 @@ use crate::{
         Facade, FacadeAccountId, api::cli as facade_cli, provisioning::FacadeProvisioningError,
     },
     features::identity::{api::cli as identity_cli, provisioning, secrets::CredentialKey},
-    features::managed_playlists::cli as playlists_cli,
-    features::music_library::{
-        api::cli as music_cli, maintenance::MaintenanceError, taste as taste_cli,
-    },
+    features::music_library::{api::cli as music_cli, maintenance::MaintenanceError},
     features::native_auth::cli as native_auth_cli,
+    features::playlists::managed::cli as playlists_cli,
+    features::playlists::taste as taste_cli,
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -56,10 +55,10 @@ pub enum CliError {
     Provider(#[from] crate::features::playback::providers::ProviderError),
 
     #[error(transparent)]
-    ManagedPlaylist(#[from] crate::features::managed_playlists::ManagedPlaylistError),
+    ManagedPlaylist(#[from] crate::features::playlists::managed::ManagedPlaylistError),
 
     #[error(transparent)]
-    PlaylistRefresh(#[from] crate::features::managed_playlists::RefreshError),
+    PlaylistRefresh(#[from] crate::features::playlists::managed::RefreshError),
 
     #[error(transparent)]
     PlaylistControl(#[from] playlists_cli::PlaylistControlCliError),

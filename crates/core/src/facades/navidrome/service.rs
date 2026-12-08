@@ -6,27 +6,27 @@ use std::{
 use thiserror::Error;
 use uuid::Uuid;
 
+use crate::features::playlists::{
+    CommentPatch, MoveTarget, OccurrenceSelector, Playlist as PlaylistRecord, PlaylistEntryChange,
+    PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch,
+};
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::facade_access::FacadeCredentialService,
     features::identity::service::AuthError,
-    features::managed_playlists::editorial::{
-        EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
-        PlaylistSearchScope,
-    },
     features::music_library::artwork::CoverArtTarget,
     features::music_library::catalogue::{CatalogueError, CompletionService, LibraryService},
     features::music_library::domain::{
         AlbumId, AlbumListFilter, AlbumOrder, AlbumSummary, ArtistId, ArtistListFilter, ArtistSort,
-        ArtistSummary, CommentPatch, GenreSummary, IdSet, MAX_PAGE_LIMIT, MoveTarget,
-        OccurrenceSelector, PageLimit, Playlist as PlaylistRecord, PlaylistEntryChange, PlaylistId,
-        PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch, SortDirection, TrackId,
-        TrackListFilter, TrackOrder, TrackView,
+        ArtistSummary, GenreSummary, IdSet, MAX_PAGE_LIMIT, PageLimit, PlaylistId, SortDirection,
+        TrackId, TrackListFilter, TrackOrder, TrackView,
     },
     features::music_library::library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
-    features::music_library::playlists::{
-        PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
+    features::playlists::managed::editorial::{
+        EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
+        PlaylistSearchScope,
     },
+    features::playlists::{PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService},
     features::queue::{
         RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueSnapshot,
     },

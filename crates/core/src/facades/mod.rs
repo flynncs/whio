@@ -2,7 +2,7 @@ pub(crate) mod navidrome;
 mod source_tags;
 pub(crate) mod subsonic;
 
-pub use crate::features::music_library::playlists::PlaylistNaming;
+pub use crate::features::playlists::PlaylistNaming;
 pub use source_tags::SourceTags;
 
 use axum::{

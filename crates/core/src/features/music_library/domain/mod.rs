@@ -16,7 +16,7 @@ mod search;
 mod source;
 mod source_kind;
 mod state;
-mod text;
+pub(crate) mod text;
 mod track;
 
 pub use album::{
@@ -40,11 +40,7 @@ pub use enrichment::{EnrichmentSubject, identity_revision};
 pub use error::ValidationError;
 pub use metadata::TrackMetadata;
 pub use page::{MAX_PAGE_LIMIT, PageLimit, TrackListFilter, TrackListScope, TrackOrder, TrackPage};
-pub use playlist::{
-    CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistCoverSource, PlaylistCuration,
-    PlaylistEntryChange, PlaylistEntryError, PlaylistEntryId, PlaylistId, PlaylistMetadataPatch,
-    PlaylistOccurrence, PlaylistOrder, PlaylistSearch, PlaylistWrite, PlaylistWriteOutcome,
-};
+pub use playlist::{PlaylistCoverSource, PlaylistId};
 pub use provider_state::ProviderEntityState;
 pub use query::{
     FullTextSelector, IdSet, MAX_SELECTOR_IDS, MAX_SELECTOR_TEXT, RandomSeed, Range, Resource,

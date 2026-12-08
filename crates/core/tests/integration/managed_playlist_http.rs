@@ -18,19 +18,23 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
+use whio_core::features::playlists::PlaylistStore;
 use whio_core::{
     app::AppState,
     facades::PlaylistNaming,
-    features::identity::secrets::CredentialKey,
-    features::managed_playlists::{
-        ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService,
-        ManagedPlaylistStore, PostgresManagedPlaylistStore,
-    },
-    features::music_library::{
-        catalogue::{LibraryService, SearchService},
-        domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-        playlists::PlaylistService,
-        test_support::PlaylistStore,
+    features::{
+        identity::secrets::CredentialKey,
+        music_library::{
+            catalogue::{LibraryService, SearchService},
+            domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+        },
+        playlists::{
+            PlaylistService,
+            managed::{
+                ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService,
+                ManagedPlaylistStore, PostgresManagedPlaylistStore,
+            },
+        },
     },
 };
 
@@ -78,7 +82,9 @@ async fn fixture(pool: PgPool, naming: PlaylistNaming) -> Fixture {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::clone(&ports.store) as Arc<dyn PlaylistStore>,
+        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+            ports.store.pool().clone(),
+        )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
     ));
     let playback = ports.streaming(vec![]);

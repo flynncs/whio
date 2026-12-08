@@ -13,17 +13,18 @@ use base64::engine::general_purpose::STANDARD_NO_PAD;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
-use whio_core::{
-    features::identity::secrets::CredentialKey,
-    features::music_library::{
+use whio_core::features::playlists::PlaylistStore;
+use whio_core::features::{
+    identity::secrets::CredentialKey,
+    music_library::{
         catalogue::{LibraryService, SearchService},
         domain::{
             AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
             TrackId, TrackMetadata,
         },
-        playlists::PlaylistService,
-        test_support::{CatalogueWrite, PlaylistStore},
+        test_support::CatalogueWrite,
     },
+    playlists::PlaylistService,
 };
 
 use support::{StorePorts, router_with_playlists};
@@ -93,7 +94,9 @@ async fn fixture(pool: PgPool) -> Fixture {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::clone(&ports.store) as Arc<dyn PlaylistStore>,
+        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+            ports.store.pool().clone(),
+        )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
     ));
     let playback = ports.streaming(vec![]);
@@ -1322,12 +1325,12 @@ async fn an_unsupported_playlist_sort_is_refused_not_defaulted(pool: PgPool) {
 #[sqlx::test]
 async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeout(pool: PgPool) {
     use whio_core::features::{
-        managed_playlists::editorial::{
+        music_library::catalogue::ProviderError,
+        playlists::managed::editorial::{
             ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
             EditorialTrack, MoodParams, MoodSection, PlaylistSearch as EdSearch,
             PlaylistTrackLimit, WatchRadioLimit,
         },
-        music_library::catalogue::ProviderError,
     };
 
     struct SlowEditorial;
@@ -1409,7 +1412,9 @@ async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeou
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::clone(&ports.store) as Arc<dyn PlaylistStore>,
+        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+            ports.store.pool().clone(),
+        )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
     ));
     let playback = ports.streaming(vec![]);

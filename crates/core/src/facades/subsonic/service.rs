@@ -8,6 +8,7 @@ use super::payload::PayloadContext;
 
 use uuid::Uuid;
 
+use crate::features::playlists::{Playlist, PlaylistOrder, PlaylistSearch};
 use crate::{
     features::identity::{domain::Principal, service::UserDirectory},
     features::metadata::MetadataProfile,
@@ -22,21 +23,19 @@ use crate::{
     },
     features::music_library::domain::{
         AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistInformation,
-        ArtistListFilter, ArtistSort, IdSet, Playlist, PlaylistId, PlaylistOrder, PlaylistSearch,
-        RandomSeed, Range, RefreshDemand, RoleSelector, RoleSet, SelectorText, SortDirection,
-        StateTarget, TrackId, TrackView, ValidationError,
+        ArtistListFilter, ArtistSort, IdSet, PlaylistId, RandomSeed, Range, RefreshDemand,
+        RoleSelector, RoleSet, SelectorText, SortDirection, StateTarget, TrackId, TrackView,
+        ValidationError,
     },
     features::music_library::library::{
         LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService,
     },
     features::music_library::library_state::{LibraryStateError, LibraryStateService},
-    features::music_library::playlists::{
-        PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService,
-    },
     features::playback::{
         ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
         PlaybackState,
     },
+    features::playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService},
     features::queue::{
         RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
     },

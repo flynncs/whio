@@ -35,7 +35,7 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
             kinds: &[acquisition::register],
         },
         QueueRegistration {
-            name: crate::features::music_library::playlists::jobs::PLAYLISTS_QUEUE,
+            name: crate::features::playlists::jobs::PLAYLISTS_QUEUE,
             kinds: &[playlists::register],
         },
     ]

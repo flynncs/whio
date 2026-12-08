@@ -3374,8 +3374,6 @@ async fn the_native_route_and_the_subsonic_facade_observe_the_same_composed_resu
 async fn search_with_playlists_boosts_matching_playlist_tracks_without_synthetic_ids(
     pool: sqlx::PgPool,
 ) {
-    use crate::features::music_library::test_support::PlaylistStore;
-
     let user = Uuid::now_v7();
     sqlx::query("INSERT INTO users (id, username, display_name) VALUES ($1, $2, $3)")
         .bind(user)
@@ -3418,7 +3416,8 @@ async fn search_with_playlists_boosts_matching_playlist_tracks_without_synthetic
 
     let library = library_for_pool(pool.clone());
     let playlists = PlaylistService::new(
-        Arc::clone(&store) as Arc<dyn PlaylistStore>,
+        Arc::new(crate::features::playlists::playlists_over(&store))
+            as Arc<dyn crate::features::playlists::PlaylistStore>,
         Arc::clone(&library),
     );
     let created = playlists.create(user, "Gym Music", None).await.unwrap();
