@@ -21,15 +21,14 @@ FEATURES = ROOT / "crates" / "core" / "src" / "features"
 
 # what each feature may use besides `platform`. lower layers first.
 ALLOWED: dict[str, set[str]] = {
-    "auth": {"integrations::oidc"},
-    # todo: library -> auth goes away when http handlers move to apps/api,
-    # library <-> metadata needs an artist info port before crates split.
-    "music_library": {"auth", "metadata"},
+    "auth": set(),
+    # todo: library -> auth goes away when http handlers move to apps/api.
+    "music_library": {"auth"},
     "metadata": {"music_library"},
     "queue": {"music_library", "auth"},
     "listens": {"music_library", "auth"},
     "acquisition": {"music_library", "auth"},
-    "playlists": {"music_library", "auth", "listens", "integrations::llm"},
+    "playlists": {"music_library", "auth", "listens"},
     "discovery": {"music_library", "auth", "listens", "metadata"},
     "playback": {"music_library", "auth", "listens", "queue"},
 }

@@ -11,12 +11,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::{
-    features::playlists::managed::studio_match::normalize_name,
-    integrations::llm::{
-        client::LlmChatClient,
-        types::{ChatMessage, ChatRequest, ToolChoice, ToolDefinition},
-    },
+use crate::features::playlists::managed::studio_match::normalize_name;
+use whio_llm::{
+    client::LlmChatClient,
+    types::{ChatMessage, ChatRequest, ToolChoice, ToolDefinition},
 };
 
 use super::domain::{TimeBucketKey, UserTasteProfile};
@@ -583,12 +581,10 @@ mod tests {
     use chrono::Utc;
 
     use super::*;
-    use crate::{
-        features::playlists::taste::{
-            ArtistAffinity, TasteSourceStats, TasteWindowSummary, TrackAffinity,
-        },
-        integrations::llm::types::{ChatResponse, LlmError, TokenUsage, ToolCall},
+    use crate::features::playlists::taste::{
+        ArtistAffinity, TasteSourceStats, TasteWindowSummary, TrackAffinity,
     };
+    use whio_llm::types::{ChatResponse, LlmError, TokenUsage, ToolCall};
 
     fn rich_profile() -> (UserTasteProfile, HashMap<Uuid, Vec<String>>) {
         let artists = [

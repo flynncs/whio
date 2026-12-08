@@ -34,6 +34,7 @@ pub struct SubsonicState {
     pub(crate) scanner: Arc<ScanService>,
     pub(crate) streaming: Arc<StreamingService>,
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
+    pub(crate) metadata: Option<Arc<crate::features::metadata::MetadataService>>,
     pub(crate) source_tags: SourceTags,
     pub(crate) playlist_naming: PlaylistNaming,
     pub(crate) client_formats: ClientFormats,
@@ -94,5 +95,8 @@ impl SubsonicState {
     }
     pub fn discovery(&self) -> Option<&Arc<DiscoveryService>> {
         self.discovery.as_ref()
+    }
+    pub(crate) fn metadata(&self) -> Option<&crate::features::metadata::MetadataService> {
+        self.metadata.as_deref()
     }
 }

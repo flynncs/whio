@@ -158,10 +158,6 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Arc::clone(&state),
     )
     .with_registry(registry.clone());
-    let library_service = match metadata.as_ref() {
-        Some(metadata) => library_service.with_metadata(Arc::clone(metadata)),
-        None => library_service,
-    };
     let library_service = match w4.artwork_cache.as_ref() {
         Some(cache) => library_service.with_artwork_cache(Arc::new(ArtworkCache::new(
             Arc::clone(&cache.store),

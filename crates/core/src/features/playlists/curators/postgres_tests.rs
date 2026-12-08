@@ -615,7 +615,7 @@ async fn algotorial_gym_retains_anchors_and_surfaces_user_affinities(pool: PgPoo
 async fn llm_timeout_and_500_record_degraded_fallback_and_refresh_via_deterministic_curator(
     pool: PgPool,
 ) {
-    use crate::integrations::llm::{
+    use whio_llm::{
         client::LlmChatClient,
         types::{ChatRequest, ChatResponse, LlmError},
     };
@@ -782,7 +782,7 @@ async fn llm_timeout_and_500_record_degraded_fallback_and_refresh_via_determinis
 async fn llm_happy_path_curates_via_tools_and_records_token_metrics(pool: PgPool) {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use crate::integrations::llm::{
+    use whio_llm::{
         client::LlmChatClient,
         types::{ChatMessage, ChatRequest, ChatResponse, LlmError, TokenUsage, ToolCall},
     };
@@ -1158,7 +1158,7 @@ async fn daylist_updates_title_comment_and_artwork_in_place_across_simulated_hou
 
     use crate::features::playlists::PlaylistNaming;
     use crate::features::playlists::templates::daylist_provision;
-    use crate::integrations::llm::{
+    use whio_llm::{
         client::LlmChatClient,
         types::{ChatMessage, ChatRequest, ChatResponse, LlmError, TokenUsage, ToolCall},
     };

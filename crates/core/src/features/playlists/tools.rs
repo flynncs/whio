@@ -16,31 +16,29 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::{
-    features::{
-        music_library::{
-            catalogue::{
-                CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery,
-            },
-            domain::{
-                LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackId,
-                YOUTUBE_MUSIC_PROVIDER_ID,
-            },
+use crate::features::{
+    music_library::{
+        catalogue::{
+            CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery,
         },
-        playlists::{
-            curator::CuratedCandidateRef,
-            managed::{
-                editorial::{
-                    ChartCountry, EditorialCatalogue, MoodParams, PlaylistSearch,
-                    PlaylistSearchScope, PlaylistTrackLimit, WatchRadioLimit,
-                },
-                studio_match::{normalize_name, normalize_title},
-            },
-            taste::{TimeBucketKey, UserTasteProfile},
+        domain::{
+            LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackId,
+            YOUTUBE_MUSIC_PROVIDER_ID,
         },
     },
-    integrations::llm::types::ToolDefinition,
+    playlists::{
+        curator::CuratedCandidateRef,
+        managed::{
+            editorial::{
+                ChartCountry, EditorialCatalogue, MoodParams, PlaylistSearch, PlaylistSearchScope,
+                PlaylistTrackLimit, WatchRadioLimit,
+            },
+            studio_match::{normalize_name, normalize_title},
+        },
+        taste::{TimeBucketKey, UserTasteProfile},
+    },
 };
+use whio_llm::types::ToolDefinition;
 use whio_platform::request::RequestContext;
 
 const DEFAULT_TOOL_TRACK_LIMIT: usize = 20;

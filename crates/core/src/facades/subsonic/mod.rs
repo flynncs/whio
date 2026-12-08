@@ -518,7 +518,7 @@ pub(crate) async fn get_artist_info(
     }
     let user = principal.user_id.as_uuid();
 
-    match service::artist_info(state.library(), id, Some(&user)).await {
+    match service::artist_info(state.library(), state.metadata(), id, Some(&user)).await {
         Ok(info) => Json(artist_info_envelope(info)).into_response(),
         Err(error) => browse_failure_response(&context, error),
     }
@@ -548,6 +548,7 @@ pub(crate) async fn get_artist_info2(
 
     match service::artist_info2(
         state.library(),
+        state.metadata(),
         state.discovery().map(|discovery| discovery.as_ref()),
         id,
         Some(&user),

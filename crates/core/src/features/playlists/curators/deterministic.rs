@@ -14,40 +14,38 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::features::playlists::CommentPatch;
-use crate::{
-    features::{
-        music_library::{
-            catalogue::{
-                CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery,
-            },
-            domain::{
-                LOCAL_PROVIDER_ID, PlaylistId, SourceIdentity, TrackId, YOUTUBE_MUSIC_PROVIDER_ID,
-            },
+use crate::features::{
+    music_library::{
+        catalogue::{
+            CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery,
         },
-        playlists::{
-            curator::{CuratedCandidateRef, CurationMetrics, CurationRequest, PlaylistCuratorPort},
-            curators::llm::LlmPlaylistCurator,
-            managed::{
-                ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistService, RefreshError,
-                RefreshOutcome, RefreshRunFinish, RefreshRunStatus, RefreshStrategy, SkipReason,
-                TrackMaterializer,
-                control::{InPlaceRefreshUpdate, apply_in_place_refresh},
-                editorial::{EditorialCatalogue, VideoType},
-                refresh::fetch_editorial_tracks,
-                source_spec::EditorialSourceSpec,
-                studio_match::{normalize_name, normalize_title},
-            },
-            quality_gates::{
-                QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates,
-            },
-            radio::{RadioConfig, RadioExclusions, RadioSeed, expand_watch_radio},
-            taste::{TasteCluster, TasteProfileService, UserTasteProfile},
-            templates::{DaylistContext, daylist_slot_from_local, deterministic_daylist_copy},
-            tools::{PlaylistToolBackend, PostgresPlaylistToolBackend},
+        domain::{
+            LOCAL_PROVIDER_ID, PlaylistId, SourceIdentity, TrackId, YOUTUBE_MUSIC_PROVIDER_ID,
         },
     },
-    integrations::llm::client::LlmChatClient,
+    playlists::{
+        curator::{CuratedCandidateRef, CurationMetrics, CurationRequest, PlaylistCuratorPort},
+        curators::llm::LlmPlaylistCurator,
+        managed::{
+            ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistService, RefreshError,
+            RefreshOutcome, RefreshRunFinish, RefreshRunStatus, RefreshStrategy, SkipReason,
+            TrackMaterializer,
+            control::{InPlaceRefreshUpdate, apply_in_place_refresh},
+            editorial::{EditorialCatalogue, VideoType},
+            refresh::fetch_editorial_tracks,
+            source_spec::EditorialSourceSpec,
+            studio_match::{normalize_name, normalize_title},
+        },
+        quality_gates::{
+            QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates,
+        },
+        radio::{RadioConfig, RadioExclusions, RadioSeed, expand_watch_radio},
+        taste::{TasteCluster, TasteProfileService, UserTasteProfile},
+        templates::{DaylistContext, daylist_slot_from_local, deterministic_daylist_copy},
+        tools::{PlaylistToolBackend, PostgresPlaylistToolBackend},
+    },
 };
+use whio_llm::client::LlmChatClient;
 use whio_platform::{
     clock::Clock,
     request::{RequestContext, RequestId},

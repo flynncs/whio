@@ -68,7 +68,7 @@ impl fmt::Debug for Config {
     }
 }
 
-pub(crate) fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
+pub fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
     let enabled = match vars.get(LLM_ENABLED) {
         Some(raw) => raw
             .parse()

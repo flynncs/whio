@@ -115,7 +115,7 @@ pub(crate) struct Config {
     pub(crate) auth_failure_throttle: crate::features::auth::users::LoginThrottleConfig,
     pub(crate) database_url: String,
     pub(crate) credential_key: secrets::CredentialKey,
-    pub(crate) oidc: Option<crate::integrations::oidc::Config>,
+    pub(crate) oidc: Option<whio_oidc::Config>,
     pub(crate) telemetry: whio_platform::telemetry::TelemetryConfig,
     pub(crate) integrations: crate::integrations::IntegrationsConfig,
     pub(crate) metadata_store_budget_bytes: u64,
@@ -252,7 +252,7 @@ impl Config {
         };
 
         let integrations = crate::integrations::IntegrationsConfig::from_vars(vars)?;
-        let oidc = crate::integrations::oidc::config::from_vars(vars)?;
+        let oidc = whio_oidc::config::from_vars(vars)?;
 
         let metadata_store_budget_bytes = match vars.get(METADATA_STORE_BUDGET_BYTES) {
             None => DEFAULT_METADATA_STORE_BUDGET_BYTES,

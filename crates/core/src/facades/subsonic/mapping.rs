@@ -1,5 +1,6 @@
 use whio_subsonic_api::models;
 
+use crate::features::metadata::ArtistInformation;
 use crate::features::playlists::Playlist;
 use crate::{
     facades::PlaylistNaming,
@@ -7,8 +8,8 @@ use crate::{
     features::music_library::artwork::CoverArtTarget,
     features::music_library::catalogue::{AlbumDetail, ArtistDetail},
     features::music_library::domain::{
-        AlbumEntry, AlbumSummary, AlbumTrack, Artist, ArtistInformation, ArtistSummary,
-        GenreSummary, LibraryState, TrackView,
+        AlbumEntry, AlbumSummary, AlbumTrack, Artist, ArtistSummary, GenreSummary, LibraryState,
+        TrackView,
     },
     features::music_library::library::Library,
     features::playback::{ActivitySession, PlaybackState},
@@ -772,14 +773,15 @@ fn no_queue_changed() -> chrono::DateTime<chrono::FixedOffset> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::metadata::RefreshStatus;
     use crate::features::metadata::domain::{
         EntityKey, FactSource, FieldValue, Freshness, MatchBasis, MetadataEntityKind,
         MetadataRecord,
     };
     use crate::features::metadata::licences::{LicenceTerms, licence_terms};
     use crate::features::music_library::domain::{
-        Album, AlbumId, Artist, ArtistId, ProviderId, RefreshStatus, SourceIdentity,
-        SourceRepresentationFacts, SourceScope, Track, TrackId, TrackMetadata,
+        Album, AlbumId, Artist, ArtistId, ProviderId, SourceIdentity, SourceRepresentationFacts,
+        SourceScope, Track, TrackId, TrackMetadata,
     };
     use crate::features::playlists::PlaylistEntryId;
     use crate::features::queue::MAX_RESTORE_QUEUE_ENTRIES;

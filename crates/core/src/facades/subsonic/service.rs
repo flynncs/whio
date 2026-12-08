@@ -8,6 +8,7 @@ use super::payload::PayloadContext;
 
 use uuid::Uuid;
 
+use crate::features::metadata::{ArtistInformation, RefreshDemand};
 use crate::features::playlists::{Playlist, PlaylistOrder, PlaylistSearch};
 use crate::features::{
     auth::users::{domain::Principal, service::UserDirectory},
@@ -15,7 +16,7 @@ use crate::features::{
         DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
         SimilarTracksRequest, TopItem, TopRequest,
     },
-    metadata::MetadataProfile,
+    metadata::{MetadataProfile, MetadataService, artist_information},
     music_library::{
         catalogue::{
             CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
@@ -23,10 +24,9 @@ use crate::features::{
             TrackListFilter, TrackOrder,
         },
         domain::{
-            AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistInformation,
-            ArtistListFilter, ArtistSort, IdSet, PlaylistId, RandomSeed, Range, RefreshDemand,
-            RoleSelector, RoleSet, SelectorText, SortDirection, StateTarget, TrackId, TrackView,
-            ValidationError,
+            AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistListFilter,
+            ArtistSort, IdSet, PlaylistId, RandomSeed, Range, RoleSelector, RoleSet, SelectorText,
+            SortDirection, StateTarget, TrackId, TrackView, ValidationError,
         },
         library::{LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService},
         library_state::{LibraryStateError, LibraryStateService},
@@ -996,42 +996,46 @@ pub(crate) fn include_not_present(raw: Option<&str>) -> Result<bool, BrowseError
 
 async fn load_artist_information(
     library: &LibraryService,
+    metadata: Option<&MetadataService>,
     raw_id: &str,
     user: Option<&Uuid>,
 ) -> Result<ArtistInformation, BrowseError> {
     let artist_id: ArtistId = raw_id.parse().map_err(|_| BrowseError::ArtistNotFound)?;
 
-    library
-        .artist_information(
-            &artist_id,
-            user,
-            &MetadataProfile::artist_display(),
-            ARTIST_INFO_LANGUAGE,
-            RefreshDemand::RequestIfDue,
-        )
-        .await
-        .map_err(BrowseError::Catalogue)?
-        .ok_or(BrowseError::ArtistNotFound)
+    artist_information(
+        library,
+        metadata,
+        &artist_id,
+        user,
+        &MetadataProfile::artist_display(),
+        ARTIST_INFO_LANGUAGE,
+        RefreshDemand::RequestIfDue,
+    )
+    .await
+    .map_err(BrowseError::Catalogue)?
+    .ok_or(BrowseError::ArtistNotFound)
 }
 
 pub(crate) async fn artist_info(
     library: &LibraryService,
+    metadata: Option<&MetadataService>,
     raw_id: &str,
     user: Option<&Uuid>,
 ) -> Result<models::ArtistInfo, BrowseError> {
     Ok(mapping::artist_info(
-        &load_artist_information(library, raw_id, user).await?,
+        &load_artist_information(library, metadata, raw_id, user).await?,
     ))
 }
 
 pub(crate) async fn artist_info2(
     library: &LibraryService,
+    metadata: Option<&MetadataService>,
     discovery: Option<&DiscoveryService>,
     raw_id: &str,
     user: Option<&Uuid>,
     count: u32,
 ) -> Result<models::ArtistInfo2, BrowseError> {
-    let information = load_artist_information(library, raw_id, user).await?;
+    let information = load_artist_information(library, metadata, raw_id, user).await?;
     let artist_id = information.artist.artist.artist().id().clone();
     let discovery = require_discovery(discovery)?;
     let similar = similar_artists(library, discovery, &artist_id, user, count).await?;

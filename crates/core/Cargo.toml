@@ -22,6 +22,8 @@ path = "src/bin/whio-worker.rs"
 
 [dependencies]
 awa.workspace = true
+whio-llm.workspace = true
+whio-oidc.workspace = true
 whio-platform.workspace = true
 axum.workspace = true
 lofty.workspace = true

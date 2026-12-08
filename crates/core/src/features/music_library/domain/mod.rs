@@ -1,6 +1,5 @@
 mod album;
 mod artist;
-mod artist_information;
 mod artwork;
 mod dedup;
 mod duplicate_report;
@@ -27,7 +26,6 @@ pub use artist::{
     Artist, ArtistCredit, ArtistId, ArtistListFilter, ArtistPage, ArtistSort, ArtistSummary,
     CreditRole,
 };
-pub use artist_information::{ArtistInformation, RefreshDemand, RefreshStatus};
 pub use artwork::ArtworkRef;
 pub use dedup::{
     MATCHER_VERSION, MatchDecision, MatchRecord, MatchStatus, ParsedTitle, RecordingIndex,
