@@ -12,21 +12,24 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
-    features::identity::api::native::AuthenticatedPrincipal,
-    features::music_library::api::errors::ApiError,
-    features::music_library::catalogue::{
-        AlbumListFilter, AlbumListScope, AlbumOrder, ArtistListFilter, ArtistSort, MAX_PAGE_LIMIT,
-        PageLimit, SearchHit, SearchLimit, SearchOffset, SearchQuery, SearchWindow,
-        TrackListFilter, TrackListScope, TrackOrder, ValidationError,
+    features::{
+        auth::users::api::native::AuthenticatedPrincipal,
+        music_library::{
+            api::errors::ApiError,
+            catalogue::{
+                AlbumListFilter, AlbumListScope, AlbumOrder, ArtistListFilter, ArtistSort,
+                MAX_PAGE_LIMIT, PageLimit, SearchHit, SearchLimit, SearchOffset, SearchQuery,
+                SearchWindow, TrackListFilter, TrackListScope, TrackOrder, ValidationError,
+            },
+            domain::{
+                AlbumId, AlbumSummary, AlbumTrack, ArtistId, ArtistSummary, Availability,
+                FullTextSelector, IdSet, RandomSeed, Range, Resource, RoleSelector, RoleSet,
+                SelectorText, SortDirection, TrackView,
+            },
+            library::LibraryId,
+        },
     },
-    features::music_library::domain::{
-        AlbumId, AlbumSummary, AlbumTrack, ArtistId, ArtistSummary, Availability, FullTextSelector,
-        IdSet, RandomSeed, Range, Resource, RoleSelector, RoleSet, SelectorText, SortDirection,
-        TrackView,
-    },
-    features::music_library::library::LibraryId,
-    platform::raw_query::RawQuery,
-    platform::request::RequestContext,
+    platform::{raw_query::RawQuery, request::RequestContext},
 };
 
 #[derive(Clone)]

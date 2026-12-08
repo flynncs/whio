@@ -485,7 +485,7 @@ async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums
     use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
     use whio_core::features::playlists::{CommentPatch, PlaylistStore};
     use whio_core::features::{
-        identity::secrets::CredentialKey,
+        auth::users::secrets::CredentialKey,
         playlists::{
             PlaylistService,
             managed::{
@@ -496,9 +496,9 @@ async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums
     };
 
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
-    let provisioning = whio_core::features::identity::provision(pool.clone());
+    let provisioning = whio_core::features::auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (_, secret) = whio_core::features::facade_access::test_support::mint_app_password(
+    let (_, secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "flynn",
@@ -506,10 +506,10 @@ async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums
     )
     .await
     .unwrap();
-    let credential = whio_core::features::facade_access::test_support::database_access(
+    let credential = whio_core::features::auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::identity::LoginThrottleConfig::default(),
+        whio_core::features::auth::users::LoginThrottleConfig::default(),
     );
 
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));

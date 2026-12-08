@@ -30,7 +30,7 @@ impl Fixture {
     async fn new(pool: PgPool) -> Self {
         let root = std::env::temp_dir().join(format!("whio-dedup-{}", Uuid::now_v7()));
         std::fs::create_dir_all(&root).unwrap();
-        let user = whio_core::features::identity::provision(pool.clone())
+        let user = whio_core::features::auth::users::provision(pool.clone())
             .create_user(&format!("dedup-{}", Uuid::now_v7()), "Dedup Search")
             .await
             .unwrap();
@@ -302,7 +302,7 @@ async fn fresh_provider_result_uses_local_state_without_changing_album_or_source
         .set_album_track(album.id(), local.id(), &AlbumTrack::unplaced())
         .await
         .unwrap();
-    let user = whio_core::features::identity::provision(pool.clone())
+    let user = whio_core::features::auth::users::provision(pool.clone())
         .create_user("dedup-user", "Dedup User")
         .await
         .unwrap();

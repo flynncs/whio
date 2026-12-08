@@ -12,10 +12,14 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use whio_core::{
-    features::facade_access::{self, Facade},
-    features::identity::Access,
-    features::identity::{self, LoginThrottleConfig, secrets::CredentialKey},
-    features::playback::PlaybackProvider,
+    features::{
+        auth::{
+            Access,
+            app_logins::{self, Facade},
+            users::{self, LoginThrottleConfig, secrets::CredentialKey},
+        },
+        playback::PlaybackProvider,
+    },
     integrations::ytm::playback::YtmPlayback,
 };
 
@@ -34,11 +38,11 @@ struct Fixture {
 /// An admin native user `flynn` with a Subsonic account `flynn-sub` and a
 /// Navidrome account `flynn-nd`, each with its own password.
 async fn fixture(pool: PgPool) -> Fixture {
-    let users = identity::provision(pool.clone());
+    let users = users::provision(pool.clone());
     users.create_user("flynn", "Flynn").await.unwrap();
     users.assign_admin("flynn").await.unwrap();
 
-    let facades = facade_access::provision(pool.clone());
+    let facades = app_logins::provision(pool.clone());
     let subsonic = facades
         .create_account(&key(), "flynn", Facade::Subsonic, "flynn-sub", "test")
         .await
@@ -48,7 +52,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         .await
         .unwrap();
 
-    let access: Access = facade_access::test_support::database_access(
+    let access: Access = app_logins::test_support::database_access(
         pool.clone(),
         key(),
         LoginThrottleConfig::default(),

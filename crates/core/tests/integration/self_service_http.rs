@@ -16,9 +16,11 @@ use tower::ServiceExt;
 use whio_core::{
     app::AppState,
     features::{
-        facade_access::{self, Facade, test_support::database_access},
-        identity::{self, LoginThrottleConfig, domain::UserId, secrets::CredentialKey},
-        native_auth,
+        auth::{
+            app_logins::{self, Facade, test_support::database_access},
+            sessions,
+            users::{self, LoginThrottleConfig, domain::UserId, secrets::CredentialKey},
+        },
         playback::PlaybackProvider,
     },
     integrations::ytm::playback::YtmPlayback,
@@ -39,7 +41,7 @@ struct Fixture {
 
 impl Fixture {
     async fn session(&self, user: UserId) -> String {
-        native_auth::service(self.pool.clone())
+        sessions::service(self.pool.clone())
             .start_session(user, None)
             .await
             .unwrap()
@@ -49,7 +51,7 @@ impl Fixture {
 }
 
 async fn fixture(pool: PgPool) -> Fixture {
-    let users = identity::provision(pool.clone());
+    let users = users::provision(pool.clone());
     let flynn = UserId::from_uuid(users.create_user("flynn", "Flynn").await.unwrap());
     users.assign_admin("flynn").await.unwrap();
     let guest = UserId::from_uuid(users.create_user("guest", "Guest").await.unwrap());
@@ -61,7 +63,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         Arc::new(YtmPlayback::disabled()) as Arc<dyn PlaybackProvider>
     ]);
     let state = AppState::new(access, search, library, playback)
-        .with_facade_accounts(facade_access::provision(pool.clone()));
+        .with_facade_accounts(app_logins::provision(pool.clone()));
     Fixture {
         app: whio_core::app::router(state),
         pool,
@@ -241,7 +243,7 @@ async fn bad_requests_are_named(pool: PgPool) {
 #[sqlx::test]
 async fn nobody_else_can_touch_your_accounts(pool: PgPool) {
     let f = fixture(pool).await;
-    let issued = facade_access::provision(f.pool.clone())
+    let issued = app_logins::provision(f.pool.clone())
         .create_account(&key(), "flynn", Facade::Subsonic, "flynn-sub", "mine")
         .await
         .unwrap();

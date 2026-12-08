@@ -2,14 +2,18 @@ use std::env;
 
 use crate::{
     app::database::Database,
-    features::facade_access::{
-        Facade, FacadeAccountId, api::cli as facade_cli, provisioning::FacadeProvisioningError,
+    features::{
+        auth::{
+            app_logins::{
+                Facade, FacadeAccountId, api::cli as facade_cli,
+                provisioning::FacadeProvisioningError,
+            },
+            sessions::cli as native_auth_cli,
+            users::{api::cli as identity_cli, provisioning, secrets::CredentialKey},
+        },
+        music_library::{api::cli as music_cli, maintenance::MaintenanceError},
+        playlists::{managed::cli as playlists_cli, taste as taste_cli},
     },
-    features::identity::{api::cli as identity_cli, provisioning, secrets::CredentialKey},
-    features::music_library::{api::cli as music_cli, maintenance::MaintenanceError},
-    features::native_auth::cli as native_auth_cli,
-    features::playlists::managed::cli as playlists_cli,
-    features::playlists::taste as taste_cli,
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -28,7 +32,7 @@ pub enum CliError {
     Dotenv(#[from] std::io::Error),
 
     #[error("invalid WHIO_CREDENTIAL_KEY: {0}")]
-    CredentialKey(#[from] crate::features::identity::secrets::SecretError),
+    CredentialKey(#[from] crate::features::auth::users::secrets::SecretError),
 
     #[error(transparent)]
     Database(#[from] crate::app::database::DatabaseError),
@@ -40,7 +44,7 @@ pub enum CliError {
     FacadeProvisioning(#[from] FacadeProvisioningError),
 
     #[error(transparent)]
-    NativeAuth(#[from] crate::features::native_auth::NativeAuthStoreError),
+    NativeAuth(#[from] crate::features::auth::sessions::NativeAuthStoreError),
 
     #[error("id is not a valid UUID")]
     InvalidCredentialId,
@@ -252,7 +256,7 @@ pub async fn run() -> Result<(), CliError> {
             display_name,
         } => {
             identity_cli::create_user(
-                &crate::features::identity::provision(database.pool()),
+                &crate::features::auth::users::provision(database.pool()),
                 &username,
                 &display_name,
             )
@@ -267,7 +271,7 @@ pub async fn run() -> Result<(), CliError> {
             let raw_key = resolve_config(&dotenv, credential_key_flag, "WHIO_CREDENTIAL_KEY")?;
             let key = CredentialKey::from_base64(&raw_key)?;
             facade_cli::create_account(
-                &crate::features::facade_access::provision(database.pool()),
+                &crate::features::auth::app_logins::provision(database.pool()),
                 &key,
                 &owner,
                 facade,
@@ -280,7 +284,7 @@ pub async fn run() -> Result<(), CliError> {
             let raw_key = resolve_config(&dotenv, credential_key_flag, "WHIO_CREDENTIAL_KEY")?;
             let key = CredentialKey::from_base64(&raw_key)?;
             facade_cli::add_password(
-                &crate::features::facade_access::provision(database.pool()),
+                &crate::features::auth::app_logins::provision(database.pool()),
                 &key,
                 account,
                 &label,
@@ -289,14 +293,14 @@ pub async fn run() -> Result<(), CliError> {
         }
         Operation::ListFacadeAccounts { owner } => {
             facade_cli::list_accounts(
-                &crate::features::facade_access::provision(database.pool()),
+                &crate::features::auth::app_logins::provision(database.pool()),
                 &owner,
             )
             .await?;
         }
         Operation::Revoke { id } => {
             if !facade_cli::revoke(
-                &crate::features::facade_access::provision(database.pool()),
+                &crate::features::auth::app_logins::provision(database.pool()),
                 id,
             )
             .await?
@@ -312,7 +316,7 @@ pub async fn run() -> Result<(), CliError> {
             subject,
         } => {
             native_auth_cli::link_identity(
-                &crate::features::native_auth::service(database.pool()),
+                &crate::features::auth::sessions::service(database.pool()),
                 &username,
                 &issuer,
                 &subject,
@@ -321,7 +325,7 @@ pub async fn run() -> Result<(), CliError> {
         }
         Operation::UnlinkIdentity { issuer, subject } => {
             if !native_auth_cli::unlink_identity(
-                &crate::features::native_auth::service(database.pool()),
+                &crate::features::auth::sessions::service(database.pool()),
                 &issuer,
                 &subject,
             )
@@ -334,21 +338,21 @@ pub async fn run() -> Result<(), CliError> {
         }
         Operation::ListIdentities { username } => {
             native_auth_cli::list_identities(
-                &crate::features::native_auth::service(database.pool()),
+                &crate::features::auth::sessions::service(database.pool()),
                 &username,
             )
             .await?;
         }
         Operation::EndSessions { username } => {
             native_auth_cli::end_sessions(
-                &crate::features::native_auth::service(database.pool()),
+                &crate::features::auth::sessions::service(database.pool()),
                 &username,
             )
             .await?;
         }
         Operation::AssignAdmin { username } => {
             identity_cli::assign_admin(
-                &crate::features::identity::provision(database.pool()),
+                &crate::features::auth::users::provision(database.pool()),
                 &username,
             )
             .await?;

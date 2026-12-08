@@ -12,17 +12,21 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
-    features::identity::api::native::AuthenticatedPrincipal,
-    features::music_library::{
-        api::errors::ApiError,
-        api::native::{TrackPageItem, offset, page_limit, reject_unknown},
-        catalogue::{CatalogueError, LibraryService, ValidationError},
-        domain::{TrackId, TrackView},
-        storage::contracts::TrackRepositoryError,
-    },
-    features::queue::{
-        RestoreQueueEntry, RestoreQueueError, RestoreQueueSave, RestoreQueueService,
-        RestoreQueueSnapshot, RestoreQueueValidationError,
+    features::{
+        auth::users::api::native::AuthenticatedPrincipal,
+        music_library::{
+            api::{
+                errors::ApiError,
+                native::{TrackPageItem, offset, page_limit, reject_unknown},
+            },
+            catalogue::{CatalogueError, LibraryService, ValidationError},
+            domain::{TrackId, TrackView},
+            storage::contracts::TrackRepositoryError,
+        },
+        queue::{
+            RestoreQueueEntry, RestoreQueueError, RestoreQueueSave, RestoreQueueService,
+            RestoreQueueSnapshot, RestoreQueueValidationError,
+        },
     },
     platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext},
 };

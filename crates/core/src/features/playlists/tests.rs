@@ -4,7 +4,7 @@ use chrono::DateTime;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::identity::domain::{Principal, UserId, UserRole};
+use crate::features::auth::users::domain::{Principal, UserId, UserRole};
 use crate::features::playlists::managed::{
     ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistRefresh, ManagedPlaylistService,
     ManagedPlaylistStore, PostgresManagedPlaylistStore,
@@ -103,7 +103,7 @@ struct Fixture {
 
 async fn fixture(pool: PgPool) -> Fixture {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
-    let provision = crate::features::identity::provision(pool.clone());
+    let provision = crate::features::auth::users::provision(pool.clone());
     let owner = provision
         .create_user("transfer-owner", "Owner")
         .await

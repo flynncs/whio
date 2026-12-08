@@ -27,9 +27,11 @@ use tower::ServiceExt;
 use whio_core::{
     app::AppState,
     features::{
-        facade_access::test_support::database_access,
-        identity::{self, LoginThrottleConfig, secrets::CredentialKey},
-        native_auth::{self, OidcLogin},
+        auth::{
+            app_logins::test_support::database_access,
+            sessions::{self, OidcLogin},
+            users::{self, LoginThrottleConfig, secrets::CredentialKey},
+        },
         playback::PlaybackProvider,
     },
     integrations::{
@@ -171,11 +173,11 @@ async fn fixture(pool: PgPool) -> Fixture {
     ]);
     let state = AppState::new(access, search, library, playback).with_oidc_login(Arc::new(login));
 
-    let users = identity::provision(pool.clone());
+    let users = users::provision(pool.clone());
     users.create_user("flynn", "Flynn").await.unwrap();
     users.assign_admin("flynn").await.unwrap();
     users.create_user("guest", "Guest").await.unwrap();
-    native_auth::service(pool.clone())
+    sessions::service(pool.clone())
         .link("flynn", &provider.issuer, "sub-flynn")
         .await
         .unwrap();
@@ -334,7 +336,7 @@ async fn a_linked_identity_signs_in_and_out(pool: PgPool) {
 
     let stored: (i64,) =
         sqlx::query_as("SELECT count(*) FROM web_sessions WHERE token_digest = $1")
-            .bind(&whio_core::features::identity::secrets::lookup_digest(&session)[..])
+            .bind(&whio_core::features::auth::users::secrets::lookup_digest(&session)[..])
             .fetch_one(&f.pool)
             .await
             .unwrap();
@@ -366,7 +368,7 @@ async fn an_unlinked_identity_is_told_how_to_get_linked(pool: PgPool) {
     assert!(reply.body.contains("whio-cli link-identity"));
     assert!(reply.body.contains("sub-stranger"));
 
-    native_auth::service(f.pool.clone())
+    sessions::service(f.pool.clone())
         .link("guest", &f.provider.issuer, "sub-stranger")
         .await
         .unwrap();
@@ -590,7 +592,7 @@ async fn unlinking_ends_the_identitys_sessions(pool: PgPool) {
         .unwrap();
 
     assert!(
-        native_auth::service(f.pool.clone())
+        sessions::service(f.pool.clone())
             .unlink(&f.provider.issuer, "sub-flynn")
             .await
             .unwrap()

@@ -1,9 +1,9 @@
 use super::*;
-use crate::features::facade_access::{
+use crate::features::auth::app_logins::{
     Facade, FacadeAccount, FacadeAccountId,
     test_support::{CredentialStoreError, FacadeAccountRepository, StoredAppPassword},
 };
-use crate::features::identity::{domain::UserId, secrets::CredentialKey};
+use crate::features::auth::users::{domain::UserId, secrets::CredentialKey};
 use crate::features::music_library::catalogue::SearchService;
 use crate::features::music_library::domain::{
     AlbumMetadata, AlbumTrack, ArtistCredit, FullTextSelector, ProviderId, SourceIdentity,
@@ -79,7 +79,7 @@ fn auth(pool: sqlx::PgPool) -> TestAuth {
     let service = std::sync::Arc::new(FacadeCredentialService::new(
         std::sync::Arc::new(StubCredentialStore { user, credential }),
         key.clone(),
-        crate::features::identity::LoginThrottleConfig::default(),
+        crate::features::auth::users::LoginThrottleConfig::default(),
     ));
     let token = session::mint(user, credential, &key);
 
@@ -651,7 +651,7 @@ async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_
             credential: cred_id,
         }),
         key.clone(),
-        crate::features::identity::LoginThrottleConfig::default(),
+        crate::features::auth::users::LoginThrottleConfig::default(),
     ));
     let token = session::mint(UserId::from_uuid(user_id), cred_id, &key);
 

@@ -1,7 +1,7 @@
 use std::{sync::Arc, time::Instant};
 
 use crate::{
-    features::identity::destinations::DestinationProvider,
+    features::listens::destinations::DestinationProvider,
     platform::{http::USER_AGENT, pacing::CallLimiter},
 };
 

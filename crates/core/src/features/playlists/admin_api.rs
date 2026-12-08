@@ -15,7 +15,7 @@ use crate::features::playlists::{
 };
 use crate::{
     features::{
-        identity::{
+        auth::users::{
             api::native::{AuthenticatedPrincipal, NativeState},
             domain::Principal,
         },
@@ -35,7 +35,7 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct AdminState {
     pub(crate) playlists: Arc<PlaylistService>,
-    pub(crate) credential: crate::features::identity::Access,
+    pub(crate) credential: crate::features::auth::Access,
 }
 
 impl FromRef<AdminState> for NativeState {

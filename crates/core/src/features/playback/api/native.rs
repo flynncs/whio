@@ -8,9 +8,11 @@ use axum::{
 };
 
 use crate::{
-    features::identity::api::native::AuthenticatedPrincipal,
-    features::music_library::domain::TrackId,
-    features::playback::{PlaybackError, StreamRequest, api::errors::ApiError},
+    features::{
+        auth::users::api::native::AuthenticatedPrincipal,
+        music_library::domain::TrackId,
+        playback::{PlaybackError, StreamRequest, api::errors::ApiError},
+    },
     platform::{raw_query::RawQuery, request::RequestContext},
 };
 

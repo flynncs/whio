@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::features::acquisition::domain::{AcquisitionOrigin, OriginKind, Request};
 use crate::features::acquisition::ports::{AcquisitionTarget, MbId};
 use crate::features::acquisition::service::{AcquisitionError, AcquisitionService};
-use crate::features::identity::api::native::{AuthenticatedPrincipal, NativeState};
+use crate::features::auth::users::api::native::{AuthenticatedPrincipal, NativeState};
 use crate::features::music_library::domain::{AlbumId, TrackId};
 use crate::platform::{
     http_response::error_response, raw_query::RawQuery, request::RequestContext,
@@ -30,7 +30,7 @@ fn unknown_query(query: &RawQuery, allowed: &[&str]) -> bool {
 #[derive(Clone)]
 pub(crate) struct AcquisitionState {
     pub(crate) service: Option<Arc<AcquisitionService>>,
-    pub(crate) credential: crate::features::identity::Access,
+    pub(crate) credential: crate::features::auth::Access,
 }
 
 impl FromRef<AcquisitionState> for NativeState {
@@ -116,7 +116,7 @@ fn service(
 }
 
 fn require_admin(
-    principal: &crate::features::identity::domain::Principal,
+    principal: &crate::features::auth::users::domain::Principal,
     context: &RequestContext,
 ) -> Result<(), AcquisitionApiError> {
     if principal.is_admin() {

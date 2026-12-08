@@ -10,14 +10,15 @@ use tokio::{
     net::TcpListener,
 };
 use whio_core::{
-    features::identity::destinations::DestinationValidator,
-    features::listens::delivery::ListenSender,
-    features::metadata::{
-        CapabilityError, CapabilitySnapshot, CapabilitySource, DocumentError, DocumentProvider,
-        DocumentProviders, MetadataDocuments, MetadataProfile, Snapshot,
-        selection::{MUSICBRAINZ, THEAUDIODB, YOUTUBE_MUSIC},
+    features::{
+        listens::{delivery::ListenSender, destinations::DestinationValidator},
+        metadata::{
+            CapabilityError, CapabilitySnapshot, CapabilitySource, DocumentError, DocumentProvider,
+            DocumentProviders, MetadataDocuments, MetadataProfile, Snapshot,
+            selection::{MUSICBRAINZ, THEAUDIODB, YOUTUBE_MUSIC},
+        },
+        music_library::domain::{ProviderId, SourceIdentity, SourceScope},
     },
-    features::music_library::domain::{ProviderId, SourceIdentity, SourceScope},
     integrations::listenbrainz::ListenBrainzAdapter,
 };
 use whio_resolver_api::apis::configuration::Configuration;
@@ -543,7 +544,7 @@ mod postgres {
             _user_id: uuid::Uuid,
             _provider_id: &str,
         ) -> Result<
-            Option<whio_core::features::identity::destinations::DestinationCredential>,
+            Option<whio_core::features::listens::destinations::DestinationCredential>,
             whio_core::features::listens::delivery::DeliveryError,
         > {
             Ok(None)

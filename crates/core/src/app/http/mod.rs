@@ -7,27 +7,28 @@ use axum::{
     routing::{get, post},
 };
 
-use crate::features::facade_access::Facade;
-use crate::features::facade_access::api::http as facade_accounts;
+use crate::features::auth::app_logins::Facade;
+use crate::features::auth::app_logins::api::http as facade_accounts;
 use crate::{
     app::AppState,
     facades,
-    features::identity,
-    features::{listens, music_library, native_auth, playback, queue},
+    features::{auth::sessions, listens, music_library, playback, queue},
 };
 use axum::{Extension, middleware::from_fn};
 
 struct UnconstructedValidator;
 
 #[async_trait::async_trait]
-impl identity::destinations::DestinationValidator for UnconstructedValidator {
+impl crate::features::listens::destinations::DestinationValidator for UnconstructedValidator {
     async fn validate(
         &self,
-        _provider_id: &identity::destinations::DestinationProvider,
+        _provider_id: &crate::features::listens::destinations::DestinationProvider,
         _token: &str,
-    ) -> Result<identity::destinations::ValidatedDestination, identity::destinations::ValidationError>
-    {
-        Err(identity::destinations::ValidationError::Unavailable)
+    ) -> Result<
+        crate::features::listens::destinations::ValidatedDestination,
+        crate::features::listens::destinations::ValidationError,
+    > {
+        Err(crate::features::listens::destinations::ValidationError::Unavailable)
     }
 }
 
@@ -35,18 +36,18 @@ pub(crate) fn router(state: AppState) -> Router {
     Router::new()
         .route("/health/live", get(routes::health::live))
         .route("/health/ready", get(routes::health::ready))
-        .route("/auth/login", get(native_auth::api::login))
-        .route("/auth/callback", get(native_auth::api::callback))
-        .route("/auth/logout", post(native_auth::api::logout))
+        .route("/auth/login", get(sessions::api::login))
+        .route("/auth/callback", get(sessions::api::callback))
+        .route("/auth/logout", post(sessions::api::logout))
         .route("/api/v1/openapi.json", get(openapi::serve))
-        .route("/api/v1/me", get(native_auth::api::me))
+        .route("/api/v1/me", get(sessions::api::me))
         .route(
             "/api/v1/me/sessions",
-            get(native_auth::api::sessions).delete(native_auth::api::end_other_sessions),
+            get(sessions::api::sessions).delete(sessions::api::end_other_sessions),
         )
         .route(
             "/api/v1/me/sessions/{id}",
-            axum::routing::delete(native_auth::api::end_session),
+            axum::routing::delete(sessions::api::end_session),
         )
         .route(
             "/api/v1/me/facade-accounts",
@@ -193,16 +194,16 @@ pub(crate) fn router(state: AppState) -> Router {
                 credential: state.access(),
             }),
         )
-        .merge(
-            identity::destinations_router().with_state(identity::DestinationState::new(
+        .merge(crate::features::listens::destinations::routes().with_state(
+            crate::features::listens::destinations::DestinationState::new(
                 state.destinations().unwrap_or_else(|| {
-                    std::sync::Arc::new(identity::disabled_destinations(std::sync::Arc::new(
-                        UnconstructedValidator,
-                    )))
+                    std::sync::Arc::new(crate::features::listens::destinations::disabled(
+                        std::sync::Arc::new(UnconstructedValidator),
+                    ))
                 }),
                 state.access(),
-            )),
-        )
+            ),
+        ))
         .fallback(routes::not_found)
         .layer(axum::middleware::from_fn_with_state(
             std::sync::Arc::clone(&state.client_ip_policy),

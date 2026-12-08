@@ -22,14 +22,15 @@ use tower::ServiceExt;
 use uuid::Uuid;
 use whio_core::{
     app::AppState,
-    features::identity::{
-        self,
-        destinations::{
+    features::{
+        auth::users::{
+            domain::{User, UserId, UserRole},
+            secrets::CredentialKey,
+        },
+        listens::destinations::{
             DestinationProvider, DestinationService, DestinationValidator, ValidatedDestination,
             ValidationError,
         },
-        domain::{User, UserId, UserRole},
-        secrets::CredentialKey,
     },
     integrations::listenbrainz::{ListenBrainzAdapter, SUBMIT_PATH, VALIDATE_PATH},
     platform::pacing::CallLimiter,
@@ -43,7 +44,7 @@ fn credential_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")
 }
 
-fn credential_service(users: &[(Uuid, &str)]) -> whio_core::features::identity::Access {
+fn credential_service(users: &[(Uuid, &str)]) -> whio_core::features::auth::Access {
     let key = credential_key();
     let store = Arc::new(support::credentials::MemoryCredentialStore::new());
 
@@ -60,7 +61,7 @@ fn credential_service(users: &[(Uuid, &str)]) -> whio_core::features::identity::
     support::credentials::memory_access(
         store,
         key,
-        whio_core::features::identity::LoginThrottleConfig::default(),
+        whio_core::features::auth::users::LoginThrottleConfig::default(),
     )
 }
 
@@ -123,7 +124,7 @@ impl DestinationValidator for FakeValidator {
 }
 
 fn service(pool: &PgPool, validator: Arc<dyn DestinationValidator>) -> Arc<DestinationService> {
-    Arc::new(identity::destinations(
+    Arc::new(whio_core::features::listens::destinations::service(
         pool.clone(),
         Some(credential_key()),
         validator,

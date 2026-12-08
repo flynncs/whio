@@ -9,7 +9,7 @@ use super::envelope::failed_response;
 use super::query_auth;
 
 use crate::{
-    features::facade_access::{Facade, PresentedAuth},
+    features::auth::app_logins::{Facade, PresentedAuth},
     platform::raw_query::RawQuery,
 };
 

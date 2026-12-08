@@ -16,12 +16,12 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 use whio_core::features::playlists::PlaylistStore;
-use whio_core::{
-    features::identity::{
+use whio_core::features::{
+    auth::users::{
         domain::{User, UserId, UserRole},
         secrets::CredentialKey,
     },
-    features::music_library::{
+    music_library::{
         artwork::{ArtworkService, CoverArtTarget, default_host_suffixes},
         domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
         test_support::{CatalogueWrite, PlaylistCovers, PostgresTrackRepository, SourceFileFacts},
@@ -79,7 +79,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     let credential = crate::support::credentials::memory_access(
         store,
         key,
-        whio_core::features::identity::LoginThrottleConfig::default(),
+        whio_core::features::auth::users::LoginThrottleConfig::default(),
     );
 
     let owner = user_id.as_uuid();

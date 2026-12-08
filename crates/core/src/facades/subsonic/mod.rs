@@ -18,19 +18,23 @@ use axum::{
 use whio_subsonic_api::models;
 
 use crate::{
-    features::facade_access::FacadePrincipal,
-    features::identity::{
-        domain::{Principal, UserRole},
-        service::AuthError,
+    features::{
+        auth::{
+            app_logins::FacadePrincipal,
+            users::{
+                domain::{Principal, UserRole},
+                service::AuthError,
+            },
+        },
+        music_library::{
+            catalogue::{SearchLimit, SearchOffset, SearchWindow, SearchWindows},
+            domain::{RandomSeed, Resource},
+            library::{ScanMode, ScanRequestError},
+        },
+        playback::{DeliveryError, PlaybackError, StreamRequest},
+        playlists::PlaylistError,
     },
-    features::music_library::catalogue::{SearchLimit, SearchOffset, SearchWindow, SearchWindows},
-    features::music_library::domain::{RandomSeed, Resource},
-    features::music_library::library::{ScanMode, ScanRequestError},
-    features::playback::{DeliveryError, PlaybackError, StreamRequest},
-    features::playlists::PlaylistError,
-    platform::http::FetchError,
-    platform::raw_query::RawQuery,
-    platform::request::RequestContext,
+    platform::{http::FetchError, raw_query::RawQuery, request::RequestContext},
 };
 pub(crate) use auth::SubsonicAuth;
 use auth::SubsonicError;

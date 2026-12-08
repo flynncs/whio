@@ -7,7 +7,7 @@ use utoipa::{
     openapi::security::{ApiKey, ApiKeyValue, SecurityScheme},
 };
 
-use crate::features::{facade_access::api::http as facade_accounts, native_auth::api as auth};
+use crate::features::auth::{app_logins::api::http as facade_accounts, sessions::api as auth};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -47,7 +47,7 @@ impl Modify for SessionCookie {
             .add_security_scheme(
                 "session",
                 SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(
-                    crate::features::native_auth::api::SESSION_COOKIE,
+                    crate::features::auth::sessions::api::SESSION_COOKIE,
                 ))),
             );
     }

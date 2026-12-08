@@ -16,20 +16,24 @@ use crate::features::listens::{
     ListenRecord, ListenSessionId, ListenSubmission, ListenWindow,
 };
 use crate::{
-    features::identity::api::native::{AuthenticatedPrincipal, NativeState},
-    features::listens::{
-        ListenError, ListenService,
-        delivery::{DeliveryError, DeliveryService, DeliveryState},
-    },
-    features::music_library::{
-        api::errors::ApiError,
-        api::native::{offset, page_limit, page_response, reject_unknown},
-        catalogue::{CatalogueError, ValidationError},
-        domain::TrackId,
-    },
-    features::playback::{
-        ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
-        PlaybackReport, PlaybackState,
+    features::{
+        auth::users::api::native::{AuthenticatedPrincipal, NativeState},
+        listens::{
+            ListenError, ListenService,
+            delivery::{DeliveryError, DeliveryService, DeliveryState},
+        },
+        music_library::{
+            api::{
+                errors::ApiError,
+                native::{offset, page_limit, page_response, reject_unknown},
+            },
+            catalogue::{CatalogueError, ValidationError},
+            domain::TrackId,
+        },
+        playback::{
+            ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
+            PlaybackReport, PlaybackState,
+        },
     },
     platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext},
 };
@@ -473,7 +477,7 @@ pub(crate) async fn read(
 #[derive(Clone)]
 pub struct ListenDeliveryState {
     pub delivery: Option<Arc<DeliveryService>>,
-    pub credential: crate::features::identity::Access,
+    pub credential: crate::features::auth::Access,
 }
 
 impl FromRef<ListenDeliveryState> for NativeState {

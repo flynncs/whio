@@ -15,25 +15,28 @@ use axum::{Router, extract::FromRef};
 
 use crate::{
     facades::{PlaylistNaming, SourceTags},
-    features::identity::destinations::DestinationService,
-    features::listens::ListenService,
-    features::listens::delivery::DeliveryService,
-    features::metadata::MetadataService,
-    features::music_library::artwork::ArtworkService,
-    features::music_library::catalogue::{CompletionService, LibraryService, SearchService},
-    features::music_library::discovery::DiscoveryService,
-    features::music_library::library::{LibraryRegistry, ScanService},
-    features::music_library::library_state::LibraryStateService,
-    features::native_auth::OidcLogin,
-    features::playback::StreamingService,
-    features::playback::activity::PlaybackActivityService,
-    features::playlists::managed::editorial::EditorialCatalogue,
-    features::playlists::{PlaylistService, managed::control::ManagedPlaylistControlService},
-    features::queue::RestoreQueueService,
+    features::{
+        auth::sessions::OidcLogin,
+        listens::{ListenService, delivery::DeliveryService, destinations::DestinationService},
+        metadata::MetadataService,
+        music_library::{
+            artwork::ArtworkService,
+            catalogue::{CompletionService, LibraryService, SearchService},
+            discovery::DiscoveryService,
+            library::{LibraryRegistry, ScanService},
+            library_state::LibraryStateService,
+        },
+        playback::{StreamingService, activity::PlaybackActivityService},
+        playlists::{
+            PlaylistService,
+            managed::{control::ManagedPlaylistControlService, editorial::EditorialCatalogue},
+        },
+        queue::RestoreQueueService,
+    },
     platform::client_ip::ClientIpPolicy,
 };
 
-use crate::features::identity::Access;
+use crate::features::auth::Access;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -50,7 +53,7 @@ pub struct AppState {
     access: Access,
     oidc_login: Option<Arc<OidcLogin>>,
     facade_accounts:
-        Option<Arc<crate::features::facade_access::provisioning::FacadeProvisioningService>>,
+        Option<Arc<crate::features::auth::app_logins::provisioning::FacadeProvisioningService>>,
     database: Option<Arc<database::Database>>,
     library_state: Arc<LibraryStateService>,
     streaming: Arc<StreamingService>,
@@ -275,7 +278,7 @@ impl AppState {
         });
         let facade_accounts = database
             .as_ref()
-            .map(|db| Arc::new(crate::features::facade_access::provision(db.pool())));
+            .map(|db| Arc::new(crate::features::auth::app_logins::provision(db.pool())));
         let queue = Arc::new(RestoreQueueService::disabled());
         let listen = Arc::new(ListenService::disabled());
         let playback_activity = Arc::new(PlaybackActivityService::disabled(Arc::clone(&library)));
@@ -329,7 +332,7 @@ impl AppState {
     /// when the state has a database.
     pub fn with_facade_accounts(
         mut self,
-        provisioning: crate::features::facade_access::provisioning::FacadeProvisioningService,
+        provisioning: crate::features::auth::app_logins::provisioning::FacadeProvisioningService,
     ) -> Self {
         self.facade_accounts = Some(Arc::new(provisioning));
         self
@@ -384,13 +387,13 @@ impl FromRef<AppState> for crate::features::playback::api::native::NativeState {
     }
 }
 
-impl FromRef<AppState> for crate::features::identity::api::native::NativeState {
+impl FromRef<AppState> for crate::features::auth::users::api::native::NativeState {
     fn from_ref(state: &AppState) -> Self {
         Self::from(&state.access())
     }
 }
 
-impl FromRef<AppState> for crate::features::native_auth::api::WebAuthState {
+impl FromRef<AppState> for crate::features::auth::sessions::api::WebAuthState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             login: state.oidc_login.clone(),
@@ -400,7 +403,7 @@ impl FromRef<AppState> for crate::features::native_auth::api::WebAuthState {
     }
 }
 
-impl FromRef<AppState> for crate::features::facade_access::api::http::FacadeAccountsState {
+impl FromRef<AppState> for crate::features::auth::app_logins::api::http::FacadeAccountsState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             provisioning: state.facade_accounts.clone(),

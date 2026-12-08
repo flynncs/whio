@@ -40,7 +40,7 @@ async fn service(
 #[sqlx::test]
 async fn starring_rating_and_playing_are_per_user(pool: sqlx::PgPool) {
     let (service, repository, track_id) = service(pool.clone()).await;
-    let user = crate::features::identity::provision(pool.clone())
+    let user = crate::features::auth::users::provision(pool.clone())
         .create_user("state-test", "State Test")
         .await
         .unwrap();
@@ -80,7 +80,7 @@ async fn starring_rating_and_playing_are_per_user(pool: sqlx::PgPool) {
 #[sqlx::test]
 async fn unknown_targets_are_skipped(pool: sqlx::PgPool) {
     let (service, _repository, _track_id) = service(pool.clone()).await;
-    let user = crate::features::identity::provision(pool.clone())
+    let user = crate::features::auth::users::provision(pool.clone())
         .create_user("state-test", "State Test")
         .await
         .unwrap();
@@ -114,7 +114,7 @@ async fn unknown_targets_are_skipped(pool: sqlx::PgPool) {
 #[sqlx::test]
 async fn ratings_resolve_albums_and_artists(pool: sqlx::PgPool) {
     let (service, repository, _track_id) = service(pool.clone()).await;
-    let user = crate::features::identity::provision(pool.clone())
+    let user = crate::features::auth::users::provision(pool.clone())
         .create_user("state-test", "State Test")
         .await
         .unwrap();

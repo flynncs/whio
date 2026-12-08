@@ -27,16 +27,19 @@ use uuid::Uuid;
 use whio_core::{
     app::AppState,
     facades::SourceTags,
-    features::identity::secrets::CredentialKey,
-    features::music_library::catalogue::{LibraryService, SearchService},
-    features::music_library::library_state::LibraryStateService,
-    features::playback::providers::ProviderError,
-    features::playback::{
-        ClientFormats, PlaybackActivityService, PlaybackProvider, PlaybackSource, ResolvedPlayback,
-        StreamingService,
+    features::{
+        auth::users::secrets::CredentialKey,
+        music_library::{
+            catalogue::{LibraryService, SearchService},
+            library_state::LibraryStateService,
+        },
+        playback::{
+            ClientFormats, PlaybackActivityService, PlaybackProvider, PlaybackSource,
+            ResolvedPlayback, StreamingService, providers::ProviderError,
+        },
+        playlists::PlaylistService,
+        queue::{RestoreQueueSave, RestoreQueueService},
     },
-    features::playlists::PlaylistService,
-    features::queue::{RestoreQueueSave, RestoreQueueService},
     integrations::ytm::playback::YtmPlayback,
     platform::{clock::Clock, request::RequestContext},
 };
@@ -50,7 +53,7 @@ use support::{
 
 fn role_app(
     pool: PgPool,
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
 ) -> (
     axum::Router,
     Arc<whio_core::features::music_library::library::ScanService>,
@@ -76,7 +79,7 @@ fn auth_query(username: &str, secret: &str) -> String {
     format!("u={username}&v=1.16.1&c=test-client&p={secret}")
 }
 
-fn app(pool: PgPool, credential: whio_core::features::identity::Access) -> axum::Router {
+fn app(pool: PgPool, credential: whio_core::features::auth::Access) -> axum::Router {
     let ports = StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();
     let playback = ports.streaming(vec![
@@ -111,10 +114,7 @@ async fn get_status_bounded(app: axum::Router, uri: &str, limit: usize) -> (Stat
     (status, serde_json::from_slice(&body).unwrap())
 }
 
-async fn browse_app(
-    pool: PgPool,
-    credential: whio_core::features::identity::Access,
-) -> axum::Router {
+async fn browse_app(pool: PgPool, credential: whio_core::features::auth::Access) -> axum::Router {
     use whio_core::features::music_library::domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
         TrackMetadata,
@@ -265,7 +265,7 @@ async fn subsonic_browse_lists_albums_artists_and_songs(pool: PgPool) {
 
 async fn artist_scope_app(
     pool: PgPool,
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
 ) -> (axum::Router, Arc<PostgresTrackRepository>) {
     use whio_core::features::music_library::domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
@@ -680,7 +680,7 @@ async fn post_login(app: axum::Router, username: &str, password: &str) -> (Statu
 
 #[sqlx::test]
 async fn subsonic_refuses_after_failed_logins_with_code_40(pool: PgPool) {
-    let throttle = whio_core::features::identity::LoginThrottleConfig {
+    let throttle = whio_core::features::auth::users::LoginThrottleConfig {
         burst: std::num::NonZeroU32::new(2).unwrap(),
         replenish: std::time::Duration::from_secs(60),
     };
@@ -704,7 +704,7 @@ async fn subsonic_refuses_after_failed_logins_with_code_40(pool: PgPool) {
 
 #[sqlx::test]
 async fn navidrome_login_refuses_after_failed_logins(pool: PgPool) {
-    let throttle = whio_core::features::identity::LoginThrottleConfig {
+    let throttle = whio_core::features::auth::users::LoginThrottleConfig {
         burst: std::num::NonZeroU32::new(2).unwrap(),
         replenish: std::time::Duration::from_secs(60),
     };
@@ -1304,16 +1304,17 @@ async fn playlist_fixture(pool: PgPool) -> PlaylistFixture {
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
     let (service, owner_secret) =
         support::credentials::database_credential_service(pool.clone()).await;
-    let provisioning = whio_core::features::identity::provision(pool.clone());
+    let provisioning = whio_core::features::auth::users::provision(pool.clone());
     provisioning.create_user("other", "Other").await.unwrap();
-    let (_, stranger_secret) = whio_core::features::facade_access::test_support::mint_app_password(
-        &pool,
-        &key,
-        "other",
-        "integration",
-    )
-    .await
-    .unwrap();
+    let (_, stranger_secret) =
+        whio_core::features::auth::app_logins::test_support::mint_app_password(
+            &pool,
+            &key,
+            "other",
+            "integration",
+        )
+        .await
+        .unwrap();
     let ports = StorePorts::new(pool.clone());
     let library = Arc::new(LibraryService::new(
         ports.library(),
@@ -2490,14 +2491,14 @@ async fn page_routes_and_role_changes_do_not_leak_credentials(pool: PgPool) {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD_NO_PAD;
 
-    let key = whio_core::features::identity::secrets::CredentialKey::from_base64(
+    let key = whio_core::features::auth::users::secrets::CredentialKey::from_base64(
         &STANDARD_NO_PAD.encode([11u8; 32]),
     )
     .expect("valid key");
-    let provisioning = whio_core::features::identity::provision(pool.clone());
+    let provisioning = whio_core::features::auth::users::provision(pool.clone());
     provisioning.create_user("flynn", "Flynn").await.unwrap();
     let (credential_id, secret) =
-        whio_core::features::facade_access::test_support::mint_app_password(
+        whio_core::features::auth::app_logins::test_support::mint_app_password(
             &pool,
             &key,
             "flynn",
@@ -2505,10 +2506,10 @@ async fn page_routes_and_role_changes_do_not_leak_credentials(pool: PgPool) {
         )
         .await
         .unwrap();
-    let service = whio_core::features::facade_access::test_support::database_access(
+    let service = whio_core::features::auth::app_logins::test_support::database_access(
         pool.clone(),
         key.clone(),
-        whio_core::features::identity::LoginThrottleConfig::default(),
+        whio_core::features::auth::users::LoginThrottleConfig::default(),
     );
     let app = app(pool, service);
     let auth = auth_query("flynn", &secret);
@@ -2521,7 +2522,7 @@ async fn page_routes_and_role_changes_do_not_leak_credentials(pool: PgPool) {
     let after = get(app.clone(), &format!("/rest/ping.view?{auth}")).await;
     assert_eq!(after["subsonic-response"]["status"], json!("ok"));
 
-    let digest_hex = hex::encode(whio_core::features::identity::secrets::lookup_digest(
+    let digest_hex = hex::encode(whio_core::features::auth::users::secrets::lookup_digest(
         &secret,
     ));
     let credential_id = credential_id.to_string();
@@ -2930,7 +2931,7 @@ async fn enumerated_song_children_carry_the_membership_facts(pool: PgPool) {
 
 struct QueueFixture {
     app: axum::Router,
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     queue: Arc<RestoreQueueService>,
@@ -2944,16 +2945,17 @@ async fn queue_fixture(pool: PgPool) -> QueueFixture {
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
     let (service, owner_secret) =
         support::credentials::database_credential_service(pool.clone()).await;
-    let provisioning = whio_core::features::identity::provision(pool.clone());
+    let provisioning = whio_core::features::auth::users::provision(pool.clone());
     let stranger_id = provisioning.create_user("other", "Other").await.unwrap();
-    let (_, stranger_secret) = whio_core::features::facade_access::test_support::mint_app_password(
-        &pool,
-        &key,
-        "other",
-        "integration",
-    )
-    .await
-    .unwrap();
+    let (_, stranger_secret) =
+        whio_core::features::auth::app_logins::test_support::mint_app_password(
+            &pool,
+            &key,
+            "other",
+            "integration",
+        )
+        .await
+        .unwrap();
     let ports = StorePorts::new(pool.clone());
     let library = Arc::new(LibraryService::new(
         ports.library(),
@@ -3750,9 +3752,9 @@ async fn reporting_fixture_with_clock(pool: PgPool, clock: Clock) -> ReportingFi
     let activity =
         Arc::new(PlaybackActivityService::new(listens, Arc::clone(&library)).with_clock(clock));
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid key");
-    let provisioning = whio_core::features::identity::provision(pool.clone());
+    let provisioning = whio_core::features::auth::users::provision(pool.clone());
     provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (_, secret) = whio_core::features::facade_access::test_support::mint_app_password(
+    let (_, secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "flynn",
@@ -3760,10 +3762,10 @@ async fn reporting_fixture_with_clock(pool: PgPool, clock: Clock) -> ReportingFi
     )
     .await
     .unwrap();
-    let credential = whio_core::features::facade_access::test_support::database_access(
+    let credential = whio_core::features::auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::identity::LoginThrottleConfig::default(),
+        whio_core::features::auth::users::LoginThrottleConfig::default(),
     );
     let app = whio_core::app::router(
         AppState::new(credential, search, library, playback).with_playback_activity(activity),

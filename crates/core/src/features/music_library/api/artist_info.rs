@@ -12,23 +12,29 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::{
-    features::identity::api::native::{AuthenticatedPrincipal, NativeState},
-    features::metadata::domain::{
-        AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
-        FieldValue, Freshness, Presence, StoredFact,
-    },
-    features::metadata::licences::LicenceTerms,
-    features::metadata::{MetadataProfile, RefreshOutcome, RefreshPhase},
-    features::music_library::{
-        api::errors::ApiError,
-        api::native::{page_limit, reject_unknown},
-        artwork::ArtworkAssetDescriptor,
-        catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
-        discovery::{
-            DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
-            FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
+    features::{
+        auth::users::api::native::{AuthenticatedPrincipal, NativeState},
+        metadata::{
+            MetadataProfile, RefreshOutcome, RefreshPhase,
+            domain::{
+                AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
+                FieldValue, Freshness, Presence, StoredFact,
+            },
+            licences::LicenceTerms,
         },
-        domain::{ArtistId, ArtistInformation, RefreshDemand, RefreshStatus},
+        music_library::{
+            api::{
+                errors::ApiError,
+                native::{page_limit, reject_unknown},
+            },
+            artwork::ArtworkAssetDescriptor,
+            catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
+            discovery::{
+                DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
+                FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
+            },
+            domain::{ArtistId, ArtistInformation, RefreshDemand, RefreshStatus},
+        },
     },
     platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext},
 };
@@ -36,7 +42,7 @@ use crate::{
 #[derive(Clone)]
 pub(crate) struct ArtistInfoState {
     pub(crate) library: Arc<LibraryService>,
-    pub(crate) credential: crate::features::identity::Access,
+    pub(crate) credential: crate::features::auth::Access,
     pub(crate) profile: MetadataProfile,
     pub(crate) language: String,
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
@@ -45,7 +51,7 @@ pub(crate) struct ArtistInfoState {
 impl ArtistInfoState {
     pub(crate) fn with_defaults(
         library: Arc<LibraryService>,
-        credential: crate::features::identity::Access,
+        credential: crate::features::auth::Access,
         profile: MetadataProfile,
         language: String,
         discovery: Option<Arc<DiscoveryService>>,

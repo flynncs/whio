@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PostgresTrackRepository;
-use crate::features::identity::provision;
+use crate::features::auth::users::provision;
 use crate::features::music_library::{
     domain::{
         AlbumId, AlbumListFilter, AlbumListScope, AlbumMetadata, AlbumOrder, AlbumTrack,

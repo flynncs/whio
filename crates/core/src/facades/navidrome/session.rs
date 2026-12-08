@@ -1,9 +1,9 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-use crate::features::facade_access::Facade;
-use crate::features::identity::domain::UserId;
-use crate::features::identity::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
+use crate::features::auth::app_logins::Facade;
+use crate::features::auth::users::domain::UserId;
+use crate::features::auth::users::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
 
 const TTL_SECS: u64 = 48 * 3600;
 
@@ -43,9 +43,9 @@ pub(crate) fn verify(token: &str, key: &CredentialKey) -> Option<(UserId, uuid::
 /// The user behind a session token whose credential is still an active
 /// app password of an active navidrome-bound facade account.
 pub(crate) async fn authorize(
-    credential: &crate::features::facade_access::FacadeCredentialService,
+    credential: &crate::features::auth::app_logins::FacadeCredentialService,
     token: &str,
-) -> Result<Option<UserId>, crate::features::identity::service::AuthError> {
+) -> Result<Option<UserId>, crate::features::auth::users::service::AuthError> {
     let Some((user, credential_id)) = verify(token, credential.key()) else {
         return Ok(None);
     };
@@ -60,11 +60,11 @@ pub(crate) async fn authorize(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::facade_access::{
+    use crate::features::auth::app_logins::{
         FacadeAccount, FacadeAccountId,
         test_support::{CredentialStoreError, FacadeAccountRepository, StoredAppPassword},
     };
-    use crate::features::identity::{domain::UserId, service::AuthError};
+    use crate::features::auth::users::{domain::UserId, service::AuthError};
     use async_trait::async_trait;
     use std::sync::Arc;
     use uuid::Uuid;
@@ -102,7 +102,7 @@ mod tests {
     fn legacy_two_part_tokens_are_rejected() {
         use base64::Engine;
         let body = format!("{}:{}", Uuid::now_v7(), 9_999_999_999u64,);
-        let blob = crate::features::identity::secrets::encrypt_secret(
+        let blob = crate::features::auth::users::secrets::encrypt_secret(
             &key(),
             body.as_bytes(),
             b"nd-session",
@@ -157,10 +157,10 @@ mod tests {
         let user = UserId::from_uuid(Uuid::now_v7());
         let credential_id = Uuid::now_v7();
         let key = key();
-        let credential = crate::features::facade_access::FacadeCredentialService::new(
+        let credential = crate::features::auth::app_logins::FacadeCredentialService::new(
             Arc::new(UnavailableCredentialStore),
             key.clone(),
-            crate::features::identity::LoginThrottleConfig::default(),
+            crate::features::auth::users::LoginThrottleConfig::default(),
         );
         let token = mint(user, credential_id, &key);
 

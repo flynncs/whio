@@ -3,8 +3,7 @@ use std::sync::Arc;
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
-        facade_access::FacadeCredentialService,
-        identity::service::UserDirectory,
+        auth::{app_logins::FacadeCredentialService, users::service::UserDirectory},
         music_library::{
             artwork::ArtworkService,
             catalogue::{CompletionService, LibraryService, SearchService},

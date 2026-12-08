@@ -15,7 +15,7 @@ use crate::features::playlists::{
 };
 use crate::{
     features::{
-        identity::api::native::AuthenticatedPrincipal,
+        auth::users::api::native::AuthenticatedPrincipal,
         music_library::{
             api::{
                 errors::ApiError,
@@ -804,7 +804,7 @@ pub(crate) async fn unsubscribe(
 async fn set_subscription(
     state: PlaylistsState,
     context: RequestContext,
-    principal: crate::features::identity::domain::Principal,
+    principal: crate::features::auth::users::domain::Principal,
     raw_id: String,
     subscribed: bool,
 ) -> Result<Json<SubscriptionResponse>, PlaylistApiError> {
