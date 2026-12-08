@@ -150,7 +150,7 @@ def source_files(root=None):
                 path = Path(parent) / name
                 if (path.suffix in ('.rs', '.sql', '.py', '.toml', '.lock') or name == 'README.md' or
                         path.is_relative_to(base / 'tests/fixtures') or
-                        (directory == 'crates/core' and path.is_relative_to(base / 'src/integrations') and
+                        (directory == 'crates/integrations' and path.is_relative_to(base / 'src') and
                          'fixtures' in path.parts and path.suffix == '.json')):
                     if path.is_symlink():
                         raise RuntimeError('build source must not be a symlink')

@@ -188,7 +188,7 @@ fn check_queues<'a>(
 
 fn check_queue_dependencies(
     queues: &[&QueueRegistration],
-    integrations: &crate::integrations::IntegrationsConfig,
+    integrations: &whio_integrations::IntegrationsConfig,
     acquisition_enabled: bool,
 ) -> Result<(), WorkerError> {
     for queue in queues {
@@ -464,10 +464,10 @@ mod tests {
             .expect("the queue is registered")
     }
 
-    fn enabled_integrations() -> crate::integrations::IntegrationsConfig {
-        crate::integrations::IntegrationsConfig {
+    fn enabled_integrations() -> whio_integrations::IntegrationsConfig {
+        whio_integrations::IntegrationsConfig {
             ytm: None,
-            musicbrainz: Some(crate::integrations::musicbrainz::config::Config {
+            musicbrainz: Some(whio_integrations::musicbrainz::config::Config {
                 user_agent: "test".to_owned(),
                 wikimedia_user_agent: "test".to_owned(),
             }),
@@ -485,7 +485,7 @@ mod tests {
 
         let error = check_queue_dependencies(
             &[&queue],
-            &crate::integrations::IntegrationsConfig {
+            &whio_integrations::IntegrationsConfig {
                 ytm: None,
                 musicbrainz: None,
                 audiodb: None,
@@ -516,7 +516,7 @@ mod tests {
         assert!(
             check_queue_dependencies(
                 &[&probe],
-                &crate::integrations::IntegrationsConfig {
+                &whio_integrations::IntegrationsConfig {
                     ytm: None,
                     musicbrainz: None,
                     audiodb: None,

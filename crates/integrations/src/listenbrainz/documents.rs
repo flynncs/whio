@@ -5,7 +5,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio_stream::StreamExt;
 
-use crate::integrations::{
+use crate::{
     document_http::{self, NotFoundIs},
     listenbrainz::stream,
 };
@@ -249,7 +249,7 @@ mod tests {
     fn scrobbling_and_documents_share_one_pace() {
         let limiter = Arc::new(CallLimiter::new(super::super::MINIMUM_INTERVAL));
         let base = Url::parse("http://127.0.0.1:4321/").unwrap();
-        let adapter = crate::integrations::listenbrainz::ListenBrainzAdapter::with_config(
+        let adapter = crate::listenbrainz::ListenBrainzAdapter::with_config(
             base.clone(),
             Duration::from_secs(1),
             Duration::from_secs(20),

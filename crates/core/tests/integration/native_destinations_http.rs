@@ -24,10 +24,8 @@ use whio_auth::users::{
     domain::{User, UserId, UserRole},
     secrets::CredentialKey,
 };
-use whio_core::{
-    app::AppState,
-    integrations::listenbrainz::{ListenBrainzAdapter, SUBMIT_PATH, VALIDATE_PATH},
-};
+use whio_core::app::AppState;
+use whio_integrations::listenbrainz::{ListenBrainzAdapter, SUBMIT_PATH, VALIDATE_PATH};
 use whio_listens::destinations::{
     DestinationProvider, DestinationService, DestinationValidator, ValidatedDestination,
     ValidationError,

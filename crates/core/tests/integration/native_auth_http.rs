@@ -29,7 +29,8 @@ use whio_auth::{
     sessions::{self, OidcLogin},
     users::{self, LoginThrottleConfig, secrets::CredentialKey},
 };
-use whio_core::{app::AppState, integrations::ytm::playback::YtmPlayback};
+use whio_core::app::AppState;
+use whio_integrations::ytm::playback::YtmPlayback;
 use whio_oidc::{Config, OidcClient};
 use whio_platform::clock::Clock;
 use whio_playback::PlaybackProvider;

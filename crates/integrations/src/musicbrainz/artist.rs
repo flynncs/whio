@@ -50,14 +50,14 @@ impl MusicBrainzDocuments {
         })
     }
 
-    pub(crate) fn with_client(client: std::sync::Arc<MusicBrainzClient>) -> Self {
+    pub fn with_client(client: std::sync::Arc<MusicBrainzClient>) -> Self {
         Self {
             client,
             provider_id: "musicbrainz".to_owned(),
         }
     }
 
-    pub(crate) fn for_provider(&self, provider_id: &str) -> Self {
+    pub fn for_provider(&self, provider_id: &str) -> Self {
         Self {
             client: std::sync::Arc::clone(&self.client),
             provider_id: provider_id.to_owned(),
@@ -765,7 +765,7 @@ fn http_url(value: Option<&Value>) -> Option<String> {
         .map(str::to_owned)
 }
 fn field_error(field: FieldId, error: &DocumentError) -> DocumentFieldError {
-    crate::integrations::document_http::field_error(field, error)
+    crate::document_http::field_error(field, error)
 }
 fn field_too_large(field: FieldId) -> DocumentFieldError {
     DocumentFieldError {

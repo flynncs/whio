@@ -4,19 +4,17 @@ use async_trait::async_trait;
 use tokio::net::TcpListener;
 
 use super::config::Config;
-use crate::{
-    app::{AppState, database::Database},
-    integrations::{
-        listenbrainz::ListenBrainzAdapter,
-        musicbrainz::client::MusicBrainzClient,
-        ytm::{
-            catalogue::YtmCatalogue,
-            editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
-            playback::YtmPlayback,
-        },
+use crate::app::{AppState, database::Database};
+use whio_auth::users;
+use whio_integrations::{
+    listenbrainz::ListenBrainzAdapter,
+    musicbrainz::client::MusicBrainzClient,
+    ytm::{
+        catalogue::YtmCatalogue,
+        editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
+        playback::YtmPlayback,
     },
 };
-use whio_auth::users;
 use whio_library::{
     ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
     catalogue::{CatalogueProvider, LibraryService},
@@ -134,7 +132,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     };
 
     let listenbrainz = Arc::new(
-        crate::integrations::listenbrainz::ListenBrainzAdapter::new()
+        whio_integrations::listenbrainz::ListenBrainzAdapter::new()
             .map_err(ProviderError::request)?,
     );
     let musicbrainz = musicbrainz_client(config)?;
@@ -383,9 +381,9 @@ pub(crate) fn worker_state(
             .as_ref()
             .map(|transport| {
                 vec![
-                    Arc::new(crate::integrations::ytm::catalogue::YtmCatalogue::new(
-                        Some(Arc::clone(transport)),
-                    )) as Arc<dyn whio_library::catalogue::CatalogueProvider>,
+                    Arc::new(whio_integrations::ytm::catalogue::YtmCatalogue::new(Some(
+                        Arc::clone(transport),
+                    ))) as Arc<dyn whio_library::catalogue::CatalogueProvider>,
                 ]
             })
             .unwrap_or_default();
@@ -459,7 +457,7 @@ fn ytm_transport(
         .ytm
         .as_ref()
         .map(|ytm| {
-            crate::integrations::ytm::transport::resolver_client(
+            whio_integrations::ytm::transport::resolver_client(
                 ytm.url.clone(),
                 ytm.connect_timeout,
                 ytm.total_timeout,
@@ -525,14 +523,14 @@ fn build_w4(
     let mut providers: Vec<Arc<dyn whio_metadata::DocumentProvider>> = Vec::new();
     if let Some(transport) = youtube_transport {
         providers.push(Arc::new(
-            crate::integrations::ytm::documents::ResolverDocuments::new(
+            whio_integrations::ytm::documents::ResolverDocuments::new(
                 whio_metadata::selection::YOUTUBE_MUSIC.to_owned(),
                 Arc::clone(transport),
             ),
         ));
     }
     if let Some(client) = musicbrainz {
-        let documents = crate::integrations::musicbrainz::artist::MusicBrainzDocuments::with_client(
+        let documents = whio_integrations::musicbrainz::artist::MusicBrainzDocuments::with_client(
             Arc::clone(client),
         );
         for provider_id in [
@@ -545,13 +543,13 @@ fn build_w4(
     }
     if let Some(config) = config.integrations.audiodb.as_ref() {
         providers.push(Arc::new(
-            crate::integrations::audiodb::AudioDbDocuments::new(config)
+            whio_integrations::audiodb::AudioDbDocuments::new(config)
                 .map_err(ProviderError::request)?,
         ));
     }
     if let Some(config) = config.integrations.listenbrainz_documents.as_ref() {
         providers.push(Arc::new(
-            crate::integrations::listenbrainz::documents_artist::ListenBrainzDocuments::new(
+            whio_integrations::listenbrainz::documents_artist::ListenBrainzDocuments::new(
                 config,
                 Arc::clone(listenbrainz.limiter()),
             )

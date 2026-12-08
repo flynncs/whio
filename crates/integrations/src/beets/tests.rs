@@ -89,22 +89,20 @@ impl Drop for Fixture {
 
 fn fixture_source(name: &str) -> Option<&'static str> {
     match name {
-        "album.sh" => Some(include_str!("../../../tests/fixtures/beets/album.sh")),
-        "singleton.sh" => Some(include_str!("../../../tests/fixtures/beets/singleton.sh")),
-        "empty.sh" => Some(include_str!("../../../tests/fixtures/beets/empty.sh")),
-        "fail.sh" => Some(include_str!("../../../tests/fixtures/beets/fail.sh")),
-        "stall.sh" => Some(include_str!("../../../tests/fixtures/beets/stall.sh")),
-        "child_stall.sh" => Some(include_str!("../../../tests/fixtures/beets/child_stall.sh")),
+        "album.sh" => Some(include_str!("../../tests/fixtures/beets/album.sh")),
+        "singleton.sh" => Some(include_str!("../../tests/fixtures/beets/singleton.sh")),
+        "empty.sh" => Some(include_str!("../../tests/fixtures/beets/empty.sh")),
+        "fail.sh" => Some(include_str!("../../tests/fixtures/beets/fail.sh")),
+        "stall.sh" => Some(include_str!("../../tests/fixtures/beets/stall.sh")),
+        "child_stall.sh" => Some(include_str!("../../tests/fixtures/beets/child_stall.sh")),
         "descendant_holds.sh" => Some(include_str!(
-            "../../../tests/fixtures/beets/descendant_holds.sh"
+            "../../tests/fixtures/beets/descendant_holds.sh"
         )),
-        "cancel.sh" => Some(include_str!("../../../tests/fixtures/beets/cancel.sh")),
-        "partial.sh" => Some(include_str!("../../../tests/fixtures/beets/partial.sh")),
-        "flood.sh" => Some(include_str!("../../../tests/fixtures/beets/flood.sh")),
-        "listing_stall.sh" => Some(include_str!(
-            "../../../tests/fixtures/beets/listing_stall.sh"
-        )),
-        "sentinel.sh" => Some(include_str!("../../../tests/fixtures/beets/sentinel.sh")),
+        "cancel.sh" => Some(include_str!("../../tests/fixtures/beets/cancel.sh")),
+        "partial.sh" => Some(include_str!("../../tests/fixtures/beets/partial.sh")),
+        "flood.sh" => Some(include_str!("../../tests/fixtures/beets/flood.sh")),
+        "listing_stall.sh" => Some(include_str!("../../tests/fixtures/beets/listing_stall.sh")),
+        "sentinel.sh" => Some(include_str!("../../tests/fixtures/beets/sentinel.sh")),
         _ => None,
     }
 }

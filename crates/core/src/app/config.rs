@@ -115,7 +115,7 @@ pub(crate) struct Config {
     pub(crate) credential_key: secrets::CredentialKey,
     pub(crate) oidc: Option<whio_oidc::Config>,
     pub(crate) telemetry: whio_platform::telemetry::TelemetryConfig,
-    pub(crate) integrations: crate::integrations::IntegrationsConfig,
+    pub(crate) integrations: whio_integrations::IntegrationsConfig,
     pub(crate) metadata_store_budget_bytes: u64,
     pub(crate) metadata_artist_profile: MetadataProfile,
     pub(crate) metadata_language: String,
@@ -249,7 +249,7 @@ impl Config {
             filter: filter_raw.to_owned(),
         };
 
-        let integrations = crate::integrations::IntegrationsConfig::from_vars(vars)?;
+        let integrations = whio_integrations::IntegrationsConfig::from_vars(vars)?;
         let oidc = whio_oidc::config::from_vars(vars)?;
 
         let metadata_store_budget_bytes = match vars.get(METADATA_STORE_BUDGET_BYTES) {

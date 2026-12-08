@@ -214,7 +214,7 @@ class DockerTests(unittest.TestCase):
         fixture_root.mkdir(parents=True)
         audio = fixture_root / 'tagged.flac'
         audio.write_bytes(b'fixture bytes')
-        response = self.root / 'repo/crates/core/src/integrations/musicbrainz/fixtures/artist.json'
+        response = self.root / 'repo/crates/integrations/src/musicbrainz/fixtures/artist.json'
         response.parent.mkdir(parents=True)
         response.write_text('{"artist": "controlled"}')
         dockerfiles = self.root / 'repo/docker'

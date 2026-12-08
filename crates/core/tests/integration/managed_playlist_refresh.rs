@@ -21,13 +21,11 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::{
-    app::{
-        database::Database,
-        music::{LibraryWiring, W4Dependencies, construct},
-    },
-    integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport},
+use whio_core::app::{
+    database::Database,
+    music::{LibraryWiring, W4Dependencies, construct},
 };
+use whio_integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport};
 use whio_library::{
     PostgresTrackRepository,
     catalogue::{CatalogueProvider, DedupMode},

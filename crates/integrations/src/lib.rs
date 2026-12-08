@@ -20,7 +20,7 @@ pub struct IntegrationsConfig {
 }
 
 impl IntegrationsConfig {
-    pub(crate) fn from_vars(vars: &Vars) -> Result<Self, ConfigError> {
+    pub fn from_vars(vars: &Vars) -> Result<Self, ConfigError> {
         Ok(Self {
             ytm: ytm::config::from_vars(vars)?,
             musicbrainz: musicbrainz::config::from_vars(vars)?,
@@ -32,7 +32,7 @@ impl IntegrationsConfig {
         })
     }
 
-    pub(crate) fn has_document_provider(&self) -> bool {
+    pub fn has_document_provider(&self) -> bool {
         self.ytm.is_some()
             || self.musicbrainz.is_some()
             || self.audiodb.is_some()

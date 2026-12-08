@@ -17,7 +17,7 @@ use axum::{
     routing::{get, post},
 };
 use serde_json::{Value, json};
-use whio_core::integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport};
+use whio_integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport};
 use whio_library::{
     catalogue::{CatalogueProvider, CatalogueSearch, ProviderError, SearchLimit, SearchQuery},
     domain::{ProviderId, SourceIdentity, SourceScope},

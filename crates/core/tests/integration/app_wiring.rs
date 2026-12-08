@@ -9,7 +9,7 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
 };
-use whio_core::integrations::listenbrainz::ListenBrainzAdapter;
+use whio_integrations::listenbrainz::ListenBrainzAdapter;
 use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
 use whio_listens::{delivery::ListenSender, destinations::DestinationValidator};
 use whio_metadata::{
@@ -163,7 +163,7 @@ impl CapabilitySource for Capabilities {
 
 fn youtube_registered(youtube: Arc<Configuration>) -> DocumentProviders {
     DocumentProviders::new(vec![Arc::new(
-        whio_core::integrations::ytm::documents::ResolverDocuments::new(
+        whio_integrations::ytm::documents::ResolverDocuments::new(
             YOUTUBE_MUSIC.to_owned(),
             youtube,
         ),
@@ -173,8 +173,8 @@ fn youtube_registered(youtube: Arc<Configuration>) -> DocumentProviders {
 
 fn native_musicbrainz() -> Arc<dyn DocumentProvider> {
     Arc::new(
-        whio_core::integrations::musicbrainz::artist::MusicBrainzDocuments::new(
-            &whio_core::integrations::musicbrainz::config::Config {
+        whio_integrations::musicbrainz::artist::MusicBrainzDocuments::new(
+            &whio_integrations::musicbrainz::config::Config {
                 user_agent: "app-wiring-test".to_owned(),
                 wikimedia_user_agent: "app-wiring-test".to_owned(),
             },
@@ -187,8 +187,8 @@ fn native_metadata_providers() -> Vec<Arc<dyn DocumentProvider>> {
     vec![
         native_musicbrainz(),
         Arc::new(
-            whio_core::integrations::audiodb::AudioDbDocuments::new(
-                &whio_core::integrations::audiodb::config::Config {
+            whio_integrations::audiodb::AudioDbDocuments::new(
+                &whio_integrations::audiodb::config::Config {
                     key: "app-wiring-test-key".to_owned(),
                 },
             )
@@ -236,7 +236,7 @@ async fn an_unregistered_provider_is_unsupported_without_a_call() {
 async fn a_failed_youtube_advertisement_keeps_the_metadata_advertisement() {
     let youtube = ResolverStub::start(503, String::new()).await;
     let mut providers: Vec<Arc<dyn DocumentProvider>> = vec![Arc::new(
-        whio_core::integrations::ytm::documents::ResolverDocuments::new(
+        whio_integrations::ytm::documents::ResolverDocuments::new(
             YOUTUBE_MUSIC.to_owned(),
             youtube.configuration(),
         ),
@@ -297,7 +297,7 @@ async fn resolver_error_codes_classify_before_status() {
     for (status, body, expected) in cases {
         let resolver = ResolverStub::start(status, body.to_owned()).await;
         let providers = DocumentProviders::new(vec![Arc::new(
-            whio_core::integrations::ytm::documents::ResolverDocuments::new(
+            whio_integrations::ytm::documents::ResolverDocuments::new(
                 YOUTUBE_MUSIC.to_owned(),
                 resolver.configuration(),
             ),

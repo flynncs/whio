@@ -16,7 +16,8 @@ use md5::{Digest, Md5};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use whio_auth::users::secrets::generate_app_secret;
-use whio_core::{app::AppState, integrations::ytm::playback::YtmPlayback};
+use whio_core::app::AppState;
+use whio_integrations::ytm::playback::YtmPlayback;
 use whio_library::{
     domain::{
         AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,

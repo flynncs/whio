@@ -10,7 +10,8 @@ use axum::{
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
-use whio_core::{app::AppState, integrations::ytm::playback::YtmPlayback};
+use whio_core::app::AppState;
+use whio_integrations::ytm::playback::YtmPlayback;
 use whio_library::{
     domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,

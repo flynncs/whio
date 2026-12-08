@@ -6,7 +6,7 @@ use std::sync::Arc;
 use sqlx::PgPool;
 use whio_resolver_api::apis::configuration::Configuration;
 
-use crate::integrations::ytm::{
+use whio_integrations::ytm::{
     catalogue::YtmCatalogue,
     editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
 };

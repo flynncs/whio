@@ -309,7 +309,7 @@ pub mod mapping {
             .map(|album| album.with_artwork(artwork).with_album_artist(artist))
     }
 
-    pub(in crate::integrations::ytm) fn artist_candidate(
+    pub(in crate::ytm) fn artist_candidate(
         candidate: CatalogueArtistCandidateDto,
     ) -> Result<ArtistCredit, ProviderError> {
         let source =

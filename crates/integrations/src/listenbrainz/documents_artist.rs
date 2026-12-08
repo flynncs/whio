@@ -56,10 +56,9 @@ impl ListenBrainzDocuments {
                     Some(self.client.algorithm().to_owned()),
                 )),
                 Ok(_) => {}
-                Err(error) => errors.push(crate::integrations::document_http::field_error(
-                    FieldId::Similar,
-                    &error,
-                )),
+                Err(error) => {
+                    errors.push(crate::document_http::field_error(FieldId::Similar, &error))
+                }
             }
         }
         if fields.contains(&FieldId::TopTracks) {
@@ -76,7 +75,7 @@ impl ListenBrainzDocuments {
                     Some(TOP_TRACKS_SCOPE.to_owned()),
                 )),
                 Ok(_) => {}
-                Err(error) => errors.push(crate::integrations::document_http::field_error(
+                Err(error) => errors.push(crate::document_http::field_error(
                     FieldId::TopTracks,
                     &error,
                 )),
@@ -115,9 +114,7 @@ impl ListenBrainzDocuments {
                 Err(error) => {
                     for field in [FieldId::MetricListen, FieldId::MetricListener] {
                         if fields.contains(&field) {
-                            errors.push(crate::integrations::document_http::field_error(
-                                field, &error,
-                            ));
+                            errors.push(crate::document_http::field_error(field, &error));
                         }
                     }
                 }

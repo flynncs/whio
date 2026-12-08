@@ -4,15 +4,15 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 
 use crate::app::config::Config;
-use crate::integrations::beets::Beets;
-use crate::integrations::musicbrainz::client::MusicBrainzClient;
-use crate::integrations::slskd::Slskd;
 use whio_acquisition::ports::{
     AcquisitionTarget, CandidateSearch, LibraryOwnership, MusicBrainzLookup, OwnershipError,
     RemoteTransfer,
 };
 use whio_acquisition::service::{AcquisitionPorts, AcquisitionService};
 use whio_acquisition::storage::PostgresAcquisitionStore;
+use whio_integrations::beets::Beets;
+use whio_integrations::musicbrainz::client::MusicBrainzClient;
+use whio_integrations::slskd::Slskd;
 use whio_library::TrackRepositoryError;
 use whio_library::catalogue::{CatalogueError, CompletionService, LibraryService};
 use whio_platform::clock::Clock;

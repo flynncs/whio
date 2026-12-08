@@ -1274,8 +1274,8 @@ async fn a_malformed_musicbrainz_document_is_a_resolution_failure() {
 
 #[test]
 fn the_controlled_fixtures_carry_no_credential_or_signed_url() {
-    let directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("src/integrations/musicbrainz/fixtures");
+    let directory =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/musicbrainz/fixtures");
     for entry in std::fs::read_dir(directory).unwrap() {
         let path = entry.unwrap().path();
         if !path

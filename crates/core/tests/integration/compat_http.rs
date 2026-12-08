@@ -25,7 +25,8 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
 use whio_auth::users::secrets::CredentialKey;
-use whio_core::{app::AppState, facades::SourceTags, integrations::ytm::playback::YtmPlayback};
+use whio_core::{app::AppState, facades::SourceTags};
+use whio_integrations::ytm::playback::YtmPlayback;
 use whio_library::{
     catalogue::{LibraryService, SearchService},
     library_state::LibraryStateService,
