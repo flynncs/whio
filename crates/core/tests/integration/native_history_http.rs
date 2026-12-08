@@ -17,7 +17,7 @@ use uuid::Uuid;
 use whio_core::{
     app::{AppState, router},
     features::{
-        identity::{provision, secrets::CredentialKey},
+        auth::users::{provision, secrets::CredentialKey},
         listens::ListenService,
         music_library::{
             availability::ProviderRegistry,
@@ -71,7 +71,7 @@ async fn fixture(pool: PgPool) -> Fixture {
             .create_user(username, display_name)
             .await
             .unwrap();
-        let (_, secret) = whio_core::features::facade_access::test_support::mint_app_password(
+        let (_, secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
             &pool, &key, username, PASSWORD,
         )
         .await
@@ -79,11 +79,11 @@ async fn fixture(pool: PgPool) -> Fixture {
         auth.push(auth_query(username, &secret));
     }
 
-    let credential: whio_core::features::identity::Access =
-        whio_core::features::facade_access::test_support::database_access(
+    let credential: whio_core::features::auth::Access =
+        whio_core::features::auth::app_logins::test_support::database_access(
             pool.clone(),
             key,
-            whio_core::features::identity::LoginThrottleConfig::default(),
+            whio_core::features::auth::users::LoginThrottleConfig::default(),
         );
     let ports = StorePorts::new(pool.clone());
     let library = Arc::new(

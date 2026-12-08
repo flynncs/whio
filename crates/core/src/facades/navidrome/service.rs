@@ -12,23 +12,26 @@ use crate::features::playlists::{
 };
 use crate::{
     facades::{PlaylistNaming, SourceTags},
-    features::facade_access::FacadeCredentialService,
-    features::identity::service::AuthError,
-    features::music_library::artwork::CoverArtTarget,
-    features::music_library::catalogue::{CatalogueError, CompletionService, LibraryService},
-    features::music_library::domain::{
-        AlbumId, AlbumListFilter, AlbumOrder, AlbumSummary, ArtistId, ArtistListFilter, ArtistSort,
-        ArtistSummary, GenreSummary, IdSet, MAX_PAGE_LIMIT, PageLimit, PlaylistId, SortDirection,
-        TrackId, TrackListFilter, TrackOrder, TrackView,
-    },
-    features::music_library::library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
-    features::playlists::managed::editorial::{
-        EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
-        PlaylistSearchScope,
-    },
-    features::playlists::{PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService},
-    features::queue::{
-        RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueSnapshot,
+    features::{
+        auth::{app_logins::FacadeCredentialService, users::service::AuthError},
+        music_library::{
+            artwork::CoverArtTarget,
+            catalogue::{CatalogueError, CompletionService, LibraryService},
+            domain::{
+                AlbumId, AlbumListFilter, AlbumOrder, AlbumSummary, ArtistId, ArtistListFilter,
+                ArtistSort, ArtistSummary, GenreSummary, IdSet, MAX_PAGE_LIMIT, PageLimit,
+                PlaylistId, SortDirection, TrackId, TrackListFilter, TrackOrder, TrackView,
+            },
+            library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
+        },
+        playlists::{
+            PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
+            managed::editorial::{
+                EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
+                PlaylistSearchScope,
+            },
+        },
+        queue::{RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueSnapshot},
     },
     platform::request::RequestContext,
 };

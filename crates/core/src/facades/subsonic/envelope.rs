@@ -130,7 +130,7 @@ pub(crate) fn now_playing_envelope(
 }
 
 pub(crate) fn user_envelope(
-    user: &crate::features::identity::service::DirectoryUser,
+    user: &crate::features::auth::users::service::DirectoryUser,
 ) -> models::GetUserResponse {
     models::GetUserResponse {
         subsonic_response: Some(Box::new(

@@ -10,37 +10,38 @@ use uuid::Uuid;
 
 use crate::features::playlists::{Playlist, PlaylistOrder, PlaylistSearch};
 use crate::{
-    features::identity::{domain::Principal, service::UserDirectory},
-    features::metadata::MetadataProfile,
-    features::music_library::catalogue::{
-        CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
-        ProviderError, SearchHit, SearchQuery, SearchRequest, SearchService, SearchWindows,
-        TrackListFilter, TrackOrder,
+    features::{
+        auth::users::{domain::Principal, service::UserDirectory},
+        metadata::MetadataProfile,
+        music_library::{
+            catalogue::{
+                CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
+                ProviderError, SearchHit, SearchQuery, SearchRequest, SearchService, SearchWindows,
+                TrackListFilter, TrackOrder,
+            },
+            discovery::{
+                DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
+                SimilarTracksRequest, TopItem, TopRequest,
+            },
+            domain::{
+                AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistInformation,
+                ArtistListFilter, ArtistSort, IdSet, PlaylistId, RandomSeed, Range, RefreshDemand,
+                RoleSelector, RoleSet, SelectorText, SortDirection, StateTarget, TrackId,
+                TrackView, ValidationError,
+            },
+            library::{LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService},
+            library_state::{LibraryStateError, LibraryStateService},
+        },
+        playback::{
+            ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
+            PlaybackState,
+        },
+        playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService},
+        queue::{
+            RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
+        },
     },
-    features::music_library::discovery::{
-        DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
-        SimilarTracksRequest, TopItem, TopRequest,
-    },
-    features::music_library::domain::{
-        AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistInformation,
-        ArtistListFilter, ArtistSort, IdSet, PlaylistId, RandomSeed, Range, RefreshDemand,
-        RoleSelector, RoleSet, SelectorText, SortDirection, StateTarget, TrackId, TrackView,
-        ValidationError,
-    },
-    features::music_library::library::{
-        LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService,
-    },
-    features::music_library::library_state::{LibraryStateError, LibraryStateService},
-    features::playback::{
-        ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
-        PlaybackState,
-    },
-    features::playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService},
-    features::queue::{
-        RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
-    },
-    platform::raw_query::RawQuery,
-    platform::request::RequestContext,
+    platform::{raw_query::RawQuery, request::RequestContext},
 };
 
 use super::mapping;

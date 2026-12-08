@@ -1,4 +1,4 @@
-use crate::features::identity::provision;
+use crate::features::auth::users::provision;
 use crate::features::music_library::library_state::test_support::seed_play;
 use crate::features::music_library::storage::contracts::{
     CatalogueWrite, DuplicateReport, LibraryRead, SourceLookup, StateStore,

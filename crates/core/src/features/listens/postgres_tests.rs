@@ -600,12 +600,12 @@ async fn the_write_is_atomic(pool: PgPool) {
 
 #[sqlx::test]
 async fn unqualified_skip_never_enqueues_external_delivery(pool: PgPool) {
-    use crate::features::identity::destinations::{DestinationCredential, DestinationProvider};
     use crate::features::listens::DeliveryStore;
     use crate::features::listens::delivery::{
         DeliveryDestinations, DeliveryError, DeliveryService, ListenSender, ListenSource,
         ScrobbleListen, SubmissionError, SubmissionOutcome,
     };
+    use crate::features::listens::destinations::{DestinationCredential, DestinationProvider};
 
     struct ConnectedDirectory(Uuid);
 

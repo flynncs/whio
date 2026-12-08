@@ -4,38 +4,44 @@ use crate::features::music_library::test_support::{
     CatalogueWrite, LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
 use crate::{
-    features::identity::{
-        api::native::AuthenticatedPrincipal,
-        domain::{Principal, UserId, UserRole},
-        secrets::CredentialKey,
-    },
-    features::listens::ListenService,
-    features::metadata::capabilities::{
-        CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
-    },
-    features::metadata::domain::{CandidateItem, FieldId, FieldValue, FieldWrite, MatchBasis},
-    features::metadata::freshness::NoJitter,
-    features::metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
-    features::metadata::selection::{FieldOrder, YOUTUBE_MUSIC},
-    features::metadata::service::{MetadataProfile, MetadataService},
-    features::metadata::{MetadataStore, PostgresMetadataStore},
-    features::music_library::EnrichmentGuard,
-    features::music_library::api::artist_info::{ArtistInfoState, related, top},
-    features::music_library::catalogue::ProviderError,
-    features::music_library::catalogue::{
-        CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService, SearchService,
-    },
-    features::music_library::{
-        domain::{
-            AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, Resource,
-            SourceIdentity, SourceScope, TrackMetadata,
+    features::{
+        auth::users::{
+            api::native::AuthenticatedPrincipal,
+            domain::{Principal, UserId, UserRole},
+            secrets::CredentialKey,
         },
-        library::ScanService,
-        test_support::PostgresTrackRepository,
+        listens::ListenService,
+        metadata::{
+            MetadataStore, PostgresMetadataStore,
+            capabilities::{
+                CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
+            },
+            domain::{CandidateItem, FieldId, FieldValue, FieldWrite, MatchBasis},
+            freshness::NoJitter,
+            refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
+            selection::{FieldOrder, YOUTUBE_MUSIC},
+            service::{MetadataProfile, MetadataService},
+        },
+        music_library::{
+            EnrichmentGuard,
+            api::artist_info::{ArtistInfoState, related, top},
+            catalogue::{
+                CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
+                ProviderError, SearchService,
+            },
+            domain::{
+                AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, Resource,
+                SourceIdentity, SourceScope, TrackMetadata,
+            },
+            library::ScanService,
+            test_support::PostgresTrackRepository,
+        },
+        playback::PlaybackActivityService,
     },
-    features::playback::PlaybackActivityService,
-    platform::raw_query::RawQuery,
-    platform::request::{RequestContext, RequestId},
+    platform::{
+        raw_query::RawQuery,
+        request::{RequestContext, RequestId},
+    },
 };
 use async_trait::async_trait;
 use axum::{
@@ -1916,7 +1922,7 @@ async fn reporting_fixture(pool: sqlx::PgPool, duration_ms: Option<u64>) -> Repo
     ReportingFixture {
         activity,
         library,
-        credential: Arc::new(crate::features::identity::directory(pool.clone())),
+        credential: Arc::new(crate::features::auth::users::directory(pool.clone())),
         principal: Principal {
             user_id: UserId::from_uuid(user),
             role: UserRole::Member,
@@ -3288,10 +3294,10 @@ async fn the_native_route_and_the_subsonic_facade_observe_the_same_composed_resu
     let (library, discovery, counting, data) = shared_composition_catalogue(pool.clone()).await;
     let state = ArtistInfoState::with_defaults(
         Arc::clone(&library),
-        crate::features::facade_access::test_support::database_access(
+        crate::features::auth::app_logins::test_support::database_access(
             pool.clone(),
             reporting_key(),
-            crate::features::identity::LoginThrottleConfig::default(),
+            crate::features::auth::users::LoginThrottleConfig::default(),
         ),
         MetadataProfile::artist_display(),
         "en".to_owned(),

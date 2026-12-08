@@ -7,7 +7,7 @@ use serde::{Serialize, Serializer};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::features::identity::destinations::DestinationCredential;
+use crate::features::listens::destinations::DestinationCredential;
 use crate::features::listens::jobs::{
     LISTEN_DELIVERY_MAX_ATTEMPTS, LISTEN_DELIVERY_PRIORITY, LISTEN_DELIVERY_QUEUE,
     ListeningDeliveryV1,

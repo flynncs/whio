@@ -6,7 +6,6 @@ use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::features::identity::destinations::{DestinationCredential, DestinationProvider};
 use crate::features::listens::DeliveryStore;
 use crate::features::listens::delivery::{
     DeliveryDestinations, DeliveryError, DeliveryFailure, DeliveryOutcome, DeliveryRow,
@@ -14,6 +13,7 @@ use crate::features::listens::delivery::{
     ListenPayload, ListenSender, ListenSource, PROVIDER_IDEMPOTENCE, SUBMISSION_CLIENT,
     ScrobbleListen, SubmissionError, SubmissionOutcome,
 };
+use crate::features::listens::destinations::{DestinationCredential, DestinationProvider};
 use crate::features::listens::{ListenOrigin, ListenSessionId, ListenSubmission};
 use crate::features::music_library::domain::{
     Album, AlbumId, ArtistCredit, Track, TrackId, TrackMetadata,

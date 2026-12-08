@@ -13,22 +13,28 @@ use uuid::Uuid;
 use whio_core::{
     app::AppState,
     facades::SourceTags,
-    features::identity::service::UserDirectory,
-    features::music_library::artwork::ArtworkService,
-    features::music_library::catalogue::{
-        CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService, LibraryService,
-        ProviderError as CatalogueProviderError, SearchService,
+    features::{
+        auth::users::service::UserDirectory,
+        music_library::{
+            artwork::ArtworkService,
+            catalogue::{
+                CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
+                LibraryService, ProviderError as CatalogueProviderError, SearchService,
+            },
+            domain::ProviderKind,
+            sources::SourceQueries,
+            test_support::{
+                CatalogueWrite, DuplicateReport, LibraryRead, PostgresTrackRepository,
+                SourceLookup, StateStore,
+            },
+        },
+        playback::{
+            PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService,
+            providers::ProviderError,
+        },
+        playlists::PlaylistService,
+        queue::RestoreQueueService,
     },
-    features::music_library::domain::ProviderKind,
-    features::music_library::sources::SourceQueries,
-    features::music_library::test_support::{
-        CatalogueWrite, DuplicateReport, LibraryRead, PostgresTrackRepository, SourceLookup,
-        StateStore,
-    },
-    features::playback::providers::ProviderError,
-    features::playback::{PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService},
-    features::playlists::PlaylistService,
-    features::queue::RestoreQueueService,
     platform::request::RequestContext,
 };
 
@@ -73,7 +79,7 @@ pub mod worker;
 // the single place test suites assemble app state; new services are wired
 // here once instead of in every suite
 pub fn router(
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playback: Arc<StreamingService>,
@@ -82,7 +88,7 @@ pub fn router(
 }
 
 pub fn router_with_source_tags(
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playback: Arc<StreamingService>,
@@ -94,7 +100,7 @@ pub fn router_with_source_tags(
 }
 
 pub fn router_with_artwork(
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playback: Arc<StreamingService>,
@@ -106,7 +112,7 @@ pub fn router_with_artwork(
 }
 
 pub fn router_with_completion(
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     completion: Arc<CompletionService>,
@@ -118,7 +124,7 @@ pub fn router_with_completion(
 }
 
 pub fn router_with_playlists(
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playlists: Arc<PlaylistService>,
@@ -131,7 +137,7 @@ pub fn router_with_playlists(
 
 pub fn router_with_managed_playlists(
     pool: sqlx::PgPool,
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playlists: Arc<PlaylistService>,
@@ -151,7 +157,7 @@ pub fn router_with_managed_playlists(
 }
 
 pub fn router_with_queue(
-    credential: whio_core::features::identity::Access,
+    credential: whio_core::features::auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     queue: Arc<RestoreQueueService>,

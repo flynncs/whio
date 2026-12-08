@@ -8,7 +8,7 @@ use axum::{
 use md5::{Digest, Md5};
 
 use crate::{
-    features::{facade_access::Facade, identity::service::AuthError},
+    features::auth::{app_logins::Facade, users::service::AuthError},
     platform::request::RequestContext,
 };
 

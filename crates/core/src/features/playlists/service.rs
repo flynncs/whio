@@ -4,7 +4,7 @@ use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::features::identity::domain::{Principal, UserId};
+use crate::features::auth::users::domain::{Principal, UserId};
 use crate::features::music_library::{
     catalogue::{CatalogueError, LibraryService},
     domain::{PlaylistId, SortDirection, TrackId, TrackView},

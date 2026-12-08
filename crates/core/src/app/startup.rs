@@ -6,22 +6,25 @@ use tokio::net::TcpListener;
 use super::config::Config;
 use crate::features::listens::DeliveryStore;
 use crate::{
-    app::AppState,
-    app::database::Database,
-    features::identity::{self, destinations::DestinationValidator},
-    features::metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore},
-    features::music_library::{
-        self, ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
-        catalogue::{CatalogueProvider, LibraryService},
-        domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
-        library::LibraryRegistrationError,
-    },
-    features::playback::activity::PlaybackActivityService,
-    features::playback::delivery::StreamDelivery,
-    features::playback::media::{self, HttpMediaFetcher},
-    features::playback::providers::{LocalPlaybackProvider, ProviderError},
-    features::playback::{
-        CatalogueNextTracks, PlaybackProvider, StreamingService, TrackDurationError, TrackDurations,
+    app::{AppState, database::Database},
+    features::{
+        auth::users,
+        listens::destinations::DestinationValidator,
+        metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore},
+        music_library::{
+            self, ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
+            catalogue::{CatalogueProvider, LibraryService},
+            domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
+            library::LibraryRegistrationError,
+        },
+        playback::{
+            CatalogueNextTracks, PlaybackProvider, StreamingService, TrackDurationError,
+            TrackDurations,
+            activity::PlaybackActivityService,
+            delivery::StreamDelivery,
+            media::{self, HttpMediaFetcher},
+            providers::{LocalPlaybackProvider, ProviderError},
+        },
     },
     integrations::{
         listenbrainz::ListenBrainzAdapter,
@@ -108,14 +111,14 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     let ytm_playback = Arc::new(YtmPlayback::new(transport.clone()));
     let ytm_catalogue = Arc::new(YtmCatalogue::new(transport.clone()));
 
-    let access = crate::features::identity::Access {
-        directory: Arc::new(identity::directory(database.pool())),
+    let access = crate::features::auth::Access {
+        directory: Arc::new(users::directory(database.pool())),
         native: Arc::new(match &config.oidc {
-            Some(oidc) => crate::features::native_auth::service(database.pool())
+            Some(oidc) => crate::features::auth::sessions::service(database.pool())
                 .with_trusted_origin(&oidc.public_url),
-            None => crate::features::native_auth::service(database.pool()),
+            None => crate::features::auth::sessions::service(database.pool()),
         }),
-        facades: Arc::new(crate::features::facade_access::credentials(
+        facades: Arc::new(crate::features::auth::app_logins::credentials(
             database.pool(),
             config.credential_key.clone(),
             config.auth_failure_throttle,
@@ -138,7 +141,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             .map_err(ProviderError::request)?,
     );
     let musicbrainz = musicbrainz_client(config)?;
-    let destinations = Arc::new(identity::destinations(
+    let destinations = Arc::new(crate::features::listens::destinations::service(
         database.pool(),
         Some(config.credential_key.clone()),
         destination_validator(&listenbrainz),
@@ -266,7 +269,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         state = state.with_metadata_service(Arc::clone(metadata));
     }
     if let Some(oidc) = &config.oidc {
-        let login = crate::features::native_auth::OidcLogin::new(
+        let login = crate::features::auth::sessions::OidcLogin::new(
             crate::integrations::oidc::OidcClient::new(oidc.clone()),
             config.credential_key.clone(),
             state.access().native,
@@ -367,7 +370,7 @@ pub(crate) fn worker_state(
     let youtube_transport = ytm_transport(config)?;
     let listenbrainz = Arc::new(ListenBrainzAdapter::new().map_err(ProviderError::request)?);
     let musicbrainz = musicbrainz_client(config)?;
-    let destinations = Arc::new(identity::destinations(
+    let destinations = Arc::new(crate::features::listens::destinations::service(
         pool.clone(),
         Some(config.credential_key.clone()),
         destination_validator(&listenbrainz),
@@ -526,7 +529,7 @@ fn build_w4(
     pool: sqlx::PgPool,
     youtube_transport: &Option<Arc<whio_resolver_api::apis::configuration::Configuration>>,
     listenbrainz: &Arc<ListenBrainzAdapter>,
-    destinations: &Arc<identity::destinations::DestinationService>,
+    destinations: &Arc<crate::features::listens::destinations::DestinationService>,
     musicbrainz: Option<&Arc<MusicBrainzClient>>,
 ) -> Result<music_library::W4Dependencies, ProviderError> {
     let mut providers: Vec<Arc<dyn crate::features::metadata::DocumentProvider>> = Vec::new();
@@ -629,11 +632,11 @@ fn build_w4(
 }
 
 struct IdentityDestinations {
-    destinations: Arc<identity::destinations::DestinationService>,
+    destinations: Arc<crate::features::listens::destinations::DestinationService>,
 }
 
 impl IdentityDestinations {
-    fn new(destinations: Arc<identity::destinations::DestinationService>) -> Self {
+    fn new(destinations: Arc<crate::features::listens::destinations::DestinationService>) -> Self {
         Self { destinations }
     }
 }
@@ -655,7 +658,7 @@ impl crate::features::listens::delivery::DeliveryDestinations for IdentityDestin
         user_id: uuid::Uuid,
         provider_id: &str,
     ) -> Result<
-        Option<identity::destinations::DestinationCredential>,
+        Option<crate::features::listens::destinations::DestinationCredential>,
         crate::features::listens::delivery::DeliveryError,
     > {
         self.destinations
@@ -666,20 +669,26 @@ impl crate::features::listens::delivery::DeliveryDestinations for IdentityDestin
 }
 
 fn destination_failure(
-    error: identity::destinations::DestinationError,
+    error: crate::features::listens::destinations::DestinationError,
 ) -> crate::features::listens::delivery::DeliveryError {
     use crate::features::listens::delivery::DeliveryError;
 
     match error {
-        identity::destinations::DestinationError::Disabled => DeliveryError::Unavailable,
-        identity::destinations::DestinationError::Unavailable => DeliveryError::ProviderUnavailable,
-        identity::destinations::DestinationError::InvalidCredential => {
+        crate::features::listens::destinations::DestinationError::Disabled => {
+            DeliveryError::Unavailable
+        }
+        crate::features::listens::destinations::DestinationError::Unavailable => {
+            DeliveryError::ProviderUnavailable
+        }
+        crate::features::listens::destinations::DestinationError::InvalidCredential => {
             DeliveryError::CredentialRejected
         }
-        identity::destinations::DestinationError::Repository(_)
-        | identity::destinations::DestinationError::NotFound
-        | identity::destinations::DestinationError::AlreadyConnected
-        | identity::destinations::DestinationError::Unsupported => DeliveryError::Disabled,
+        crate::features::listens::destinations::DestinationError::Repository(_)
+        | crate::features::listens::destinations::DestinationError::NotFound
+        | crate::features::listens::destinations::DestinationError::AlreadyConnected
+        | crate::features::listens::destinations::DestinationError::Unsupported => {
+            DeliveryError::Disabled
+        }
     }
 }
 

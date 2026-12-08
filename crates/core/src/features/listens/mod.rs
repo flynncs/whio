@@ -4,6 +4,7 @@
 pub(crate) mod api;
 pub mod delivery;
 mod delivery_store;
+pub mod destinations;
 pub mod domain;
 pub mod jobs;
 mod postgres;

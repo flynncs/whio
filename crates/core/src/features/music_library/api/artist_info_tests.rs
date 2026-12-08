@@ -20,11 +20,11 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use uuid::Uuid;
 
-use crate::features::identity::api::native::AuthenticatedPrincipal;
-use crate::features::identity::domain::{Principal, User, UserId, UserRole};
-use crate::features::identity::secrets::CredentialKey;
-use crate::features::identity::service::UserDirectory;
-use crate::features::identity::test_support::{CredentialRepository, CredentialStoreError};
+use crate::features::auth::users::api::native::AuthenticatedPrincipal;
+use crate::features::auth::users::domain::{Principal, User, UserId, UserRole};
+use crate::features::auth::users::secrets::CredentialKey;
+use crate::features::auth::users::service::UserDirectory;
+use crate::features::auth::users::test_support::{CredentialRepository, CredentialStoreError};
 use crate::features::listens::ListenStore;
 use crate::features::listens::{
     ListenCount, ListenCoverage, ListenOutcome, ListenPage, ListenQuery, ListenSubmission,
@@ -135,22 +135,23 @@ impl CredentialRepository for UnavailableCredentials {
 }
 
 #[async_trait]
-impl crate::features::facade_access::test_support::FacadeAccountRepository
+impl crate::features::auth::app_logins::test_support::FacadeAccountRepository
     for UnavailableCredentials
 {
     async fn find_active_account(
         &self,
-        _facade: crate::features::facade_access::Facade,
+        _facade: crate::features::auth::app_logins::Facade,
         _username: &str,
-    ) -> Result<Option<crate::features::facade_access::FacadeAccount>, CredentialStoreError> {
+    ) -> Result<Option<crate::features::auth::app_logins::FacadeAccount>, CredentialStoreError>
+    {
         Err(CredentialStoreError::Unavailable)
     }
 
     async fn list_active_app_passwords(
         &self,
-        _account: crate::features::facade_access::FacadeAccountId,
+        _account: crate::features::auth::app_logins::FacadeAccountId,
     ) -> Result<
-        Vec<crate::features::facade_access::test_support::StoredAppPassword>,
+        Vec<crate::features::auth::app_logins::test_support::StoredAppPassword>,
         CredentialStoreError,
     > {
         Err(CredentialStoreError::Unavailable)
@@ -159,32 +160,36 @@ impl crate::features::facade_access::test_support::FacadeAccountRepository
     async fn find_account_by_app_password(
         &self,
         _credential_id: Uuid,
-    ) -> Result<Option<crate::features::facade_access::FacadeAccount>, CredentialStoreError> {
+    ) -> Result<Option<crate::features::auth::app_logins::FacadeAccount>, CredentialStoreError>
+    {
         Err(CredentialStoreError::Unavailable)
     }
 
     async fn find_account_by_api_key(
         &self,
         _digest: [u8; 32],
-    ) -> Result<Option<crate::features::facade_access::FacadeAccount>, CredentialStoreError> {
+    ) -> Result<Option<crate::features::auth::app_logins::FacadeAccount>, CredentialStoreError>
+    {
         Err(CredentialStoreError::Unavailable)
     }
 }
 
-fn credential_service() -> crate::features::identity::Access {
+fn credential_service() -> crate::features::auth::Access {
     let encoded = STANDARD_NO_PAD.encode([9u8; 32]);
     let key = CredentialKey::from_base64(&encoded).expect("a credential key");
 
-    crate::features::identity::Access {
+    crate::features::auth::Access {
         directory: Arc::new(UserDirectory::new(Arc::new(UnavailableCredentials))),
-        native: Arc::new(crate::features::native_auth::test_support::memory_service(
-            Arc::new(crate::features::native_auth::test_support::MemoryNativeAuthStore::default()),
-        )),
+        native: Arc::new(
+            crate::features::auth::sessions::test_support::memory_service(Arc::new(
+                crate::features::auth::sessions::test_support::MemoryNativeAuthStore::default(),
+            )),
+        ),
         facades: Arc::new(
-            crate::features::facade_access::FacadeCredentialService::new(
+            crate::features::auth::app_logins::FacadeCredentialService::new(
                 Arc::new(UnavailableCredentials),
                 key,
-                crate::features::identity::LoginThrottleConfig::default(),
+                crate::features::auth::users::LoginThrottleConfig::default(),
             ),
         ),
     }

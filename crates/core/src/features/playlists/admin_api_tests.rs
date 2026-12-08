@@ -15,7 +15,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use crate::features::identity::secrets::CredentialKey;
+use crate::features::auth::users::secrets::CredentialKey;
 use crate::features::playlists::PlaylistStore;
 use crate::features::{
     music_library::{
@@ -104,7 +104,7 @@ struct Fixture {
 
 async fn fixture(pool: PgPool) -> Fixture {
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
-    let provision = crate::features::identity::provision(pool.clone());
+    let provision = crate::features::auth::users::provision(pool.clone());
     let owner = provision.create_user("admin-owner", "Owner").await.unwrap();
     let target = provision
         .create_user("admin-target", "Target")
@@ -112,7 +112,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         .unwrap();
     let admin = provision.create_user("admin-admin", "Admin").await.unwrap();
     provision.assign_admin("admin-admin").await.unwrap();
-    let (_, owner_secret) = crate::features::facade_access::test_support::mint_app_password(
+    let (_, owner_secret) = crate::features::auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "admin-owner",
@@ -120,7 +120,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     )
     .await
     .unwrap();
-    let (_, target_secret) = crate::features::facade_access::test_support::mint_app_password(
+    let (_, target_secret) = crate::features::auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "admin-target",
@@ -128,7 +128,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     )
     .await
     .unwrap();
-    let (_, admin_secret) = crate::features::facade_access::test_support::mint_app_password(
+    let (_, admin_secret) = crate::features::auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "admin-admin",
@@ -148,10 +148,10 @@ async fn fixture(pool: PgPool) -> Fixture {
             as Arc<dyn crate::features::playlists::PlaylistStore>,
         library,
     ));
-    let credential = crate::features::facade_access::test_support::database_access(
+    let credential = crate::features::auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        crate::features::identity::LoginThrottleConfig::default(),
+        crate::features::auth::users::LoginThrottleConfig::default(),
     );
     let app = app(AdminState {
         playlists: Arc::clone(&service),

@@ -10,12 +10,12 @@ use async_trait::async_trait;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use uuid::Uuid;
-use whio_core::features::facade_access::{
+use whio_core::features::auth::Access;
+use whio_core::features::auth::app_logins::{
     Facade, FacadeAccount, FacadeCredentialService,
     test_support::{FacadeAccountRepository, StoredAppPassword, account_id},
 };
-use whio_core::features::identity::Access;
-use whio_core::features::identity::{
+use whio_core::features::auth::users::{
     LoginThrottleConfig,
     domain::{User, UserId, UserRole},
     secrets::{CredentialKey, encrypt_secret, generate_app_secret, lookup_digest},
@@ -36,8 +36,8 @@ pub fn memory_access(
     Access {
         directory: Arc::new(UserDirectory::new(store.clone())),
         native: Arc::new(
-            whio_core::features::native_auth::test_support::memory_service(Arc::new(
-                whio_core::features::native_auth::test_support::MemoryNativeAuthStore::default(),
+            whio_core::features::auth::sessions::test_support::memory_service(Arc::new(
+                whio_core::features::auth::sessions::test_support::MemoryNativeAuthStore::default(),
             )),
         ),
         facades: Arc::new(FacadeCredentialService::new(store, key, throttle)),
@@ -66,8 +66,8 @@ pub fn credential_service_with_storage_failure() -> Access {
     Access {
         directory: Arc::new(UserDirectory::new(store.clone())),
         native: Arc::new(
-            whio_core::features::native_auth::test_support::memory_service(Arc::new(
-                whio_core::features::native_auth::test_support::MemoryNativeAuthStore::default(),
+            whio_core::features::auth::sessions::test_support::memory_service(Arc::new(
+                whio_core::features::auth::sessions::test_support::MemoryNativeAuthStore::default(),
             )),
         ),
         facades: Arc::new(FacadeCredentialService::new(
@@ -110,7 +110,7 @@ impl FacadeAccountRepository for UnavailableCredentialStore {
 
     async fn list_active_app_passwords(
         &self,
-        _account: whio_core::features::facade_access::FacadeAccountId,
+        _account: whio_core::features::auth::app_logins::FacadeAccountId,
     ) -> Result<Vec<StoredAppPassword>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
@@ -288,7 +288,7 @@ impl FacadeAccountRepository for MemoryCredentialStore {
 
     async fn list_active_app_passwords(
         &self,
-        account: whio_core::features::facade_access::FacadeAccountId,
+        account: whio_core::features::auth::app_logins::FacadeAccountId,
     ) -> Result<Vec<StoredAppPassword>, CredentialStoreError> {
         Ok(self
             .app_passwords
@@ -430,9 +430,9 @@ pub fn credential_service_with_roles() -> RoleFixture {
 #[cfg(feature = "postgres-integration")]
 pub async fn database_credential_service(pool: sqlx::PgPool) -> (Access, String) {
     let key = test_credential_key();
-    let provisioning = whio_core::features::identity::provision(pool.clone());
+    let provisioning = whio_core::features::auth::users::provision(pool.clone());
     provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (_, secret) = whio_core::features::facade_access::test_support::mint_app_password(
+    let (_, secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "flynn",
@@ -441,7 +441,7 @@ pub async fn database_credential_service(pool: sqlx::PgPool) -> (Access, String)
     .await
     .unwrap();
     (
-        whio_core::features::facade_access::test_support::database_access(
+        whio_core::features::auth::app_logins::test_support::database_access(
             pool,
             key,
             LoginThrottleConfig::default(),

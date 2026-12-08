@@ -23,7 +23,7 @@ use whio_core::{
     app::AppState,
     facades::PlaylistNaming,
     features::{
-        identity::secrets::CredentialKey,
+        auth::users::secrets::CredentialKey,
         music_library::{
             catalogue::{LibraryService, SearchService},
             domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
@@ -54,9 +54,9 @@ struct Fixture {
 
 async fn fixture(pool: PgPool, naming: PlaylistNaming) -> Fixture {
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([13u8; 32])).unwrap();
-    let provisioning = whio_core::features::identity::provision(pool.clone());
+    let provisioning = whio_core::features::auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (_, secret) = whio_core::features::facade_access::test_support::mint_app_password(
+    let (_, secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
         &pool,
         &key,
         "flynn",
@@ -64,10 +64,10 @@ async fn fixture(pool: PgPool, naming: PlaylistNaming) -> Fixture {
     )
     .await
     .unwrap();
-    let credential = whio_core::features::facade_access::test_support::database_access(
+    let credential = whio_core::features::auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::identity::LoginThrottleConfig::default(),
+        whio_core::features::auth::users::LoginThrottleConfig::default(),
     );
     let ports = StorePorts::new(pool.clone());
     let library = Arc::new(LibraryService::new(

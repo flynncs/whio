@@ -8,7 +8,7 @@ use crate::features::listens::delivery::{
     ListenSender, ScrobbleListen, SubmissionError, SubmissionOutcome,
 };
 use crate::{
-    features::identity::destinations::{
+    features::listens::destinations::{
         DestinationProvider, DestinationValidator, ValidatedDestination, ValidationError,
     },
     platform::{http::USER_AGENT, pacing::CallLimiter},

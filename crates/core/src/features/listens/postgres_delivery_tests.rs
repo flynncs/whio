@@ -8,11 +8,11 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::identity::destinations::{DestinationCredential, DestinationProvider};
 use crate::features::listens::delivery::{
     DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, DeliveryState,
     ListenSender, ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
 };
+use crate::features::listens::destinations::{DestinationCredential, DestinationProvider};
 use crate::features::listens::jobs::LISTEN_DELIVERY_MAX_ATTEMPTS;
 use crate::features::listens::{DeliveryStore, ListenStore};
 use crate::features::listens::{

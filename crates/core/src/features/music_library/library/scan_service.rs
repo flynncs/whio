@@ -103,7 +103,7 @@ impl ScanService {
 
     pub fn request(
         &self,
-        principal: &crate::features::identity::domain::Principal,
+        principal: &crate::features::auth::users::domain::Principal,
         mode: ScanMode,
     ) -> Result<ScanStatus, ScanRequestError> {
         if !principal.is_admin() {

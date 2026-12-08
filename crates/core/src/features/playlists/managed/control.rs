@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::features::playlists::{CommentPatch, Playlist};
 use crate::{
     features::{
-        identity::domain::Principal,
+        auth::users::domain::Principal,
         music_library::domain::{PlaylistId, TrackId},
         playlists::{
             jobs::{

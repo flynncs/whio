@@ -10,17 +10,18 @@ use axum::{
 };
 
 use crate::{
-    features::identity::api::native::AuthenticatedPrincipal,
-    features::music_library::domain::TrackId,
-    features::playback::{
-        AudioCodec, Container, TranscodeSpec,
-        api::errors::ApiError,
-        api::native::NativeState,
-        delivery::{
-            DEFAULT_HLS_SEGMENT_SECONDS, HLS_PLAYLIST_CONTENT_TYPE, HLS_SEGMENT_CONTENT_TYPE,
-            build_vod_playlist,
+    features::{
+        auth::users::api::native::AuthenticatedPrincipal,
+        music_library::domain::TrackId,
+        playback::{
+            AudioCodec, Container, TranscodeSpec,
+            api::{errors::ApiError, native::NativeState},
+            delivery::{
+                DEFAULT_HLS_SEGMENT_SECONDS, HLS_PLAYLIST_CONTENT_TYPE, HLS_SEGMENT_CONTENT_TYPE,
+                build_vod_playlist,
+            },
+            transcode::MAX_ENCODE_BITRATE_KBPS,
         },
-        transcode::MAX_ENCODE_BITRATE_KBPS,
     },
     platform::{
         http_response::invalid_request_response, raw_query::RawQuery, request::RequestContext,

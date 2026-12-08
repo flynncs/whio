@@ -130,21 +130,25 @@ mod persistence {
     use tower::ServiceExt;
 
     use crate::{
-        facades::SourceTags,
-        facades::navidrome::{
-            queue_router, session,
-            state::{NavidromeQueueState, NavidromeState},
+        facades::{
+            SourceTags,
+            navidrome::{
+                queue_router, session,
+                state::{NavidromeQueueState, NavidromeState},
+            },
         },
         features::{
-            facade_access::{
-                Facade, FacadeAccount, FacadeAccountId, FacadeCredentialService,
-                test_support::{FacadeAccountRepository, StoredAppPassword},
-            },
-            identity::{
-                domain::{User, UserId},
-                secrets::CredentialKey,
-                service::UserDirectory,
-                test_support::{CredentialRepository, CredentialStoreError},
+            auth::{
+                app_logins::{
+                    Facade, FacadeAccount, FacadeAccountId, FacadeCredentialService,
+                    test_support::{FacadeAccountRepository, StoredAppPassword},
+                },
+                users::{
+                    domain::{User, UserId},
+                    secrets::CredentialKey,
+                    service::UserDirectory,
+                    test_support::{CredentialRepository, CredentialStoreError},
+                },
             },
             music_library::{
                 LibraryWiring, W4Dependencies,
@@ -274,7 +278,7 @@ mod persistence {
         let credential = Arc::new(FacadeCredentialService::new(
             store_credentials.clone(),
             key,
-            crate::features::identity::LoginThrottleConfig::default(),
+            crate::features::auth::users::LoginThrottleConfig::default(),
         ));
         let state = NavidromeQueueState {
             navidrome: NavidromeState {

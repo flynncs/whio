@@ -29,17 +29,19 @@ use whio_core::features::listens::{
     DeliveryStore, ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission,
 };
 use whio_core::features::{
-    identity::{
+    auth::users::{
+        domain::{Principal, User, UserId, UserRole},
+        secrets::CredentialKey,
+    },
+    listens::{
+        delivery::{
+            DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, ListenSender,
+            ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
+        },
         destinations::{
             DestinationCredential, DestinationError, DestinationProvider, DestinationService,
             DestinationValidator, ValidatedDestination, ValidationError,
         },
-        domain::{Principal, User, UserId, UserRole},
-        secrets::CredentialKey,
-    },
-    listens::delivery::{
-        DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, ListenSender,
-        ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
     },
     music_library::{
         domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
@@ -417,7 +419,7 @@ fn status_router(principal: Uuid, delivery: Arc<DeliveryService>, pool: &PgPool)
     let credential = support::credentials::memory_access(
         store,
         key,
-        whio_core::features::identity::LoginThrottleConfig::default(),
+        whio_core::features::auth::users::LoginThrottleConfig::default(),
     );
     let ports = support::StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();
@@ -1058,7 +1060,7 @@ async fn a_credential_rejection_leaves_the_identity_destination_untouched(pool: 
     )
     .await;
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("a test key");
-    let destinations = Arc::new(whio_core::features::identity::destinations(
+    let destinations = Arc::new(whio_core::features::listens::destinations::service(
         pool.clone(),
         Some(key),
         Arc::new(AcceptingValidator),
