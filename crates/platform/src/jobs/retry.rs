@@ -3,20 +3,20 @@ use std::time::Duration;
 use awa::{JobContext, JobError, JobResult, Worker};
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct RetryPolicy {
+pub struct RetryPolicy {
     base_delay: Duration,
     max_delay: Duration,
 }
 
 impl RetryPolicy {
-    pub(crate) fn new(base_delay: Duration, max_delay: Duration) -> Self {
+    pub fn new(base_delay: Duration, max_delay: Duration) -> Self {
         Self {
             base_delay,
             max_delay,
         }
     }
 
-    pub(crate) fn delay(self, attempt: i16) -> Duration {
+    pub fn delay(self, attempt: i16) -> Duration {
         let exponent = i32::from(attempt.max(0));
         let base = self.base_delay.as_secs_f64() * 2_f64.powi(exponent);
         let jitter = (uuid::Uuid::now_v7().as_u128() as u64 % 1_000_001) as f64 / 1_000_000.0;
@@ -30,13 +30,13 @@ impl Default for RetryPolicy {
     }
 }
 
-pub(crate) struct RetryableWorker<W> {
+pub struct RetryableWorker<W> {
     worker: W,
     policy: RetryPolicy,
 }
 
 impl<W> RetryableWorker<W> {
-    pub(crate) fn new(worker: W, policy: RetryPolicy) -> Self {
+    pub fn new(worker: W, policy: RetryPolicy) -> Self {
         Self { worker, policy }
     }
 }

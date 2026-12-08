@@ -1,3 +1,7 @@
+mod retry;
+
+pub use retry::{RetryPolicy, RetryableWorker};
+
 use awa::{AwaError, InsertOpts, JobArgs, UniqueOpts, insert_with};
 use sqlx::{PgConnection, PgPool};
 use thiserror::Error;

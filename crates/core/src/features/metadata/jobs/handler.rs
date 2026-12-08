@@ -1,5 +1,4 @@
-use super::retry::{RetryPolicy, RetryableWorker};
-use crate::features::metadata::jobs::*;
+use super::*;
 use crate::features::metadata::{
     domain::MetadataEntityKind,
     refresh::{RefreshReport, RefreshRequest},
@@ -10,6 +9,7 @@ use awa::{
 };
 use chrono::Utc;
 use std::sync::Arc;
+use whio_platform::jobs::{RetryPolicy, RetryableWorker};
 
 struct MetadataRefreshWorker;
 

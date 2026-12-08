@@ -1,10 +1,10 @@
-use super::retry::{RetryPolicy, RetryableWorker};
-use crate::features::acquisition::jobs::*;
+use super::*;
 use crate::features::acquisition::service::{AcquisitionError, AcquisitionService, Step};
 use awa::{
     ClientBuilder, JobContext, JobError, JobKindDescriptor, JobResult, QueueDescriptor, Worker,
 };
 use std::sync::Arc;
+use whio_platform::jobs::{RetryPolicy, RetryableWorker};
 
 struct AcquisitionWorker;
 

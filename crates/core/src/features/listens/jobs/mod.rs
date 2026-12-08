@@ -62,3 +62,5 @@ fn stable_operation_id(listen: &ListenIdentity, destination_id: Uuid) -> Uuid {
 
     Uuid::from_bytes(bytes)
 }
+
+pub mod handler;

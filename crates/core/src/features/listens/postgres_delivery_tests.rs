@@ -974,10 +974,12 @@ async fn start_delivery_worker(pool: &PgPool, delivery: Arc<DeliveryService>) ->
             ..awa::QueueConfig::default()
         },
     );
-    let client =
-        crate::jobs::listening_delivery::register(builder, crate::jobs::RetryPolicy::default())
-            .build()
-            .expect("a listening delivery worker");
+    let client = crate::features::listens::jobs::handler::register(
+        builder,
+        whio_platform::jobs::RetryPolicy::default(),
+    )
+    .build()
+    .expect("a listening delivery worker");
     client
         .start()
         .await

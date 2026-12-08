@@ -6,6 +6,7 @@ use std::sync::Arc;
 use sqlx::PgPool;
 use whio_resolver_api::apis::configuration::Configuration;
 
+pub(crate) use crate::features::playlists::jobs::PlaylistJobs;
 use crate::{
     features::playlists::{
         curators::PersonalizedRefresher,
@@ -20,15 +21,6 @@ use crate::{
 use whio_library::catalogue::{CatalogueMaterializer, CatalogueProvider};
 use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
-
-/// What the playlist jobs need: the editorial & personalized refreshers, the
-/// taste service, and the pool they enqueue on.
-pub(crate) struct PlaylistJobs {
-    pub(crate) refresher: Arc<EditorialRefresher>,
-    pub(crate) personalized: Arc<PersonalizedRefresher>,
-    pub(crate) taste: Arc<TasteProfileService>,
-    pub(crate) pool: PgPool,
-}
 
 pub(crate) fn taste_service(
     pool: PgPool,

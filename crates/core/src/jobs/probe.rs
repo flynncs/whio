@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use whio_platform::jobs::{Enqueued, JobsError, PendingJob};
 
-use super::retry::{RetryPolicy, RetryableWorker};
+use whio_platform::jobs::{RetryPolicy, RetryableWorker};
 
 pub const PROBE_QUEUE: &str = "whio.jobs.probe";
 pub const PROBE_KIND: &str = "whio.jobs.probe.v1";

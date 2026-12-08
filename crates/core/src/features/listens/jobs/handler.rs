@@ -1,13 +1,13 @@
-use super::retry::{RetryPolicy, RetryableWorker};
+use super::*;
 use crate::features::listens::delivery::{
     DeliveryError, DeliveryOutcome, DeliveryService, RATE_LIMIT_RETRY_AFTER, SNOOZE_DEADLINE,
 };
-use crate::features::listens::jobs::*;
 use awa::{
     ClientBuilder, JobContext, JobError, JobKindDescriptor, JobResult, QueueDescriptor, Worker,
 };
 use std::sync::Arc;
 use std::time::Duration;
+use whio_platform::jobs::{RetryPolicy, RetryableWorker};
 
 struct ListeningDeliveryWorker;
 

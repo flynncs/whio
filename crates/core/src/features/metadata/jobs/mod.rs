@@ -164,3 +164,5 @@ mod tests {
         assert_eq!(base.language, "en");
     }
 }
+
+pub mod handler;

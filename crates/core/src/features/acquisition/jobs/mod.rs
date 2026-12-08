@@ -34,3 +34,5 @@ impl JobArgs for AcquisitionAdvanceV1 {
         ACQUISITION_KIND
     }
 }
+
+pub mod handler;

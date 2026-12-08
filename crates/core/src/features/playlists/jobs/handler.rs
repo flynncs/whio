@@ -2,16 +2,12 @@
 //! playlist that is due; refreshes are coalesced per playlist, so a slow or
 //! retrying refresh is never doubled.
 
-use super::retry::{RetryPolicy, RetryableWorker};
-use crate::features::playlists::jobs::*;
-use crate::{
-    app::playlists::PlaylistJobs,
-    features::playlists::{
-        curators::is_personalized,
-        managed::{ManagedPlaylistKind, RefreshError, RefreshOutcome, refresh::is_editorial},
-        taste::{TasteError, UserTasteProfile},
-        templates::all_personalized_provisions_for_user,
-    },
+use super::*;
+use crate::features::playlists::{
+    curators::is_personalized,
+    managed::{ManagedPlaylistKind, RefreshError, RefreshOutcome, refresh::is_editorial},
+    taste::{TasteError, UserTasteProfile},
+    templates::all_personalized_provisions_for_user,
 };
 use awa::{
     ClientBuilder, JobContext, JobError, JobKindDescriptor, JobResult, PeriodicJob,
@@ -20,6 +16,7 @@ use awa::{
 use std::sync::Arc;
 use uuid::Uuid;
 use whio_library::domain::PlaylistId;
+use whio_platform::jobs::{RetryPolicy, RetryableWorker};
 
 const SCHEDULE_BATCH: u32 = 100;
 

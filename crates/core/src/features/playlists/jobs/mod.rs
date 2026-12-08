@@ -189,3 +189,14 @@ pub(crate) fn taste_recompute_job(
         coalesce: true,
     }
 }
+
+pub mod handler;
+
+/// What the playlist jobs need: the editorial & personalized refreshers, the
+/// taste service, and the pool they enqueue on.
+pub struct PlaylistJobs {
+    pub refresher: std::sync::Arc<crate::features::playlists::managed::EditorialRefresher>,
+    pub personalized: std::sync::Arc<crate::features::playlists::curators::PersonalizedRefresher>,
+    pub taste: std::sync::Arc<crate::features::playlists::taste::TasteProfileService>,
+    pub pool: sqlx::PgPool,
+}
