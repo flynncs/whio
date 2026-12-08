@@ -47,7 +47,7 @@ impl Database {
         self.pool.clone()
     }
 
-    pub(crate) async fn check(&self) -> Result<(), DatabaseError> {
+    pub async fn check(&self) -> Result<(), DatabaseError> {
         sqlx::query("SELECT 1")
             .execute(&self.pool)
             .await

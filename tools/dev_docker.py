@@ -393,7 +393,7 @@ def build(path, profile, persist=True, root=None, commit=None):
                 else:
                     compose(path, profile, 'up', '-d', 'builder', builder=True)
                     arguments = [*dev.docker_args(profile), 'compose', '-f', str(path / 'builder-compose.json'), 'exec', '-T', 'builder',
-                                 'timeout', '--signal=TERM', '--kill-after=5s', '900s', 'cargo', 'build', '--locked', '--color', 'never', '--manifest-path', 'crates/core/Cargo.toml', '--bins']
+                                 'timeout', '--signal=TERM', '--kill-after=5s', '900s', 'cargo', 'build', '--locked', '--color', 'never', '--manifest-path', 'Cargo.toml', '-p', 'whio-api', '-p', 'whio-worker', '-p', 'whio-cli']
                     print(f'building Linux source {source_sha[:12]}; two compiler jobs', flush=True)
                     code, _, elapsed = checks.run_tests(arguments, dev.clean_environment(), path / 'logs/build.log', 900,
                                                         lambda: guard(profile), pass_fds=descriptors)

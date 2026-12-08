@@ -3,14 +3,9 @@ name = "whio-core"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.97.1"
-default-run = "whio-api"
 
 [features]
 postgres-integration = ["whio-auth/postgres-integration", "whio-library/postgres-integration", "whio-metadata/postgres-integration", "whio-queue/postgres-integration", "whio-listens/postgres-integration", "whio-acquisition/postgres-integration", "whio-playlists/postgres-integration", "whio-playback/postgres-integration"]
-
-[[bin]]
-name = "whio-api"
-path = "src/main.rs"
 
 [dependencies]
 awa.workspace = true

@@ -5,13 +5,14 @@ use std::{
     time::Duration,
 };
 
-use crate::facades::{PlaylistNaming, SourceTags};
+use crate::app::source_tags::SourceTags;
 use reqwest::Url;
 use whio_auth::users::secrets;
 use whio_metadata::{
     ARTIST_DISPLAY_PROFILE, MetadataProfile, domain::FieldId, selection::FieldOrder,
 };
 use whio_platform::config::{invalid, parse_timeout};
+use whio_playlists::PlaylistNaming;
 
 const DEFAULT_BIND_ADDRESS: &str = "127.0.0.1:3000";
 const DEFAULT_LOG_LEVEL: &str = "info";
@@ -1037,7 +1038,7 @@ mod tests {
 
         let json = parse_config(&[
             (LOG_FORMAT, "json"),
-            ("WHIO_LOG", "whio_core::facades::subsonic=debug,info"),
+            ("WHIO_LOG", "whio_api::facades::subsonic=debug,info"),
             ("WHIO_LOG_LEVEL", "error"),
         ])
         .unwrap();
@@ -1047,7 +1048,7 @@ mod tests {
         );
         assert_eq!(
             json.telemetry.filter,
-            "whio_core::facades::subsonic=debug,info"
+            "whio_api::facades::subsonic=debug,info"
         );
 
         assert!(matches!(

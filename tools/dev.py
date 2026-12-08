@@ -26,6 +26,8 @@ REPO = Path(__file__).resolve().parent.parent
 STATE = Path(os.environ.get('LUMEN_DEV_STATE', str(Path.home() / (
     'Library/Application Support/lumen-dev' if sys.platform == 'darwin' else '.local/state/lumen-dev')))).expanduser().absolute()
 BINARIES = ('whio-api', 'whio-cli', 'whio-worker')
+# the rust programs under apps/, one per binary
+RUST_APPS = ('api', 'worker', 'cli')
 
 
 def write_json(path, value):
@@ -141,7 +143,7 @@ def source_files(root=None):
     root = source_root(root)
     files = []
     crates = sorted(f'crates/{path.name}' for path in (root / 'crates').iterdir() if path.is_dir())
-    for directory in (*crates, 'apps/ytm-resolver'):
+    for directory in (*crates, *(f'apps/{name}' for name in RUST_APPS), 'apps/ytm-resolver'):
         base = root / directory
         for parent, directories, names in os.walk(base):
             directories[:] = [name for name in directories if name not in

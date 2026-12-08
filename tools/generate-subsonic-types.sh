@@ -80,6 +80,6 @@ fi
 
 rm -rf "$generated/src/models"
 cp -R "$staging/src/models" "$generated/src/models"
-cargo fmt --manifest-path "$repo_root/crates/core/Cargo.toml" --all
+cargo fmt --manifest-path "$repo_root/Cargo.toml" --all
 
 printf 'generated rust models in %s\n' "$generated/src/models"

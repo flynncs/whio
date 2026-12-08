@@ -40,7 +40,7 @@ Subsonic and a Navidrome account named after its user, with the same password,
 so existing clients keep working.
 
 to run the CLI on the host instead, install it with
-`cargo install --path crates/core --bin whio-cli`; it reads the repository `.env`.
+`cargo install --path apps/cli`; it reads the repository `.env`.
 `--database-url` and `--credential-key` override those values.
 
 `docker compose down` stops services and retains the database volume.

@@ -57,7 +57,7 @@ fn map_ownership(error: CatalogueError) -> OwnershipError {
     }
 }
 
-pub(crate) fn build(
+pub fn build(
     config: &Config,
     pool: PgPool,
     library: Arc<LibraryService>,

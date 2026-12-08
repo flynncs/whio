@@ -3981,6 +3981,65 @@ dependencies = [
 ]
 
 [[package]]
+name = "whio-api"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "awa",
+ "aws-lc-rs",
+ "axum",
+ "base64",
+ "bytes",
+ "chrono",
+ "form_urlencoded",
+ "hex",
+ "image",
+ "jwalk",
+ "libc",
+ "lofty",
+ "md-5",
+ "notify",
+ "notify-debouncer-full",
+ "openidconnect",
+ "parking_lot",
+ "rayon",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "subtle",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-stream",
+ "tokio-util",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-normalization",
+ "url",
+ "utoipa",
+ "uuid",
+ "whio-acquisition",
+ "whio-auth",
+ "whio-core",
+ "whio-db",
+ "whio-discovery",
+ "whio-integrations",
+ "whio-library",
+ "whio-listens",
+ "whio-llm",
+ "whio-metadata",
+ "whio-oidc",
+ "whio-platform",
+ "whio-playback",
+ "whio-playlists",
+ "whio-queue",
+ "whio-resolver-api",
+ "whio-subsonic-api",
+]
+
+[[package]]
 name = "whio-auth"
 version = "0.1.0"
 dependencies = [

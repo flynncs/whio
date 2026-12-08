@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """fail if a feature reaches into something it shouldn't.
 
-each folder under crates/core/src/features is a feature. non-test code in a
+each folder under crates/core/src/features is a feature (none are left: they
+all moved to their own crates). non-test code in a
 feature may only name the features and integrations listed for it in
 ALLOWED, and never `app`, `facades` or `jobs`. tests are left alone.
 

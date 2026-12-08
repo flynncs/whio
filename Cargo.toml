@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/cli", "apps/worker"]
+members = ["crates/*", "apps/api", "apps/cli", "apps/worker"]
 # generated code: built as path dependencies, but not linted as our own
 exclude = ["crates/resolver-client-generated", "crates/subsonic-types-generated"]
 

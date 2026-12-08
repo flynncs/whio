@@ -11,8 +11,9 @@ just test-it native_artist_info_http
 | location | coverage | runner |
 | --- | --- | --- |
 | `crates/*/src/` test modules | Rust domain/service/storage behaviour, next to the code in each crate | unit or Postgres, depending on feature |
-| `crates/core/tests/integration/` | HTTP, playback, wiring and spawned-worker integration | the `integration` target, filtered by module |
-| `crates/core/tests/integration/support/` | shared credentials, media and worker fixtures | imported by integration tests |
+| `apps/api/tests/integration/` | HTTP, playback and wiring integration | whio-api's `integration` target, filtered by module |
+| `apps/api/tests/integration/support/` | shared credentials and media fixtures | imported by integration tests |
+| `apps/worker/tests/integration/` | the worker binary run as a real process | whio-worker's `integration` target |
 | `apps/ytm-resolver/tests/` | resolver/provider contracts and controlled responses | pytest |
 | `crates/integrations/src/*/fixtures/` | native-provider response fixtures, including malformed/absent fields | consumed by provider tests |
 | `tools/tests/` | dev lifecycle, watching, Docker ownership, worktrees and check admission | unittest |
@@ -32,8 +33,8 @@ cargo test --locked -p whio-playback --lib transcode
 cargo test --locked -p whio-playback --lib delivery
 cargo test --locked -p whio-playback --lib delivery::hls
 cargo test --locked -p whio-playback --lib media::ffmpeg
-cargo test --locked -p whio-core --lib facades::subsonic
-cargo test --locked -p whio-core --test integration --no-run
+cargo test --locked -p whio-api --lib facades::subsonic
+cargo test --locked -p whio-api --test integration --no-run
 ```
 
 Run a single Postgres integration test module when needed via:

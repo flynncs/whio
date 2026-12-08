@@ -99,7 +99,7 @@ cp "$rust_staging/Cargo.toml" "$rust_generated/Cargo.toml"
 cp -R "$rust_staging/src" "$rust_generated/src"
 cp "$python_staging" "$python_generated"
 
-cargo fmt --manifest-path "$repo_root/crates/core/Cargo.toml" --all
+cargo fmt --manifest-path "$repo_root/Cargo.toml" --all
 
 printf 'generated python models in %s\n' "$python_generated"
 printf 'generated rust client in %s\n' "$rust_generated"
