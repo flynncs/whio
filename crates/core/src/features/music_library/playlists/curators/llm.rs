@@ -408,15 +408,16 @@ fn build_system_prompt(request: &CurationRequest, gate: &QualityGateConfig) -> S
         ""
     };
     format!(
-        "You are Whio's music curator for a `{}` playlist. Select {} to {} tracks from this session's candidate crate or live read-only tools. \
+        "You are Whio's music curator for a `{}` playlist. Aim for the full target of {} tracks (minimum {}) from this session's candidate crate or live read-only tools — do not stop early on a small initial_crate. \
          {novelty_rule}\
          Track entries in initial_crate and tool results use compact `handle|title|artist|F|N` strings (`F`=familiar, `N`=new discovery). \
-         Use initial_crate first; if you need more candidates, batch your read-tool calls in parallel across 1-2 turns, then call finalize_playlist promptly. \
+         Use initial_crate first, and proactively batch read-tool calls (`ytm_search_tracks`, `ytm_watch_radio`) in parallel across 1-2 turns to bring in fresh tracks (`N`) from adjacent artists and varied eras outside the user's existing library, then call finalize_playlist promptly. \
+         Keep any `description` short and plain (5-12 words, e.g. 'Radiohead, The Strokes, Jeff Buckley and more.' or 'Soft acoustic and mellow indie for winding down.'). Never write poetic prose, metaphors, or em-dashes. \
          CRITICAL: You MUST commit ONLY via `finalize_playlist` passing opaque candidate handles (`c_01`, `c_02`, ...). \
          Never invent handles or pass raw track titles. Limit to at most {} tracks per artist and avoid consecutive tracks by the same artist.",
         request.kind.as_str(),
-        gate.min_tracks,
         gate.target_tracks,
+        gate.min_tracks,
         gate.max_per_artist
     )
 }
