@@ -25,11 +25,12 @@ migrations profile="dev":
 backup profile="personal":
     python3 tools/dev.py backup {{ quote(profile) }}
 
-test +filters:
-    python3 tools/test-core.py --docker -- --lib {{ filters }}
+# `just test library domain` runs whio-library's domain tests
+test crate +filters:
+    python3 tools/test-core.py --docker -- -p whio-{{ crate }} --lib {{ filters }}
 
-test-db +filters:
-    python3 tools/test-postgres.py --docker -- --lib {{ filters }}
+test-db crate +filters:
+    python3 tools/test-postgres.py --docker -- -p whio-{{ crate }} --lib {{ filters }}
 
 test-it +filters:
     python3 tools/test-postgres.py --docker -- --test integration {{ filters }}

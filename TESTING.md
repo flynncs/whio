@@ -3,14 +3,14 @@
 run the affected module or integration target during development:
 
 ```sh
-just test features::music_library::domain
-just test-db features::listens::postgres_delivery_tests
+just test library domain
+just test-db listens postgres_delivery_tests
 just test-it native_artist_info_http
 ```
 
 | location | coverage | runner |
 | --- | --- | --- |
-| `crates/core/src/` test modules | Rust domain/service/storage behaviour | unit or Postgres, depending on feature |
+| `crates/*/src/` test modules | Rust domain/service/storage behaviour, next to the code in each crate | unit or Postgres, depending on feature |
 | `crates/core/tests/integration/` | HTTP, playback, wiring and spawned-worker integration | the `integration` target, filtered by module |
 | `crates/core/tests/integration/support/` | shared credentials, media and worker fixtures | imported by integration tests |
 | `apps/ytm-resolver/tests/` | resolver/provider contracts and controlled responses | pytest |
@@ -28,12 +28,12 @@ directly in ~1–2 seconds without starting Docker or Postgres (add `--offline`
 when dependencies are already fetched in Cargo's cache):
 
 ```sh
-cargo test --locked --manifest-path crates/core/Cargo.toml --lib features::playback::transcode
-cargo test --locked --manifest-path crates/core/Cargo.toml --lib features::playback::delivery
-cargo test --locked --manifest-path crates/core/Cargo.toml --lib features::playback::delivery::hls
-cargo test --locked --manifest-path crates/core/Cargo.toml --lib features::playback::media::ffmpeg
-cargo test --locked --manifest-path crates/core/Cargo.toml --lib facades::subsonic
-cargo test --locked --manifest-path crates/core/Cargo.toml --test integration --no-run
+cargo test --locked -p whio-playback --lib transcode
+cargo test --locked -p whio-playback --lib delivery
+cargo test --locked -p whio-playback --lib delivery::hls
+cargo test --locked -p whio-playback --lib media::ffmpeg
+cargo test --locked -p whio-core --lib facades::subsonic
+cargo test --locked -p whio-core --test integration --no-run
 ```
 
 Run a single Postgres integration test module when needed via:
@@ -52,7 +52,7 @@ target filters and runner options are available directly:
 
 ```sh
 python3 tools/test-postgres.py --docker -- --test integration artist_info_http
-python3 tools/test-core.py --docker -- --lib features::metadata::freshness
+python3 tools/test-core.py --docker -- -p whio-metadata --lib freshness
 ```
 
 scoped runners require a library filter or named target and reject zero executed
@@ -88,7 +88,7 @@ tool tests use temporary state, mocked subprocesses and temporary Git repositori
 python3 tools/check-feature-deps.py
 ```
 
-each folder in `crates/core/src/features` may only use the features listed for it in the script. it fails if a feature reaches into `app`, `facades`, `jobs`, or a feature above it.
+each feature is its own crate (`# feature: x` in its Cargo.toml) and may only depend on the features listed for it in the script, so a feature never reaches into one above it. cargo already stops a feature crate from touching `app`, `facades` or `jobs`.
 
 ## combined gates
 
@@ -97,14 +97,14 @@ full suites: CI or the combined integration gate.
 ```sh
 python3 tools/test-core.py --docker --full
 python3 tools/test-postgres.py --docker --full
-cargo fmt --manifest-path crates/core/Cargo.toml --all -- --check
-cargo clippy --locked --manifest-path crates/core/Cargo.toml --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
 [CI](.github/workflows/checks.yml) defines the authoritative commands, including
 worker-process tests, contract drift and resolver pytest. full native CI tests
-use `cargo test --locked --manifest-path crates/core/Cargo.toml`, adding
-`--features postgres-integration` and a disposable `DATABASE_URL` for DB coverage.
+use `cargo test --locked --workspace`, adding
+`--features whio-core/postgres-integration` and a disposable `DATABASE_URL` for DB coverage.
 
 ## generated contracts
 
