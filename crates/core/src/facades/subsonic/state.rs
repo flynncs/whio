@@ -2,12 +2,12 @@ use std::sync::Arc;
 
 use crate::{
     facades::{PlaylistNaming, SourceTags},
-    features::{
-        discovery::DiscoveryService,
-        playback::{ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner},
+    features::playback::{
+        ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner,
     },
 };
 use whio_auth::{app_logins::FacadeCredentialService, users::service::UserDirectory};
+use whio_discovery::DiscoveryService;
 use whio_library::{
     artwork::ArtworkService,
     catalogue::{CompletionService, LibraryService, SearchService},

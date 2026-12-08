@@ -25,6 +25,7 @@ awa.workspace = true
 whio-llm.workspace = true
 whio-oidc.workspace = true
 whio-db.workspace = true
+whio-discovery.workspace = true
 whio-playlists.workspace = true
 whio-acquisition.workspace = true
 whio-listens.workspace = true

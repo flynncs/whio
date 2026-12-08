@@ -199,7 +199,7 @@ mod subsonic_discovery {
 
     use async_trait::async_trait;
     use whio_core::app::AppState;
-    use whio_core::features::discovery::DiscoveryService;
+    use whio_discovery::DiscoveryService;
     use whio_library::EnrichmentGuard;
     use whio_library::catalogue::LibraryService;
     use whio_library::domain::{

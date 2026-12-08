@@ -11,16 +11,14 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::{
-    app::http::native::{
-        auth::{AuthenticatedPrincipal, NativeState},
-        errors::ApiError,
-        library::{page_limit, reject_unknown},
-    },
-    features::discovery::{
-        DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
-        FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
-    },
+use crate::app::http::native::{
+    auth::{AuthenticatedPrincipal, NativeState},
+    errors::ApiError,
+    library::{page_limit, reject_unknown},
+};
+use whio_discovery::{
+    DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
+    FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
 };
 use whio_library::{
     artwork::ArtworkAssetDescriptor,

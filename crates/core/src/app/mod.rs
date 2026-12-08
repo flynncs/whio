@@ -16,12 +16,10 @@ use axum::{Router, extract::FromRef};
 
 use crate::{
     facades::{PlaylistNaming, SourceTags},
-    features::{
-        discovery::DiscoveryService,
-        playback::{StreamingService, activity::PlaybackActivityService},
-    },
+    features::playback::{StreamingService, activity::PlaybackActivityService},
 };
 use whio_auth::sessions::OidcLogin;
+use whio_discovery::DiscoveryService;
 use whio_library::{
     artwork::ArtworkService,
     catalogue::{CompletionService, LibraryService, SearchService},

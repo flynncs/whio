@@ -1,0 +1,24 @@
+[package]
+name = "whio-discovery"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "discovery: home page shelves and recommendations"
+# feature: discovery
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+uuid.workspace = true
+whio-library.workspace = true
+whio-listens.workspace = true
+whio-metadata.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+whio-library = { workspace = true, features = ["test-support"] }
+whio-listens = { workspace = true, features = ["test-support"] }
+whio-metadata = { workspace = true, features = ["test-support"] }

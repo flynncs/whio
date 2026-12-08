@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
-use crate::features::discovery::{
+use crate::{
     DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, FallbackReason, RelatedItem,
     RelatedRequest, SimilarTracksRequest, TopRequest,
 };
@@ -1864,7 +1864,7 @@ async fn absence_reasons_map_to_their_own_causes() {
     ];
 
     for (absence, expected) in cases {
-        let reason = crate::features::discovery::absence_reason(Some(absence));
+        let reason = crate::absence_reason(Some(absence));
         assert_eq!(
             reason, expected,
             "each absence cause collapses onto its own honest reason"
@@ -1873,7 +1873,7 @@ async fn absence_reasons_map_to_their_own_causes() {
 
     let distinct = cases
         .iter()
-        .map(|(absence, _)| crate::features::discovery::absence_reason(Some(*absence)).as_str())
+        .map(|(absence, _)| crate::absence_reason(Some(*absence)).as_str())
         .collect::<std::collections::HashSet<_>>();
 
     assert_eq!(

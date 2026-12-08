@@ -24,13 +24,11 @@ use crate::app::http::native::artist_info::{
     ArtistInfoState, info, refresh, related, request_refresh, top,
 };
 use crate::app::http::native::auth::AuthenticatedPrincipal;
-use crate::features::discovery::{
-    DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest,
-};
 use whio_auth::users::domain::{Principal, User, UserId, UserRole};
 use whio_auth::users::secrets::CredentialKey;
 use whio_auth::users::service::UserDirectory;
 use whio_auth::users::test_support::{CredentialRepository, CredentialStoreError};
+use whio_discovery::{DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest};
 use whio_library::artwork::{ArtworkAssetDescriptor, ArtworkCache, ArtworkRole, ArtworkVariant};
 use whio_library::catalogue::{
     LibraryService, MAX_PAGE_LIMIT, TrackListFilter, TrackOrder, TrackPage,

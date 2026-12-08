@@ -8,17 +8,15 @@ use super::payload::PayloadContext;
 
 use uuid::Uuid;
 
-use crate::features::{
-    discovery::{
-        DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
-        SimilarTracksRequest, TopItem, TopRequest,
-    },
-    playback::{
-        ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
-        PlaybackState,
-    },
+use crate::features::playback::{
+    ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
+    PlaybackState,
 };
 use whio_auth::users::{domain::Principal, service::UserDirectory};
+use whio_discovery::{
+    DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
+    SimilarTracksRequest, TopItem, TopRequest,
+};
 use whio_library::{
     catalogue::{
         CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,

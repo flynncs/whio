@@ -18,7 +18,7 @@ mod native_artist_info {
     use tower::ServiceExt;
     use uuid::Uuid;
     use whio_core::app::AppState;
-    use whio_core::features::discovery::DiscoveryService;
+    use whio_discovery::DiscoveryService;
     use whio_library::{
         catalogue::MAX_PAGE_LIMIT,
         domain::{ArtistCredit, ArtistId},
@@ -257,7 +257,7 @@ mod native_artist_info {
         use async_trait::async_trait;
         use chrono::Utc;
         use whio_core::app::AppState;
-        use whio_core::features::discovery::DiscoveryService;
+        use whio_discovery::DiscoveryService;
         use whio_library::EnrichmentGuard;
         use whio_library::catalogue::LibraryService;
         use whio_library::domain::{ArtistId, ProviderId, SourceIdentity, SourceScope};

@@ -2,7 +2,7 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use sqlx::PgPool;
 
-use crate::features::discovery::DiscoveryService;
+use whio_discovery::DiscoveryService;
 use whio_library::{
     artwork::{ArtworkCache, ArtworkService},
     availability::ProviderRegistry,

@@ -4048,6 +4048,7 @@ dependencies = [
  "whio-acquisition",
  "whio-auth",
  "whio-db",
+ "whio-discovery",
  "whio-library",
  "whio-listens",
  "whio-llm",
@@ -4065,6 +4066,21 @@ name = "whio-db"
 version = "0.1.0"
 dependencies = [
  "sqlx",
+]
+
+[[package]]
+name = "whio-discovery"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "uuid",
+ "whio-library",
+ "whio-listens",
+ "whio-metadata",
 ]
 
 [[package]]
