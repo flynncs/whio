@@ -302,7 +302,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn shadow_matches_a_provider_hit_against_a_local_track(pool: sqlx::PgPool) {
         let store = Arc::new(PostgresTrackRepository::new(pool));
         let local =
@@ -330,7 +330,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn shadow_ignores_local_sources(pool: sqlx::PgPool) {
         let store = Arc::new(PostgresTrackRepository::new(pool));
         crate::features::music_library::storage::contracts::CatalogueWrite::get_or_create(

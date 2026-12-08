@@ -193,7 +193,7 @@ async fn song_page(
     .expect("song list succeeds")
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn auth_gates_the_song_list_and_detail(pool: sqlx::PgPool) {
     let library = library(pool.clone());
     let auth = auth(pool.clone());
@@ -234,7 +234,7 @@ async fn auth_gates_the_song_list_and_detail(pool: sqlx::PgPool) {
     assert!(matches!(result, Err(SongError::Unauthorized)));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_enumerates_the_library_in_title_order(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -255,7 +255,7 @@ async fn song_list_enumerates_the_library_in_title_order(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_matches_a_normalised_title_and_treats_blank_as_absent(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -282,7 +282,7 @@ async fn song_list_matches_a_normalised_title_and_treats_blank_as_absent(pool: s
     assert_eq!(total, 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_window_is_end_exclusive_and_honours_deep_offsets(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -334,7 +334,7 @@ async fn song_list_window_is_end_exclusive_and_honours_deep_offsets(pool: sqlx::
     assert_eq!(songs[0].title, "Track 0010");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_maps_stored_tracks_into_songs(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -372,7 +372,7 @@ async fn song_list_maps_stored_tracks_into_songs(pool: sqlx::PgPool) {
     assert!(!songs[0].id.is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn detail_returns_songs_and_rejects_unknown_ids(pool: sqlx::PgPool) {
     let auth = auth(pool.clone());
     let library = library(pool.clone());
@@ -565,7 +565,7 @@ fn the_order_parameter_is_an_explicit_direction() {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_local(
     pool: sqlx::PgPool,
 ) {

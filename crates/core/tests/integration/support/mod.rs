@@ -288,7 +288,7 @@ impl StorePorts {
     }
 }
 
-// Each HTTP test supplies a disposable database through #[sqlx::test].
+// Each HTTP test supplies a disposable database through #[sqlx::test(migrator = "whio_db::MIGRATOR")].
 
 pub fn services(
     pool: PgPool,

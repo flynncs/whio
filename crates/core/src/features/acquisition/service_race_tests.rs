@@ -189,17 +189,17 @@ async fn same_path_tie(pool: PgPool, restart: bool) {
     assert!(harness.store.claimed_paths(id, 1).await.unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_same_path_completion_tie_protects_the_winner_input(pool: PgPool) {
     same_path_tie(pool, false).await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_same_path_tie_survives_interrupted_loser_cancellation(pool: PgPool) {
     same_path_tie(pool, true).await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_first_bytes_win_and_the_rest_lose(pool: PgPool) {
     let (harness, _) = race(pool, 3).await;
     let id = request(&harness, &["a", "b", "c"]).await;
@@ -250,7 +250,7 @@ async fn the_first_bytes_win_and_the_rest_lose(pool: PgPool) {
     assert_eq!(harness.importer.seen.lock().unwrap().len(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_silent_round_times_out_and_the_next_round_starts(pool: PgPool) {
     let (harness, now) = race(pool, 3).await;
     let id = request(&harness, &["a", "b", "c", "d"]).await;
@@ -281,7 +281,7 @@ async fn a_silent_round_times_out_and_the_next_round_starts(pool: PgPool) {
     assert_eq!(harness.transfer.started_keys.lock().unwrap().len(), 4);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn users_are_never_queued_twice(pool: PgPool) {
     let (harness, _) = race(pool, 1).await;
     let id = request(&harness, &["a", "a", "a", "b"]).await;
@@ -311,7 +311,7 @@ async fn users_are_never_queued_twice(pool: PgPool) {
     assert_eq!(harness.transfer.started_keys.lock().unwrap().len(), 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_transfer_timeout_starts_at_the_win(pool: PgPool) {
     let (mut harness, now) = race(pool, 2).await;
     let start = *now.lock().unwrap();
@@ -362,7 +362,7 @@ async fn the_transfer_timeout_starts_at_the_win(pool: PgPool) {
     assert_eq!(state(&harness, id).await, RequestState::Exhausted);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_restart_before_a_winner_resumes_the_round(pool: PgPool) {
     let (mut harness, _) = race(pool, 3).await;
     let id = request(&harness, &["a", "b", "c"]).await;
@@ -409,7 +409,7 @@ async fn a_restart_before_a_winner_resumes_the_round(pool: PgPool) {
     complete(&harness, id, "C/c.flac").await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_restart_while_losers_finish_completes_their_cleanup(pool: PgPool) {
     let (mut harness, _) = race(pool, 3).await;
     let id = request(&harness, &["a", "b", "c"]).await;
@@ -507,7 +507,7 @@ async fn a_restart_while_losers_finish_completes_their_cleanup(pool: PgPool) {
     complete(&harness, id, "A/a.flac").await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn width_one_matches_single_attempt_behaviour(pool: PgPool) {
     let (harness, _) = race(pool, 1).await;
     let id = request(&harness, &["a", "b"]).await;
@@ -540,7 +540,7 @@ async fn width_one_matches_single_attempt_behaviour(pool: PgPool) {
     assert!(harness.store.load_attempt(id, 2).await.unwrap().is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_restart_during_round_start_reuses_only_unpersisted_handles(pool: PgPool) {
     let (mut harness, _) = race(pool, 3).await;
     let id = request(&harness, &["a", "b", "c"]).await;
@@ -656,7 +656,7 @@ fn hold_cleanup(harness: &mut Harness) -> tokio::sync::mpsc::UnboundedReceiver<(
     entered
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn failed_legacy_adoption_resumes_cleanup_before_a_successor_start(pool: PgPool) {
     let (mut harness, _) = race(pool, 1).await;
     let (id, one, private) = legacy_failed(&harness).await;
@@ -703,7 +703,7 @@ async fn failed_legacy_adoption_resumes_cleanup_before_a_successor_start(pool: P
     assert_eq!(harness.transfer.started_keys.lock().unwrap().len(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn failed_legacy_adoption_rolls_back_round_and_intent_together(pool: PgPool) {
     let (harness, _) = race(pool.clone(), 1).await;
     let (id, one, private) = legacy_failed(&harness).await;
@@ -752,7 +752,7 @@ async fn failed_legacy_adoption_rolls_back_round_and_intent_together(pool: PgPoo
     assert!(harness.store.claimed_paths(id, 1).await.unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_legacy_failed_attempt_cleans_before_the_next_round(pool: PgPool) {
     let (harness, _) = race(pool, 1).await;
     let (id, one, _) = legacy_failed(&harness).await;
@@ -779,7 +779,7 @@ async fn a_legacy_failed_attempt_cleans_before_the_next_round(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn first_bytes_after_the_start_deadline_cannot_win(pool: PgPool) {
     let (harness, now) = race(pool, 2).await;
     let id = request(&harness, &["a", "b", "c"]).await;
@@ -854,7 +854,7 @@ async fn first_bytes_after_the_start_deadline_cannot_win(pool: PgPool) {
     assert_eq!(round.won_at, None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_poll_crossing_the_start_deadline_cannot_elect_a_winner(pool: PgPool) {
     let (harness, now) = race(pool, 2).await;
     let id = request(&harness, &["a", "b", "c"]).await;
@@ -902,7 +902,7 @@ async fn a_poll_crossing_the_start_deadline_cannot_elect_a_winner(pool: PgPool) 
     assert!(harness.importer.seen.lock().unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_expired_incomplete_start_recovers_only_for_timeout_cleanup(pool: PgPool) {
     let (mut harness, now) = race(pool, 2).await;
     let id = request(&harness, &["a", "b", "c"]).await;
@@ -1032,7 +1032,7 @@ async fn an_expired_incomplete_start_recovers_only_for_timeout_cleanup(pool: PgP
     assert_eq!(harness.transfer.started_keys.lock().unwrap().len(), 4);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn no_untried_users_is_exhausted(pool: PgPool) {
     let (harness, now) = race(pool, 2).await;
     let id = request(&harness, &["a", "b"]).await;

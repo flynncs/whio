@@ -107,7 +107,7 @@ fn error_code(body: &Value) -> &Value {
     &body["subsonic-response"]["error"]["code"]
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_subsonic_account_only_opens_the_subsonic_facade(pool: PgPool) {
     let f = fixture(pool).await;
     let auth = format!("u=flynn-sub&v=1.16.1&c=test&p={}", f.subsonic_secret);
@@ -124,7 +124,7 @@ async fn a_subsonic_account_only_opens_the_subsonic_facade(pool: PgPool) {
     assert_eq!(code, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_navidrome_account_only_opens_the_navidrome_facade(pool: PgPool) {
     let f = fixture(pool).await;
     let auth = format!("u=flynn-nd&v=1.16.1&c=test&p={}", f.navidrome_secret);
@@ -143,7 +143,7 @@ async fn a_navidrome_account_only_opens_the_navidrome_facade(pool: PgPool) {
     assert_eq!(body["isAdmin"], json!(false));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_native_username_is_not_a_facade_login(pool: PgPool) {
     let f = fixture(pool).await;
     let body = get(
@@ -160,7 +160,7 @@ async fn the_native_username_is_not_a_facade_login(pool: PgPool) {
     assert_eq!(code, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn get_user_reports_the_facade_account_without_admin(pool: PgPool) {
     let f = fixture(pool).await;
     let auth = format!("u=flynn-sub&v=1.16.1&c=test&p={}", f.subsonic_secret);

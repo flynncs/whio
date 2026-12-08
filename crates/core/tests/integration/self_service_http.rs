@@ -127,7 +127,7 @@ async fn opens(app: &Router, root: &str, username: &str, password: &str) -> bool
     reply.body["subsonic-response"]["status"] == json!("ok")
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_account_is_created_rotated_and_revoked_from_settings(pool: PgPool) {
     let f = fixture(pool).await;
     let session = f.session(f.flynn).await;
@@ -198,7 +198,7 @@ async fn an_account_is_created_rotated_and_revoked_from_settings(pool: PgPool) {
     assert_eq!(again.status, StatusCode::NOT_FOUND);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn bad_requests_are_named(pool: PgPool) {
     let f = fixture(pool).await;
     let session = f.session(f.flynn).await;
@@ -240,7 +240,7 @@ async fn bad_requests_are_named(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn nobody_else_can_touch_your_accounts(pool: PgPool) {
     let f = fixture(pool).await;
     let issued = app_logins::provision(f.pool.clone())
@@ -280,7 +280,7 @@ async fn nobody_else_can_touch_your_accounts(pool: PgPool) {
     assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn sessions_are_listed_and_ended(pool: PgPool) {
     let f = fixture(pool).await;
     let laptop = f.session(f.flynn).await;
@@ -362,7 +362,7 @@ async fn sessions_are_listed_and_ended(pool: PgPool) {
     assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn cross_origin_writes_are_refused(pool: PgPool) {
     let f = fixture(pool).await;
     let session = f.session(f.flynn).await;
@@ -386,7 +386,7 @@ async fn cross_origin_writes_are_refused(pool: PgPool) {
     assert_eq!(count.0, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_contract_is_served(pool: PgPool) {
     let f = fixture(pool).await;
     let reply = call(&f.app, "GET", "/api/v1/openapi.json", None, None).await;

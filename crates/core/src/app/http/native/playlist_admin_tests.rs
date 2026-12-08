@@ -225,7 +225,7 @@ impl Fixture {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_admin_transfer_through_the_admin_surface_moves_the_playlist(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, first) = fixture.shared_playlist().await;
@@ -292,7 +292,7 @@ async fn an_admin_transfer_through_the_admin_surface_moves_the_playlist(pool: Pg
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_non_admin_transfer_through_the_admin_surface_is_forbidden(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
@@ -337,7 +337,7 @@ async fn a_non_admin_transfer_through_the_admin_surface_is_forbidden(pool: PgPoo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unknown_username_is_a_client_error_creating_nothing(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
@@ -382,7 +382,7 @@ async fn an_unknown_username_is_a_client_error_creating_nothing(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_transfer_to_the_current_owner_is_reported_unchanged(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
@@ -410,7 +410,7 @@ async fn a_transfer_to_the_current_owner_is_reported_unchanged(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_admin_edits_another_users_playlist_through_the_admin_surface(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
@@ -465,7 +465,7 @@ async fn an_admin_edits_another_users_playlist_through_the_admin_surface(pool: P
     assert_eq!(response.status(), StatusCode::CONFLICT);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_admin_edit_of_an_unknown_playlist_is_not_found(pool: PgPool) {
     let fixture = fixture(pool).await;
     let missing = PlaylistId::from_uuid(Uuid::now_v7());
@@ -488,7 +488,7 @@ async fn an_admin_edit_of_an_unknown_playlist_is_not_found(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_admin_surface_requires_authentication(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
@@ -504,7 +504,7 @@ async fn the_admin_surface_requires_authentication(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_malformed_transfer_body_is_rejected(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;

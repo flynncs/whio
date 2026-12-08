@@ -114,7 +114,7 @@ fn mixed_status(second: Slot<TransferProgress>) -> Vec<Slot<TransferProgress>> {
     ]
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_interrupted_partial_cancellation_replays_without_remote_records(pool: PgPool) {
     let staging = std::env::temp_dir().join(format!("whio-aq-finish-{}", Uuid::now_v7()));
     let harness = Harness::new(pool, staging, Clock::system()).await;
@@ -196,7 +196,7 @@ async fn an_interrupted_partial_cancellation_replays_without_remote_records(pool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unavailable_later_cancellation_resumes_the_saved_local_subset(pool: PgPool) {
     let staging = std::env::temp_dir().join(format!("whio-aq-finish-{}", Uuid::now_v7()));
     let harness = Harness::new(pool, staging, Clock::system()).await;
@@ -283,7 +283,7 @@ async fn an_unavailable_later_cancellation_resumes_the_saved_local_subset(pool: 
     assert!(attempt(&harness, id).await.finish_intent.is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn partial_start_rejection_retains_accepted_handles_before_cancel(pool: PgPool) {
     let staging = std::env::temp_dir().join(format!("whio-aq-finish-{}", Uuid::now_v7()));
     let harness = Harness::new(pool, staging, Clock::system()).await;
@@ -362,7 +362,7 @@ async fn partial_start_rejection_retains_accepted_handles_before_cancel(pool: Pg
     assert!(harness.importer.seen.lock().unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_imported_attempt_finishes_its_cleanup_on_resume(pool: PgPool) {
     let staging = std::env::temp_dir().join(format!("whio-aq-finish-{}", Uuid::now_v7()));
     let harness = Harness::new(pool, staging, Clock::system()).await;
@@ -405,7 +405,7 @@ async fn an_imported_attempt_finishes_its_cleanup_on_resume(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn interruption_before_import_outcome_intent_preserves_input(pool: PgPool) {
     let staging = std::env::temp_dir().join(format!("whio-aq-finish-{}", Uuid::now_v7()));
     let mut harness = Harness::new(pool, staging, Clock::system()).await;
@@ -441,7 +441,7 @@ async fn interruption_before_import_outcome_intent_preserves_input(pool: PgPool)
     assert!(harness.store.claimed_paths(id, 1).await.unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn interruption_before_finish_commit_resumes_the_persisted_outcome(pool: PgPool) {
     let staging = std::env::temp_dir().join(format!("whio-aq-finish-{}", Uuid::now_v7()));
     let mut harness = Harness::new(pool, staging, Clock::system()).await;
@@ -488,7 +488,7 @@ async fn interruption_before_finish_commit_resumes_the_persisted_outcome(pool: P
     assert!(harness.store.claimed_paths(id, 1).await.unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn interruption_before_transfer_finish_intent_does_not_cancel(pool: PgPool) {
     let staging = std::env::temp_dir().join(format!("whio-aq-finish-{}", Uuid::now_v7()));
     let mut harness = Harness::new(pool, staging, Clock::system()).await;
@@ -524,7 +524,7 @@ async fn interruption_before_transfer_finish_intent_does_not_cancel(pool: PgPool
     assert!(harness.store.claimed_paths(id, 1).await.unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_failed_finish_commit_retains_its_intent_and_claims(pool: PgPool) {
     let staging = std::env::temp_dir().join(format!("whio-aq-finish-{}", Uuid::now_v7()));
     let harness = Harness::new(pool.clone(), staging, Clock::system()).await;
@@ -570,7 +570,7 @@ async fn a_failed_finish_commit_retains_its_intent_and_claims(pool: PgPool) {
     assert!(harness.store.claimed_paths(id, 1).await.unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_failed_finish_intent_write_prevents_external_cancellation(pool: PgPool) {
     let staging = std::env::temp_dir().join(format!("whio-aq-finish-{}", Uuid::now_v7()));
     let harness = Harness::new(pool.clone(), staging, Clock::system()).await;
@@ -649,12 +649,12 @@ async fn mixed_cleanup(pool: PgPool, failed: Slot<TransferProgress>) {
     assert!(harness.importer.seen.lock().unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_mixed_complete_and_failed_transfer_cleans_its_local_subset(pool: PgPool) {
     mixed_cleanup(pool, Slot::Accepted(progress(TransferPhase::Failed))).await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_mixed_complete_and_missing_transfer_cleans_its_local_subset(pool: PgPool) {
     mixed_cleanup(pool, Slot::Missing).await;
 }
@@ -754,12 +754,12 @@ async fn held_album(pool: PgPool, prefix: &str) {
     assert_eq!(state(&harness, other).await, RequestState::Transferring);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_held_album_import_is_isolated_from_another_download(pool: PgPool) {
     held_album(pool, "Album/").await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_root_level_album_import_preserves_the_root_and_other_subtree(pool: PgPool) {
     held_album(pool, "").await;
 }

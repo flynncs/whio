@@ -470,7 +470,7 @@ impl CatalogueProvider for CrossKindProvider {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn all_kinds_share_the_source_concurrency_bound(pool: sqlx::PgPool) {
     let (started, mut started_rx) = mpsc::unbounded_channel();
     let current = StdArc::new(AtomicUsize::new(0));
@@ -554,7 +554,7 @@ impl CatalogueProvider for PagedProvider {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn materialize_assigns_stable_ids_uses_latest_metadata_and_dedupes(pool: sqlx::PgPool) {
     let resolver = StubProvider::new(vec![
         Ok(vec![
@@ -649,7 +649,7 @@ fn merged_hits_keep_each_provider_once_in_query_order() {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_order_decides_rank(pool: sqlx::PgPool) {
     let slow_preferred = StubProvider::delayed(
         vec![Ok(vec![candidate("preferred", "Preferred")])],
@@ -674,7 +674,7 @@ async fn provider_order_decides_rank(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn failures_degrade_partially_and_error_in_total(pool: sqlx::PgPool) {
     let broken = StubProvider::new(vec![Err(ProviderError::ProviderUnavailable)]);
     let empty = StubProvider::new(vec![Ok(Vec::new())]);
@@ -688,7 +688,7 @@ async fn failures_degrade_partially_and_error_in_total(pool: sqlx::PgPool) {
     assert_eq!(outcome.tracks[0].track().title(), "YTM Song");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn total_provider_failure_is_not_silenced(pool: sqlx::PgPool) {
     let broken = StubProvider::new(vec![Err(ProviderError::ProviderUnavailable)]);
     let result = service(pool.clone(), vec![provider(broken)])
@@ -700,7 +700,7 @@ async fn total_provider_failure_is_not_silenced(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn access_denial_takes_priority_over_other_providers(pool: sqlx::PgPool) {
     let denied = StubProvider::new(vec![Err(ProviderError::Access)]);
     let working = StubProvider::new(vec![Ok(vec![candidate("ytm-1", "YTM Song")])]);
@@ -713,7 +713,7 @@ async fn access_denial_takes_priority_over_other_providers(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn aggregate_pagination_caps_slices_and_clamps(pool: sqlx::PgPool) {
     let first = StubProvider::new(vec![Ok((0..6)
         .map(|index| candidate(&format!("a-{index}"), &format!("A{index}")))
@@ -728,7 +728,7 @@ async fn aggregate_pagination_caps_slices_and_clamps(pool: sqlx::PgPool) {
     assert_eq!(outcome.tracks[6].track().title(), "B0");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn aggregate_pagination_offsets_provider_results(pool: sqlx::PgPool) {
     let resolver = StubProvider::new(vec![Ok((0..25)
         .map(|index| candidate(&format!("source-{index}"), &format!("Song {index}")))
@@ -743,7 +743,7 @@ async fn aggregate_pagination_offsets_provider_results(pool: sqlx::PgPool) {
     assert_eq!(outcome.tracks[9].track().title(), "Song 19");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn aggregate_pagination_caps_provider_window(pool: sqlx::PgPool) {
     let limits = StdArc::new(Mutex::new(Vec::new()));
     let resolver = LimitRecordingProvider {
@@ -756,7 +756,7 @@ async fn aggregate_pagination_caps_provider_window(pool: sqlx::PgPool) {
     assert_eq!(*limits.lock(), vec![25]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn deep_pages_walk_the_provider_window(pool: sqlx::PgPool) {
     let catalogue = service(pool.clone(), vec![provider(PagedProvider { total: 80 })]);
 
@@ -839,7 +839,7 @@ async fn the_within_budget_search_is_complete() {
     assert!(maximum.load(Ordering::SeqCst) <= MAX_SOURCE_CONCURRENCY);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_beyond_budget_search_still_returns(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     repository
@@ -862,7 +862,7 @@ async fn the_beyond_budget_search_still_returns(pool: sqlx::PgPool) {
     assert!(is_owned(outcome.tracks[0].sources()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search_preserves_repository_errors(_pool: sqlx::PgPool) {
     let resolver = StubProvider::new(vec![Ok(vec![candidate("source-a", "Title")])]);
     let service = SearchService::with_providers(
@@ -925,7 +925,7 @@ impl LibraryRead for AlbumReadFails {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_repository_error_in_one_kind_fails_the_search(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let resolver = StubProvider::new(vec![Ok(vec![candidate("source-a", "Title")])]);
@@ -948,7 +948,7 @@ async fn a_repository_error_in_one_kind_fails_the_search(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn per_kind_discovery_materializes_only_the_requested_kind(pool: sqlx::PgPool) {
     let album_source = provider_source_for_test("album-source");
     let album_artist_source = provider_source_for_test("album-artist-source");
@@ -1003,7 +1003,7 @@ async fn per_kind_discovery_materializes_only_the_requested_kind(pool: sqlx::PgP
     assert_eq!(artist_calls.load(Ordering::SeqCst), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_zero_window_for_each_kind_skips_provider_operations(pool: sqlx::PgPool) {
     let track_calls = StdArc::new(AtomicUsize::new(0));
     let album_calls = StdArc::new(AtomicUsize::new(0));
@@ -1078,7 +1078,7 @@ fn provider_source_for_test(external_id: &str) -> SourceIdentity {
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_materialization_joins_the_library_artist_album_and_track(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library = repository
@@ -1268,7 +1268,7 @@ async fn provider_materialization_joins_the_library_artist_album_and_track(pool:
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_matched_track_joins_the_provider_album_too(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library_track = repository
@@ -1350,7 +1350,7 @@ async fn a_matched_track_joins_the_provider_album_too(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_matched_track_without_an_incoming_album_keeps_its_memberships(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library_track = repository
@@ -1417,7 +1417,7 @@ async fn a_matched_track_without_an_incoming_album_keeps_its_memberships(pool: s
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn identified_provider_candidates_preserve_membership_when_album_metadata_is_absent(
     pool: sqlx::PgPool,
 ) {
@@ -1524,7 +1524,7 @@ async fn identified_provider_candidates_preserve_membership_when_album_metadata_
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_provider_album_is_registered_with_its_source(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let base = candidate("ytm-album-track", "Song");
@@ -1560,7 +1560,7 @@ async fn a_provider_album_is_registered_with_its_source(pool: sqlx::PgPool) {
     assert_eq!(entries[0].track().id(), outcome.tracks[0].track().id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_album_and_artist_identity_round_trip_through_materialize(pool: sqlx::PgPool) {
     fn provider_source(external_id: &str) -> SourceIdentity {
         SourceIdentity::new(
@@ -1668,7 +1668,7 @@ fn named_metadata(title: &str) -> TrackMetadata {
     TrackMetadata::from_names(title.to_owned(), vec!["Daft Punk".to_owned()], Some(1_000)).unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_library_without_providers_still_searches(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     repository
@@ -1684,7 +1684,7 @@ async fn a_library_without_providers_still_searches(pool: sqlx::PgPool) {
     assert!(is_owned(outcome.tracks[0].sources()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_library_without_providers_answers_a_miss_with_nothing(pool: sqlx::PgPool) {
     let catalogue = Fixture::new(pool.clone()).bare();
 
@@ -1693,7 +1693,7 @@ async fn a_library_without_providers_answers_a_miss_with_nothing(pool: sqlx::PgP
     assert!(outcome.tracks.is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn owned_tracks_outrank_fresh_provider_discoveries(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     repository
@@ -1715,7 +1715,7 @@ async fn owned_tracks_outrank_fresh_provider_discoveries(pool: sqlx::PgPool) {
     assert!(!is_owned(outcome.tracks[1].sources()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_strong_library_match_is_reported_as_strong(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     repository
@@ -1732,7 +1732,7 @@ async fn a_strong_library_match_is_reported_as_strong(pool: sqlx::PgPool) {
     assert_eq!(outcome.tracks[0].match_quality().unwrap().as_str(), "exact");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_stopword_query_is_weak_confidence(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     repository
@@ -1748,7 +1748,7 @@ async fn a_stopword_query_is_weak_confidence(pool: sqlx::PgPool) {
     assert_eq!(outcome.confidence, SearchConfidence::Weak);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_weak_query_puts_provider_discoveries_first(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     repository
@@ -1766,7 +1766,7 @@ async fn a_weak_query_puts_provider_discoveries_first(pool: sqlx::PgPool) {
     assert!(outcome.tracks[0].sources()[0].provider_id().as_str() == "youtube_music");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_library_cannot_exhaust_the_page(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     for index in 0..10u32 {
@@ -1798,7 +1798,7 @@ async fn the_library_cannot_exhaust_the_page(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_library_fills_the_page_when_providers_return_nothing(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     for index in 0..10u32 {
@@ -1824,7 +1824,7 @@ async fn the_library_fills_the_page_when_providers_return_nothing(pool: sqlx::Pg
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_mux_runs_only_requested_kinds(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album = repository
@@ -1900,7 +1900,7 @@ async fn the_mux_runs_only_requested_kinds(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_failing_kind_degrades_when_another_kind_answers(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album = repository
@@ -2001,7 +2001,7 @@ async fn engage_artist(repository: &PostgresTrackRepository, artist: &str) {
         .unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_search_keeps_provider_order_and_hides_unengaged_cached_rows(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     repository
@@ -2030,7 +2030,7 @@ async fn album_search_keeps_provider_order_and_hides_unengaged_cached_rows(pool:
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_search_slices_the_provider_window(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let catalogue = Fixture { store: repository }.service(vec![provider(ListedProvider {
@@ -2051,7 +2051,7 @@ async fn album_search_slices_the_provider_window(pool: sqlx::PgPool) {
     assert_eq!(album_titles(&albums), ["Hayley Two"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_search_puts_an_engaged_library_album_first_without_duplicating_it(
     pool: sqlx::PgPool,
 ) {
@@ -2079,7 +2079,7 @@ async fn album_search_puts_an_engaged_library_album_first_without_duplicating_it
     assert!(albums[1].match_quality().is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_search_keeps_an_engaged_album_the_provider_does_not_return(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     engage_album(&repository, "Petals for Armor", "Hayley Williams").await;
@@ -2104,7 +2104,7 @@ async fn album_search_keeps_an_engaged_album_the_provider_does_not_return(pool: 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_search_degrades_a_provider_failure_to_the_engaged_library(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     engage_album(&repository, "Petals for Armor", "Hayley Williams").await;
@@ -2119,7 +2119,7 @@ async fn album_search_degrades_a_provider_failure_to_the_engaged_library(pool: s
     assert_eq!(album_titles(&albums), ["Petals for Armor"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_search_lists_a_provider_artist_and_an_engaged_library_artist(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     engage_artist(&repository, "Hayley Williams").await;
@@ -2148,7 +2148,7 @@ async fn artist_search_lists_a_provider_artist_and_an_engaged_library_artist(poo
     assert!(artists[1].match_quality().is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_search_hides_an_unengaged_cached_artist(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     repository
@@ -2177,7 +2177,7 @@ async fn artist_search_hides_an_unengaged_cached_artist(pool: sqlx::PgPool) {
     assert_eq!(artist_names(&artists), ["Hayley Williams"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_search_lists_a_fresh_provider_artist_without_a_library_match(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let catalogue = Fixture { store: repository }.service(vec![provider(ListedProvider {
@@ -2197,7 +2197,7 @@ async fn artist_search_lists_a_fresh_provider_artist_without_a_library_match(poo
     assert_eq!(artist_names(&artists), ["grentperez"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_search_degrades_a_provider_failure_to_the_engaged_library(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     engage_artist(&repository, "Hayley Williams").await;
@@ -2218,7 +2218,7 @@ async fn artist_search_degrades_a_provider_failure_to_the_engaged_library(pool: 
     assert_eq!(artist_names(&artists), ["Hayley Williams"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_search_hides_an_unengaged_cached_track(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     repository
@@ -2238,7 +2238,7 @@ async fn song_search_hides_an_unengaged_cached_track(pool: sqlx::PgPool) {
     assert!(outcome.tracks.is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_search_an_unengaged_cached_track_is_not_strong_confidence(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     repository
@@ -2258,7 +2258,7 @@ async fn song_search_an_unengaged_cached_track_is_not_strong_confidence(pool: sq
     assert_eq!(outcome.confidence, SearchConfidence::None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_search_keeps_a_played_track_known(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user = provision(pool.clone())
@@ -2284,7 +2284,7 @@ async fn song_search_keeps_a_played_track_known(pool: sqlx::PgPool) {
     assert_eq!(outcome.tracks[0].track().id(), track.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_search_requires_an_engagement_the_eviction_predicate_shares(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     engage_artist(&repository, "Marble Voice").await;

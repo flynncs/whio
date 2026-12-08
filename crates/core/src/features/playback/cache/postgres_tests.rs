@@ -60,7 +60,7 @@ fn config(root: PathBuf, max_bytes: u64) -> SweepConfig {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn recording_an_entry_copies_its_facts_to_the_source_row(pool: PgPool) {
     let track = Uuid::now_v7();
     sqlx::query("INSERT INTO tracks (id, title) VALUES ($1, 'Track')")
@@ -121,7 +121,7 @@ async fn recording_an_entry_copies_its_facts_to_the_source_row(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn touching_counts_hits_and_removing_forgets_the_entry(pool: PgPool) {
     let store = PgPlaybackCacheStore::new(pool.clone());
     store
@@ -151,7 +151,7 @@ async fn touching_counts_hits_and_removing_forgets_the_entry(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_sweep_drops_expired_then_least_recent_then_orphans(pool: PgPool) {
     let root = temp_root().await;
     let store = PgPlaybackCacheStore::new(pool.clone());
@@ -190,7 +190,7 @@ async fn the_sweep_drops_expired_then_least_recent_then_orphans(pool: PgPool) {
     assert!(!orphan.exists());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn young_unrecorded_files_survive_the_sweep(pool: PgPool) {
     let root = temp_root().await;
     let store = PgPlaybackCacheStore::new(pool.clone());
@@ -208,7 +208,7 @@ async fn young_unrecorded_files_survive_the_sweep(pool: PgPool) {
     assert!(pending.exists());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_held_lock_skips_the_sweep(pool: PgPool) {
     let root = temp_root().await;
     let store = PgPlaybackCacheStore::new(pool.clone());

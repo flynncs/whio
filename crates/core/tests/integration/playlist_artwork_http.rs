@@ -245,7 +245,7 @@ fn close(image: &image::RgbImage, x: u32, y: u32, expected: [u8; 3]) -> bool {
         .all(|(actual, expected)| actual.abs_diff(expected) < 32)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn four_distinct_covers_make_a_two_by_two_mosaic(pool: PgPool) {
     let fixture = fixture(pool).await;
     let red = pictured_track(&fixture, "red", RED).await;
@@ -276,7 +276,7 @@ async fn four_distinct_covers_make_a_two_by_two_mosaic(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn fewer_than_four_distinct_covers_serve_the_first_one(pool: PgPool) {
     let fixture = fixture(pool).await;
     let red = pictured_track(&fixture, "red", RED).await;
@@ -291,7 +291,7 @@ async fn fewer_than_four_distinct_covers_serve_the_first_one(pool: PgPool) {
     assert!(close(&cover, 32, 32, RED));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn edits_and_curated_artwork_change_the_cover_id_and_validator(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = [
@@ -350,7 +350,7 @@ async fn edits_and_curated_artwork_change_the_cover_id_and_validator(pool: PgPoo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn empty_unknown_and_malformed_playlist_covers_are_refused(pool: PgPool) {
     let fixture = fixture(pool).await;
     let empty = playlist(&fixture, "Empty", &[]).await;

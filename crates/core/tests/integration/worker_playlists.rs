@@ -106,7 +106,7 @@ async fn serve_fake_llm() -> (String, Arc<AtomicUsize>) {
     (base, calls)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn worker_refreshes_daylist_in_place_and_records_llm_telemetry(pool: PgPool) {
     Database::connect(&crate::support::worker::database_url(&pool))
         .await

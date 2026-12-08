@@ -3998,11 +3998,19 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+ "whio-db",
  "whio-llm",
  "whio-oidc",
  "whio-platform",
  "whio-resolver-api",
  "whio-subsonic-api",
+]
+
+[[package]]
+name = "whio-db"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
 ]
 
 [[package]]

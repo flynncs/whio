@@ -274,7 +274,7 @@ async fn add_tracks(app: &Router, auth: &str, id: &str, tracks: &[&TrackId]) -> 
     body_of(response).await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_list_covers_owned_and_public(pool: PgPool) {
     let fixture = fixture(pool).await;
     let owned = create(&fixture.app, &fixture.owner, "Mine", None).await;
@@ -349,7 +349,7 @@ async fn native_playlist_list_covers_owned_and_public(pool: PgPool) {
     assert_eq!(body_of(response).await["code"], json!("invalid_request"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_detail_carries_entries_and_owner(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -397,7 +397,7 @@ async fn native_playlist_detail_carries_entries_and_owner(pool: PgPool) {
     assert_eq!(entry_titles(&seen), vec!["First", "Second", "First"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_membership_reaches_both_facades(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -476,7 +476,7 @@ async fn native_playlist_membership_reaches_both_facades(pool: PgPool) {
     assert_eq!(song["discNumber"], json!(1));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_write_conflicts_on_a_stale_revision(pool: PgPool) {
     let fixture = fixture(pool).await;
     let created = create(&fixture.app, &fixture.owner, "Trip", None).await;
@@ -534,7 +534,7 @@ async fn native_playlist_write_conflicts_on_a_stale_revision(pool: PgPool) {
     assert_eq!(last["name"], json!("Trip B"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_edit_distinguishes_omission_from_clearing(pool: PgPool) {
     let fixture = fixture(pool).await;
     let created = create(&fixture.app, &fixture.owner, "Trip", Some("hello")).await;
@@ -624,7 +624,7 @@ async fn native_playlist_edit_distinguishes_omission_from_clearing(pool: PgPool)
     assert_eq!(unchanged["public"], json!(false));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_move_is_zero_based_and_contiguous(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -720,7 +720,7 @@ async fn native_playlist_move_is_zero_based_and_contiguous(pool: PgPool) {
     assert_eq!(entry_positions(&body), vec![0, 1, 2, 3]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_edit_is_atomic(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -758,7 +758,7 @@ async fn native_playlist_edit_is_atomic(pool: PgPool) {
     assert_eq!(entry_titles(&unchanged), vec!["First"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_playlist_rejects_a_non_owner_write(pool: PgPool) {
     let fixture = fixture(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -909,7 +909,7 @@ async fn managed_fixture(pool: PgPool) -> (Fixture, StorePorts) {
     )
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPool) {
     let (fixture, _) = managed_fixture(pool.clone()).await;
 
@@ -982,7 +982,7 @@ async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPo
     assert_eq!(job_count, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn fork_copies_readonly_managed_playlist_into_editable_copy(pool: PgPool) {
     let (fixture, ports) = managed_fixture(pool.clone()).await;
     let t1 = track(&ports, "fork-track-1", "Fork Track One").await;
@@ -1099,7 +1099,7 @@ async fn fork_copies_readonly_managed_playlist_into_editable_copy(pool: PgPool) 
     assert_eq!(body_of(edit_fork).await["name"], json!("Editable Rename"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn discover_subscriptions_and_refresh_enforce_visibility_and_ownership(pool: PgPool) {
     let (fixture, _) = managed_fixture(pool.clone()).await;
     let owner_uuid: Uuid = fixture.owner_id.parse().unwrap();

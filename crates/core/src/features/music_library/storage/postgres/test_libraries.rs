@@ -44,7 +44,7 @@ async fn scanned_track_ids(pool: &PgPool, scope: &str) -> Vec<Uuid> {
         .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn registration_is_idempotent_and_keeps_ids(pool: PgPool) {
     let registry = registry(&pool);
     let registrations = [registration("music", &["/a", "/b"])];
@@ -57,7 +57,7 @@ async fn registration_is_idempotent_and_keeps_ids(pool: PgPool) {
     assert_eq!(library_count(&pool).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn numeric_ids_survive_reorder_and_a_new_registration(pool: PgPool) {
     let registry = registry(&pool);
 
@@ -122,7 +122,7 @@ async fn numeric_ids_survive_reorder_and_a_new_registration(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn no_projection_carries_a_path_and_l10_owns_the_wire_dto(pool: PgPool) {
     let registry = registry(&pool);
     let libraries = registry
@@ -136,7 +136,7 @@ async fn no_projection_carries_a_path_and_l10_owns_the_wire_dto(pool: PgPool) {
     assert!(!rendered.contains('/'), "{rendered}");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn scopes_for_returns_the_encoded_scopes(pool: PgPool) {
     let music_root = temp_root("scopes-music");
     std::fs::copy(fixture(), music_root.join("a.flac")).unwrap();
@@ -232,7 +232,7 @@ async fn scopes_for_returns_the_encoded_scopes(pool: PgPool) {
     std::fs::remove_dir_all(&books_root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_root_shared_by_two_labels_is_selectable_by_each(pool: PgPool) {
     let root = temp_root("shared");
     std::fs::copy(fixture(), root.join("a.flac")).unwrap();
@@ -276,7 +276,7 @@ async fn a_root_shared_by_two_labels_is_selectable_by_each(pool: PgPool) {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_remount_does_not_change_public_ids(pool: PgPool) {
     let registry = registry(&pool);
 
@@ -298,7 +298,7 @@ async fn a_remount_does_not_change_public_ids(pool: PgPool) {
     assert_eq!(library_count(&pool).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_stale_label_keeps_its_row(pool: PgPool) {
     let registry = registry(&pool);
 
@@ -333,7 +333,7 @@ async fn a_stale_label_keeps_its_row(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_configured_label_replaces_its_root_set(pool: PgPool) {
     let registry = registry(&pool);
 
@@ -353,7 +353,7 @@ async fn a_configured_label_replaces_its_root_set(pool: PgPool) {
     assert_eq!(library_count(&pool).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_racing_insert_of_the_same_label_and_roots_is_idempotent(pool: PgPool) {
     let store = PostgresLibraryStore::new(pool.clone());
     let roots = [PathBuf::from("/a"), PathBuf::from("/b")];
@@ -380,7 +380,7 @@ async fn a_racing_insert_of_the_same_label_and_roots_is_idempotent(pool: PgPool)
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn nested_roots_are_both_registered(pool: PgPool) {
     let registry = registry(&pool);
     let libraries = registry

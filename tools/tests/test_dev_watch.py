@@ -21,11 +21,11 @@ class WatchTests(unittest.TestCase):
         self.overrides = [patch.object(dev, 'REPO', self.repo), patch.object(dev, 'STATE', self.root / 'state')]
         for override in self.overrides:
             override.start()
-        for directory in ('crates/core/src', 'crates/core/migrations', 'apps/ytm-resolver/app',
+        for directory in ('crates/core/src', 'crates/db/migrations', 'apps/ytm-resolver/app',
                           'crates/resolver-client-generated/src', 'crates/subsonic-types-generated/src'):
             (self.repo / directory).mkdir(parents=True)
         (self.repo / 'crates/core/src/main.rs').write_text('fn main() {}')
-        (self.repo / 'crates/core/migrations/0001_init.sql').write_text('SELECT 1;')
+        (self.repo / 'crates/db/migrations/0001_init.sql').write_text('SELECT 1;')
         for name in ('pyproject.toml', 'uv.lock', 'README.md'):
             (self.repo / 'apps/ytm-resolver' / name).write_text('fixture')
         (self.repo / 'apps/ytm-resolver/app/main.py').write_text('value = 1')
@@ -106,7 +106,7 @@ class WatchTests(unittest.TestCase):
             self.assertTrue(dev_watch.migration_status(self.path, self.profile))
 
     def test_pending_migration_and_valid_applied_checksum(self):
-        file = self.repo / 'crates/core/migrations/0001_init.sql'
+        file = self.repo / 'crates/db/migrations/0001_init.sql'
         document = [{'version': 1, 'success': True, 'checksum': hashlib.sha384(file.read_bytes()).hexdigest()}]
         (file.parent / '0002_next.sql').write_text('SELECT 2;')
         results = [subprocess.CompletedProcess([], 0, 't\n', ''), subprocess.CompletedProcess([], 0, json.dumps(document), '')]

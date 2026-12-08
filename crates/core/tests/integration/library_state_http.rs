@@ -206,7 +206,7 @@ async fn get_authed(app: axum::Router, uri: &str, token: &str) -> (StatusCode, V
     (status, serde_json::from_slice(&body).unwrap())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_star_rating_play_and_genre_routes(pool: PgPool) {
     let Seeded {
         app,
@@ -350,7 +350,7 @@ async fn subsonic_star_rating_play_and_genre_routes(pool: PgPool) {
     assert!(body["subsonic-response"]["starred2"]["song"].is_null());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_state_list_types_filter_their_membership(pool: PgPool) {
     let Seeded {
         app,
@@ -449,7 +449,7 @@ async fn subsonic_state_list_types_filter_their_membership(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_scan_status_reports_but_facades_cannot_start_a_scan(pool: PgPool) {
     let seeded = seeded_app(pool.clone()).await;
     whio_core::features::auth::users::provision(pool.clone())
@@ -474,7 +474,7 @@ async fn subsonic_scan_status_reports_but_facades_cannot_start_a_scan(pool: PgPo
     assert_eq!(body["subsonic-response"]["error"]["code"], json!(50));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_native_exposes_state_and_genres(pool: PgPool) {
     let seeded = seeded_app(pool.clone()).await;
     let auth = format!("u=flynn&v=1.16.1&c=test-client&p={}", seeded.secret);

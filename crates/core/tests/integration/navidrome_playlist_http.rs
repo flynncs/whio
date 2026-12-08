@@ -375,7 +375,7 @@ async fn four_tracks(ports: &StorePorts) -> Vec<TrackId> {
     tracks
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_list_and_detail_report_the_real_owner(pool: PgPool) {
     let fixture = fixture(pool).await;
     let first = track(&fixture.ports, "path-a", "First").await;
@@ -546,7 +546,7 @@ async fn navidrome_playlist_list_and_detail_report_the_real_owner(pool: PgPool) 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_create_replaces_and_preserves_metadata(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -632,7 +632,7 @@ async fn navidrome_playlist_create_replaces_and_preserves_metadata(pool: PgPool)
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_songs_preserve_known_album_membership(pool: PgPool) {
     let fixture = fixture(pool).await;
     let source_id = source("membership-track");
@@ -706,7 +706,7 @@ async fn navidrome_playlist_songs_preserve_known_album_membership(pool: PgPool) 
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_repeated_tracks_are_distinct_occurrences(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -759,7 +759,7 @@ async fn navidrome_playlist_repeated_tracks_are_distinct_occurrences(pool: PgPoo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_move_uses_the_reference_base(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -830,7 +830,7 @@ async fn navidrome_playlist_move_uses_the_reference_base(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_update_applies_only_present_fields(pool: PgPool) {
     let fixture = fixture(pool).await;
     let id = create(
@@ -920,7 +920,7 @@ async fn navidrome_playlist_update_applies_only_present_fields(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_stale_position_is_a_client_error(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -965,7 +965,7 @@ async fn navidrome_playlist_stale_position_is_a_client_error(pool: PgPool) {
     assert_eq!(titles(&after), titles(&before));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_track_window_is_end_exclusive(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -1058,7 +1058,7 @@ async fn navidrome_playlist_track_window_is_end_exclusive(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn existing_navidrome_cases_still_pass(pool: PgPool) {
     let fixture = fixture(pool).await;
     let first = track(&fixture.ports, "path-a", "First").await;
@@ -1089,7 +1089,7 @@ async fn existing_navidrome_cases_still_pass(pool: PgPool) {
     assert_eq!(body_of(response).await["title"], json!("First"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn playlist_list_accepts_the_clients_default_sort_and_order(pool: PgPool) {
     let fixture = fixture(pool).await;
     let bravo = create(&fixture.app, &fixture.owner, json!({ "name": "Bravo" })).await;
@@ -1113,7 +1113,7 @@ async fn playlist_list_accepts_the_clients_default_sort_and_order(pool: PgPool) 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn playlist_sorts_are_applied_before_the_window(pool: PgPool) {
     let fixture = fixture(pool).await;
     let mut created = Vec::new();
@@ -1144,7 +1144,7 @@ async fn playlist_sorts_are_applied_before_the_window(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn playlist_list_supports_all_consumed_sort_fields(pool: PgPool) {
     let fixture = fixture(pool).await;
     let charlie = create(
@@ -1291,7 +1291,7 @@ async fn playlist_list_supports_all_consumed_sort_fields(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unsupported_playlist_sort_is_refused_not_defaulted(pool: PgPool) {
     let fixture = fixture(pool).await;
     let id = create(&fixture.app, &fixture.owner, json!({ "name": "Sorted" })).await;
@@ -1323,7 +1323,7 @@ async fn an_unsupported_playlist_sort_is_refused_not_defaulted(pool: PgPool) {
     assert_eq!(ids_of(&body), vec![id]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeout(pool: PgPool) {
     use whio_core::features::{
         music_library::catalogue::ProviderError,

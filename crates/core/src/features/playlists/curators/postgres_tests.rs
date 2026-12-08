@@ -178,7 +178,7 @@ impl EditorialCatalogue for FakeEditorial {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn on_repeat_produces_deterministic_ordered_output_without_network(pool: PgPool) {
     let now = ts("2026-11-15T12:00:00Z");
     let user_id = Uuid::now_v7();
@@ -339,7 +339,7 @@ async fn on_repeat_produces_deterministic_ordered_output_without_network(pool: P
     assert_eq!(ids1, ids2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn discover_weekly_contains_zero_played_starred_or_cooldown_tracks(pool: PgPool) {
     let now = ts("2026-11-15T12:00:00Z");
     let user_id = Uuid::now_v7();
@@ -499,7 +499,7 @@ async fn discover_weekly_contains_zero_played_starred_or_cooldown_tracks(pool: P
     assert!(result_ids.contains(unplayed_local.id()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn algotorial_gym_retains_anchors_and_surfaces_user_affinities(pool: PgPool) {
     let now = ts("2026-11-15T12:00:00Z");
     let user_id = Uuid::now_v7();
@@ -611,7 +611,7 @@ async fn algotorial_gym_retains_anchors_and_surfaces_user_affinities(pool: PgPoo
     assert_eq!(titles[3], "Pump It");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn llm_timeout_and_500_record_degraded_fallback_and_refresh_via_deterministic_curator(
     pool: PgPool,
 ) {
@@ -778,7 +778,7 @@ async fn llm_timeout_and_500_record_degraded_fallback_and_refresh_via_determinis
     assert_eq!(runs_after_500[0].tracks_written, Some(5));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn llm_happy_path_curates_via_tools_and_records_token_metrics(pool: PgPool) {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -939,7 +939,7 @@ async fn llm_happy_path_curates_via_tools_and_records_token_metrics(pool: PgPool
     assert_eq!(detail.entries.len(), 5);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh_ratio(
     pool: PgPool,
 ) {
@@ -1149,7 +1149,7 @@ async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn daylist_updates_title_comment_and_artwork_in_place_across_simulated_hours(pool: PgPool) {
     use std::sync::{
         Mutex,

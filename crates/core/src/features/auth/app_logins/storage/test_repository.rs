@@ -43,7 +43,7 @@ fn password(username: &str, password: &str) -> PresentedAuth {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_account_opens_only_its_own_facade(pool: PgPool) {
     insert_user(&pool, "flynn").await;
     let key = test_key();
@@ -94,7 +94,7 @@ async fn an_account_opens_only_its_own_facade(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn usernames_are_unique_per_facade_among_active_accounts(pool: PgPool) {
     insert_user(&pool, "flynn").await;
     insert_user(&pool, "other").await;
@@ -134,7 +134,7 @@ async fn usernames_are_unique_per_facade_among_active_accounts(pool: PgPool) {
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn revoking_an_account_revokes_every_credential_under_it(pool: PgPool) {
     insert_user(&pool, "flynn").await;
     let key = test_key();
@@ -210,7 +210,7 @@ async fn revoking_an_account_revokes_every_credential_under_it(pool: PgPool) {
     assert!(!provisioning.revoke(Uuid::now_v7()).await.unwrap());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn api_key_lookups_match_active_digests_on_active_accounts_only(pool: PgPool) {
     insert_user(&pool, "flynn").await;
     let provisioning = super::provisioning_service(pool.clone());
@@ -264,7 +264,7 @@ async fn api_key_lookups_match_active_digests_on_active_accounts_only(pool: PgPo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn app_password_listing_is_active_only_ordered_and_round_trips(pool: PgPool) {
     insert_user(&pool, "flynn").await;
     let key = test_key();
@@ -313,8 +313,8 @@ async fn app_password_listing_is_active_only_ordered_and_round_trips(pool: PgPoo
 // the backfill runs against rows written under the pre-facade schema
 #[sqlx::test(migrations = false)]
 async fn migration_moves_existing_credentials_onto_both_facades(pool: PgPool) {
-    let full = sqlx::migrate!("./migrations");
-    let mut before = sqlx::migrate!("./migrations");
+    let full = sqlx::migrate!("../db/migrations");
+    let mut before = sqlx::migrate!("../db/migrations");
     before.migrations = Cow::Owned(
         full.migrations
             .iter()

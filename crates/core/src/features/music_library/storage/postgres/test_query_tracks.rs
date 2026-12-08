@@ -355,7 +355,7 @@ async fn settled_table_scans(pool: &PgPool, table: &str) -> i64 {
     previous
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn or_within_and_across_selectors(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first_album = repository
@@ -448,7 +448,7 @@ async fn or_within_and_across_selectors(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn total_agrees_with_the_list_for_every_selector(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -739,7 +739,7 @@ async fn total_agrees_with_the_list_for_every_selector(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn role_scoped_membership_matches_the_list(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let album = repository
@@ -825,7 +825,7 @@ async fn role_scoped_membership_matches_the_list(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn track_selectors_are_not_aliases(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first_album = repository
@@ -943,7 +943,7 @@ async fn track_selectors_are_not_aliases(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn absent_values_sort_last_in_both_directions(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1034,7 +1034,7 @@ async fn absent_values_sort_last_in_both_directions(pool: PgPool) {
     assert_eq!(explicit, descending);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn canonical_id_tie_break_is_load_bearing(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let mut fixture = Vec::new();
@@ -1092,7 +1092,7 @@ async fn canonical_id_tie_break_is_load_bearing(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn random_is_repeatable_per_seed_and_not_persistent(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
 
@@ -1205,7 +1205,7 @@ async fn random_is_repeatable_per_seed_and_not_persistent(pool: PgPool) {
     assert_eq!(before, after, "a random page writes no tracks row");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn date_added_is_the_owned_source_timestamp(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1263,7 +1263,7 @@ async fn date_added_is_the_owned_source_timestamp(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn selected_representation_is_absent_for_provider_only(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1395,7 +1395,7 @@ async fn selected_representation_is_absent_for_provider_only(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn missing_is_scoped_to_present_local_sources(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1467,7 +1467,7 @@ async fn missing_is_scoped_to_present_local_sources(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn boolean_selector_defaults_follow_the_stored_fact(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1546,7 +1546,7 @@ async fn boolean_selector_defaults_follow_the_stored_fact(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn anonymous_state_selectors_are_not_all_users(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1614,7 +1614,7 @@ async fn anonymous_state_selectors_are_not_all_users(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn selectors_do_not_broaden_scope(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1668,7 +1668,7 @@ async fn selectors_do_not_broaden_scope(pool: PgPool) {
     assert_eq!(total(&repository, &owned_title, Some(&user)).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn page_projection_carries_membership_state_and_sources_on_a_deep_page(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1752,7 +1752,7 @@ async fn page_projection_carries_membership_state_and_sources_on_a_deep_page(poo
     assert_eq!(item.sources()[0].provider_id().as_str(), "local");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn page_reads_do_not_follow_the_page_size(pool: PgPool) {
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
@@ -1909,7 +1909,7 @@ fn unknown_values_and_bad_ranges_are_explicit_errors() {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn selected_source_facts_are_not_mixed(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let track = repository
@@ -1963,7 +1963,7 @@ async fn selected_source_facts_are_not_mixed(pool: PgPool) {
     assert_eq!(views[0].representation(), Some(&expected));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn selected_source_facts_break_equal_external_ids_by_scope(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let elsewhere = source_in("local", OTHER_ROOT, "same.flac");
@@ -2020,7 +2020,7 @@ async fn selected_source_facts_break_equal_external_ids_by_scope(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_only_projection_has_no_representation(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -2056,7 +2056,7 @@ async fn provider_only_projection_has_no_representation(pool: PgPool) {
     assert_eq!(views[0].representation(), None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn local_projection_preserves_nullable_and_zero_size(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let zero = repository
@@ -2109,7 +2109,7 @@ async fn local_projection_preserves_nullable_and_zero_size(pool: PgPool) {
     assert_eq!(absent_view.representation().unwrap().size_bytes, None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn track_projection_preserves_order_and_repeats(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first = repository
@@ -2151,7 +2151,7 @@ async fn track_projection_preserves_order_and_repeats(pool: PgPool) {
     assert!(repository.track_views(&[], None).await.unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_projection_preserves_its_membership_context(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first_album = repository
@@ -2204,7 +2204,7 @@ async fn album_projection_preserves_its_membership_context(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn invalid_representation_numeric_data_fails(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let track = repository
@@ -2244,7 +2244,7 @@ async fn invalid_representation_numeric_data_fails(pool: PgPool) {
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_track_page_preserves_unengaged_provider_members(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let album = repository
@@ -2314,7 +2314,7 @@ async fn album_track_page_preserves_unengaged_provider_members(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_track_page_uses_requested_membership_for_projection_filter_and_order(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let requested = repository
@@ -2545,7 +2545,7 @@ async fn album_track_page_uses_requested_membership_for_projection_filter_and_or
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_artist_role_respects_explicit_album_context(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let primary = repository
@@ -2599,7 +2599,7 @@ async fn album_artist_role_respects_explicit_album_context(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_track_page_applies_filters_before_window_and_reports_total(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -2819,7 +2819,7 @@ async fn album_track_page_applies_filters_before_window_and_reports_total(pool: 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_track_page_has_no_per_row_projection_reads(pool: PgPool) {
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
@@ -2887,7 +2887,7 @@ async fn album_track_page_has_no_per_row_projection_reads(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_discovered_track_scope_requires_a_title_selector(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool);
     let track = repository
@@ -2918,7 +2918,7 @@ async fn provider_discovered_track_scope_requires_a_title_selector(pool: PgPool)
     assert_eq!(total(&repository, &unfiltered, None).await, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn full_text_track_filters_match_song_album_and_credit_fields(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let glue_album = repository
@@ -3013,7 +3013,7 @@ async fn full_text_track_filters_match_song_album_and_credit_fields(pool: PgPool
     assert_eq!(total(&repository, &combined, None).await, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_track_on_two_albums_reports_its_library_album_without_context(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let track = repository
@@ -3083,7 +3083,7 @@ async fn a_track_on_two_albums_reports_its_library_album_without_context(pool: P
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_primary_album_uses_the_supplied_library_provider_ids(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let plain_album = repository
@@ -3137,7 +3137,7 @@ async fn the_primary_album_uses_the_supplied_library_provider_ids(pool: PgPool) 
     assert_eq!(empty.get(track.id().as_uuid()).unwrap().0.id(), smaller);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search_tracks_engaged_scope_hides_cached_rows_without_engagement(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let engaged = repository

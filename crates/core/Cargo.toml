@@ -24,6 +24,7 @@ path = "src/bin/whio-worker.rs"
 awa.workspace = true
 whio-llm.workspace = true
 whio-oidc.workspace = true
+whio-db.workspace = true
 whio-platform.workspace = true
 axum.workspace = true
 lofty.workspace = true

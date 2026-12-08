@@ -41,7 +41,7 @@ fn song_candidate(video: &str, duration: u64) -> CatalogueCandidate {
     ))
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn same_album_provider_songs_share_one_track_and_two_sources(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;
@@ -67,7 +67,7 @@ async fn same_album_provider_songs_share_one_track_and_two_sources(pool: PgPool)
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_completion_keeps_the_track_that_held_its_video_id(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;
@@ -90,7 +90,7 @@ async fn album_completion_keeps_the_track_that_held_its_video_id(pool: PgPool) {
     assert_eq!(stored[0].external_id(), "ATVglum0001");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_completion_keeps_the_first_position_of_duplicate_responses(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;
@@ -115,7 +115,7 @@ async fn album_completion_keeps_the_first_position_of_duplicate_responses(pool: 
     assert_eq!(positions, [0, 1]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_tracks_without_a_shared_album_or_with_identifiers_stay_separate(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;
@@ -163,7 +163,7 @@ async fn provider_tracks_without_a_shared_album_or_with_identifiers_stay_separat
     assert_eq!(ids.len(), 5);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn same_album_equal_titles_outside_tolerance_stay_separate(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;
@@ -181,7 +181,7 @@ async fn same_album_equal_titles_outside_tolerance_stay_separate(pool: PgPool) {
     assert_ne!(hits[0].track().id(), hits[1].track().id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn several_same_album_matches_do_not_attach(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;
@@ -220,7 +220,7 @@ fn album_metadata(external_id: &str, reference: &str) -> AlbumMetadata {
         .with_artwork(Some(ArtworkRef::url(reference.to_owned()).unwrap()))
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_new_provider_album_stores_its_artwork(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;
@@ -242,7 +242,7 @@ async fn a_new_provider_album_stores_its_artwork(pool: PgPool) {
     assert_eq!(artwork.reference(), "https://art.test/first.jpg");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_existing_provider_album_replaces_its_artwork(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;
@@ -308,7 +308,7 @@ impl SourceLookup for FailingAlbumArtwork {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_failed_album_artwork_write_does_not_fail_materialisation(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;
@@ -341,7 +341,7 @@ async fn a_failed_album_artwork_write_does_not_fail_materialisation(pool: PgPool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_existing_provider_album_returns_its_refreshed_facts(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let catalogue = Arc::clone(&repository) as Arc<dyn CatalogueWrite>;

@@ -119,7 +119,7 @@ fn names(body: &Value, kind: &str, field: &str) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_windows_each_kind_independently(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(4));
@@ -176,7 +176,7 @@ async fn search3_windows_each_kind_independently(pool: PgPool) {
     assert_eq!(names(&all, "artist", "name"), ["Song Artist 0"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_offsets_are_per_kind(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(3));
@@ -223,7 +223,7 @@ async fn search3_offsets_are_per_kind(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_with_one_window_is_unchanged(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(1));
@@ -255,7 +255,7 @@ async fn search3_with_one_window_is_unchanged(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_zero_kind_count_suppresses_only_that_kind(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(3));
@@ -305,7 +305,7 @@ async fn search3_zero_kind_count_suppresses_only_that_kind(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_all_kinds_suppressed_returns_an_empty_ok_result(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(0));
@@ -324,7 +324,7 @@ async fn search3_all_kinds_suppressed_returns_an_empty_ok_result(pool: PgPool) {
     assert!(result.get("artist").is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_suppressed_kind_still_validates_parameters(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(0));
@@ -346,7 +346,7 @@ async fn search3_suppressed_kind_still_validates_parameters(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_provider_is_called_once(pool: PgPool) {
     seed_matches(&pool).await;
     let (app, secret) = client(pool, empty_responses(1));
@@ -403,7 +403,7 @@ async fn seed_album_artist_membership(pool: &PgPool) {
         .unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_query_artists_are_album_artists(pool: PgPool) {
     seed_album_artist_membership(&pool).await;
     let (app, secret) = client(pool, empty_responses(1));
@@ -418,7 +418,7 @@ async fn search3_query_artists_are_album_artists(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_search_artists_are_unchanged(pool: PgPool) {
     seed_album_artist_membership(&pool).await;
     let (search, _, _) = services(pool, empty_responses(1));
@@ -445,7 +445,7 @@ async fn native_search_artists_are_unchanged(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_read_takes_one_membership(pool: PgPool) {
     seed_album_artist_membership(&pool).await;
     let repository = PostgresTrackRepository::new(pool);
@@ -480,7 +480,7 @@ async fn the_read_takes_one_membership(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums(pool: PgPool) {
     use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
     use whio_core::features::playlists::{CommentPatch, PlaylistStore};

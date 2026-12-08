@@ -79,7 +79,7 @@ async fn insert_user(pool: &PgPool, id: Uuid, username: &str) {
         .unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn retention_reports_and_evicts_only_unengaged_provider_rows(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -234,7 +234,7 @@ async fn seed_legacy_track(
     .unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn apply_removes_a_legacy_provider_artist_album_and_track_only(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let library_artist = Uuid::now_v7();
@@ -365,7 +365,7 @@ async fn seed_album_source(pool: &PgPool, album_id: Uuid, external_id: &str) {
         .unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_only_album_with_an_unmatched_track_is_excluded_from_comparison(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let library_artist = Uuid::now_v7();
@@ -469,7 +469,7 @@ async fn provider_only_album_with_an_unmatched_track_is_excluded_from_comparison
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_empty_provider_album_matches_its_unique_library_album(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let artist = Uuid::now_v7();
@@ -505,7 +505,7 @@ async fn an_empty_provider_album_matches_its_unique_library_album(pool: PgPool) 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ambiguous_album_artist_does_not_fall_back_to_an_uncredited_album(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let artist_a = Uuid::now_v7();
@@ -630,7 +630,7 @@ async fn ambiguous_album_artist_does_not_fall_back_to_an_uncredited_album(pool: 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_non_candidate_artists_keep_artist_and_album_duplicates_ambiguous(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first_artist = Uuid::now_v7();
@@ -717,7 +717,7 @@ async fn two_non_candidate_artists_keep_artist_and_album_duplicates_ambiguous(po
     assert!(report.duplicates.is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_duplicates_lists_a_provider_track_matching_a_library_track(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (library, provider) =
@@ -739,7 +739,7 @@ async fn provider_duplicates_lists_a_provider_track_matching_a_library_track(poo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_track_with_a_playlist_entry_is_skipped(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (_, provider) = matching_provider_track(&repository, "Playlist Song", "Artist").await;
@@ -772,7 +772,7 @@ async fn a_track_with_a_playlist_entry_is_skipped(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_track_with_a_queue_entry_is_skipped(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (_, provider) = matching_provider_track(&repository, "Queued Song", "Artist").await;
@@ -804,7 +804,7 @@ async fn a_track_with_a_queue_entry_is_skipped(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_album_keeping_a_non_duplicate_track_is_not_reported_for_deletion(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (library, provider) = matching_provider_track(&repository, "Album Song", "Artist").await;
@@ -862,7 +862,7 @@ async fn an_album_keeping_a_non_duplicate_track_is_not_reported_for_deletion(poo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_library_sourced_row_is_never_a_candidate(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (_, provider) = matching_provider_track(&repository, "Owned Duplicate", "Artist").await;
@@ -879,7 +879,7 @@ async fn a_library_sourced_row_is_never_a_candidate(pool: PgPool) {
     assert!(report.skipped.is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_report_counts_listens(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (_, provider) = matching_provider_track(&repository, "Listened Song", "Artist").await;
@@ -893,7 +893,7 @@ async fn the_report_counts_listens(pool: PgPool) {
     assert_eq!(report.duplicates[0].listens, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn delete_removes_exactly_the_reported_rows(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (library, provider) = matching_provider_track(&repository, "Delete Song", "Artist").await;
@@ -906,7 +906,7 @@ async fn delete_removes_exactly_the_reported_rows(pool: PgPool) {
     assert!(repository.find_track(&library).await.unwrap().is_some());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_duplicates_changes_nothing(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (_, provider) = matching_provider_track(&repository, "Dry Run Song", "Artist").await;
@@ -1232,7 +1232,7 @@ async fn snapshot_tables(pool: &PgPool) -> Vec<(String, Vec<String>)> {
     snapshot
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_merges_same_album_tracks_moves_state_and_clears_short_album_state(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first = repository
@@ -1555,7 +1555,7 @@ async fn prune_merges_same_album_tracks_moves_state_and_clears_short_album_state
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_splits_one_provider_onto_each_of_its_albums(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let album = repository
@@ -1637,7 +1637,7 @@ async fn prune_splits_one_provider_onto_each_of_its_albums(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_leaves_an_album_with_sources_from_two_providers_alone(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let album = repository
@@ -1707,7 +1707,7 @@ async fn wait_until_blocked(pool: &PgPool, holder_pid: i32) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_provider_ids_racing_for_a_new_album_keep_one_row_each(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
 
@@ -1730,7 +1730,7 @@ async fn two_provider_ids_racing_for_a_new_album_keep_one_row_each(pool: PgPool)
     assert!(keys.contains(&Some("youtube_music:MPREb_second".to_owned())));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_provider_ids_racing_for_one_library_album_keep_one_row_each(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library = repository
@@ -1768,7 +1768,7 @@ async fn two_provider_ids_racing_for_one_library_album_keep_one_row_each(pool: P
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_held_library_row_forces_the_competing_provider_id_onto_a_new_row(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library = repository
@@ -1837,7 +1837,7 @@ async fn a_held_library_row_forces_the_competing_provider_id_onto_a_new_row(pool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_held_new_provider_claim_serialises_the_competing_resolution(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
 
@@ -1889,7 +1889,7 @@ async fn a_held_new_provider_claim_serialises_the_competing_resolution(pool: PgP
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_different_provider_id_does_not_wait_for_an_uncommitted_claim(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
 
@@ -1937,7 +1937,7 @@ async fn a_different_provider_id_does_not_wait_for_an_uncommitted_claim(pool: Pg
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn scoped_associations_of_one_provider_id_stay_on_one_album(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let first = repository
@@ -1971,7 +1971,7 @@ async fn scoped_associations_of_one_provider_id_stay_on_one_album(pool: PgPool) 
     assert_eq!(album_source_owners_of(&pool).await.len(), 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_second_scope_after_a_split_returns_the_provider_first_album(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album = repository
@@ -2012,7 +2012,7 @@ async fn a_second_scope_after_a_split_returns_the_provider_first_album(pool: PgP
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_second_scope_after_a_split_returns_the_library_first_album(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library = repository
@@ -2055,7 +2055,7 @@ async fn a_second_scope_after_a_split_returns_the_library_first_album(pool: PgPo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn library_resolution_after_a_provider_split_finds_the_null_key_slot(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let legacy = repository
@@ -2105,7 +2105,7 @@ async fn library_resolution_after_a_provider_split_finds_the_null_key_slot(pool:
     assert_eq!(album_count(&pool).await, 3);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_library_album_resolved_first_keeps_its_text_slot(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library = repository
@@ -2134,7 +2134,7 @@ async fn a_library_album_resolved_first_keeps_its_text_slot(pool: PgPool) {
     assert_eq!(album_count(&pool).await, 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_keeps_the_keyed_source_when_an_artist_merge_adds_an_older_one(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let identified = Uuid::now_v7();
@@ -2246,7 +2246,7 @@ async fn prune_keeps_the_keyed_source_when_an_artist_merge_adds_an_older_one(poo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_preserves_source_only_performer_credits_and_absent_original_date(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first = repository
@@ -2310,7 +2310,7 @@ async fn prune_preserves_source_only_performer_credits_and_absent_original_date(
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_skips_overlapping_listen_histories_without_changing_rows(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first = repository
@@ -2360,7 +2360,7 @@ async fn prune_skips_overlapping_listen_histories_without_changing_rows(pool: Pg
     assert_eq!(snapshot_tables(&pool).await, before);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn protected_provider_library_duplicates_are_skipped(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let metadata = metadata("Song", "Artist");
@@ -2392,7 +2392,7 @@ async fn protected_provider_library_duplicates_are_skipped(pool: PgPool) {
     assert_eq!(snapshot_tables(&pool).await, before);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_does_not_merge_outside_tolerance_separate_albums_or_identified_tracks(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let album = repository
@@ -2431,7 +2431,7 @@ async fn prune_does_not_merge_outside_tolerance_separate_albums_or_identified_tr
     assert_eq!(snapshot_tables(&pool).await, before);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_can_keep_an_older_identified_provider_member(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let metadata = metadata("Same Song", "Artist");
@@ -2475,7 +2475,7 @@ async fn prune_can_keep_an_older_identified_provider_member(pool: PgPool) {
     assert_eq!(recording_id, Some(Uuid::from_u128(42).to_string()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_leaves_ambiguous_album_tracks_and_settled_or_unknown_counts_alone(pool: PgPool) {
     use crate::features::music_library::domain::ProviderEntityState;
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -2533,7 +2533,7 @@ async fn prune_leaves_ambiguous_album_tracks_and_settled_or_unknown_counts_alone
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn prune_merges_a_credited_name_only_artist_into_its_identified_namesake(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let identified = Uuid::now_v7();
@@ -2633,7 +2633,7 @@ async fn prune_merges_a_credited_name_only_artist_into_its_identified_namesake(p
     assert_eq!(artist_source_owner(&pool, "bea-provider").await, identified);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn colliding_albums_merge_into_the_identified_artists_row(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let identified = Uuid::now_v7();
@@ -2834,7 +2834,7 @@ async fn colliding_albums_merge_into_the_identified_artists_row(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_identified_namesakes_leave_a_credited_name_only_artist_alone(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first_identified = Uuid::now_v7();

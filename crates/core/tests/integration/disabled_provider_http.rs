@@ -72,7 +72,7 @@ async fn response_body(response: axum::response::Response) -> Value {
     serde_json::from_slice(&body).unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn disabled_youtube_returns_a_safe_catalogue_error(pool: PgPool) {
     let (app, _) = app(pool.clone()).await;
     let response = app
@@ -95,7 +95,7 @@ async fn disabled_youtube_returns_a_safe_catalogue_error(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn disabled_youtube_returns_a_safe_playback_error(pool: PgPool) {
     let (app, track_id) = app(pool.clone()).await;
     let response = app

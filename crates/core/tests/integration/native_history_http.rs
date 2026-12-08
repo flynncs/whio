@@ -294,7 +294,7 @@ fn queue_snapshot(body: &Value) -> Value {
     })
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_submission_records_its_extent(pool: PgPool) {
     let fixture = fixture(pool).await;
     let track = track(&fixture.ports, "extent.flac").await;
@@ -346,7 +346,7 @@ async fn a_submission_records_its_extent(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_short_submission_is_recorded_and_does_not_count(pool: PgPool) {
     let fixture = fixture(pool).await;
     let track = track(&fixture.ports, "four-minutes.flac").await;
@@ -412,7 +412,7 @@ async fn a_short_submission_is_recorded_and_does_not_count(pool: PgPool) {
     assert_eq!(counter(&fixture.pool, user, &track).await, Some(1));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_exact_repeat_submits_once(pool: PgPool) {
     let fixture = fixture(pool).await;
     let track = track(&fixture.ports, "repeat.flac").await;
@@ -441,7 +441,7 @@ async fn an_exact_repeat_submits_once(pool: PgPool) {
     assert_eq!(counter(&fixture.pool, user, &track).await, Some(1));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_report_never_writes_the_ledger(pool: PgPool) {
     let fixture = fixture(pool).await;
     let track = track(&fixture.ports, "report.flac").await;
@@ -483,7 +483,7 @@ async fn a_report_never_writes_the_ledger(pool: PgPool) {
     assert_eq!(counter(&fixture.pool, user, &track).await, None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_activity_read_is_not_the_queue(pool: PgPool) {
     let fixture = fixture(pool).await;
     let track = track(&fixture.ports, "queue.flac").await;
@@ -544,7 +544,7 @@ async fn the_activity_read_is_not_the_queue(pool: PgPool) {
     assert!(!session["session_id"].as_str().unwrap().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn coverage_is_reported(pool: PgPool) {
     let fixture = fixture(pool).await;
     let track = track(&fixture.ports, "marker.flac").await;
@@ -610,7 +610,7 @@ async fn coverage_is_reported(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unknown_parameter_is_rejected(pool: PgPool) {
     let fixture = fixture(pool).await;
     let track = track(&fixture.ports, "rejected.flac").await;
@@ -693,7 +693,7 @@ async fn an_unknown_parameter_is_rejected(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_total_is_the_count_not_the_page(pool: PgPool) {
     let fixture = fixture(pool).await;
     let track = track(&fixture.ports, "paged.flac").await;
@@ -769,7 +769,7 @@ async fn the_total_is_the_count_not_the_page(pool: PgPool) {
     assert_eq!(windowed["total_kind"], json!("windowed_plays"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_second_principal_sees_only_its_own_history(pool: PgPool) {
     let fixture = fixture(pool).await;
     let track = track(&fixture.ports, "private.flac").await;

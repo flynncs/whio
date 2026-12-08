@@ -162,7 +162,7 @@ async fn read(app: &Router, auth: &str, query: &str) -> Response {
     send(app, "GET", &with_auth(&uri, auth), None).await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_saved_queue_round_trips(pool: PgPool) {
     let fixture = fixture(pool).await;
     let amber = track(&fixture.ports, "path-amber", "amber").await;
@@ -214,7 +214,7 @@ async fn a_saved_queue_round_trips(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_absent_queue_is_not_an_empty_one(pool: PgPool) {
     let fixture = fixture(pool).await;
     let absent = read(&fixture.app, &fixture.auth, "").await;
@@ -261,7 +261,7 @@ async fn an_absent_queue_is_not_an_empty_one(pool: PgPool) {
     assert_eq!(json_body(absent_again).await["code"], json!("not_found"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_save_replaces_rather_than_merges(pool: PgPool) {
     let fixture = fixture(pool).await;
     let amber = track(&fixture.ports, "path-amber", "amber").await;
@@ -315,7 +315,7 @@ async fn a_save_replaces_rather_than_merges(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_over_bound_save_is_rejected_and_changes_nothing(pool: PgPool) {
     let fixture = fixture(pool).await;
     let amber = track(&fixture.ports, "path-amber", "amber").await;
@@ -363,7 +363,7 @@ async fn an_over_bound_save_is_rejected_and_changes_nothing(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_stale_revision_conflicts(pool: PgPool) {
     let fixture = fixture(pool).await;
     let amber = track(&fixture.ports, "path-amber", "amber").await;
@@ -440,7 +440,7 @@ async fn a_stale_revision_conflicts(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unavailable_track_keeps_its_entry(pool: PgPool) {
     let fixture = fixture(pool).await;
     let owned = track(&fixture.ports, "path-amber", "amber").await;
@@ -483,7 +483,7 @@ async fn an_unavailable_track_keeps_its_entry(pool: PgPool) {
     assert_eq!(read_back, body);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unknown_parameter_is_rejected(pool: PgPool) {
     let fixture = fixture(pool).await;
     let amber = track(&fixture.ports, "path-amber", "amber").await;
@@ -555,7 +555,7 @@ async fn an_unknown_parameter_is_rejected(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_total_is_the_count_not_the_page(pool: PgPool) {
     let fixture = fixture(pool).await;
     let amber = track(&fixture.ports, "path-amber", "amber").await;

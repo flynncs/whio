@@ -23,7 +23,7 @@ fn state(reported_count: Option<u32>, last_error: Option<&str>) -> ProviderEntit
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn provider_entity_state_round_trips_and_upserts(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool);

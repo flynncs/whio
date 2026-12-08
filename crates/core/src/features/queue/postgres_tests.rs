@@ -171,7 +171,7 @@ async fn stored_entry_count(pool: &PgPool, user: Uuid) -> i64 {
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_saved_snapshot_round_trips(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user = Uuid::now_v7();
@@ -219,7 +219,7 @@ async fn a_saved_snapshot_round_trips(pool: PgPool) {
     assert_eq!(read, saved);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_absent_snapshot_is_not_an_empty_one(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user = Uuid::now_v7();
@@ -252,7 +252,7 @@ async fn an_absent_snapshot_is_not_an_empty_one(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_save_replaces_rather_than_merges(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user = Uuid::now_v7();
@@ -306,7 +306,7 @@ async fn a_save_replaces_rather_than_merges(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_bound_is_enforced_and_named(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user = Uuid::now_v7();
@@ -358,7 +358,7 @@ async fn the_bound_is_enforced_and_named(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_stale_revision_is_a_typed_conflict(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user = Uuid::now_v7();
@@ -422,7 +422,7 @@ async fn a_stale_revision_is_a_typed_conflict(pool: PgPool) {
     assert_eq!(carried.revision(), 4);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_save_is_atomic(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user = Uuid::now_v7();
@@ -459,7 +459,7 @@ async fn a_save_is_atomic(pool: PgPool) {
     assert_eq!(stored_entry_count(&pool, user).await, 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_snapshot_survives_a_restart(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user = Uuid::now_v7();
@@ -498,7 +498,7 @@ async fn the_snapshot_survives_a_restart(pool: PgPool) {
     restarted.close().await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_queued_track_is_a_retention_pin(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -603,7 +603,7 @@ async fn a_queued_track_is_a_retention_pin(pool: PgPool) {
     assert_eq!(stored_entry_count(&pool, owner).await, 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_queue_controls_no_output(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user = Uuid::now_v7();

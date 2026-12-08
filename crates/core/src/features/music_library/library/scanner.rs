@@ -625,7 +625,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn valid_isrc_and_required_facts_survive_invalid_optional_tags(pool: sqlx::PgPool) {
         use lofty::{
             config::WriteOptions,
@@ -699,7 +699,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn scan_records_representation_facts_from_the_file(pool: sqlx::PgPool) {
         let root = temp_root("representation");
         std::fs::copy(fixture(), root.join("a.flac")).unwrap();
@@ -728,7 +728,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_mislabelled_suffix_does_not_decide_the_container(pool: sqlx::PgPool) {
         let root = temp_root("mislabelled");
         std::fs::copy(fixture(), root.join("a.mp3")).unwrap();
@@ -753,7 +753,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn facts_version_backfills_on_an_incremental_scan(pool: sqlx::PgPool) {
         let root = temp_root("backfill");
         std::fs::copy(fixture(), root.join("a.flac")).unwrap();
@@ -815,7 +815,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn absent_properties_stay_absent(pool: sqlx::PgPool) {
         let root = temp_root("absent");
         std::fs::copy(wave_fixture(), root.join("a.wav")).unwrap();
@@ -846,7 +846,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_second_scan_skips_unchanged_files_and_does_not_report_them_missing(
         pool: sqlx::PgPool,
     ) {
@@ -876,7 +876,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_missing_file_is_marked_and_counted_without_touching_the_track(pool: sqlx::PgPool) {
         let root = temp_root("missing");
         let file = root.join("a.flac");
@@ -916,7 +916,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn an_already_missing_row_keeps_its_timestamp(pool: sqlx::PgPool) {
         let root = temp_root("already-missing");
         let file = root.join("a.flac");
@@ -958,7 +958,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_reappeared_file_clears_the_mark_on_the_unchanged_fast_path(pool: sqlx::PgPool) {
         let root = temp_root("reappeared-unchanged");
         let file = root.join("a.flac");
@@ -1030,7 +1030,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_reappeared_file_with_new_facts_clears_the_mark(pool: sqlx::PgPool) {
         let root = temp_root("reappeared-facts");
         let file = root.join("a.flac");
@@ -1070,7 +1070,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_present_but_unusable_file_is_not_marked_missing(pool: sqlx::PgPool) {
         let root = temp_root("unusable");
         std::fs::copy(fixture(), root.join("a.flac")).unwrap();
@@ -1124,7 +1124,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn an_empty_root_marks_nothing(pool: sqlx::PgPool) {
         let root = temp_root("emptied");
         std::fs::copy(fixture(), root.join("a.flac")).unwrap();
@@ -1163,7 +1163,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn no_configured_root_is_a_no_op(pool: sqlx::PgPool) {
         let store = Arc::new(PostgresTrackRepository::new(pool));
         let catalogue = Arc::clone(&store) as Arc<dyn CatalogueWrite>;
@@ -1175,7 +1175,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn an_unwalked_root_marks_nothing(pool: sqlx::PgPool) {
         let root = temp_root("walked");
         std::fs::copy(fixture(), root.join("a.flac")).unwrap();
@@ -1222,7 +1222,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_root_that_disappears_entirely_marks_nothing(pool: sqlx::PgPool) {
         let kept = temp_root("kept-root");
         std::fs::copy(fixture(), kept.join("a.flac")).unwrap();
@@ -1275,7 +1275,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn every_root_failing_is_an_error(pool: sqlx::PgPool) {
         let store = Arc::new(PostgresTrackRepository::new(pool));
         let catalogue = Arc::clone(&store) as Arc<dyn CatalogueWrite>;
@@ -1293,7 +1293,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn the_reconciliation_is_scoped_to_its_root_and_provider(pool: sqlx::PgPool) {
         let first = temp_root("scoped-first");
         std::fs::copy(fixture(), first.join("a.flac")).unwrap();
@@ -1357,7 +1357,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn one_scan_uses_one_timestamp(pool: sqlx::PgPool) {
         let first = temp_root("stamped-first");
         std::fs::copy(fixture(), first.join("a.flac")).unwrap();
@@ -1396,7 +1396,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn the_report_counts_agree_with_the_rows_that_changed(pool: sqlx::PgPool) {
         let root = temp_root("counts");
         for name in ["a.flac", "b.flac", "c.flac"] {
@@ -1469,7 +1469,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn an_untagged_file_is_counted_rather_than_indexed(pool: sqlx::PgPool) {
         let root = temp_root("untagged");
         std::fs::copy(
@@ -1497,7 +1497,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_scanned_file_populates_its_album_and_membership(pool: sqlx::PgPool) {
         let root = temp_root("album");
         std::fs::copy(fixture(), root.join("a.flac")).unwrap();
@@ -1751,7 +1751,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn multi_valued_genres_round_trip(pool: sqlx::PgPool) {
         let root = temp_root("multi-genre");
         tagged_flac(
@@ -1787,7 +1787,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn retag_replaces_the_genre_set(pool: sqlx::PgPool) {
         let root = temp_root("retag");
         let file = root.join("a.flac");
@@ -1824,7 +1824,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn duplicate_normalised_genres_collapse(pool: sqlx::PgPool) {
         let root = temp_root("genre-dedupe");
         tagged_flac(
@@ -1855,7 +1855,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn credit_roles_are_stored_and_ordered(pool: sqlx::PgPool) {
         let root = temp_root("credit-roles");
         tagged_flac(
@@ -1892,7 +1892,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_multi_artist_file_credits_every_artist(pool: sqlx::PgPool) {
         let root = temp_root("multi-artist");
         let multi = root.join("a.flac");
@@ -1965,7 +1965,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn unknown_role_tags_are_not_mapped(pool: sqlx::PgPool) {
         let root = temp_root("unknown-role");
         tagged_flac(
@@ -1992,7 +1992,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn dates_keep_their_precision(pool: sqlx::PgPool) {
         let root = temp_root("dates");
         tagged_flac(
@@ -2054,7 +2054,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn album_year_agrees_with_release_date(pool: sqlx::PgPool) {
         let root = temp_root("album-year");
         tagged_flac(
@@ -2096,7 +2096,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn membership_totals_round_trip(pool: sqlx::PgPool) {
         let root = temp_root("totals");
         tagged_flac(
@@ -2152,7 +2152,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn country_and_compilation_are_persisted(pool: sqlx::PgPool) {
         let root = temp_root("album-country");
         tagged_flac(
@@ -2187,7 +2187,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn absent_facts_stay_absent(pool: sqlx::PgPool) {
         let root = temp_root("absent-facts");
         tagged_flac(&root.join("a.flac"), &[(ItemKey::AlbumTitle, "Bare Album")]);
@@ -2229,7 +2229,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn the_new_facts_survive_an_unchanged_rescan(pool: sqlx::PgPool) {
         let root = temp_root("facts-backfill");
         tagged_flac(
@@ -2312,7 +2312,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn an_over_long_or_invalid_value_is_dropped_not_fatal(pool: sqlx::PgPool) {
         let root = temp_root("invalid-values");
         let over_long_genre = "g".repeat(201);
@@ -2357,7 +2357,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_genre_list_beyond_the_bound_is_truncated(pool: sqlx::PgPool) {
         let root = temp_root("genre-truncation");
         let names = (0..18)
@@ -2388,7 +2388,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_re_observed_album_gains_the_new_facts(pool: sqlx::PgPool) {
         let root = temp_root("album-reobserve");
         tagged_flac(
@@ -2443,7 +2443,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_re_observed_album_with_a_release_id_gains_the_new_facts(pool: sqlx::PgPool) {
         let root = temp_root("album-reobserve-id");
         tagged_flac(

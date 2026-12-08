@@ -60,7 +60,7 @@ async fn both_migration_sets_apply(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn both_migration_sets_apply_after_the_project_migrations(pool: PgPool) {
     let project = project_ledger(&pool).await;
     assert!(project > 0);
@@ -77,7 +77,7 @@ async fn both_migration_sets_apply_after_the_project_migrations(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_harmless_job_runs_and_is_idempotent(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await
@@ -135,7 +135,7 @@ async fn the_harmless_job_runs_and_is_idempotent(pool: PgPool) {
     assert_eq!(applied, 1, "the request applies once:\n{}", worker.log());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_coalesced_enqueue_keeps_the_callers_transaction(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await

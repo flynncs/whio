@@ -239,7 +239,7 @@ fn valid_until(value: &Value) -> chrono::DateTime<chrono::Utc> {
         .to_utc()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn opensubsonic_reports_readonly_and_valid_until_only_for_curated_playlists(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     create(&fixture, "Mine", None).await;
@@ -274,7 +274,7 @@ async fn opensubsonic_reports_readonly_and_valid_until_only_for_curated_playlist
     assert_eq!(valid_until(&detail["validUntil"]), next_refresh_at);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn grouped_naming_prefixes_the_folder_on_both_facades(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Grouped).await;
     create(&fixture, "Mine", None).await;
@@ -298,7 +298,7 @@ async fn grouped_naming_prefixes_the_folder_on_both_facades(pool: PgPool) {
     assert_eq!(body["name"], json!("Moods/Gym Music"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_search_matches_name_comment_and_tags(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     let gym = create(&fixture, "Gym Music", None).await;
@@ -337,7 +337,7 @@ async fn navidrome_playlist_search_matches_name_comment_and_tags(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn every_mutating_route_refuses_a_readonly_curated_playlist(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     let gym = create(&fixture, "Gym Music", None).await;
@@ -394,7 +394,7 @@ async fn every_mutating_route_refuses_a_readonly_curated_playlist(pool: PgPool) 
     assert_eq!(detail["songCount"], json!(1), "nothing changed");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_radio_requires_auth_and_returns_empty_list(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
 
@@ -418,7 +418,7 @@ async fn navidrome_radio_requires_auth_and_returns_empty_list(pool: PgPool) {
     assert_eq!(body_of(authed).await, json!([]));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn disabled_managed_playlist_is_hidden_from_clients_and_search(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     let visible = create(&fixture, "Daily Mix 1", None).await;
@@ -447,7 +447,7 @@ async fn disabled_managed_playlist_is_hidden_from_clients_and_search(pool: PgPoo
     assert_eq!(names(&json!(sub_list)), vec!["Daily Mix 1"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_song_search_boosts_tracks_from_matching_managed_playlist(pool: PgPool) {
     let fixture = fixture(pool, PlaylistNaming::Flat).await;
     let gym = create(&fixture, "Gym Music", None).await;
@@ -483,7 +483,7 @@ async fn navidrome_song_search_boosts_tracks_from_matching_managed_playlist(pool
     assert_eq!(titles, vec!["Push It", "Best Gym Music Mix"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn daily_mix_reprovision_syncs_metadata_and_hides_excess_mixes(pool: PgPool) {
     let fixture = fixture(pool.clone(), PlaylistNaming::Flat).await;
     let store: Arc<dyn ManagedPlaylistStore> = Arc::new(PostgresManagedPlaylistStore::new(pool));

@@ -170,7 +170,7 @@ fn service(repository: Arc<PostgresTrackRepository>) -> ArtworkService {
     )
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_embedded_picture_is_a_tracks_cover_art(pool: sqlx::PgPool) {
     let root = pictured_root("track");
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
@@ -187,7 +187,7 @@ async fn an_embedded_picture_is_a_tracks_cover_art(pool: sqlx::PgPool) {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn folder_artwork_uses_name_and_extension_precedence(pool: sqlx::PgPool) {
     let root = plain_root("folder-precedence");
     for (name, bytes) in [
@@ -215,7 +215,7 @@ async fn folder_artwork_uses_name_and_extension_precedence(pool: sqlx::PgPool) {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn embedded_art_beats_folder_art_and_large_local_pictures_are_allowed(pool: sqlx::PgPool) {
     let root = pictured_root("large-local");
     std::fs::write(root.join("cover.jpg"), [0xFF, 0xD8, 0xFF, 9]).unwrap();
@@ -250,7 +250,7 @@ async fn embedded_art_beats_folder_art_and_large_local_pictures_are_allowed(pool
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_art_walks_members_and_falls_back_to_stored_artwork(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let root = plain_root("plain");
@@ -272,7 +272,7 @@ async fn album_art_walks_members_and_falls_back_to_stored_artwork(pool: sqlx::Pg
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_memberless_provider_album_serves_its_source_artwork(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album =
@@ -290,7 +290,7 @@ async fn a_memberless_provider_album_serves_its_source_artwork(pool: sqlx::PgPoo
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_album_source_art_wins_over_member_art(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album =
@@ -313,7 +313,7 @@ async fn provider_album_source_art_wins_over_member_art(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn owned_album_member_art_wins_over_provider_source_art(pool: sqlx::PgPool) {
     let root = plain_root("owned-album-art");
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
@@ -343,7 +343,7 @@ async fn owned_album_member_art_wins_over_provider_source_art(pool: sqlx::PgPool
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_track_without_own_art_borrows_album_source_art(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let album =
@@ -368,7 +368,7 @@ async fn a_track_without_own_art_borrows_album_source_art(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_track_borrows_local_art_from_an_album_member(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let root = pictured_root("borrow-member");
@@ -407,7 +407,7 @@ async fn a_track_borrows_local_art_from_an_album_member(pool: sqlx::PgPool) {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_tracks_stored_art_beats_its_albums_local_art(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let own = add_stored_remote_track(&repository, "own-cover").await;
@@ -428,7 +428,7 @@ async fn a_tracks_stored_art_beats_its_albums_local_art(pool: sqlx::PgPool) {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_tracks_local_art_beats_its_albums_stored_art(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let album =
@@ -450,7 +450,7 @@ async fn a_tracks_local_art_beats_its_albums_stored_art(pool: sqlx::PgPool) {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn track_art_uses_primary_album_library_then_library_member_then_id(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let track = repository
@@ -517,7 +517,7 @@ async fn track_art_uses_primary_album_library_then_library_member_then_id(pool: 
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_track_does_not_borrow_art_from_a_non_primary_album(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let covered =
@@ -553,7 +553,7 @@ async fn a_track_does_not_borrow_art_from_a_non_primary_album(pool: sqlx::PgPool
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_bare_album_id_resolves_album_art(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let root = plain_root("bare");
@@ -575,7 +575,7 @@ async fn a_bare_album_id_resolves_album_art(pool: sqlx::PgPool) {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_art_prefers_embedded_art_over_an_earlier_stored_thumbnail(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let remote = add_stored_remote_track(&repository, "vid-1").await;
@@ -594,7 +594,7 @@ async fn album_art_prefers_embedded_art_over_an_earlier_stored_thumbnail(pool: s
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_art_comes_from_the_first_album_with_art(pool: sqlx::PgPool) {
     let root = pictured_root("artist");
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
@@ -616,7 +616,7 @@ async fn artist_art_comes_from_the_first_album_with_art(pool: sqlx::PgPool) {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artwork_is_absent_without_pictures_or_stored_artwork(pool: sqlx::PgPool) {
     let service = service(Arc::new(PostgresTrackRepository::new(pool.clone())));
 
@@ -636,7 +636,7 @@ async fn artwork_is_absent_without_pictures_or_stored_artwork(pool: sqlx::PgPool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_local_picture_is_served_with_a_stable_etag(pool: sqlx::PgPool) {
     let root = pictured_root("etag");
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
@@ -665,7 +665,7 @@ async fn a_local_picture_is_served_with_a_stable_etag(pool: sqlx::PgPool) {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_thumbnail_does_not_share_the_full_size_etag(pool: sqlx::PgPool) {
     let root = pictured_root("sized");
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));

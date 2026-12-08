@@ -140,7 +140,7 @@ fn plain_write(
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn playlists_round_trip_and_stay_owned(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let owner = Uuid::now_v7();
@@ -311,7 +311,7 @@ async fn playlists_round_trip_and_stay_owned(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_playlisted_provider_track_becomes_browsable_for_its_owner(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let owner = Uuid::now_v7();
@@ -420,7 +420,7 @@ async fn a_playlisted_provider_track_becomes_browsable_for_its_owner(pool: PgPoo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn repeated_tracks_are_distinct_entries(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -478,7 +478,7 @@ async fn repeated_tracks_are_distinct_entries(pool: PgPool) {
     assert_eq!(remaining[0].track_id(), &repeated);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn existing_id_create_replaces_and_preserves_metadata(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -532,7 +532,7 @@ async fn existing_id_create_replaces_and_preserves_metadata(pool: PgPool) {
     assert_eq!(detail.entries.len(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn failed_add_rolls_the_edit_back(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -601,7 +601,7 @@ async fn failed_add_rolls_the_edit_back(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn remove_before_add_cannot_remove_a_new_occurrence(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -699,7 +699,7 @@ async fn remove_before_add_cannot_remove_a_new_occurrence(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn move_reorders_contiguously_and_zero_based(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -854,7 +854,7 @@ async fn move_reorders_contiguously_and_zero_based(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn revision_conflict_is_reported(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -920,7 +920,7 @@ async fn revision_conflict_is_reported(pool: PgPool) {
     assert_eq!(last.playlist.revision(), current + 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn public_is_readable_and_read_only_for_a_non_owner(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -1036,7 +1036,7 @@ async fn public_is_readable_and_read_only_for_a_non_owner(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn owner_is_reported_and_editability_is_explicit(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -1110,7 +1110,7 @@ async fn owner_is_reported_and_editability_is_explicit(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn concurrent_edits_serialise(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -1226,7 +1226,7 @@ fn names(playlists: &[Playlist]) -> Vec<&str> {
     playlists.iter().map(Playlist::name).collect()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn curated_playlists_carry_their_expiry_and_folder(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();
@@ -1265,7 +1265,7 @@ async fn curated_playlists_carry_their_expiry_and_folder(pool: PgPool) {
     assert_eq!(curated.folder(), Some("Moods"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search_matches_name_comment_and_exact_tags_within_visibility(pool: PgPool) {
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let owner = Uuid::now_v7();

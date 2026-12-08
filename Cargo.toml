@@ -7,6 +7,7 @@ exclude = ["crates/resolver-client-generated", "crates/subsonic-types-generated"
 [workspace.dependencies]
 whio-llm = { path = "crates/llm" }
 whio-oidc = { path = "crates/oidc" }
+whio-db = { path = "crates/db" }
 whio-platform = { path = "crates/platform" }
 awa = "0.6.9"
 axum = "0.8.9"

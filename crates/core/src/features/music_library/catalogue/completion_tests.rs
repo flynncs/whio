@@ -230,7 +230,7 @@ async fn partial_album(repository: &Arc<PostgresTrackRepository>) -> AlbumId {
     partial_album_with_sources(repository, &["MPREb_album"]).await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn completion_stores_response_order_and_search_preserves_it(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album_id = partial_album(&repository).await;
@@ -291,7 +291,7 @@ async fn completion_stores_response_order_and_search_preserves_it(pool: sqlx::Pg
     assert_eq!(after, rows);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn completed_recording_and_isrc_placements_survive_search_without_album(pool: sqlx::PgPool) {
     for (kind, numbers) in [
         ("recording", None),
@@ -431,7 +431,7 @@ async fn completed_recording_and_isrc_placements_survive_search_without_album(po
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_detail_completes_each_provider_discography_once(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let artist_source = provider_source("UC-artist");
@@ -514,7 +514,7 @@ async fn artist_detail_completes_each_provider_discography_once(pool: sqlx::PgPo
     assert!(state.last_error().is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn opening_a_partial_provider_album_completes_it_once(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album_id = partial_album(&repository).await;
@@ -556,7 +556,7 @@ async fn opening_a_partial_provider_album_completes_it_once(pool: sqlx::PgPool) 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unavailable_provider_degrades_to_the_partial_album(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album_id = partial_album(&repository).await;
@@ -582,7 +582,7 @@ async fn an_unavailable_provider_degrades_to_the_partial_album(pool: sqlx::PgPoo
     assert!(state.last_error().is_some());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_owned_album_never_asks_the_provider(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album = repository
@@ -633,7 +633,7 @@ async fn an_owned_album_never_asks_the_provider(pool: sqlx::PgPool) {
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unusable_source_falls_through_to_a_working_one(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album_id = partial_album_with_sources(&repository, &["30ce80xVHL4", "MPREb_album"]).await;
@@ -682,7 +682,7 @@ async fn an_unusable_source_falls_through_to_a_working_one(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_album_with_only_an_unusable_source_degrades_to_the_partial_album(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album_id = partial_album_with_sources(&repository, &["30ce80xVHL4"]).await;
@@ -820,7 +820,7 @@ fn selector(text: &str) -> Option<FullTextSelector> {
     FullTextSelector::new(text).unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn text_list_pages_discover_before_reading_and_widen_each_scope(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -901,7 +901,7 @@ async fn text_list_pages_discover_before_reading_and_widen_each_scope(pool: sqlx
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_list_request_discovers_one_provider_page(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -984,7 +984,7 @@ impl CatalogueProvider for FullPageTrackProvider {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn deep_text_track_page_discovers_one_provider_page(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let offsets = Arc::new(Mutex::new(Vec::new()));
@@ -1015,7 +1015,7 @@ async fn deep_text_track_page_discovers_one_provider_page(pool: sqlx::PgPool) {
     assert_eq!(offsets.lock().unwrap().as_slice(), [0]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn text_track_discovery_access_fails_for_an_unknown_album(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let completion = list_completion(
@@ -1047,7 +1047,7 @@ async fn text_track_discovery_access_fails_for_an_unknown_album(pool: sqlx::PgPo
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn padded_maximum_selector_is_discoverable_and_keeps_its_raw_query(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -1084,7 +1084,7 @@ async fn padded_maximum_selector_is_discoverable_and_keeps_its_raw_query(pool: s
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn text_album_discovery_errors_follow_search3_rules(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let calls = Arc::new(Mutex::new(Vec::new()));
@@ -1193,7 +1193,7 @@ async fn text_album_discovery_errors_follow_search3_rules(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn opening_a_provider_single_whose_track_matches_the_library_lists_one_entry(
     pool: sqlx::PgPool,
 ) {
@@ -1292,7 +1292,7 @@ async fn opening_a_provider_single_whose_track_matches_the_library_lists_one_ent
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn completing_a_provider_album_refreshes_its_facts(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album_id = partial_album(&repository).await;
@@ -1335,7 +1335,7 @@ async fn completing_a_provider_album_refreshes_its_facts(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn completing_a_provider_album_prefers_the_incoming_year_over_a_stale_date(
     pool: sqlx::PgPool,
 ) {
@@ -1381,7 +1381,7 @@ async fn completing_a_provider_album_prefers_the_incoming_year_over_a_stale_date
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_provider_album_and_single_with_one_title_complete_separately(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let title = "Ego Death At A Bachelorette Party";

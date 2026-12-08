@@ -166,7 +166,7 @@ async fn await_runtime_shutting_down(pool: &PgPool, within: Duration) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_rolled_back_enqueue_leaves_no_job(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await
@@ -200,7 +200,7 @@ async fn a_rolled_back_enqueue_leaves_no_job(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_identical_enqueues_coalesce(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await
@@ -267,7 +267,7 @@ async fn two_identical_enqueues_coalesce(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_duplicate_execution_has_one_effect(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await
@@ -317,7 +317,7 @@ async fn a_duplicate_execution_has_one_effect(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_worker_uses_the_injected_retry_schedule(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await
@@ -381,7 +381,7 @@ async fn the_worker_uses_the_injected_retry_schedule(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn concurrent_coalesced_enqueues_produce_one_job(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await
@@ -442,7 +442,7 @@ async fn concurrent_coalesced_enqueues_produce_one_job(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_job_enqueued_while_stopped_runs_on_start(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await
@@ -480,7 +480,7 @@ async fn a_job_enqueued_while_stopped_runs_on_start(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_graceful_stop_drains_or_releases(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await
@@ -546,7 +546,7 @@ async fn a_graceful_stop_drains_or_releases(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_graceful_stop_releases_a_job_that_outlasts_the_drain(pool: PgPool) {
     Database::connect(&database_url(&pool))
         .await

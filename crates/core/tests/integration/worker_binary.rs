@@ -8,7 +8,7 @@ use support::worker::{CREDENTIAL_KEY, Worker};
 
 const PROBE_QUEUE: &str = "whio.jobs.probe";
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_worker_starts_and_reports_health(pool: PgPool) {
     let mut worker = Worker::start(&pool, PROBE_QUEUE);
 
@@ -53,7 +53,7 @@ fn a_configured_queue_without_a_handler_is_a_startup_error() {
     assert!(!stderr.contains("database connection failed"), "{stderr}");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_idle_worker_shuts_down_cleanly(pool: PgPool) {
     let mut worker = Worker::start(&pool, PROBE_QUEUE);
     worker.await_health("/health/ready", 200).await;

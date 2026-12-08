@@ -28,7 +28,7 @@ async fn artist(repository: &PostgresTrackRepository, name: &str, mbid: Option<&
         .clone()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn find_artist_by_source_returns_the_canonical_id_for_a_known_key(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool);
     let known = artist(&repository, "Known", Some("mbid-known")).await;
@@ -45,7 +45,7 @@ async fn find_artist_by_source_returns_the_canonical_id_for_a_known_key(pool: Pg
     assert_eq!(found.map(|artist| artist.id().clone()), Some(known));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn find_artist_by_source_returns_none_for_an_unknown_key(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool);
     let known = artist(&repository, "Known", Some("mbid-known")).await;
@@ -67,7 +67,7 @@ async fn find_artist_by_source_returns_none_for_an_unknown_key(pool: PgPool) {
     assert_eq!(absent, None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn find_artist_by_source_distinguishes_the_same_external_id_under_another_scope(
     pool: PgPool,
 ) {
@@ -103,7 +103,7 @@ async fn find_artist_by_source_distinguishes_the_same_external_id_under_another_
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn find_artist_by_source_uses_the_artist_sources_unique_key(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool));
     let first = artist(&repository, "First", Some("mbid-first")).await;

@@ -279,7 +279,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_and_navidrome_agree_on_a_filtered_set(pool: PgPool) {
     let fixture = fixture(pool).await;
     let mut matches = HashSet::new();
@@ -358,7 +358,7 @@ async fn native_and_navidrome_agree_on_a_filtered_set(pool: PgPool) {
     assert!(native_window.is_subset(&matches));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_library_scoped_read_is_the_same_everywhere(pool: PgPool) {
     let fixture = fixture(pool).await;
     let music = fixture.music.id().to_string();
@@ -565,7 +565,7 @@ async fn a_library_scoped_read_is_the_same_everywhere(pool: PgPool) {
     assert_eq!(body, json!({"error": "Invalid search parameters."}));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn one_principals_state_is_invisible_to_another(pool: PgPool) {
     let fixture = fixture(pool).await;
     fixture
@@ -677,7 +677,7 @@ async fn seed_albums(store: &PostgresTrackRepository, count: u32) -> Vec<AlbumId
     albums
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn native_album_page_past_1000_agrees_with_the_count(pool: PgPool) {
     let fixture = fixture(pool).await;
     let seeded = seed_albums(&fixture.store, 1_000).await;
@@ -704,7 +704,7 @@ async fn native_album_page_past_1000_agrees_with_the_count(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_album_window_past_1000_agrees_with_the_count(pool: PgPool) {
     let fixture = fixture(pool).await;
     let seeded = seed_albums(&fixture.store, 1_000).await;

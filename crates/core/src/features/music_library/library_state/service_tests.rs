@@ -37,7 +37,7 @@ async fn service(
     (service, repository, track.id().clone())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn starring_rating_and_playing_are_per_user(pool: sqlx::PgPool) {
     let (service, repository, track_id) = service(pool.clone()).await;
     let user = crate::features::auth::users::provision(pool.clone())
@@ -77,7 +77,7 @@ async fn starring_rating_and_playing_are_per_user(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unknown_targets_are_skipped(pool: sqlx::PgPool) {
     let (service, _repository, _track_id) = service(pool.clone()).await;
     let user = crate::features::auth::users::provision(pool.clone())
@@ -111,7 +111,7 @@ async fn unknown_targets_are_skipped(pool: sqlx::PgPool) {
     assert!(service.starred(user).await.unwrap().tracks().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ratings_resolve_albums_and_artists(pool: sqlx::PgPool) {
     let (service, repository, _track_id) = service(pool.clone()).await;
     let user = crate::features::auth::users::provision(pool.clone())

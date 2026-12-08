@@ -130,7 +130,7 @@ fn metadata(title: &str) -> TrackMetadata {
     TrackMetadata::from_names(title.into(), vec!["Artist".into()], Some(240000)).unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn cached_remote_is_replaced_and_its_identity_and_local_album_survive(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     let local = f.local("Song", "song.flac").await;
@@ -165,7 +165,7 @@ async fn cached_remote_is_replaced_and_its_identity_and_local_album_survive(pool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn suppression_within_budget_replaces_the_remote_hit(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     let local = f.local("Song", "song.flac").await;
@@ -182,7 +182,7 @@ async fn suppression_within_budget_replaces_the_remote_hit(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn suppression_beyond_budget_keeps_the_remote_hit(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     let local = f.local("Song", "song.flac").await;
@@ -193,7 +193,7 @@ async fn suppression_beyond_budget_keeps_the_remote_hit(pool: PgPool) {
     assert!(hits.iter().any(|hit| hit.track().id() == local.id()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn off_and_shadow_are_unaffected(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     f.local("Song", "song.flac").await;
@@ -205,7 +205,7 @@ async fn off_and_shadow_are_unaffected(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn deleted_or_empty_local_file_keeps_remote_result(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     f.local("Song", "song.flac").await;
@@ -226,7 +226,7 @@ async fn deleted_or_empty_local_file_keeps_remote_result(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ambiguity_and_alternate_recordings_stay_separate(pool: PgPool) {
     for title in [
         "Song (Live)",
@@ -287,7 +287,7 @@ impl whio_core::features::music_library::catalogue::CatalogueProvider for OneRes
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn fresh_provider_result_uses_local_state_without_changing_album_or_sources(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     let local = f.local("Song", "song.flac").await;
@@ -350,7 +350,7 @@ async fn fresh_provider_result_uses_local_state_without_changing_album_or_source
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn generic_demo_version_does_not_bypass_the_demo_veto(pool: PgPool) {
     let f = Fixture::new(pool.clone()).await;
     f.local("Song (Demo Version)", "song.flac").await;

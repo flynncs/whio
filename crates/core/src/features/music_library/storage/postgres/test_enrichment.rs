@@ -67,7 +67,7 @@ fn library_service(store: &Arc<PostgresTrackRepository>) -> LibraryService {
     )
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn enrichment_subject_returns_sorted_identities_and_a_stable_revision(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let artist_id = artist(&repository, "Daft Punk", Some("mbid-daft-punk")).await;
@@ -113,7 +113,7 @@ async fn enrichment_subject_returns_sorted_identities_and_a_stable_revision(pool
     assert_eq!(first.identities(), expected.as_slice());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn enrichment_subject_revision_follows_every_basis_member(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let artist_id = artist(&repository, "Revision", Some("mbid-first")).await;
@@ -199,7 +199,7 @@ async fn enrichment_subject_revision_follows_every_basis_member(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn enrichment_subject_is_absent_for_an_unknown_artist(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
 
@@ -210,7 +210,7 @@ async fn enrichment_subject_is_absent_for_an_unknown_artist(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn enrichment_subject_without_identifier_or_sources_still_has_a_revision(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let artist_id = artist(&repository, "Unidentified", None).await;
@@ -224,7 +224,7 @@ async fn enrichment_subject_without_identifier_or_sources_still_has_a_revision(p
     assert!(!subject.identity_revision().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_service_snapshot_matches_the_guard_snapshot(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let artist_id = artist(&repository, "Both Paths", Some("mbid-both-paths")).await;
@@ -262,7 +262,7 @@ async fn the_service_snapshot_matches_the_guard_snapshot(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_share_lock_holds_the_artist_row_against_deletion(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let artist_id = artist(&repository, "Guarded", Some("mbid-guarded")).await;
@@ -313,7 +313,7 @@ async fn a_share_lock_holds_the_artist_row_against_deletion(pool: PgPool) {
     assert!(read_subject(&pool, &repository, &artist_id).await.is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_added_source_association_invalidates_the_snapshot_revision(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let artist_id = artist(&repository, "Neutral", Some("mbid-neutral")).await;
@@ -345,7 +345,7 @@ async fn an_added_source_association_invalidates_the_snapshot_revision(pool: PgP
     assert_eq!(guarded.identities().len(), 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn evict_unengaged_reports_retention_artist_ids(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let ghost = artist(&repository, "Ghost Ids", Some("mbid-ghost-ids")).await;

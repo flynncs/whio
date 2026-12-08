@@ -189,7 +189,7 @@ async fn browse_app(pool: PgPool, credential: whio_core::features::auth::Access)
     router(credential, search, library, playback)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_browse_lists_albums_artists_and_songs(pool: PgPool) {
     let (service, secret) = credential_service_with_known_app_password();
     let app = browse_app(pool.clone(), service).await;
@@ -336,7 +336,7 @@ async fn artist_scope_app(
     (router(credential, search, library, playback), repository)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_artist_surfaces_are_album_artist_scoped(pool: PgPool) {
     let (service, secret) = credential_service_with_known_app_password();
     let (app, repository) = artist_scope_app(pool.clone(), service).await;
@@ -414,7 +414,7 @@ async fn subsonic_artist_surfaces_are_album_artist_scoped(pool: PgPool) {
     assert_eq!(names, vec!["Discovery".to_owned(), "Homework".to_owned()]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_get_artist_settles_empty_sources_and_retries_failures(pool: PgPool) {
     use std::collections::HashMap;
     use whio_core::{
@@ -561,7 +561,7 @@ async fn subsonic_get_artist_settles_empty_sources_and_retries_failures(pool: Pg
     assert!(retry_state.last_error().is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_browse_lists_albums_artists_and_songs(pool: PgPool) {
     let (service, secret) = credential_service_with_known_app_password();
     let app = browse_app(pool.clone(), service).await;
@@ -643,7 +643,7 @@ async fn navidrome_browse_lists_albums_artists_and_songs(pool: PgPool) {
     assert_eq!(body, json!({"error": "Not found."}));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn ping_answers_under_both_compat_roots(pool: PgPool) {
     let (service, secret) = credential_service_with_known_app_password();
 
@@ -678,7 +678,7 @@ async fn post_login(app: axum::Router, username: &str, password: &str) -> (Statu
     (status, serde_json::from_slice(&body).unwrap())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_refuses_after_failed_logins_with_code_40(pool: PgPool) {
     let throttle = whio_core::features::auth::users::LoginThrottleConfig {
         burst: std::num::NonZeroU32::new(2).unwrap(),
@@ -702,7 +702,7 @@ async fn subsonic_refuses_after_failed_logins_with_code_40(pool: PgPool) {
     assert_eq!(response["subsonic-response"]["error"]["code"], json!(40));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_login_refuses_after_failed_logins(pool: PgPool) {
     let throttle = whio_core::features::auth::users::LoginThrottleConfig {
         burst: std::num::NonZeroU32::new(2).unwrap(),
@@ -719,7 +719,7 @@ async fn navidrome_login_refuses_after_failed_logins(pool: PgPool) {
     assert_eq!(body, json!({"error": "Invalid username or password"}));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn login_with_known_app_password_returns_nd_payload(pool: PgPool) {
     let (service, secret) = credential_service_with_known_app_password();
     let app = app(pool.clone(), service);
@@ -748,7 +748,7 @@ async fn login_with_known_app_password_returns_nd_payload(pool: PgPool) {
     assert_eq!(ping["subsonic-response"]["status"], json!("ok"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn login_with_wrong_password_is_indistinguishable_from_unknown_user(pool: PgPool) {
     let (service, secret) = credential_service_with_known_app_password();
 
@@ -807,7 +807,7 @@ async fn store_local_track(pool: &PgPool, external_id: &str, title: &str, artist
         .expect("a stored track");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_rejects_missing_and_forged_tokens(pool: PgPool) {
     let (service, _) = credential_service_with_known_app_password();
 
@@ -833,7 +833,7 @@ async fn song_list_rejects_missing_and_forged_tokens(pool: PgPool) {
     assert_eq!(body, json!({"error": "Not authenticated"}));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_returns_mapped_tracks_for_a_login_token(pool: PgPool) {
     use support::services;
 
@@ -865,7 +865,7 @@ async fn song_list_returns_mapped_tracks_for_a_login_token(pool: PgPool) {
     assert_eq!(headers["x-total-count"], "1");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn source_tags_label_the_artist_in_both_song_surfaces(pool: PgPool) {
     use support::{router_with_source_tags, services};
     use whio_core::{
@@ -927,7 +927,7 @@ async fn source_tags_label_the_artist_in_both_song_surfaces(pool: PgPool) {
     assert_eq!(body[0]["artist"], json!("[YTM] artist"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn source_tags_reach_an_album_track_listing(pool: PgPool) {
     use support::router_with_source_tags;
     use whio_core::{
@@ -1001,7 +1001,7 @@ async fn source_tags_reach_an_album_track_listing(pool: PgPool) {
     assert_eq!(body[0]["artist"], json!("[YTM] artist"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn opening_a_partial_provider_album_completes_it_over_the_facade(pool: PgPool) {
     use async_trait::async_trait;
     use whio_core::features::music_library::{
@@ -1150,7 +1150,7 @@ async fn opening_a_partial_provider_album_completes_it_over_the_facade(pool: PgP
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_playlist_verbs_round_trip(pool: PgPool) {
     use whio_core::features::playlists::PlaylistStore;
     use whio_core::{
@@ -1406,7 +1406,7 @@ async fn edit_playlist(app: axum::Router, auth: &str, parameters: &str) -> Value
     get(app, &playlist_route("updatePlaylist", auth, parameters)).await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_create_with_an_id_replaces_and_preserves_metadata(pool: PgPool) {
     let fixture = playlist_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -1476,7 +1476,7 @@ async fn subsonic_create_with_an_id_replaces_and_preserves_metadata(pool: PgPool
     assert_eq!(playlist_of(&body)["songCount"], json!(1));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_update_applies_only_present_fields(pool: PgPool) {
     let fixture = playlist_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -1591,7 +1591,7 @@ async fn subsonic_update_applies_only_present_fields(pool: PgPool) {
     assert_eq!(playlist_of(&body)["comment"], Value::Null);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_remove_index_is_zero_based(pool: PgPool) {
     let fixture = playlist_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -1673,7 +1673,7 @@ async fn subsonic_remove_index_is_zero_based(pool: PgPool) {
     assert_eq!(body["subsonic-response"]["error"]["code"], json!(0));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_add_and_remove_in_one_call_keeps_the_added_occurrence(pool: PgPool) {
     let fixture = playlist_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -1735,7 +1735,7 @@ async fn subsonic_add_and_remove_in_one_call_keeps_the_added_occurrence(pool: Pg
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_repeated_tracks_are_distinct_entries(pool: PgPool) {
     let fixture = playlist_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -1787,7 +1787,7 @@ async fn subsonic_repeated_tracks_are_distinct_entries(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_visibility_and_ownership(pool: PgPool) {
     let fixture = playlist_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -1938,7 +1938,7 @@ async fn subsonic_visibility_and_ownership(pool: PgPool) {
     assert_eq!(body["subsonic-response"]["status"], json!("ok"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_playlist_errors_are_the_existing_shapes(pool: PgPool) {
     let fixture = playlist_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -2024,7 +2024,7 @@ async fn subsonic_playlist_errors_are_the_existing_shapes(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_playlist_client_errors_name_the_parameter(pool: PgPool) {
     let fixture = playlist_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -2110,7 +2110,7 @@ async fn subsonic_playlist_client_errors_name_the_parameter(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_edit_without_a_revision_is_last_write_wins(pool: PgPool) {
     let fixture = playlist_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -2158,7 +2158,7 @@ async fn subsonic_edit_without_a_revision_is_last_write_wins(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_surface_lists_its_songs(pool: PgPool) {
     use whio_core::features::playlists::PlaylistStore;
     use whio_core::{
@@ -2240,7 +2240,7 @@ async fn navidrome_playlist_surface_lists_its_songs(pool: PgPool) {
     assert_eq!(body["songs"][0]["artist"], json!("Artist"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_detail_returns_the_searched_song(pool: PgPool) {
     use support::services;
 
@@ -2292,7 +2292,7 @@ async fn song_detail_returns_the_searched_song(pool: PgPool) {
     assert_eq!(body, json!({"error": "Not authenticated"}));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn compat_answers_cors_preflight(pool: PgPool) {
     let (service, _) = credential_service_with_known_app_password();
 
@@ -2321,7 +2321,7 @@ async fn compat_answers_cors_preflight(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn real_client_view_suffix_reaches_handlers(pool: PgPool) {
     let (service, secret) = credential_service_with_known_app_password();
     let app = app(pool.clone(), service);
@@ -2348,7 +2348,7 @@ async fn real_client_view_suffix_reaches_handlers(pool: PgPool) {
     assert_eq!(user["subsonic-response"]["user"]["streamRole"], json!(true));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn member_start_scan_is_forbidden(pool: PgPool) {
     let fixture = credential_service_with_roles();
     let (app, scanner) = role_app(pool, fixture.service.clone());
@@ -2366,7 +2366,7 @@ async fn member_start_scan_is_forbidden(pool: PgPool) {
     assert!(status.last_report.is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn admin_facade_login_cannot_start_a_scan(pool: PgPool) {
     let fixture = credential_service_with_roles();
     let (app, _scanner) = role_app(pool, fixture.service.clone());
@@ -2379,7 +2379,7 @@ async fn admin_facade_login_cannot_start_a_scan(pool: PgPool) {
     assert_eq!(body["subsonic-response"]["error"]["code"], json!(50));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn member_cannot_read_another_user(pool: PgPool) {
     let fixture = credential_service_with_roles();
     let app = app(pool, fixture.service.clone());
@@ -2416,7 +2416,7 @@ async fn member_cannot_read_another_user(pool: PgPool) {
     assert_eq!(own["subsonic-response"]["user"]["adminRole"], json!(false));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn admin_facade_login_cannot_read_another_user(pool: PgPool) {
     let fixture = credential_service_with_roles();
     let app = app(pool, fixture.service.clone());
@@ -2437,7 +2437,7 @@ async fn admin_facade_login_cannot_read_another_user(pool: PgPool) {
     assert!(!rendered.contains(&fixture.member_secret));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_user_roles_match_the_approved_table(pool: PgPool) {
     let fixture = credential_service_with_roles();
     let app = app(pool, fixture.service.clone());
@@ -2473,7 +2473,7 @@ async fn subsonic_user_roles_match_the_approved_table(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_login_never_reports_admin(pool: PgPool) {
     let fixture = credential_service_with_roles();
     let app = app(pool, fixture.service.clone());
@@ -2485,7 +2485,7 @@ async fn navidrome_login_never_reports_admin(pool: PgPool) {
     assert_eq!(admin["isAdmin"], json!(false));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn page_routes_and_role_changes_do_not_leak_credentials(pool: PgPool) {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD_NO_PAD;
@@ -2644,7 +2644,7 @@ fn subsonic_search3(uri: &str, auth: &str) -> String {
     format!("/compat/subsonic/rest/search3.view?{auth}&{uri}")
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn empty_search_enumerates_three_kinds_with_independent_windows(pool: PgPool) {
     seed_three_kinds(&pool).await;
     let (app, secret) = enumeration_client(pool, vec![]);
@@ -2664,7 +2664,7 @@ async fn empty_search_enumerates_three_kinds_with_independent_windows(pool: PgPo
     assert_eq!(field_str(&result["artist"], "name"), ["Artist Two"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn empty_search_does_not_call_the_catalogue_provider(pool: PgPool) {
     seed_three_kinds(&pool).await;
     let (app, secret) = enumeration_client(pool, vec![]);
@@ -2678,7 +2678,7 @@ async fn empty_search_does_not_call_the_catalogue_provider(pool: PgPool) {
     assert_eq!(result["artist"].as_array().unwrap().len(), 3);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn zero_song_count_returns_no_songs_and_still_serves_other_kinds(pool: PgPool) {
     seed_three_kinds(&pool).await;
     let (app, secret) = enumeration_client(pool, vec![]);
@@ -2698,7 +2698,7 @@ async fn zero_song_count_returns_no_songs_and_still_serves_other_kinds(pool: PgP
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_count_above_25_is_honoured(pool: PgPool) {
     seed_tracks(&pool, 200).await;
     let (app, secret) = enumeration_client(pool, vec![]);
@@ -2718,7 +2718,7 @@ async fn song_count_above_25_is_honoured(pool: PgPool) {
     assert_eq!(songs[99]["title"], json!("song-0099"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn arpeggi_sync_pages_of_one_thousand_are_served(pool: PgPool) {
     seed_three_kinds(&pool).await;
     let (app, secret) = enumeration_client(pool, vec![]);
@@ -2750,7 +2750,7 @@ async fn arpeggi_sync_pages_of_one_thousand_are_served(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn enumeration_count_above_max_is_an_invalid_search_error(pool: PgPool) {
     seed_three_kinds(&pool).await;
     let (app, secret) = enumeration_client(pool, vec![]);
@@ -2782,7 +2782,7 @@ async fn enumeration_count_above_max_is_an_invalid_search_error(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn deep_song_offset_enumeration_passes(pool: PgPool) {
     seed_tracks(&pool, 1001).await;
     let (app, secret) = enumeration_client(pool, vec![]);
@@ -2799,7 +2799,7 @@ async fn deep_song_offset_enumeration_passes(pool: PgPool) {
     assert_eq!(songs[0]["title"], json!("song-1000"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn nonempty_query_still_uses_bounded_provider_search(pool: PgPool) {
     use whio_core::features::music_library::catalogue::CatalogueCandidate;
 
@@ -2842,7 +2842,7 @@ async fn nonempty_query_still_uses_bounded_provider_search(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn absent_query_is_still_missing_parameter(pool: PgPool) {
     seed_three_kinds(&pool).await;
     let (app, secret) = enumeration_client(pool, vec![]);
@@ -2864,7 +2864,7 @@ async fn absent_query_is_still_missing_parameter(pool: PgPool) {
     assert_eq!(body["subsonic-response"]["error"]["code"], json!(10));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn enumerated_song_children_carry_the_membership_facts(pool: PgPool) {
     let (credential, secret) =
         support::credentials::database_credential_service(pool.clone()).await;
@@ -3070,7 +3070,7 @@ async fn save_queue_by_index(app: &axum::Router, auth: &str, parameters: &str) -
     .await
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_play_queue_round_trips(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3114,7 +3114,7 @@ async fn subsonic_play_queue_round_trips(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_absent_and_empty_queues_are_an_identical_shape(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
 
@@ -3160,7 +3160,7 @@ async fn subsonic_absent_and_empty_queues_are_an_identical_shape(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_a_save_replaces_the_whole_queue(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3190,7 +3190,7 @@ async fn subsonic_a_save_replaces_the_whole_queue(pool: PgPool) {
     assert_eq!(queue["current"], json!(third.to_string()));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_current_names_the_first_matching_occurrence(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3238,7 +3238,7 @@ async fn subsonic_current_names_the_first_matching_occurrence(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_an_index_outside_the_queue_is_a_client_error(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3274,7 +3274,7 @@ async fn subsonic_an_index_outside_the_queue_is_a_client_error(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_an_over_bound_save_is_rejected_and_changes_nothing(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3314,7 +3314,7 @@ async fn subsonic_an_over_bound_save_is_rejected_and_changes_nothing(pool: PgPoo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_an_unavailable_track_keeps_its_entry(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let unavailable = provider_song(&pool, "vid-1", "Unplayable").await;
@@ -3350,7 +3350,7 @@ async fn subsonic_an_unavailable_track_keeps_its_entry(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_a_save_without_ids_clears_the_queue(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3385,7 +3385,7 @@ async fn subsonic_a_save_without_ids_clears_the_queue(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_another_users_queue_is_invisible(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3419,7 +3419,7 @@ async fn subsonic_another_users_queue_is_invisible(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_the_advertisement_ships_with_the_index_based_endpoints(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3454,7 +3454,7 @@ async fn subsonic_the_advertisement_ships_with_the_index_based_endpoints(pool: P
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_play_queue_request_errors_name_the_parameter(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3542,7 +3542,7 @@ async fn post_status(
     (status, serde_json::from_slice(&body).unwrap())
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_a_position_the_wire_cannot_carry_is_rejected(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3607,7 +3607,7 @@ async fn subsonic_a_position_the_wire_cannot_carry_is_rejected(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_a_body_the_facade_cannot_read_is_not_a_clear(pool: PgPool) {
     let fixture = queue_fixture(pool.clone()).await;
     let first = playlist_song(&pool, "path-first", "First").await;
@@ -3846,7 +3846,7 @@ async fn now_playing_entries(app: axum::Router, auth: &str) -> Vec<Value> {
         .unwrap_or_default()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_scrobble_submission_records_one_qualified_play(pool: PgPool) {
     let fixture = reporting_fixture(pool).await;
     let auth = auth_query("flynn", &fixture.secret);
@@ -3873,7 +3873,7 @@ async fn subsonic_scrobble_submission_records_one_qualified_play(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_scrobble_without_submission_is_now_playing_only(pool: PgPool) {
     let fixture = reporting_fixture(pool).await;
     let auth = auth_query("flynn", &fixture.secret);
@@ -3910,7 +3910,7 @@ async fn subsonic_scrobble_without_submission_is_now_playing_only(pool: PgPool) 
     assert_eq!(entries[0]["playbackRate"], json!(1.0));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_report_playback_records_one_play_for_a_qualified_sequence(pool: PgPool) {
     let clock = ReportingClock::at(1_700_000_000_000);
     let fixture = reporting_fixture_with_clock(pool, clock.clock()).await;
@@ -3950,7 +3950,7 @@ async fn subsonic_report_playback_records_one_play_for_a_qualified_sequence(pool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_report_playback_below_the_threshold_counts_nothing(pool: PgPool) {
     let fixture = reporting_fixture(pool).await;
     let auth = auth_query("flynn", &fixture.secret);
@@ -3988,7 +3988,7 @@ async fn subsonic_report_playback_below_the_threshold_counts_nothing(pool: PgPoo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_report_playback_ignores_scrobble_across_the_sequence(pool: PgPool) {
     let fixture = reporting_fixture(pool).await;
     let auth = auth_query("flynn", &fixture.secret);
@@ -4027,7 +4027,7 @@ async fn subsonic_report_playback_ignores_scrobble_across_the_sequence(pool: PgP
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_repeated_scrobble_of_one_play_counts_once(pool: PgPool) {
     let fixture = reporting_fixture(pool).await;
     let auth = auth_query("flynn", &fixture.secret);
@@ -4058,7 +4058,7 @@ async fn subsonic_repeated_scrobble_of_one_play_counts_once(pool: PgPool) {
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_scrobble_rejects_a_batch_before_writing_any_of_it(pool: PgPool) {
     let fixture = reporting_fixture(pool).await;
     let auth = auth_query("flynn", &fixture.secret);
@@ -4090,7 +4090,7 @@ async fn subsonic_scrobble_rejects_a_batch_before_writing_any_of_it(pool: PgPool
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_reporting_rejects_unknown_parameters_and_values(pool: PgPool) {
     let fixture = reporting_fixture(pool).await;
     let auth = auth_query("flynn", &fixture.secret);
@@ -4151,7 +4151,7 @@ async fn subsonic_reporting_rejects_unknown_parameters_and_values(pool: PgPool) 
     assert!(recorded_listens(&fixture.pool).await.is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_advertises_only_the_extensions_it_serves(pool: PgPool) {
     let fixture = reporting_fixture(pool).await;
     let auth = auth_query("flynn", &fixture.secret);
@@ -4315,7 +4315,7 @@ async fn payload_fixture(pool: PgPool, formats: ClientFormats) -> PayloadFixture
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_song_surfaces_share_representation_facts(pool: PgPool) {
     let fixture = payload_fixture(pool, ClientFormats::default()).await;
     let auth = &fixture.auth;
@@ -4450,7 +4450,7 @@ async fn subsonic_song_surfaces_share_representation_facts(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_aac_client_rule_marks_the_transcoded_song_fields(pool: PgPool) {
     let fixture = payload_fixture(pool, ClientFormats::parse("Arpeggi=aac").unwrap()).await;
     let track = fixture.track.to_string();
@@ -4577,7 +4577,7 @@ async fn an_aac_client_rule_marks_the_transcoded_song_fields(pool: PgPool) {
     assert!(song.get("transcodedContentType").is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_get_song_errors_follow_entity_shapes(pool: PgPool) {
     let fixture = payload_fixture(pool, ClientFormats::default()).await;
     let path = "/compat/subsonic/rest/getSong.view";
@@ -4630,7 +4630,7 @@ impl PlaybackProvider for CountingPlayback {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_only_subsonic_songs_report_the_served_youtube_format(pool: PgPool) {
     let (service, secret) = support::credentials::database_credential_service(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());

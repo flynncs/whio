@@ -85,7 +85,7 @@ async fn artist(pool: &PgPool, name: &str, mbid: &str) -> ArtistId {
         .clone()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_info_reports_a_missing_and_an_unknown_id(pool: PgPool) {
     let (app, secret) = client(pool);
     let auth = auth_query(&secret);
@@ -119,7 +119,7 @@ async fn artist_info_reports_a_missing_and_an_unknown_id(pool: PgPool) {
     assert_eq!(body(response).await, failure(NOT_FOUND));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_info_rejects_a_bad_count_or_flag(pool: PgPool) {
     let (app, secret) = client(pool);
     let auth = auth_query(&secret);
@@ -139,7 +139,7 @@ async fn artist_info_rejects_a_bad_count_or_flag(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_info_records_a_disabled_metadata_feature_without_breaking_the_artist_routes(
     pool: PgPool,
 ) {
@@ -180,7 +180,7 @@ async fn artist_info_records_a_disabled_metadata_feature_without_breaking_the_ar
     assert_eq!(body(response).await["subsonic-response"]["status"], "ok");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_info_needs_a_known_principal(pool: PgPool) {
     let (app, _secret) = client(pool);
 
@@ -448,7 +448,7 @@ mod subsonic_discovery {
             .collect()
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn top_songs_returns_the_local_tracks_of_an_exact_name_capped_at_count(pool: PgPool) {
         let data = seed(&pool).await;
         let (app, secret) = client_with_discovery(pool);
@@ -480,7 +480,7 @@ mod subsonic_discovery {
         assert_eq!(song_ids(&body(response).await, "topSongs").len(), 1);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn top_songs_maps_a_missing_and_an_unmatched_artist(pool: PgPool) {
         let data = seed(&pool).await;
         let (app, secret) = client_with_discovery(pool);
@@ -521,7 +521,7 @@ mod subsonic_discovery {
         assert_eq!(body(response).await, failure(INVALID_REQUEST));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn similar_songs_serve_the_local_relations_and_declare_an_empty_list(pool: PgPool) {
         let data = seed(&pool).await;
         let (app, secret) = client_with_discovery(pool);
@@ -605,7 +605,7 @@ mod subsonic_discovery {
         assert_eq!(body(response).await, failure(MISSING_PARAMETER));
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn similar_artist_carries_the_canonical_peer_and_include_not_present_adds_nothing(
         pool: PgPool,
     ) {

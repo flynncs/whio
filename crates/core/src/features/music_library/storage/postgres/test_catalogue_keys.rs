@@ -57,7 +57,7 @@ async fn track_count(pool: &PgPool) -> i64 {
         .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_artist_source_keeps_its_first_owner(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let identity = SourceIdentity::new(
@@ -92,7 +92,7 @@ async fn provider_artist_source_keeps_its_first_owner(pool: PgPool) {
     assert_eq!(owner.id(), first.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_album_source_keeps_its_first_owner(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let identity = SourceIdentity::new(
@@ -127,7 +127,7 @@ async fn provider_album_source_keeps_its_first_owner(pool: PgPool) {
     assert_eq!(owner.id(), first.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn resolving_a_typographic_name_finds_the_stored_row(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
 
@@ -148,7 +148,7 @@ async fn resolving_a_typographic_name_finds_the_stored_row(pool: PgPool) {
     assert_eq!(stored.id(), again.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn resolving_a_typographic_title_finds_the_stored_album(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -181,7 +181,7 @@ async fn resolving_a_typographic_title_finds_the_stored_album(pool: PgPool) {
     assert_eq!(album_count(&pool).await, 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_plain_name_still_resolves(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -212,7 +212,7 @@ async fn a_plain_name_still_resolves(pool: PgPool) {
     assert_eq!(album_count(&pool).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn the_two_sites_fold_the_same_way(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -243,7 +243,7 @@ async fn the_two_sites_fold_the_same_way(pool: PgPool) {
     assert_eq!(album_count(&pool).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_non_breaking_space_artist_name_finds_the_stored_row(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -266,7 +266,7 @@ async fn a_non_breaking_space_artist_name_finds_the_stored_row(pool: PgPool) {
     assert_eq!(stored.id(), again.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_non_breaking_space_album_title_finds_the_stored_album(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -290,7 +290,7 @@ async fn a_non_breaking_space_album_title_finds_the_stored_album(pool: PgPool) {
     assert_eq!(stored.id(), again.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_dotted_capital_artist_name_finds_the_stored_row(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -313,7 +313,7 @@ async fn a_dotted_capital_artist_name_finds_the_stored_row(pool: PgPool) {
     assert_eq!(stored.id(), again.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_dotted_capital_album_title_finds_the_stored_album(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -337,7 +337,7 @@ async fn a_dotted_capital_album_title_finds_the_stored_album(pool: PgPool) {
     assert_eq!(stored.id(), again.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_non_breaking_space_title_is_a_candidate(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -366,7 +366,7 @@ async fn a_non_breaking_space_title_is_a_candidate(pool: PgPool) {
     assert_eq!(second[0].track().id(), stored.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_dotted_capital_title_is_a_candidate(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -395,7 +395,7 @@ async fn a_dotted_capital_title_is_a_candidate(pool: PgPool) {
     assert_eq!(candidates[0].track().id(), stored.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_partial_nbsp_query_finds_the_stored_title(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -420,7 +420,7 @@ async fn a_partial_nbsp_query_finds_the_stored_title(pool: PgPool) {
     assert_eq!(repeated[0].track().id(), stored.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_space_query_does_not_reach_an_nbsp_title(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -438,7 +438,7 @@ async fn a_space_query_does_not_reach_an_nbsp_title(pool: PgPool) {
     assert_eq!(hits.len(), 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn an_nbsp_query_does_not_reach_a_space_title(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -456,7 +456,7 @@ async fn an_nbsp_query_does_not_reach_a_space_title(pool: PgPool) {
     assert_eq!(hits.len(), 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_partial_nbsp_query_finds_the_stored_album(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -477,7 +477,7 @@ async fn a_partial_nbsp_query_finds_the_stored_album(pool: PgPool) {
     assert_eq!(hits[0].album().id(), stored.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_partial_nbsp_query_finds_a_role_filtered_artist(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -509,7 +509,7 @@ async fn a_partial_nbsp_query_finds_a_role_filtered_artist(pool: PgPool) {
     assert_eq!(hits[0].artist().name(), name);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_padded_track_query_matches_the_stored_title(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -534,7 +534,7 @@ async fn a_padded_track_query_matches_the_stored_title(pool: PgPool) {
     assert_eq!(padded[0].track().id(), stored.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_padded_album_query_matches_the_stored_album(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -553,7 +553,7 @@ async fn a_padded_album_query_matches_the_stored_album(pool: PgPool) {
     assert_eq!(padded[0].album().id(), stored.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_padded_artist_query_matches_the_stored_artist(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -572,7 +572,7 @@ async fn a_padded_artist_query_matches_the_stored_artist(pool: PgPool) {
     assert_eq!(padded[0].artist().id(), stored.id());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn a_padded_stored_title_is_still_reachable(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
@@ -611,7 +611,7 @@ async fn insert_id_less_artist(pool: &PgPool, name: &str) -> Uuid {
     id
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_name_only_credit_joins_its_unique_identified_namesake(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     identified_artist(&repository, "beabadoobee", "mb-bea").await;
@@ -626,7 +626,7 @@ async fn a_name_only_credit_joins_its_unique_identified_namesake(pool: PgPool) {
     assert_eq!(artist_count(&pool).await, 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_identified_namesakes_leave_a_name_only_credit_to_a_new_row(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     identified_artist(&repository, "beabadoobee", "mb-bea-one").await;
@@ -641,7 +641,7 @@ async fn two_identified_namesakes_leave_a_name_only_credit_to_a_new_row(pool: Pg
     assert_eq!(artist_count(&pool).await, 3);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_identified_namesakes_fall_back_to_the_id_less_row(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     identified_artist(&repository, "beabadoobee", "mb-bea-one").await;

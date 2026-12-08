@@ -46,7 +46,7 @@ async fn identified(pool: &PgPool, name: &str) -> i64 {
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn one_normalised_name_resolves_to_its_artist(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let alpha = named(&repository, "Alpha", None).await;
@@ -66,7 +66,7 @@ async fn one_normalised_name_resolves_to_its_artist(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_folded_variant_resolves_to_the_same_artist(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let artist = named(&repository, "Placeholder", None).await;
@@ -100,7 +100,7 @@ async fn a_folded_variant_resolves_to_the_same_artist(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_absent_name_has_no_match(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     named(&repository, "Alpha", None).await;
@@ -115,7 +115,7 @@ async fn an_absent_name_has_no_match(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn several_artists_under_one_normalised_name_are_not_picked(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let first = named(&repository, "Twin", Some("mbid-twin-first")).await;
@@ -145,7 +145,7 @@ async fn several_artists_under_one_normalised_name_are_not_picked(pool: PgPool) 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_prefix_or_contains_name_has_no_match(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let artist = named(&repository, "Alphabet", None).await;
@@ -167,7 +167,7 @@ async fn a_prefix_or_contains_name_has_no_match(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_service_collapses_absent_and_ambiguous_names_into_no_artist(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let service = LibraryService::new(

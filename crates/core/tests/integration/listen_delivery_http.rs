@@ -466,7 +466,7 @@ async fn status_response(app: &Router, request: Request<Body>) -> (StatusCode, V
     (status, value)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_controlled_host_receives_the_exact_contract_body(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(200, r#"{"status":"ok"}"#).await;
@@ -515,7 +515,7 @@ async fn the_controlled_host_receives_the_exact_contract_body(pool: PgPool) {
     assert_eq!(delivery_state(&pool, row).await, "delivered");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_name_only_track_yields_a_valid_payload_over_http(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(200, r#"{"status":"ok"}"#).await;
@@ -550,7 +550,7 @@ async fn a_name_only_track_yields_a_valid_payload_over_http(pool: PgPool) {
     assert!(body.get("release_name").is_none());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_rejected_credential_over_http_is_terminal(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(401, r#"{"error":"invalid token"}"#).await;
@@ -590,7 +590,7 @@ async fn a_rejected_credential_over_http_is_terminal(pool: PgPool) {
     assert_eq!(host.requests().len(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_rate_limit_over_http_snoozes_without_consuming_an_attempt(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(429, r#"{"error":"slow down"}"#).await;
@@ -622,7 +622,7 @@ async fn a_rate_limit_over_http_snoozes_without_consuming_an_attempt(pool: PgPoo
     assert_eq!(delivery_state(&pool, row).await, "pending");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_disabled_destination_submits_nothing_over_http(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(200, r#"{"status":"ok"}"#).await;
@@ -657,7 +657,7 @@ async fn a_disabled_destination_submits_nothing_over_http(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_pending_row_delivers_once_after_a_restart(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(200, r#"{"status":"ok"}"#).await;
@@ -706,7 +706,7 @@ async fn a_pending_row_delivers_once_after_a_restart(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_duplicate_listen_submits_once_over_http(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(200, r#"{"status":"ok"}"#).await;
@@ -747,7 +747,7 @@ async fn a_duplicate_listen_submits_once_over_http(pool: PgPool) {
     assert_eq!(host.requests().len(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_ledger_is_unchanged_by_a_delivered_listen(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(200, r#"{"status":"ok"}"#).await;
@@ -800,7 +800,7 @@ async fn the_ledger_is_unchanged_by_a_delivered_listen(pool: PgPool) {
     assert_eq!(after["plays"], json!(1));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_status_route_projection_is_scoped_and_credential_free(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(200, r#"{"status":"ok"}"#).await;
@@ -845,7 +845,7 @@ async fn the_status_route_projection_is_scoped_and_credential_free(pool: PgPool)
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_transient_503_is_retryable_through_deliver(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(503, r#"{"error":"later"}"#).await;
@@ -886,7 +886,7 @@ async fn a_transient_503_is_retryable_through_deliver(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_status_route_is_scoped_filtered_and_credential_free(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(200, r#"{"status":"ok"}"#).await;
@@ -982,7 +982,7 @@ async fn the_status_route_is_scoped_filtered_and_credential_free(pool: PgPool) {
     assert_eq!(body["code"], json!("invalid_request"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_rejected_row_is_reported_through_the_status_route(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(401, r#"{"error":"invalid token"}"#).await;
@@ -1047,7 +1047,7 @@ async fn a_rejected_row_is_reported_through_the_status_route(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_credential_rejection_leaves_the_identity_destination_untouched(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let host = DestinationHost::start(401, r#"{"error":"invalid token"}"#).await;

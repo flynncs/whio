@@ -789,7 +789,7 @@ mod tests {
     }
 
     #[cfg(feature = "postgres-integration")]
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn the_startup_sequence_registers_before_a_real_scan(pool: sqlx::PgPool) {
         use crate::features::music_library::{
             library::{LibraryRegistration, LibraryRegistry, ScanMode, ScanService},

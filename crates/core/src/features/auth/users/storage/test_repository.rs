@@ -19,7 +19,7 @@ async fn insert_user(pool: &PgPool, id: Uuid, username: &str) {
         .unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 
 async fn users_are_found_case_insensitively_and_stored_form_is_preserved(pool: PgPool) {
     let user_id = Uuid::now_v7();
@@ -44,7 +44,7 @@ async fn users_are_found_case_insensitively_and_stored_form_is_preserved(pool: P
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn migration_backfills_existing_users_as_members(pool: PgPool) {
     let id = Uuid::now_v7();
     sqlx::query("INSERT INTO users (id, username, display_name) VALUES ($1, 'legacy', 'Legacy')")
@@ -69,7 +69,7 @@ async fn migration_backfills_existing_users_as_members(pool: PgPool) {
     assert_eq!(user.role, UserRole::Member);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn role_round_trips_through_storage(pool: PgPool) {
     let id = Uuid::now_v7();
     insert_user(&pool, id, "flynn").await;
@@ -95,7 +95,7 @@ async fn role_round_trips_through_storage(pool: PgPool) {
     assert_eq!(listed[0].role, UserRole::Admin);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn assign_admin_is_idempotent_and_reports_the_role(pool: PgPool) {
     let service = ProvisioningService::new(Arc::new(PostgresProvisioningStore::new(pool.clone())));
     service.create_user("flynn", "Flynn").await.unwrap();
@@ -119,7 +119,7 @@ async fn assign_admin_is_idempotent_and_reports_the_role(pool: PgPool) {
     assert_eq!(listed[0].role, UserRole::Admin);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unknown_stored_role_is_invalid_data(pool: PgPool) {
     let rejected = sqlx::query(
         "INSERT INTO users (id, username, display_name, role) VALUES ($1, 'root-user', 'Root', 'root')",

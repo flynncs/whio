@@ -123,7 +123,7 @@ fn artwork_request(track_id: &str) -> Request<Body> {
         .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unknown_and_malformed_track_ids_do_not_serve_artwork(pool: PgPool) {
     let base = image_server(b"cover-bytes").await;
     let (app, _track_id) = public_app(pool.clone(), &format!("{base}/cover.jpg")).await;
@@ -142,7 +142,7 @@ async fn unknown_and_malformed_track_ids_do_not_serve_artwork(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn public_artwork_outside_the_allowed_hosts_is_not_fetched(pool: PgPool) {
     let base = image_server(b"cover-bytes").await;
     let (app, track_id) = public_app(pool.clone(), &format!("{base}/cover.jpg")).await;
@@ -281,7 +281,7 @@ async fn album_borrowing_app(
     (app, track.id().to_string(), album_id, root)
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_track_borrows_album_art_through_native_and_subsonic(pool: PgPool) {
     let (app, track_id, album_id, root) = album_borrowing_app(pool, true).await;
     let album = app
@@ -313,7 +313,7 @@ async fn a_track_borrows_album_art_through_native_and_subsonic(pool: PgPool) {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_track_without_own_or_album_art_is_404_through_native_and_subsonic(pool: PgPool) {
     let (app, track_id, _, root) = album_borrowing_app(pool, false).await;
 
@@ -435,7 +435,7 @@ async fn ready_artist_app(pool: PgPool) -> (axum::Router, String, PathBuf) {
     )
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_and_artist_ids_serve_embedded_art_with_validators(pool: PgPool) {
     let (app, album_id, artist_id, track_id) = pictured_app(pool.clone()).await;
 
@@ -481,7 +481,7 @@ async fn album_and_artist_ids_serve_embedded_art_with_validators(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unknown_albums_and_malformed_ids_do_not_serve_artwork(pool: PgPool) {
     let (app, _, _, _) = pictured_app(pool.clone()).await;
 
@@ -502,7 +502,7 @@ async fn unknown_albums_and_malformed_ids_do_not_serve_artwork(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_sized_artist_portrait_is_served_from_ready_bytes_with_its_own_validator(pool: PgPool) {
     let (app, artist, root) = ready_artist_app(pool).await;
     let px256 = std::fs::read(root.join("px256.jpg")).unwrap();
@@ -570,7 +570,7 @@ async fn a_sized_artist_portrait_is_served_from_ready_bytes_with_its_own_validat
     assert_eq!(large_revalidated.status(), StatusCode::NOT_MODIFIED);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_only_album_prefers_its_own_stored_cover_and_ytm_artist_falls_back_to_album_cover(
     pool: PgPool,
 ) {

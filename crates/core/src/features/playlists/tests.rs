@@ -151,7 +151,7 @@ impl Fixture {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_admin_transfer_hands_read_and_edit_to_the_new_owner(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, first) = fixture.shared_playlist().await;
@@ -250,7 +250,7 @@ async fn an_admin_transfer_hands_read_and_edit_to_the_new_owner(pool: PgPool) {
     assert_eq!(fixture.service.list(fixture.target).await.unwrap().len(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_non_admin_transfer_is_refused_and_changes_nothing(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
@@ -290,7 +290,7 @@ async fn a_non_admin_transfer_is_refused_and_changes_nothing(pool: PgPool) {
     assert!(!read.editable);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_transfer_to_the_current_owner_reports_the_playlist_unchanged(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
@@ -328,7 +328,7 @@ async fn a_transfer_to_the_current_owner_reports_the_playlist_unchanged(pool: Pg
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_admin_edits_a_playlist_they_do_not_own_but_a_non_admin_still_cannot(pool: PgPool) {
     let fixture = fixture(pool).await;
     let first = track(&fixture.store, "First").await;
@@ -432,7 +432,7 @@ async fn an_admin_edits_a_playlist_they_do_not_own_but_a_non_admin_still_cannot(
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_failed_transfer_leaves_the_previous_owner(pool: PgPool) {
     let fixture = fixture(pool).await;
     let (playlist_id, _) = fixture.shared_playlist().await;
@@ -497,7 +497,7 @@ async fn a_failed_transfer_leaves_the_previous_owner(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn readonly_managed_playlists_reject_all_mutations_and_fork_into_editable_copies(
     pool: PgPool,
 ) {

@@ -300,7 +300,7 @@ async fn prepare_awa_schema(pool: &PgPool) {
         .expect("the awa schema is applied for a delivery test");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_accepted_listen_records_one_row_and_one_job_per_destination(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -336,7 +336,7 @@ async fn an_accepted_listen_records_one_row_and_one_job_per_destination(pool: Pg
     assert_eq!(listen_rows(&pool, principal).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_forced_enqueue_failure_rolls_back_the_listen(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -378,7 +378,7 @@ async fn a_forced_enqueue_failure_rolls_back_the_listen(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_duplicate_listen_records_no_delivery_and_no_job(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -410,7 +410,7 @@ async fn a_duplicate_listen_records_no_delivery_and_no_job(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_listen_without_an_enabled_destination_is_still_accepted(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -435,7 +435,7 @@ async fn a_listen_without_an_enabled_destination_is_still_accepted(pool: PgPool)
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_successful_delivery_leaves_the_local_ledger_byte_identical(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -477,7 +477,7 @@ async fn a_successful_delivery_leaves_the_local_ledger_byte_identical(pool: PgPo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_failed_delivery_leaves_the_local_ledger_byte_identical(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -509,7 +509,7 @@ async fn a_failed_delivery_leaves_the_local_ledger_byte_identical(pool: PgPool) 
     assert_eq!(delivery_state(&pool, destination_id).await, "pending");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn delivery_to_a_disabled_destination_leaves_the_local_ledger_byte_identical(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -559,7 +559,7 @@ async fn delivery_to_a_disabled_destination_leaves_the_local_ledger_byte_identic
     assert!(harness.sender.calls().is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_delivered_row_is_not_submitted_again(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -601,7 +601,7 @@ async fn a_delivered_row_is_not_submitted_again(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_rate_limited_listen_keeps_its_attempt_count(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -641,7 +641,7 @@ async fn a_rate_limited_listen_keeps_its_attempt_count(pool: PgPool) {
     assert_eq!(delivery_state(&pool, destination_id).await, "pending");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_delivery_status_read_is_scoped_to_the_principal(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -710,7 +710,7 @@ async fn the_delivery_status_read_is_scoped_to_the_principal(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_pending_row_survives_a_worker_restart_with_one_effect(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -750,7 +750,7 @@ async fn a_pending_row_survives_a_worker_restart_with_one_effect(pool: PgPool) {
     assert_eq!(restarted.sender.calls().len(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_listen_payload_reads_canonical_members(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let track = create_track(
@@ -784,7 +784,7 @@ async fn the_listen_payload_reads_canonical_members(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_local_reads_are_the_only_ledger_writers(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -986,7 +986,7 @@ async fn start_delivery_worker(pool: &PgPool, delivery: Arc<DeliveryService>) ->
     client
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_job_enqueued_while_no_worker_runs_delivers_once_on_start(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -1031,7 +1031,7 @@ async fn a_job_enqueued_while_no_worker_runs_delivers_once_on_start(pool: PgPool
     restarted.shutdown(Duration::from_secs(10)).await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_transient_fault_retries_through_the_handler(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -1079,7 +1079,7 @@ async fn a_transient_fault_retries_through_the_handler(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_snoozes_through_the_handler_consume_no_attempt(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -1129,7 +1129,7 @@ async fn two_snoozes_through_the_handler_consume_no_attempt(pool: PgPool) {
     worker.shutdown(Duration::from_secs(10)).await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_credential_rejection_is_terminal_through_the_handler(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -1180,7 +1180,7 @@ async fn a_credential_rejection_is_terminal_through_the_handler(pool: PgPool) {
     worker.shutdown(Duration::from_secs(10)).await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_exhausted_row_is_terminal_through_the_handler(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let principal = Uuid::now_v7();
@@ -1221,7 +1221,7 @@ async fn an_exhausted_row_is_terminal_through_the_handler(pool: PgPool) {
     worker.shutdown(Duration::from_secs(10)).await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_empty_mbid_cannot_be_stored_and_a_zero_duration_is_omitted(pool: PgPool) {
     prepare_awa_schema(&pool).await;
     let track = create_track(

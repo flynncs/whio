@@ -91,7 +91,7 @@ mod native_artist_info {
         )
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_info_requires_authentication(pool: PgPool) {
         let app = app_for(pool);
         let artist_id = ArtistId::new();
@@ -107,7 +107,7 @@ mod native_artist_info {
         assert_eq!(body["request_id"], support::TEST_REQUEST_ID);
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_info_is_a_typed_503_without_a_configured_metadata_feature(pool: PgPool) {
         let app = app_for(pool.clone());
         let artist_id = artist(&pool, "Daft Punk", "mbid-daft-punk").await;
@@ -131,7 +131,7 @@ mod native_artist_info {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_discovery_serves_the_shared_basis_from_the_constructed_router(
         pool: PgPool,
     ) {
@@ -179,7 +179,7 @@ mod native_artist_info {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_discovery_is_a_typed_503_without_a_configured_discovery_service(
         pool: PgPool,
     ) {
@@ -199,7 +199,7 @@ mod native_artist_info {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_info_reports_an_unknown_artist(pool: PgPool) {
         let app = app_for(pool);
         let unknown = Uuid::now_v7();
@@ -218,7 +218,7 @@ mod native_artist_info {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_artist_info_rejects_invalid_selectors(pool: PgPool) {
         let app = app_for(pool.clone());
         let artist_id = artist(&pool, "Daft Punk", "mbid-daft-punk").await;
@@ -377,7 +377,7 @@ mod native_artist_info {
             (whio_core::app::router(state), artist_id)
         }
 
-        #[sqlx::test]
+        #[sqlx::test(migrator = "whio_db::MIGRATOR")]
         async fn refresh_enrolment_is_one_coalesced_job_and_a_status_read_never_enrols(
             pool: PgPool,
         ) {

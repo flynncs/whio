@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use super::{SessionPolicy, service};
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn sessions_and_links_follow_their_user(pool: PgPool) {
     let users = crate::features::auth::users::provision(pool.clone());
     let flynn = crate::features::auth::users::domain::UserId::from_uuid(
@@ -57,7 +57,7 @@ async fn sessions_and_links_follow_their_user(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn expiry_is_enforced_by_the_query(pool: PgPool) {
     let users = crate::features::auth::users::provision(pool.clone());
     let flynn = crate::features::auth::users::domain::UserId::from_uuid(

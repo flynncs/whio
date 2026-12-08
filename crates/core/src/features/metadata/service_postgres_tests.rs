@@ -335,7 +335,7 @@ async fn non_terminal_jobs(pool: &PgPool, operation_id: Uuid) -> i64 {
     .expect("the job count")
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_cold_request_inserts_once_and_coalesces_on_the_second_call(pool: PgPool) {
     awa::migrations::run(&pool).await.expect("the awa schema");
 
@@ -382,7 +382,7 @@ async fn a_cold_request_inserts_once_and_coalesces_on_the_second_call(pool: PgPo
     assert!(state.job_id.is_some());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_warm_subject_enqueues_nothing(pool: PgPool) {
     awa::migrations::run(&pool).await.expect("the awa schema");
 
@@ -432,7 +432,7 @@ async fn a_warm_subject_enqueues_nothing(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_identical_payloads_hold_one_job_and_a_terminal_state_releases_it(pool: PgPool) {
     awa::migrations::run(&pool).await.expect("the awa schema");
 
@@ -472,7 +472,7 @@ async fn two_identical_payloads_hold_one_job_and_a_terminal_state_releases_it(po
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unadvertised_source_reports_unavailable_without_a_job(pool: PgPool) {
     awa::migrations::run(&pool).await.expect("the awa schema");
 
@@ -512,7 +512,7 @@ async fn an_unadvertised_source_reports_unavailable_without_a_job(pool: PgPool) 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_store_failure_is_reported_as_unavailable(pool: PgPool) {
     awa::migrations::run(&pool).await.expect("the awa schema");
 
@@ -538,7 +538,7 @@ async fn a_store_failure_is_reported_as_unavailable(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_field_error_is_recorded_against_the_addressed_source_and_the_other_field_is_written(
     pool: PgPool,
 ) {
@@ -623,7 +623,7 @@ async fn a_field_error_is_recorded_against_the_addressed_source_and_the_other_fi
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_over_cap_value_records_field_too_large_and_writes_no_fact(pool: PgPool) {
     awa::migrations::run(&pool).await.expect("the awa schema");
 
@@ -687,7 +687,7 @@ async fn an_over_cap_value_records_field_too_large_and_writes_no_fact(pool: PgPo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_candidate_list_over_fifty_is_truncated_locally_not_discarded(pool: PgPool) {
     awa::migrations::run(&pool).await.expect("the awa schema");
 
@@ -763,7 +763,7 @@ async fn a_candidate_list_over_fifty_is_truncated_locally_not_discarded(pool: Pg
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_uncertain_source_stores_uncertainty_and_its_basis_and_a_settled_one_does_not(
     pool: PgPool,
 ) {

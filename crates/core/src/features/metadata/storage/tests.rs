@@ -141,7 +141,7 @@ async fn rows(pool: &PgPool, table: &str, artist_id: &ArtistId) -> i64 {
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn each_value_kind_round_trips_and_takes_its_licence_from_the_registry(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) =
@@ -275,7 +275,7 @@ async fn each_value_kind_round_trips_and_takes_its_licence_from_the_registry(poo
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_failure_on_a_third_field_preserves_two_committed_fields(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) =
@@ -365,7 +365,7 @@ async fn a_failure_on_a_third_field_preserves_two_committed_fields(pool: PgPool)
     assert_eq!(kept.freshness, Freshness::Fresh);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_four_read_states_follow_the_attempt_and_the_fetched_age(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) =
@@ -462,7 +462,7 @@ async fn the_four_read_states_follow_the_attempt_and_the_fetched_age(pool: PgPoo
     assert_eq!(summary.absence, None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_changed_basis_makes_a_stale_subject_obsolete(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, snapshot) =
@@ -499,7 +499,7 @@ async fn a_changed_basis_makes_a_stale_subject_obsolete(pool: PgPool) {
     assert!(read(&store, &current).await.facts.is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_deleted_artist_is_gone_and_delete_subject_facts_reports_its_rows(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (gone_id, gone) =
@@ -561,7 +561,7 @@ async fn a_deleted_artist_is_gone_and_delete_subject_facts_reports_its_rows(pool
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_commit_over_the_store_budget_keeps_the_stored_fact_and_records_an_attempt(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) =
@@ -629,7 +629,7 @@ async fn a_commit_over_the_store_budget_keeps_the_stored_fact_and_records_an_att
     assert_eq!(rows(&pool, "metadata_facts", &artist_id).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_large_fact_larger_than_half_the_budget_re_commits_in_place(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) =
@@ -691,7 +691,7 @@ async fn a_large_fact_larger_than_half_the_budget_re_commits_in_place(pool: PgPo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_re_commit_that_grows_past_the_budget_is_still_refused(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) =
@@ -753,7 +753,7 @@ async fn a_re_commit_that_grows_past_the_budget_is_still_refused(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_commons_licence_is_resolved_from_the_registry_for_image_bytes(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) =
@@ -799,7 +799,7 @@ async fn a_commons_licence_is_resolved_from_the_registry_for_image_bytes(pool: P
     assert_eq!(rows(&pool, "metadata_facts", &artist_id).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_same_field_under_two_languages_is_two_facts_and_two_entries(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) =
@@ -861,7 +861,7 @@ async fn the_same_field_under_two_languages_is_two_facts_and_two_entries(pool: P
     assert_ne!(english_entry.value, french_entry.value);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_fields_of_one_subject_commit_concurrently(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) =
@@ -899,7 +899,7 @@ async fn two_fields_of_one_subject_commit_concurrently(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unknown_licence_is_rejected_at_commit_and_writes_nothing(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let (artist_id, subject) = artist_and_subject(

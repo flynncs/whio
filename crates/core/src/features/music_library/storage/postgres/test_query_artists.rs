@@ -384,7 +384,7 @@ async fn album_artist_counts(pool: &PgPool, artist: &ArtistId) -> (i64, i64) {
     counts
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn count_equals_the_list_for_every_role(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -580,7 +580,7 @@ async fn count_equals_the_list_for_every_role(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn role_scoped_counts_use_the_list_membership(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let x = named(&repository, "X").await;
@@ -718,7 +718,7 @@ async fn role_scoped_counts_use_the_list_membership(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn albumartist_role_is_the_album_artist_list(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let fronted = named(&repository, "Fronted").await;
@@ -796,7 +796,7 @@ async fn albumartist_role_is_the_album_artist_list(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn blank_role_is_absent_and_unknown_role_is_an_error(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (alpha, _, _) = engaged_artist(&repository, "Alpha", "blank-alpha.flac").await;
@@ -840,7 +840,7 @@ async fn blank_role_is_absent_and_unknown_role_is_an_error(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn counts_dedupe_repeated_memberships(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let wanda = named(&repository, "Wanda").await;
@@ -926,7 +926,7 @@ async fn counts_dedupe_repeated_memberships(pool: PgPool) {
     assert_eq!(listed_once, vec![wanda]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn play_count_sums_distinct_credited_tracks(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1026,7 +1026,7 @@ async fn play_count_sums_distinct_credited_tracks(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn value_order_for_album_count_and_song_count(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let mut counts = Vec::new();
@@ -1163,7 +1163,7 @@ async fn value_order_for_album_count_and_song_count(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn name_matches_normalised_text(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (typographic, _, _) = engaged_artist(&repository, "Placeholder", "named.flac").await;
@@ -1224,7 +1224,7 @@ async fn name_matches_normalised_text(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn absent_values_sort_last_in_both_directions(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1292,7 +1292,7 @@ async fn absent_values_sort_last_in_both_directions(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn state_sorts_keep_entities_without_the_state(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1356,7 +1356,7 @@ async fn state_sorts_keep_entities_without_the_state(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn state_sorts_without_a_principal_are_not_empty(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1397,7 +1397,7 @@ async fn state_sorts_without_a_principal_are_not_empty(pool: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn canonical_id_tie_break_is_load_bearing(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let mut tied = Vec::new();
@@ -1563,7 +1563,7 @@ fn unknown_sort_is_an_explicit_error() {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn every_producer_agrees_on_artist_counts(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (wide, narrow) = producer_fixture(&repository).await;
@@ -1713,7 +1713,7 @@ async fn every_producer_agrees_on_artist_counts(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_count_is_computed_on_every_producer(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let (wide, narrow) = producer_fixture(&repository).await;
@@ -1794,7 +1794,7 @@ async fn song_count_is_computed_on_every_producer(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_selectors_are_scoped(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -1918,7 +1918,7 @@ async fn artist_selectors_are_scoped(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_identity_extends_search_eligibility_without_changing_role_counts(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let artist = repository
@@ -1942,7 +1942,7 @@ async fn provider_identity_extends_search_eligibility_without_changing_role_coun
     assert_eq!(repository.count_artists(None, &filter).await.unwrap(), 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn full_text_artist_filters_fold_accents_wildcards_and_other_selectors(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     for (index, title, artist) in [
@@ -2011,7 +2011,7 @@ async fn full_text_artist_filters_fold_accents_wildcards_and_other_selectors(poo
     assert_eq!(repository.count_artists(None, &combined).await.unwrap(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn provider_identity_widens_text_artist_list_and_count(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool);
     let artist = repository
@@ -2041,7 +2041,7 @@ async fn provider_identity_widens_text_artist_list_and_count(pool: PgPool) {
     assert_eq!(repository.count_artists(None, &widened).await.unwrap(), 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn artist_summaries_keep_the_requested_order_and_skip_missing(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let user = provision(pool.clone())
@@ -2082,7 +2082,7 @@ async fn artist_summaries_keep_the_requested_order_and_skip_missing(pool: PgPool
     assert!(!summaries[1].state().is_starred());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search_artists_engaged_scope_hides_cached_rows_without_engagement(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     let engaged = repository
@@ -2146,7 +2146,7 @@ async fn search_artists_engaged_scope_hides_cached_rows_without_engagement(pool:
     assert_eq!(owned, vec![engaged]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search_artists_engaged_scope_requires_a_credited_track(pool: PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
     repository

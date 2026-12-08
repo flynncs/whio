@@ -1,7 +1,7 @@
 use super::*;
 
 #[cfg(feature = "postgres-integration")]
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn disabled_acquisition_provides_no_prune_protection_without_reading_storage(
     pool: sqlx::PgPool,
 ) {

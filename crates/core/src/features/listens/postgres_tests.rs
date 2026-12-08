@@ -114,7 +114,7 @@ async fn counter(pool: &PgPool, principal: Uuid, track_id: &TrackId) -> Option<i
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_listen_records_its_extent(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let principal = Uuid::now_v7();
@@ -160,7 +160,7 @@ async fn a_listen_records_its_extent(pool: PgPool) {
     assert!(extent.qualified());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_short_listen_is_recorded_and_does_not_count(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let principal = Uuid::now_v7();
@@ -202,7 +202,7 @@ async fn a_short_listen_is_recorded_and_does_not_count(pool: PgPool) {
     assert_eq!(counter(&pool, principal, track.id()).await, None);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_all_time_total_is_the_counter(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let principal = Uuid::now_v7();
@@ -304,7 +304,7 @@ async fn the_all_time_total_is_the_counter(pool: PgPool) {
     assert_eq!(ledger_rows(&pool, principal, baseline_only.id()).await, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_exact_repeat_is_suppressed_entirely(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let principal = Uuid::now_v7();
@@ -349,7 +349,7 @@ async fn an_exact_repeat_is_suppressed_entirely(pool: PgPool) {
     assert_eq!(counter(&pool, principal, track.id()).await, Some(2));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_windowed_count_clamps_to_the_marker(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let principal = Uuid::now_v7();
@@ -426,7 +426,7 @@ async fn a_windowed_count_clamps_to_the_marker(pool: PgPool) {
     assert_eq!(covered_empty.coverage().since(), Some(marker));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_legacy_scrobble_leaves_the_extent_absent(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let principal = Uuid::now_v7();
@@ -467,7 +467,7 @@ async fn a_legacy_scrobble_leaves_the_extent_absent(pool: PgPool) {
     assert_eq!(counter(&pool, principal, track.id()).await, Some(1));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn distinct_legitimate_listens_stay_distinct(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let principal = Uuid::now_v7();
@@ -533,7 +533,7 @@ async fn distinct_legitimate_listens_stay_distinct(pool: PgPool) {
     assert_eq!(windowed.entries()[0].listen_at(), second);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_write_is_atomic(pool: PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let principal = Uuid::now_v7();
@@ -598,7 +598,7 @@ async fn the_write_is_atomic(pool: PgPool) {
     assert_eq!(counter(&pool, principal, track.id()).await, Some(i32::MAX));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unqualified_skip_never_enqueues_external_delivery(pool: PgPool) {
     use crate::features::listens::DeliveryStore;
     use crate::features::listens::delivery::{

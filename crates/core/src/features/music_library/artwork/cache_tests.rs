@@ -130,7 +130,7 @@ fn total(rows: &[ArtworkAssetDescriptor]) -> u64 {
         .sum()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn promotion_writes_every_variant_and_ready_serves_the_nearest_without_upscaling(
     pool: PgPool,
 ) {
@@ -217,7 +217,7 @@ async fn promotion_writes_every_variant_and_ready_serves_the_nearest_without_ups
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_source_smaller_than_a_target_produces_no_variant_for_it(pool: PgPool) {
     let store = repository(&pool);
     let scratch = Scratch::new("small-source");
@@ -252,7 +252,7 @@ async fn a_source_smaller_than_a_target_produces_no_variant_for_it(pool: PgPool)
     assert_eq!(large.descriptor.width, 200);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_refusal_writes_no_file_and_no_descriptor(pool: PgPool) {
     let store = repository(&pool);
     let scratch = Scratch::new("refusals");
@@ -321,7 +321,7 @@ async fn a_refusal_writes_no_file_and_no_descriptor(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_failed_stage_leaves_no_descriptor_and_no_final_file(pool: PgPool) {
     let store = repository(&pool);
     let artist = ArtistId::new();
@@ -343,7 +343,7 @@ async fn a_failed_stage_leaves_no_descriptor_and_no_final_file(pool: PgPool) {
     assert!(!missing.exists());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_read_only_cache_root_is_refused_with_nothing_written(pool: PgPool) {
     let store = repository(&pool);
     let scratch = Scratch::cleared("read-only");
@@ -365,7 +365,7 @@ async fn a_read_only_cache_root_is_refused_with_nothing_written(pool: PgPool) {
     assert!(entries(&scratch.root).is_empty());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_second_image_for_the_same_subject_becomes_revision_two(pool: PgPool) {
     let store = repository(&pool);
     let scratch = Scratch::new("revision");
@@ -424,7 +424,7 @@ async fn a_second_image_for_the_same_subject_becomes_revision_two(pool: PgPool) 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn promoting_the_same_reference_again_is_already_ready(pool: PgPool) {
     let store = repository(&pool);
     let scratch = Scratch::new("already-ready");
@@ -462,7 +462,7 @@ async fn promoting_the_same_reference_again_is_already_ready(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_budget_evicts_the_least_recently_used_asset_and_keeps_the_promoted_one(pool: PgPool) {
     let store = repository(&pool);
     let scratch = Scratch::new("budget");
@@ -551,7 +551,7 @@ async fn the_budget_evicts_the_least_recently_used_asset_and_keeps_the_promoted_
     assert!(tight.ready(&promoted, ROLE, None).await.unwrap().is_some());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_restart_over_the_same_root_and_database_serves_the_ready_asset(pool: PgPool) {
     let store = repository(&pool);
     let scratch = Scratch::new("restart");

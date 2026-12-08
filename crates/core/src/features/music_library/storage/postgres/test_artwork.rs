@@ -36,7 +36,7 @@ fn asset(
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn find_ready_is_scoped_to_the_subject_and_role(pool: PgPool) {
     let store = PostgresTrackRepository::new(pool.clone());
     let subject = ArtistId::new();
@@ -85,7 +85,7 @@ async fn find_ready_is_scoped_to_the_subject_and_role(pool: PgPool) {
     assert_eq!(ready_other[0].id, elsewhere.id);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn record_assets_writes_the_set_once_and_ignores_a_replayed_set(pool: PgPool) {
     let store = PostgresTrackRepository::new(pool.clone());
     let subject = ArtistId::new();
@@ -123,7 +123,7 @@ async fn record_assets_writes_the_set_once_and_ignores_a_replayed_set(pool: PgPo
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_row_that_violates_a_column_check_is_rejected(pool: PgPool) {
     let store = PostgresTrackRepository::new(pool.clone());
     let subject = ArtistId::new();
@@ -145,7 +145,7 @@ async fn a_row_that_violates_a_column_check_is_rejected(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn lru_descriptors_order_by_last_use_and_honour_exclude_and_limit(pool: PgPool) {
     let store = PostgresTrackRepository::new(pool.clone());
     let subject = ArtistId::new();
@@ -190,7 +190,7 @@ async fn lru_descriptors_order_by_last_use_and_honour_exclude_and_limit(pool: Pg
     assert_eq!(limited[1].id, second.id);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn delete_asset_reports_whether_the_row_existed(pool: PgPool) {
     let store = PostgresTrackRepository::new(pool.clone());
     let subject = ArtistId::new();

@@ -43,7 +43,7 @@ fn ts(raw: &str) -> DateTime<Utc> {
     raw.parse().unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn time_buckets_respect_user_timezone(pool: PgPool) {
     let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user_id = Uuid::now_v7();
@@ -123,7 +123,7 @@ async fn time_buckets_respect_user_timezone(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn recompute_persists_profile_cooldowns_suppression_and_preserves_clusters(pool: PgPool) {
     let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user_id = Uuid::now_v7();
@@ -194,7 +194,7 @@ async fn recompute_persists_profile_cooldowns_suppression_and_preserves_clusters
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn cold_start_user_with_zero_listens_and_no_genres_succeeds(pool: PgPool) {
     let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user_id = Uuid::now_v7();
@@ -221,7 +221,7 @@ async fn cold_start_user_with_zero_listens_and_no_genres_succeeds(pool: PgPool) 
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn import_history_backfills_listens_idempotently(pool: PgPool) {
     let repo = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let user_id = Uuid::now_v7();
@@ -260,7 +260,7 @@ async fn import_history_backfills_listens_idempotently(pool: PgPool) {
     assert_eq!(second.unmatched, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn weekly_clusters_populate_3_to_6_non_overlapping_artist_groups(pool: PgPool) {
     use std::collections::HashSet;
     use std::sync::atomic::{AtomicUsize, Ordering};

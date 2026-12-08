@@ -418,7 +418,7 @@ mod routes {
         serde_json::from_slice(&bytes).unwrap()
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn the_e10_and_e11_routes_are_mounted_and_answer_their_typed_status(pool: PgPool) {
         let (search, library, playback) = support::services(pool, Vec::new());
         let app = support::router(support::credential_service(), search, library, playback);
@@ -475,7 +475,7 @@ mod worker_startup {
 
     use sqlx::PgPool;
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn the_worker_refuses_a_metadata_refresh_queue_without_a_document_provider(pool: PgPool) {
         let mut worker = support::worker::Worker::start_with(
             &pool,
@@ -589,7 +589,7 @@ mod postgres {
         }
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn construction_without_any_w4_dependency_leaves_every_consumer_disabled(pool: PgPool) {
         let music = whio_core::app::music::construct(wiring(
             pool,
@@ -604,7 +604,7 @@ mod postgres {
         assert!(music.metadata.is_none());
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_constructed_delivery_service_is_reachable_through_the_services(pool: PgPool) {
         let w4 = delivery_dependencies(pool.clone());
         let music = whio_core::app::music::construct(wiring(pool, w4));
@@ -619,7 +619,7 @@ mod postgres {
         );
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn the_delivery_service_never_holds_the_store_that_holds_it(pool: PgPool) {
         let w4 = delivery_dependencies(pool.clone());
         let music = whio_core::app::music::construct(wiring(pool, w4));
@@ -634,7 +634,7 @@ mod postgres {
         );
     }
 
-    #[sqlx::test]
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn a_metadata_wiring_with_an_unreachable_resolver_still_constructs(pool: PgPool) {
         let documents: Arc<dyn MetadataDocuments> =
             Arc::new(DocumentProviders::new(Vec::new()).unwrap());

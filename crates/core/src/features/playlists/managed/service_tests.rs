@@ -66,7 +66,7 @@ fn gym_provision(
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn system_curator_and_managed_provisioning_are_idempotent(pool: PgPool) {
     let now = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
     let service = managed_service(pool, now);
@@ -97,7 +97,7 @@ async fn system_curator_and_managed_provisioning_are_idempotent(pool: PgPool) {
     assert_eq!(third.playlist_id, left.playlist_id);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn managed_refresh_updates_in_place_serializes_concurrently_and_logs_runs(pool: PgPool) {
     let t0 = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
     let service = managed_service(pool.clone(), t0);
@@ -236,7 +236,7 @@ async fn managed_refresh_updates_in_place_serializes_concurrently_and_logs_runs(
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn refresh_rejects_unknown_tracks_and_non_managed_playlists_without_mutation(pool: PgPool) {
     let now = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
     let service = managed_service(pool.clone(), now);
@@ -316,7 +316,7 @@ fn youtube_source(external_id: &str) -> SourceIdentity {
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_starter_catalog_provisions_once(pool: PgPool) {
     use crate::features::playlists::managed::starter::STARTER_TEMPLATES;
 
@@ -346,7 +346,7 @@ async fn the_starter_catalog_provisions_once(pool: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn recordings_are_tracks_with_another_source_owned_first(pool: PgPool) {
     use crate::features::playlists::managed::{PostgresRecordingLookup, RecordingLookup};
 

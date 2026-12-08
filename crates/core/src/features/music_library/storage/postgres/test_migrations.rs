@@ -11,8 +11,10 @@ CREATE UNIQUE INDEX albums_text_idx ON albums (album_artist_id, title_normalized
     NULLS NOT DISTINCT WHERE musicbrainz_release_group_id IS NULL;
 "#;
 
-const PROVIDER_SOURCE_KEY_MIGRATION: &str =
-    include_str!("../../../../../migrations/0037_album_provider_source_key.sql");
+const PROVIDER_SOURCE_KEY_MIGRATION: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../db/migrations/0037_album_provider_source_key.sql"
+));
 
 async fn seed_album(pool: &PgPool, id: Uuid, title: &str, artist_id: Uuid) {
     sqlx::query("INSERT INTO albums (id, title, album_artist_id) VALUES ($1, $2, $3)")
@@ -52,7 +54,7 @@ async fn provider_source_key(pool: &PgPool, album_id: Uuid) -> Option<String> {
         .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn the_provider_source_key_migration_backfills_provider_only_rows(pool: PgPool) {
     let artist = Uuid::now_v7();
     sqlx::query("INSERT INTO artists (id, name) VALUES ($1, 'Hayley Williams')")
