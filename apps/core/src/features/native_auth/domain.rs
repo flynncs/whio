@@ -61,6 +61,25 @@ pub struct ActiveSession {
     pub last_seen_at: DateTime<Utc>,
 }
 
+/// A live session as its owner sees it in settings. `ends_at` is the
+/// earlier of the absolute expiry and the idle cutoff.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionSummary {
+    pub id: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub last_seen_at: DateTime<Utc>,
+    pub ends_at: DateTime<Utc>,
+}
+
+/// A session row as the store lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredSession {
+    pub id: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub last_seen_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
+}
+
 /// How long sessions live. A session ends at `absolute` after sign-in, or
 /// after `idle` without use, whichever comes first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

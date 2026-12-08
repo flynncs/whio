@@ -12,10 +12,7 @@ use crate::{
     features::facade_access::{Facade, FacadeCredentialService},
     features::identity::api::query_auth,
     features::identity::{domain::Principal, service::AuthError},
-    features::native_auth::{
-        NativeAuthService,
-        api::{same_origin_write, session_token},
-    },
+    features::native_auth::NativeAuthService,
     platform::raw_query::RawQuery,
     platform::request::{RequestContext, RequestId},
 };
@@ -68,34 +65,14 @@ where
             .unwrap_or_else(|| RequestId::generate().into_string());
 
         let native = NativeState::from_ref(state);
-        let session = match session_token(&parts.headers) {
-            Some(token) => {
-                if !same_origin_write(
-                    &parts.method,
-                    &parts.headers,
-                    native.native.trusted_origin(),
-                ) {
-                    return Err(auth_error_with(
-                        StatusCode::FORBIDDEN,
-                        "cross_origin_request",
-                        "Cross-origin requests are not allowed",
-                        request_id,
-                    ));
-                }
-                match native.native.resolve(&token).await {
-                    Ok(user) => user,
-                    Err(error) => {
-                        tracing::error!(%error, %request_id, "session storage failed");
-                        return Err(auth_error(
-                            StatusCode::INTERNAL_SERVER_ERROR,
-                            "An unexpected error occurred",
-                            request_id,
-                        ));
-                    }
-                }
-            }
-            None => None,
-        };
+        let session = crate::features::native_auth::api::session_from_parts(parts, &native.native)
+            .await
+            .map_err(|rejection| {
+                rejection.into_response(RequestContext::new(
+                    RequestId::new(request_id.clone()).expect("validated request ID"),
+                ))
+            })?
+            .map(|session| session.user_id);
 
         let user_id = match session {
             Some(user_id) => user_id,

@@ -1,11 +1,12 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::postgres::{ACCOUNT_COLUMNS, account};
-use crate::features::facade_access::domain::{Facade, FacadeAccount, FacadeAccountId};
+use crate::features::facade_access::domain::{Facade, FacadeAccountId};
 use crate::features::facade_access::provisioning::{
-    FacadeProvisioningStore, FacadeProvisioningStoreError,
+    FacadeProvisioningStore, FacadeProvisioningStoreError, NewAppPassword, OwnedFacadeAccount,
 };
 use crate::features::identity::domain::UserId;
 
@@ -40,17 +41,18 @@ impl FacadeProvisioningStore for PostgresFacadeProvisioningStore {
         facade: Facade,
         username: &str,
         label: &str,
-    ) -> Result<(), FacadeProvisioningStoreError> {
-        sqlx::query(
+    ) -> Result<DateTime<Utc>, FacadeProvisioningStoreError> {
+        sqlx::query_scalar(
             "INSERT INTO facade_accounts (id, user_id, facade, username, label)
-             VALUES ($1, $2, $3, $4, $5)",
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING created_at",
         )
         .bind(id.as_uuid())
         .bind(user_id.as_uuid())
         .bind(facade.as_str())
         .bind(username)
         .bind(label)
-        .execute(&self.pool)
+        .fetch_one(&self.pool)
         .await
         .map_err(|error| {
             if let sqlx::Error::Database(database_error) = &error
@@ -59,65 +61,72 @@ impl FacadeProvisioningStore for PostgresFacadeProvisioningStore {
                 return FacadeProvisioningStoreError::UsernameTaken;
             }
             unavailable(error)
-        })?;
-        Ok(())
+        })
     }
 
-    async fn account_active(
+    async fn active_account_owner(
         &self,
         id: FacadeAccountId,
-    ) -> Result<bool, FacadeProvisioningStoreError> {
-        sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT 1 FROM facade_accounts WHERE id = $1 AND revoked_at IS NULL)",
+    ) -> Result<Option<UserId>, FacadeProvisioningStoreError> {
+        sqlx::query_scalar::<_, Uuid>(
+            "SELECT user_id FROM facade_accounts WHERE id = $1 AND revoked_at IS NULL",
         )
         .bind(id.as_uuid())
-        .fetch_one(&self.pool)
+        .fetch_optional(&self.pool)
         .await
+        .map(|owner| owner.map(UserId::from_uuid))
         .map_err(unavailable)
     }
 
     async fn insert_app_password(
         &self,
-        id: Uuid,
-        account_id: FacadeAccountId,
-        label: &str,
-        encrypted_secret: Vec<u8>,
-        secret_context: Uuid,
+        password: NewAppPassword,
     ) -> Result<(), FacadeProvisioningStoreError> {
+        insert_password(&self.pool, &password).await
+    }
+
+    async fn replace_app_passwords(
+        &self,
+        password: NewAppPassword,
+    ) -> Result<(), FacadeProvisioningStoreError> {
+        let mut transaction = self.pool.begin().await.map_err(unavailable)?;
         sqlx::query(
-            "INSERT INTO facade_app_passwords
-                 (id, facade_account_id, label, encrypted_secret, secret_context)
-             VALUES ($1, $2, $3, $4, $5)",
+            "UPDATE facade_app_passwords SET revoked_at = CURRENT_TIMESTAMP
+             WHERE facade_account_id = $1 AND revoked_at IS NULL",
         )
-        .bind(id)
-        .bind(account_id.as_uuid())
-        .bind(label)
-        .bind(encrypted_secret)
-        .bind(secret_context)
-        .execute(&self.pool)
+        .bind(password.account_id.as_uuid())
+        .execute(&mut *transaction)
         .await
         .map_err(unavailable)?;
-        Ok(())
+        insert_password(&mut *transaction, &password).await?;
+        transaction.commit().await.map_err(unavailable)
     }
 
     async fn list_accounts(
         &self,
         user_id: UserId,
-    ) -> Result<Vec<FacadeAccount>, FacadeProvisioningStoreError> {
-        let rows = sqlx::query_as(&format!(
-            "SELECT {ACCOUNT_COLUMNS} FROM facade_accounts a
+    ) -> Result<Vec<OwnedFacadeAccount>, FacadeProvisioningStoreError> {
+        let rows: Vec<(Uuid, Uuid, String, String, String, bool, DateTime<Utc>)> =
+            sqlx::query_as(&format!(
+                "SELECT {ACCOUNT_COLUMNS}, a.created_at FROM facade_accounts a
              WHERE a.user_id = $1 AND a.revoked_at IS NULL
              ORDER BY a.facade, lower(a.username), a.id"
-        ))
-        .bind(user_id.as_uuid())
-        .fetch_all(&self.pool)
-        .await
-        .map_err(unavailable)?;
+            ))
+            .bind(user_id.as_uuid())
+            .fetch_all(&self.pool)
+            .await
+            .map_err(unavailable)?;
         rows.into_iter()
-            .map(|row| {
-                account(row)
-                    .map_err(|error| FacadeProvisioningStoreError::Unavailable(Box::new(error)))
-            })
+            .map(
+                |(id, user_id, facade, username, label, migrated, created_at)| {
+                    account((id, user_id, facade, username, label, migrated))
+                        .map(|account| OwnedFacadeAccount {
+                            account,
+                            created_at,
+                        })
+                        .map_err(|error| FacadeProvisioningStoreError::Unavailable(Box::new(error)))
+                },
+            )
             .collect()
     }
 
@@ -138,6 +147,42 @@ impl FacadeProvisioningStore for PostgresFacadeProvisioningStore {
         }
         Ok(false)
     }
+
+    async fn revoke_account_of(
+        &self,
+        user_id: UserId,
+        id: FacadeAccountId,
+    ) -> Result<bool, FacadeProvisioningStoreError> {
+        let result = sqlx::query(
+            "UPDATE facade_accounts SET revoked_at = CURRENT_TIMESTAMP
+             WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(id.as_uuid())
+        .bind(user_id.as_uuid())
+        .execute(&self.pool)
+        .await
+        .map_err(unavailable)?;
+        Ok(result.rows_affected() > 0)
+    }
+}
+
+async fn insert_password<'e>(
+    executor: impl sqlx::PgExecutor<'e>,
+    password: &NewAppPassword,
+) -> Result<(), FacadeProvisioningStoreError> {
+    sqlx::query(
+        "INSERT INTO facade_app_passwords
+             (id, facade_account_id, label, encrypted_secret, secret_context)
+         VALUES ($1, $2, $3, $4, $1)",
+    )
+    .bind(password.id)
+    .bind(password.account_id.as_uuid())
+    .bind(&password.label)
+    .bind(&password.encrypted_secret)
+    .execute(executor)
+    .await
+    .map_err(unavailable)?;
+    Ok(())
 }
 
 fn unavailable(error: sqlx::Error) -> FacadeProvisioningStoreError {

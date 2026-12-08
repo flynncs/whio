@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::domain::{ActiveSession, LinkedIdentity, NewSession};
+use super::domain::{ActiveSession, LinkedIdentity, NewSession, StoredSession};
 use crate::features::identity::domain::UserId;
 
 #[derive(Debug, thiserror::Error)]
@@ -56,6 +56,25 @@ pub trait NativeAuthStore: Send + Sync {
     async fn revoke_user_sessions(
         &self,
         username: &str,
+        now: DateTime<Utc>,
+    ) -> Result<u64, NativeAuthStoreError>;
+    /// The user's unrevoked, unexpired sessions used at or after `idle_cutoff`.
+    async fn user_sessions(
+        &self,
+        user_id: UserId,
+        now: DateTime<Utc>,
+        idle_cutoff: DateTime<Utc>,
+    ) -> Result<Vec<StoredSession>, NativeAuthStoreError>;
+    async fn revoke_session_of(
+        &self,
+        user_id: UserId,
+        id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<bool, NativeAuthStoreError>;
+    async fn revoke_other_sessions(
+        &self,
+        user_id: UserId,
+        keep: Uuid,
         now: DateTime<Utc>,
     ) -> Result<u64, NativeAuthStoreError>;
     async fn delete_expired_sessions(
@@ -267,6 +286,72 @@ impl NativeAuthStore for PostgresNativeAuthStore {
             "UPDATE web_sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL",
         )
         .bind(user_id)
+        .bind(now)
+        .execute(&self.pool)
+        .await
+        .map_err(unavailable)?;
+        Ok(result.rows_affected())
+    }
+
+    async fn user_sessions(
+        &self,
+        user_id: UserId,
+        now: DateTime<Utc>,
+        idle_cutoff: DateTime<Utc>,
+    ) -> Result<Vec<StoredSession>, NativeAuthStoreError> {
+        let rows = sqlx::query_as::<_, (Uuid, DateTime<Utc>, DateTime<Utc>, DateTime<Utc>)>(
+            "SELECT id, created_at, last_seen_at, expires_at FROM web_sessions
+             WHERE user_id = $1 AND revoked_at IS NULL
+               AND expires_at > $2 AND last_seen_at >= $3",
+        )
+        .bind(user_id.as_uuid())
+        .bind(now)
+        .bind(idle_cutoff)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(unavailable)?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, created_at, last_seen_at, expires_at)| StoredSession {
+                id,
+                created_at,
+                last_seen_at,
+                expires_at,
+            })
+            .collect())
+    }
+
+    async fn revoke_session_of(
+        &self,
+        user_id: UserId,
+        id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<bool, NativeAuthStoreError> {
+        let result = sqlx::query(
+            "UPDATE web_sessions SET revoked_at = $3
+             WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(id)
+        .bind(user_id.as_uuid())
+        .bind(now)
+        .execute(&self.pool)
+        .await
+        .map_err(unavailable)?;
+        Ok(result.rows_affected() > 0)
+    }
+
+    async fn revoke_other_sessions(
+        &self,
+        user_id: UserId,
+        keep: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<u64, NativeAuthStoreError> {
+        let result = sqlx::query(
+            "UPDATE web_sessions SET revoked_at = $3
+             WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL",
+        )
+        .bind(user_id.as_uuid())
+        .bind(keep)
         .bind(now)
         .execute(&self.pool)
         .await

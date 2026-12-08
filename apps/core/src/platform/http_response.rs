@@ -4,13 +4,18 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
+use utoipa::ToSchema;
 
 use super::request::RequestContext;
 
-#[derive(Serialize)]
-struct ErrorBody {
+/// Every JSON error whio returns.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ErrorBody {
+    /// stable, machine-readable
     code: &'static str,
+    /// for people; may change
     message: &'static str,
+    /// quote this when reporting a problem
     request_id: String,
 }
 

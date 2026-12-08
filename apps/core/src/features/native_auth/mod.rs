@@ -34,7 +34,7 @@ pub mod test_support {
     use chrono::{DateTime, Utc};
     use uuid::Uuid;
 
-    use super::domain::{ActiveSession, LinkedIdentity, NewSession};
+    use super::domain::{ActiveSession, LinkedIdentity, NewSession, StoredSession as SessionRow};
     use super::{NativeAuthStore, NativeAuthStoreError};
     use crate::features::identity::domain::UserId;
 
@@ -227,6 +227,65 @@ pub mod test_support {
             let mut count = 0;
             for stored in self.sessions.lock().unwrap().iter_mut() {
                 if stored.session.user_id == user_id && !stored.revoked {
+                    stored.revoked = true;
+                    count += 1;
+                }
+            }
+            Ok(count)
+        }
+
+        async fn user_sessions(
+            &self,
+            user_id: UserId,
+            now: DateTime<Utc>,
+            idle_cutoff: DateTime<Utc>,
+        ) -> Result<Vec<SessionRow>, NativeAuthStoreError> {
+            Ok(self
+                .sessions
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|stored| {
+                    stored.session.user_id == user_id
+                        && !stored.revoked
+                        && stored.session.expires_at > now
+                        && stored.last_seen_at >= idle_cutoff
+                })
+                .map(|stored| SessionRow {
+                    id: stored.session.id,
+                    created_at: stored.session.now,
+                    last_seen_at: stored.last_seen_at,
+                    expires_at: stored.session.expires_at,
+                })
+                .collect())
+        }
+
+        async fn revoke_session_of(
+            &self,
+            user_id: UserId,
+            id: Uuid,
+            _now: DateTime<Utc>,
+        ) -> Result<bool, NativeAuthStoreError> {
+            let mut revoked = false;
+            for stored in self.sessions.lock().unwrap().iter_mut() {
+                if stored.session.id == id && stored.session.user_id == user_id && !stored.revoked {
+                    stored.revoked = true;
+                    revoked = true;
+                }
+            }
+            Ok(revoked)
+        }
+
+        async fn revoke_other_sessions(
+            &self,
+            user_id: UserId,
+            keep: Uuid,
+            _now: DateTime<Utc>,
+        ) -> Result<u64, NativeAuthStoreError> {
+            let mut count = 0;
+            for stored in self.sessions.lock().unwrap().iter_mut() {
+                if stored.session.user_id == user_id && stored.session.id != keep && !stored.revoked
+                {
                     stored.revoked = true;
                     count += 1;
                 }

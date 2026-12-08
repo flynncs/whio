@@ -63,6 +63,8 @@ mod resolver;
 #[cfg(feature = "postgres-integration")]
 mod rest_http;
 #[cfg(feature = "postgres-integration")]
+mod self_service_http;
+#[cfg(feature = "postgres-integration")]
 mod subsonic_artist_info_http;
 #[cfg(feature = "postgres-integration")]
 mod subsonic_search_windows;

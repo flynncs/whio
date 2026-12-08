@@ -112,3 +112,12 @@ jar, plus Java, uv and Cargo. generate changes through the source contract:
 
 do not edit `apps/resolver-client-generated/`,
 `apps/ytm-resolver/app/generated/resolver_v1.py` or Subsonic generated types by hand.
+
+the web api goes the other way: `contracts/whio-api-v1.openapi.json` is
+generated from the axum handlers (utoipa), and `apps/web/src/api/schema.d.ts`
+from that. a unit test fails when the json is stale, and CI checks the types.
+after changing a documented route, run (needs node):
+
+```sh
+./tools/generate-web-api-contract.sh
+```

@@ -1,4 +1,5 @@
 mod middleware;
+pub(crate) mod openapi;
 pub(crate) mod routes;
 
 use axum::{
@@ -7,6 +8,7 @@ use axum::{
 };
 
 use crate::features::facade_access::Facade;
+use crate::features::facade_access::api::http as facade_accounts;
 use crate::{
     app::AppState,
     facades,
@@ -36,7 +38,28 @@ pub(crate) fn router(state: AppState) -> Router {
         .route("/auth/login", get(native_auth::api::login))
         .route("/auth/callback", get(native_auth::api::callback))
         .route("/auth/logout", post(native_auth::api::logout))
+        .route("/api/v1/openapi.json", get(openapi::serve))
         .route("/api/v1/me", get(native_auth::api::me))
+        .route(
+            "/api/v1/me/sessions",
+            get(native_auth::api::sessions).delete(native_auth::api::end_other_sessions),
+        )
+        .route(
+            "/api/v1/me/sessions/{id}",
+            axum::routing::delete(native_auth::api::end_session),
+        )
+        .route(
+            "/api/v1/me/facade-accounts",
+            get(facade_accounts::list).post(facade_accounts::create),
+        )
+        .route(
+            "/api/v1/me/facade-accounts/{id}",
+            axum::routing::delete(facade_accounts::revoke),
+        )
+        .route(
+            "/api/v1/me/facade-accounts/{id}/password",
+            post(facade_accounts::rotate_password),
+        )
         .route(
             "/catalogue/search",
             post(music_library::api::native::search),
