@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use reqwest::Url;
 use uuid::Uuid;
 
-use crate::features::acquisition::ports::{
+use whio_acquisition::ports::{
     BackendHealth, CandidateLimit, CandidateSearch, ReleaseCandidate, RemoteTransfer, SearchText,
     Slot, TransferError, TransferHandle, TransferProgress, TransferRequest,
 };

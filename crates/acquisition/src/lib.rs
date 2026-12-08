@@ -4,9 +4,9 @@ pub mod pin;
 pub mod ports;
 pub mod selection;
 pub mod service;
-pub(crate) mod storage;
+pub mod storage;
 
-#[cfg(any(test, feature = "postgres-integration"))]
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support {
     use std::sync::Arc;
 

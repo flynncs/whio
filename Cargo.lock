@@ -3959,6 +3959,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "whio-acquisition"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "awa",
+ "chrono",
+ "libc",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-normalization",
+ "uuid",
+ "whio-db",
+ "whio-library",
+ "whio-platform",
+]
+
+[[package]]
 name = "whio-auth"
 version = "0.1.0"
 dependencies = [
@@ -4023,6 +4045,7 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
+ "whio-acquisition",
  "whio-auth",
  "whio-db",
  "whio-library",

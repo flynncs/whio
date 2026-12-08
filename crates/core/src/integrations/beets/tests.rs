@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use crate::features::acquisition::ports::{
+use whio_acquisition::ports::{
     AcquisitionTarget, ImportError, ImportJob, ImportOutcome, Importer, MbId,
 };
 

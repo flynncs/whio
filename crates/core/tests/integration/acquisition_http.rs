@@ -10,15 +10,15 @@ use axum::{
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
-use whio_core::features::acquisition::config::AcquisitionConfig;
-use whio_core::features::acquisition::domain::RequestState;
-use whio_core::features::acquisition::ports::{
+use whio_acquisition::config::AcquisitionConfig;
+use whio_acquisition::domain::RequestState;
+use whio_acquisition::ports::{
     AcquisitionTarget, BackendHealth, CandidateLimit, CandidateSearch, ImportError, ImportJob,
     ImportOutcome, Importer, LibraryOwnership, LookupError, MbId, MbRecording, MbRelease,
     MusicBrainzLookup, OwnershipError, ReleaseCandidate, RemoteTransfer, SearchText, Slot,
     TransferError, TransferHandle, TransferProgress, TransferRequest,
 };
-use whio_core::features::acquisition::service::AcquisitionPorts;
+use whio_acquisition::service::AcquisitionPorts;
 use whio_library::catalogue::CompletionService;
 
 use crate::support;
@@ -129,7 +129,7 @@ async fn fixture(pool: PgPool, enabled: bool) -> Fixture {
         Arc::clone(&search),
     ));
     let service = enabled.then(|| {
-        whio_core::features::acquisition::test_support::service(
+        whio_acquisition::test_support::service(
             pool.clone(),
             AcquisitionPorts::new(
                 Arc::new(NoSearch),
@@ -307,7 +307,7 @@ async fn listing_returns_the_latest_per_origin(pool: PgPool) {
     )
     .await;
     let first = json_body(created).await["id"].as_str().unwrap().to_owned();
-    whio_core::features::acquisition::test_support::mark_terminal(
+    whio_acquisition::test_support::mark_terminal(
         fixture.pool.clone(),
         uuid::Uuid::parse_str(&first).unwrap(),
         RequestState::Exhausted,

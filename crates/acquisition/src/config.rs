@@ -38,7 +38,7 @@ pub struct AcquisitionConfig {
 }
 
 impl AcquisitionConfig {
-    pub(crate) fn enabled_from_vars(vars: &Vars) -> Result<bool, ConfigError> {
+    pub fn enabled_from_vars(vars: &Vars) -> Result<bool, ConfigError> {
         match vars.get(ENABLED) {
             None => Ok(false),
             Some(raw) => match raw.trim() {
@@ -49,7 +49,7 @@ impl AcquisitionConfig {
         }
     }
 
-    pub(crate) fn from_vars(
+    pub fn from_vars(
         vars: &Vars,
         slskd_enabled: bool,
         musicbrainz_enabled: bool,

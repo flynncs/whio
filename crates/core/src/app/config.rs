@@ -142,7 +142,7 @@ pub(crate) struct Config {
     pub(crate) dedup_mode: whio_library::catalogue::DedupMode,
     pub(crate) search_response_budget: Duration,
     pub(crate) libraries: Vec<whio_library::library::LibraryRegistration>,
-    pub(crate) acquisition: crate::features::acquisition::config::AcquisitionConfig,
+    pub(crate) acquisition: whio_acquisition::config::AcquisitionConfig,
     pub(crate) worker: WorkerConfig,
 }
 
@@ -490,7 +490,7 @@ impl Config {
         };
 
         let media_roots = whio_library::library::deduplicated_roots(&libraries);
-        let acquisition = crate::features::acquisition::config::AcquisitionConfig::from_vars(
+        let acquisition = whio_acquisition::config::AcquisitionConfig::from_vars(
             vars,
             integrations.slskd.is_some(),
             integrations.musicbrainz.is_some(),

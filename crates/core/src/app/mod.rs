@@ -69,7 +69,7 @@ pub struct AppState {
     playlist_naming: PlaylistNaming,
     client_formats: crate::features::playback::ClientFormats,
     transcode_signer: Arc<crate::features::playback::TranscodeSigner>,
-    acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
+    acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
     pub(crate) client_ip_policy: Arc<ClientIpPolicy>,
 }
 
@@ -212,15 +212,13 @@ impl AppState {
 
     pub fn with_acquisition(
         mut self,
-        acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
+        acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
     ) -> Self {
         self.acquisition = acquisition;
         self
     }
 
-    pub(crate) fn acquisition(
-        &self,
-    ) -> Option<Arc<crate::features::acquisition::service::AcquisitionService>> {
+    pub(crate) fn acquisition(&self) -> Option<Arc<whio_acquisition::service::AcquisitionService>> {
         self.acquisition.clone()
     }
 

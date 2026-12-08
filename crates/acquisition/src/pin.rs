@@ -158,7 +158,7 @@ fn recording_matches(recording: &MbRecording, wanted: &str, length_ms: Option<u3
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::acquisition::ports::MbId;
+    use crate::ports::MbId;
     use uuid::Uuid;
 
     fn release(number: u8, lengths: &[Option<u32>]) -> MbRelease {

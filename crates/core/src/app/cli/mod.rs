@@ -51,7 +51,7 @@ pub enum CliError {
     Maintenance(#[from] MaintenanceError),
 
     #[error(transparent)]
-    Acquisition(#[from] crate::features::acquisition::service::AcquisitionError),
+    Acquisition(#[from] whio_acquisition::service::AcquisitionError),
 
     #[error(transparent)]
     Provider(#[from] crate::features::playback::providers::ProviderError),
@@ -444,7 +444,7 @@ async fn prune_protected_origins(
     vars: &whio_platform::config::Vars,
     pool: sqlx::PgPool,
 ) -> Result<Vec<whio_library::domain::TrackId>, CliError> {
-    if !crate::features::acquisition::config::AcquisitionConfig::enabled_from_vars(vars)? {
+    if !whio_acquisition::config::AcquisitionConfig::enabled_from_vars(vars)? {
         return Ok(Vec::new());
     }
     let config = crate::app::config::Config::from_map(vars)?;

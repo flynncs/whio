@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::features::acquisition::ports::{
+use whio_acquisition::ports::{
     ExpectedTrack, LookupError, MbId, MbRecording, MbRelease, MusicBrainzLookup,
 };
 use whio_metadata::refresh::DocumentError;

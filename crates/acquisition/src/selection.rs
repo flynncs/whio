@@ -285,7 +285,7 @@ fn truncate(candidates: Vec<ReleaseCandidate>, budget: usize) -> Vec<ReleaseCand
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::acquisition::ports::{FileFacts, PeerFacts, TransferInput};
+    use crate::ports::{FileFacts, PeerFacts, TransferInput};
 
     fn file(name: &str, seconds: Option<u32>) -> CandidateFile {
         CandidateFile {

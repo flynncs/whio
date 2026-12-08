@@ -13,7 +13,7 @@ use axum::{
 };
 use reqwest::Url;
 
-use crate::features::acquisition::ports::{LookupError, MbId, MusicBrainzLookup};
+use whio_acquisition::ports::{LookupError, MbId, MusicBrainzLookup};
 use whio_platform::pacing::CallLimiter;
 
 use super::client::{MusicBrainzClient, WikipediaHosts};

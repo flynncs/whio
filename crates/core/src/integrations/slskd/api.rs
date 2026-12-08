@@ -5,7 +5,7 @@ use reqwest::{Response, StatusCode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use uuid::Uuid;
 
-use crate::features::acquisition::ports::{
+use whio_acquisition::ports::{
     CandidateFile, CandidateLimit, FileFacts, PeerFacts, Rejection, ReleaseCandidate, SearchText,
     Slot, TransferError, TransferHandle, TransferInput, TransferPhase, TransferProgress,
     TransferRequest,

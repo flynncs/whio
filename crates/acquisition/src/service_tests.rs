@@ -10,21 +10,17 @@ use chrono::Utc;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::acquisition::config::AcquisitionConfig;
-use crate::features::acquisition::domain::{
-    AcquisitionOrigin, AttemptFile, AttemptState, AttemptUpdate, RequestState,
-};
-use crate::features::acquisition::ports::{
+use crate::config::AcquisitionConfig;
+use crate::domain::{AcquisitionOrigin, AttemptFile, AttemptState, AttemptUpdate, RequestState};
+use crate::ports::{
     AcquisitionTarget, BackendHealth, CandidateFile, CandidateLimit, CandidateSearch,
     ExpectedTrack, FileFacts, ImportError, ImportJob, ImportOutcome, ImportedItem, Importer,
     LibraryOwnership, LookupError, MbId, MbRecording, MbRelease, MusicBrainzLookup, OwnershipError,
     PeerFacts, Rejection, ReleaseCandidate, RemoteTransfer, Slot, TransferError, TransferHandle,
     TransferInput, TransferPhase, TransferProgress, TransferRequest,
 };
-use crate::features::acquisition::service::{
-    AcquisitionError, AcquisitionPorts, AcquisitionService, Step,
-};
-use crate::features::acquisition::storage::PostgresAcquisitionStore;
+use crate::service::{AcquisitionError, AcquisitionPorts, AcquisitionService, Step};
+use crate::storage::PostgresAcquisitionStore;
 use whio_library::catalogue::{CompletionService, LibraryService, SearchService};
 use whio_library::test_support::PostgresTrackRepository;
 use whio_platform::clock::Clock;
@@ -56,7 +52,7 @@ impl Hold {
         self.release.add_permits(count);
     }
 
-    fn hook(self: &Arc<Self>) -> crate::features::acquisition::service::ConflictHook {
+    fn hook(self: &Arc<Self>) -> crate::service::ConflictHook {
         let hold = Arc::clone(self);
         Arc::new(move || {
             let hold = Arc::clone(&hold);
@@ -92,7 +88,7 @@ struct FakeSearch {
 impl CandidateSearch for FakeSearch {
     async fn search(
         &self,
-        _query: &crate::features::acquisition::ports::SearchText,
+        _query: &crate::ports::SearchText,
         _limit: CandidateLimit,
     ) -> Result<Vec<ReleaseCandidate>, TransferError> {
         self.responses
@@ -355,7 +351,7 @@ impl Harness {
         pool: PgPool,
         staging: PathBuf,
         clock: Clock,
-        hook: Option<crate::features::acquisition::service::ConflictHook>,
+        hook: Option<crate::service::ConflictHook>,
     ) -> Self {
         Self::build_with(pool, staging, clock, hook, None).await
     }
@@ -364,8 +360,8 @@ impl Harness {
         pool: PgPool,
         staging: PathBuf,
         clock: Clock,
-        hook: Option<crate::features::acquisition::service::ConflictHook>,
-        before: Option<crate::features::acquisition::service::ConflictHook>,
+        hook: Option<crate::service::ConflictHook>,
+        before: Option<crate::service::ConflictHook>,
     ) -> Self {
         Self::build_with_options(pool, staging, clock, hook, before, 1, None).await
     }
@@ -374,8 +370,8 @@ impl Harness {
         pool: PgPool,
         staging: PathBuf,
         clock: Clock,
-        hook: Option<crate::features::acquisition::service::ConflictHook>,
-        before: Option<crate::features::acquisition::service::ConflictHook>,
+        hook: Option<crate::service::ConflictHook>,
+        before: Option<crate::service::ConflictHook>,
         race_width: usize,
         provider: Option<Arc<dyn whio_library::catalogue::CatalogueProvider>>,
     ) -> Self {
@@ -1933,7 +1929,7 @@ async fn a_long_mismatch_reason_is_persisted(pool: PgPool) {
 
 #[test]
 fn only_unavailable_provider_errors_are_retryable() {
-    use crate::features::acquisition::service::{map_lookup, map_ownership, map_transfer};
+    use crate::service::{map_lookup, map_ownership, map_transfer};
 
     for error in [
         TransferError::InvalidRequest,
@@ -3358,7 +3354,7 @@ fn importing_update(delivered: &str) -> AttemptUpdate {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_first_claims_resolve_to_one_owner(pool: PgPool) {
-    use crate::features::acquisition::storage::{ClaimBoundary, ClaimHook};
+    use crate::storage::{ClaimBoundary, ClaimHook};
 
     let staging = std::env::temp_dir().join(format!("whio-aq-{}", Uuid::now_v7()));
     let harness = Harness::new(pool.clone(), staging, Clock::system()).await;
@@ -3647,7 +3643,7 @@ async fn a_losing_request_resolves_after_the_winner_ends(pool: PgPool) {
     let (before, mut reads) = Hold::new();
     let (conflict, mut conflicts) = Hold::new();
     let first_inserts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let before_hook: crate::features::acquisition::service::ConflictHook = {
+    let before_hook: crate::service::ConflictHook = {
         let before = Arc::clone(&before);
         Arc::new(move || {
             let before = Arc::clone(&before);
@@ -3738,7 +3734,7 @@ async fn a_losing_request_resolves_after_the_winner_ends(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_conflict_resolution_is_not_capped(pool: PgPool) {
-    use crate::features::acquisition::service::ConflictHook;
+    use crate::service::ConflictHook;
     use std::sync::atomic::Ordering;
 
     let staging = std::env::temp_dir().join(format!("whio-aq-{}", Uuid::now_v7()));

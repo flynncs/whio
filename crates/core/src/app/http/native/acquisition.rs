@@ -10,9 +10,9 @@ use axum::{
 use serde::Serialize;
 
 use crate::app::http::native::auth::{AuthenticatedPrincipal, NativeState};
-use crate::features::acquisition::domain::{AcquisitionOrigin, OriginKind, Request};
-use crate::features::acquisition::ports::{AcquisitionTarget, MbId};
-use crate::features::acquisition::service::{AcquisitionError, AcquisitionService};
+use whio_acquisition::domain::{AcquisitionOrigin, OriginKind, Request};
+use whio_acquisition::ports::{AcquisitionTarget, MbId};
+use whio_acquisition::service::{AcquisitionError, AcquisitionService};
 use whio_library::domain::{AlbumId, TrackId};
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 

@@ -90,11 +90,7 @@ async fn complete(harness: &Harness, id: Uuid, path: &str) {
     assert!(!harness.staging.join(path).exists());
 }
 
-async fn attempt(
-    harness: &Harness,
-    id: Uuid,
-    number: u16,
-) -> crate::features::acquisition::domain::Attempt {
+async fn attempt(harness: &Harness, id: Uuid, number: u16) -> crate::domain::Attempt {
     harness
         .store
         .load_attempt(id, number)
@@ -635,7 +631,7 @@ async fn legacy_failed(harness: &Harness) -> (Uuid, String, PathBuf) {
 }
 
 fn hold_cleanup(harness: &mut Harness) -> tokio::sync::mpsc::UnboundedReceiver<()> {
-    use crate::features::acquisition::service::{FinishBoundary, FinishHook};
+    use crate::service::{FinishBoundary, FinishHook};
     let (hold, entered) = Hold::new();
     let once = Arc::new(Mutex::new(Some(hold)));
     let hook: FinishHook = Arc::new(move |boundary| {

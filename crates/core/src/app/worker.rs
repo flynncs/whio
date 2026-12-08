@@ -212,9 +212,7 @@ fn check_queue_dependencies(
             });
         }
 
-        if queue.name == crate::features::acquisition::jobs::ACQUISITION_QUEUE
-            && !acquisition_enabled
-        {
+        if queue.name == whio_acquisition::jobs::ACQUISITION_QUEUE && !acquisition_enabled {
             return Err(WorkerError::UnavailableDependency {
                 queue: queue.name.to_owned(),
                 dependency: "WHIO_ACQUISITION_ENABLED",
@@ -241,7 +239,7 @@ fn queue_config(
 fn queue_deadline(name: &str, beets_deadline: Option<Duration>) -> Duration {
     match name {
         whio_listens::jobs::LISTEN_DELIVERY_QUEUE => whio_listens::jobs::LISTEN_DELIVERY_DEADLINE,
-        crate::features::acquisition::jobs::ACQUISITION_QUEUE => beets_deadline
+        whio_acquisition::jobs::ACQUISITION_QUEUE => beets_deadline
             .map(|deadline| deadline + Duration::from_secs(120))
             .unwrap_or_else(|| awa::QueueConfig::default().deadline_duration),
         _ => awa::QueueConfig::default().deadline_duration,
@@ -454,7 +452,7 @@ mod tests {
                 jobs::probe::PROBE_QUEUE,
                 whio_metadata::jobs::METADATA_REFRESH_QUEUE,
                 whio_listens::jobs::LISTEN_DELIVERY_QUEUE,
-                crate::features::acquisition::jobs::ACQUISITION_QUEUE,
+                whio_acquisition::jobs::ACQUISITION_QUEUE,
                 crate::features::playlists::jobs::PLAYLISTS_QUEUE,
             ]
         );
@@ -539,7 +537,7 @@ mod tests {
 
     #[test]
     fn the_acquisition_queue_requires_acquisition() {
-        let queue = registry_queue(crate::features::acquisition::jobs::ACQUISITION_QUEUE);
+        let queue = registry_queue(whio_acquisition::jobs::ACQUISITION_QUEUE);
 
         let error = check_queue_dependencies(&[&queue], &enabled_integrations(), false)
             .expect_err("the acquisition queue needs acquisition");
@@ -547,7 +545,7 @@ mod tests {
         assert!(matches!(
             &error,
             WorkerError::UnavailableDependency { queue, dependency }
-                if queue == crate::features::acquisition::jobs::ACQUISITION_QUEUE
+                if queue == whio_acquisition::jobs::ACQUISITION_QUEUE
                     && *dependency == "WHIO_ACQUISITION_ENABLED"
         ));
         assert!(
@@ -559,7 +557,7 @@ mod tests {
     #[test]
     fn the_acquisition_queue_deadline_covers_the_beets_run() {
         let deadline = queue_deadline(
-            crate::features::acquisition::jobs::ACQUISITION_QUEUE,
+            whio_acquisition::jobs::ACQUISITION_QUEUE,
             Some(Duration::from_secs(600)),
         );
 

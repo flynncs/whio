@@ -1,5 +1,5 @@
 use super::*;
-use crate::features::acquisition::service::{AcquisitionError, AcquisitionService, Step};
+use crate::service::{AcquisitionError, AcquisitionService, Step};
 use awa::{
     ClientBuilder, JobContext, JobError, JobKindDescriptor, JobResult, QueueDescriptor, Worker,
 };
@@ -44,7 +44,7 @@ impl Worker for AcquisitionWorker {
     }
 }
 
-pub(crate) fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> ClientBuilder {
+pub fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> ClientBuilder {
     builder
         .queue_descriptor(
             ACQUISITION_QUEUE,

@@ -1,6 +1,6 @@
 use super::*;
-use crate::features::acquisition::domain::Attempt;
-use crate::features::acquisition::service::{FinishBoundary, FinishHook};
+use crate::domain::Attempt;
+use crate::service::{FinishBoundary, FinishHook};
 use std::sync::atomic::Ordering;
 
 fn hold_finish(

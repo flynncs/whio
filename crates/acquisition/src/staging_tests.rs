@@ -4,7 +4,7 @@ use super::{
     build_import_input, build_import_input_with_marker, checked_import_dir, ensure_import_marker,
     import_scratch, link_import_file,
 };
-use crate::features::acquisition::ports::{AcquisitionTarget, MbId};
+use crate::ports::{AcquisitionTarget, MbId};
 use uuid::Uuid;
 
 struct Staging {
