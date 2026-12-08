@@ -122,7 +122,7 @@ pub const STARTER_TEMPLATES: &[StarterTemplate] = &[
         group: "Genres",
         tags: &["indie", "alternative"],
         cadence_seconds: WEEK_SECONDS,
-        source: || json!({"origin": "mood", "category": "Indie & alternative", "max_tracks": 50}),
+        source: || json!({"origin": "search", "query": "Freshly Chilled: Alt Pop and Indie", "max_tracks": 50}),
     },
     StarterTemplate {
         key: "editorial.folk_acoustic",
@@ -132,7 +132,7 @@ pub const STARTER_TEMPLATES: &[StarterTemplate] = &[
         group: "Genres",
         tags: &["folk", "acoustic"],
         cadence_seconds: WEEK_SECONDS,
-        source: || json!({"origin": "mood", "category": "Folk & acoustic", "max_tracks": 50}),
+        source: || json!({"origin": "search", "query": "Indie Folk", "max_tracks": 50}),
     },
     StarterTemplate {
         key: "editorial.rnb_soul",
@@ -142,7 +142,7 @@ pub const STARTER_TEMPLATES: &[StarterTemplate] = &[
         group: "Genres",
         tags: &["rnb", "soul"],
         cadence_seconds: WEEK_SECONDS,
-        source: || json!({"origin": "mood", "category": "R&B & soul", "max_tracks": 50}),
+        source: || json!({"origin": "search", "query": "R&B Hits", "max_tracks": 50}),
     },
     StarterTemplate {
         key: "editorial.dance_electronic",
@@ -152,7 +152,7 @@ pub const STARTER_TEMPLATES: &[StarterTemplate] = &[
         group: "Genres",
         tags: &["dance", "electronic"],
         cadence_seconds: WEEK_SECONDS,
-        source: || json!({"origin": "mood", "category": "Dance & electronic", "max_tracks": 50}),
+        source: || json!({"origin": "search", "query": "Dance Hits", "max_tracks": 50}),
     },
     StarterTemplate {
         key: "editorial.chill",
