@@ -2,11 +2,9 @@ use std::time::Duration;
 
 use sqlx::{Acquire, PgPool};
 use uuid::Uuid;
-use whio_core::{
-    app::database::Database,
-    jobs::probe::{PROBE_KIND, PROBE_QUEUE},
-};
+use whio_core::app::database::Database;
 use whio_platform::jobs::Enqueued;
+use whio_worker::jobs::probe::{PROBE_KIND, PROBE_QUEUE};
 
 use crate::support;
 
@@ -86,13 +84,13 @@ async fn the_harmless_job_runs_and_is_idempotent(pool: PgPool) {
     let operation_id = Uuid::now_v7();
 
     let mut tx = pool.begin().await.expect("a transaction");
-    let first = whio_core::jobs::probe::enqueue(&mut tx, operation_id)
+    let first = whio_worker::jobs::probe::enqueue(&mut tx, operation_id)
         .await
         .expect("a committed probe request");
     tx.commit().await.expect("the transaction to commit");
 
     let mut tx = pool.begin().await.expect("a transaction");
-    let second = whio_core::jobs::probe::enqueue(&mut tx, operation_id)
+    let second = whio_worker::jobs::probe::enqueue(&mut tx, operation_id)
         .await
         .expect("a coalesced probe request");
     tx.commit().await.expect("the transaction to commit");
@@ -144,7 +142,7 @@ async fn a_coalesced_enqueue_keeps_the_callers_transaction(pool: PgPool) {
     let operation_id = Uuid::now_v7();
 
     let mut tx = pool.begin().await.expect("a transaction");
-    whio_core::jobs::probe::enqueue(&mut tx, operation_id)
+    whio_worker::jobs::probe::enqueue(&mut tx, operation_id)
         .await
         .expect("a committed probe request");
     tx.commit().await.expect("the transaction to commit");
@@ -161,7 +159,7 @@ async fn a_coalesced_enqueue_keeps_the_callers_transaction(pool: PgPool) {
         .await
         .expect("the caller's write");
 
-    let enqueued = whio_core::jobs::probe::enqueue(&mut tx, operation_id)
+    let enqueued = whio_worker::jobs::probe::enqueue(&mut tx, operation_id)
         .await
         .expect("a coalesced probe request");
     assert_eq!(

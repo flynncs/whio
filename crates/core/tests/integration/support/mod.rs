@@ -68,7 +68,22 @@ pub use credentials::{
 mod media;
 pub use media::{delivery, pictured_flac};
 
-pub mod worker;
+/// the url of a test pool's own database, for code that connects by url.
+pub fn database_url(pool: &PgPool) -> String {
+    use sqlx::ConnectOptions;
+    let database = pool
+        .connect_options()
+        .get_database()
+        .expect("a test pool names its database")
+        .to_owned();
+    <sqlx::postgres::PgConnectOptions as std::str::FromStr>::from_str(
+        &std::env::var("DATABASE_URL").expect("DATABASE_URL"),
+    )
+    .expect("DATABASE_URL is a postgres URL")
+    .database(&database)
+    .to_url_lossy()
+    .to_string()
+}
 
 // the single place test suites assemble app state; new services are wired
 // here once instead of in every suite

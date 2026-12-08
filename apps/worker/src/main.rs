@@ -1,6 +1,6 @@
 #[tokio::main]
 async fn main() {
-    let Err(error) = whio_core::app::worker::run().await else {
+    let Err(error) = whio_worker::worker::run().await else {
         return;
     };
 

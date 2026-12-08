@@ -4352,6 +4352,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "whio-worker"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "awa",
+ "axum",
+ "chrono",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "tracing",
+ "uuid",
+ "whio-acquisition",
+ "whio-core",
+ "whio-db",
+ "whio-integrations",
+ "whio-library",
+ "whio-listens",
+ "whio-metadata",
+ "whio-platform",
+ "whio-playback",
+ "whio-playlists",
+ "whio-resolver-api",
+]
+
+[[package]]
 name = "whoami"
 version = "1.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

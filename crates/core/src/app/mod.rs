@@ -7,7 +7,6 @@ pub use startup::run;
 pub mod database;
 pub(crate) mod http;
 pub mod music;
-pub mod worker;
 
 use std::sync::Arc;
 

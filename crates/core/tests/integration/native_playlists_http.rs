@@ -832,7 +832,7 @@ async fn native_playlist_rejects_a_non_owner_write(pool: PgPool) {
 }
 
 async fn managed_fixture(pool: PgPool) -> (Fixture, StorePorts) {
-    whio_core::app::database::Database::connect(&support::worker::database_url(&pool))
+    whio_core::app::database::Database::connect(&support::database_url(&pool))
         .await
         .expect("database + awa migrations");
 

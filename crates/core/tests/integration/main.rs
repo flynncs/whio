@@ -34,8 +34,6 @@ mod local_playback;
 #[cfg(feature = "postgres-integration")]
 mod managed_playlist_http;
 #[cfg(feature = "postgres-integration")]
-mod managed_playlist_refresh;
-#[cfg(feature = "postgres-integration")]
 mod native_artist_info_http;
 #[cfg(feature = "postgres-integration")]
 mod native_auth_http;
@@ -70,11 +68,3 @@ mod subsonic_artist_info_http;
 mod subsonic_search_windows;
 #[cfg(feature = "postgres-integration")]
 mod w1_matrix_http;
-#[cfg(feature = "postgres-integration")]
-mod worker_binary;
-#[cfg(feature = "postgres-integration")]
-mod worker_job;
-#[cfg(feature = "postgres-integration")]
-mod worker_jobs;
-#[cfg(feature = "postgres-integration")]
-mod worker_playlists;

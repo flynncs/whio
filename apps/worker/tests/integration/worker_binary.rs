@@ -68,3 +68,38 @@ async fn an_idle_worker_shuts_down_cleanly(pool: PgPool) {
         worker.log()
     );
 }
+
+#[cfg(feature = "postgres-integration")]
+mod worker_startup {
+    use super::support;
+
+    use std::time::Duration;
+
+    use sqlx::PgPool;
+
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    async fn the_worker_refuses_a_metadata_refresh_queue_without_a_document_provider(pool: PgPool) {
+        let mut worker = support::worker::Worker::start_with(
+            &pool,
+            "whio.metadata.refresh",
+            &[
+                ("WHIO_MUSICBRAINZ_ENABLED", "false"),
+                ("WHIO_AUDIODB_ENABLED", "false"),
+                ("WHIO_LISTENBRAINZ_METADATA_ENABLED", "false"),
+                ("WHIO_YOUTUBE_ENABLED", "false"),
+            ],
+        );
+        let status = worker.await_exit(Duration::from_secs(30)).await;
+
+        assert!(
+            !status.success(),
+            "a metadata refresh queue without a metadata document provider must not start:\n{}",
+            worker.log()
+        );
+        assert!(
+            worker.log().contains("WHIO_MUSICBRAINZ_ENABLED"),
+            "the refusal must name the missing variable:\n{}",
+            worker.log()
+        );
+    }
+}

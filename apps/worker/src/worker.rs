@@ -7,11 +7,11 @@ use sqlx::PgPool;
 use thiserror::Error;
 use tokio::net::TcpListener;
 
-use crate::{
-    app::config::{Config, ConfigError, WorkerConfig},
-    app::database::{Database, DatabaseError},
-    app::startup::{WorkerState, shutdown_signal},
-    jobs::{self, QueueRegistration},
+use crate::jobs::{self, QueueRegistration};
+use whio_core::app::{
+    config::{Config, ConfigError, WorkerConfig},
+    database::{Database, DatabaseError},
+    startup::{WorkerState, shutdown_signal},
 };
 
 #[derive(Debug, Error)]
@@ -91,8 +91,8 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let queues = check_queues(&worker.queues, &registered)?;
     check_queue_dependencies(&queues, &config.integrations, config.acquisition.enabled)?;
     let database = Database::connect(&config.database_url).await?;
-    let state =
-        super::startup::worker_state(&config, database.pool()).map_err(WorkerError::Dependency)?;
+    let state = whio_core::app::startup::worker_state(&config, database.pool())
+        .map_err(WorkerError::Dependency)?;
     let client = build(&database.pool(), &queues, &worker, &config, state)?;
 
     tracing::info!(queues = ?worker.queues, "awa worker starting");
@@ -116,7 +116,7 @@ async fn spawn_playback_cache_sweep(
     use whio_playback::cache::{ORPHAN_GRACE, PgPlaybackCacheStore, SweepConfig, sweep};
 
     let settings = config.playback_cache.as_ref()?;
-    let root = match super::startup::prepare_cache_dir(&settings.dir).await {
+    let root = match whio_core::app::startup::prepare_cache_dir(&settings.dir).await {
         Ok(root) => root,
         Err(error) => {
             tracing::warn!(

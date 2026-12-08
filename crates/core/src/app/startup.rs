@@ -32,7 +32,7 @@ use whio_playback::{
     providers::{LocalPlaybackProvider, ProviderError},
 };
 
-pub(crate) async fn shutdown_signal() {
+pub async fn shutdown_signal() {
     let ctrl_c = async {
         tokio::signal::ctrl_c()
             .await
@@ -326,9 +326,7 @@ async fn media_cache(
     )))
 }
 
-pub(crate) async fn prepare_cache_dir(
-    dir: &std::path::Path,
-) -> std::io::Result<std::path::PathBuf> {
+pub async fn prepare_cache_dir(dir: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
     tokio::fs::create_dir_all(dir).await?;
     let root = tokio::fs::canonicalize(dir).await?;
     // strip the verbatim prefix windows adds, so joined paths stay ordinary.
@@ -356,10 +354,7 @@ pub struct WorkerState {
     pub playlists: Option<Arc<crate::app::playlists::PlaylistJobs>>,
 }
 
-pub fn worker_state(
-    config: &Config,
-    pool: sqlx::PgPool,
-) -> Result<WorkerState, ProviderError> {
+pub fn worker_state(config: &Config, pool: sqlx::PgPool) -> Result<WorkerState, ProviderError> {
     let youtube_transport = ytm_transport(config)?;
     let listenbrainz = Arc::new(ListenBrainzAdapter::new().map_err(ProviderError::request)?);
     let musicbrainz = musicbrainz_client(config)?;

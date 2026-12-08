@@ -108,68 +108,68 @@ const DEFAULT_YOUTUBE_MEDIA_SUFFIX: &str = whio_playback::media::DEFAULT_YOUTUBE
 
 #[derive(Debug)]
 pub struct Config {
-    pub(crate) bind_address: SocketAddr,
-    pub(crate) trusted_proxies: Vec<IpAddr>,
-    pub(crate) auth_failure_throttle: whio_auth::users::LoginThrottleConfig,
-    pub(crate) database_url: String,
-    pub(crate) credential_key: secrets::CredentialKey,
-    pub(crate) oidc: Option<whio_oidc::Config>,
-    pub(crate) telemetry: whio_platform::telemetry::TelemetryConfig,
-    pub(crate) integrations: whio_integrations::IntegrationsConfig,
-    pub(crate) metadata_store_budget_bytes: u64,
-    pub(crate) metadata_artist_profile: MetadataProfile,
-    pub(crate) metadata_language: String,
-    pub(crate) metadata_source_order: FieldOrder,
-    pub(crate) artwork_cache_dir: Option<std::path::PathBuf>,
-    pub(crate) artwork_cache_bytes: u64,
-    pub(crate) spool_dir: std::path::PathBuf,
-    pub(crate) max_playback_sessions: usize,
-    pub(crate) max_playback_conversions: usize,
-    pub(crate) ffmpeg_binary: std::path::PathBuf,
-    pub(crate) client_formats: whio_playback::ClientFormats,
-    pub(crate) playback_exact_length_wait: Duration,
-    pub(crate) playback_prefetch_tracks: usize,
-    pub(crate) playback_spool_idle_seconds: u64,
-    pub(crate) max_spool_bytes: u64,
-    pub(crate) spool_budget_bytes: u64,
-    pub(crate) playback_cache: Option<PlaybackCacheConfig>,
-    pub(crate) youtube_media_suffix: String,
-    pub(crate) artwork_host_suffixes: Vec<String>,
-    pub(crate) source_tags: SourceTags,
-    pub(crate) playlist_naming: PlaylistNaming,
-    pub(crate) dedup_mode: whio_library::catalogue::DedupMode,
-    pub(crate) search_response_budget: Duration,
-    pub(crate) libraries: Vec<whio_library::library::LibraryRegistration>,
-    pub(crate) acquisition: whio_acquisition::config::AcquisitionConfig,
-    pub(crate) worker: WorkerConfig,
+    pub bind_address: SocketAddr,
+    pub trusted_proxies: Vec<IpAddr>,
+    pub auth_failure_throttle: whio_auth::users::LoginThrottleConfig,
+    pub database_url: String,
+    pub credential_key: secrets::CredentialKey,
+    pub oidc: Option<whio_oidc::Config>,
+    pub telemetry: whio_platform::telemetry::TelemetryConfig,
+    pub integrations: whio_integrations::IntegrationsConfig,
+    pub metadata_store_budget_bytes: u64,
+    pub metadata_artist_profile: MetadataProfile,
+    pub metadata_language: String,
+    pub metadata_source_order: FieldOrder,
+    pub artwork_cache_dir: Option<std::path::PathBuf>,
+    pub artwork_cache_bytes: u64,
+    pub spool_dir: std::path::PathBuf,
+    pub max_playback_sessions: usize,
+    pub max_playback_conversions: usize,
+    pub ffmpeg_binary: std::path::PathBuf,
+    pub client_formats: whio_playback::ClientFormats,
+    pub playback_exact_length_wait: Duration,
+    pub playback_prefetch_tracks: usize,
+    pub playback_spool_idle_seconds: u64,
+    pub max_spool_bytes: u64,
+    pub spool_budget_bytes: u64,
+    pub playback_cache: Option<PlaybackCacheConfig>,
+    pub youtube_media_suffix: String,
+    pub artwork_host_suffixes: Vec<String>,
+    pub source_tags: SourceTags,
+    pub playlist_naming: PlaylistNaming,
+    pub dedup_mode: whio_library::catalogue::DedupMode,
+    pub search_response_budget: Duration,
+    pub libraries: Vec<whio_library::library::LibraryRegistration>,
+    pub acquisition: whio_acquisition::config::AcquisitionConfig,
+    pub worker: WorkerConfig,
 }
 
 /// the persistent cache of repaired remote media. `None` when disabled.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct PlaybackCacheConfig {
-    pub(crate) dir: std::path::PathBuf,
-    pub(crate) ttl: Duration,
-    pub(crate) max_bytes: u64,
+pub struct PlaybackCacheConfig {
+    pub dir: std::path::PathBuf,
+    pub ttl: Duration,
+    pub max_bytes: u64,
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct WorkerConfig {
-    pub(crate) queues: Vec<String>,
-    pub(crate) bind_address: SocketAddr,
-    pub(crate) max_workers: u32,
-    pub(crate) poll_interval: Duration,
-    pub(crate) promote_interval: Duration,
-    pub(crate) drain_timeout: Duration,
-    pub(crate) heartbeat_rescue_interval: Duration,
-    pub(crate) heartbeat_interval: Option<Duration>,
-    pub(crate) heartbeat_staleness: Option<Duration>,
-    pub(crate) retry_policy: crate::jobs::RetryPolicy,
+pub struct WorkerConfig {
+    pub queues: Vec<String>,
+    pub bind_address: SocketAddr,
+    pub max_workers: u32,
+    pub poll_interval: Duration,
+    pub promote_interval: Duration,
+    pub drain_timeout: Duration,
+    pub heartbeat_rescue_interval: Duration,
+    pub heartbeat_interval: Option<Duration>,
+    pub heartbeat_staleness: Option<Duration>,
+    pub retry_policy: whio_platform::jobs::RetryPolicy,
 }
 
-pub(crate) use whio_platform::config::ConfigError;
+pub use whio_platform::config::ConfigError;
 
 impl Config {
-    pub(crate) fn from_env() -> Result<Self, ConfigError> {
+    pub fn from_env() -> Result<Self, ConfigError> {
         let vars = std::env::vars().collect::<HashMap<_, _>>();
         Self::from_map(&vars)
     }
@@ -596,7 +596,7 @@ impl Config {
             )?,
             heartbeat_interval: parse_optional_millis(vars, WORKER_HEARTBEAT_INTERVAL)?,
             heartbeat_staleness: parse_optional_millis(vars, WORKER_HEARTBEAT_STALENESS)?,
-            retry_policy: crate::jobs::RetryPolicy::new(
+            retry_policy: whio_platform::jobs::RetryPolicy::new(
                 parse_millis(
                     vars,
                     WORKER_RETRY_BASE_DELAY,
@@ -654,7 +654,7 @@ impl Config {
         })
     }
 
-    pub(crate) fn media_roots(&self) -> Vec<std::path::PathBuf> {
+    pub fn media_roots(&self) -> Vec<std::path::PathBuf> {
         whio_library::library::deduplicated_roots(&self.libraries)
     }
 }

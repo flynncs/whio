@@ -12,10 +12,6 @@ postgres-integration = ["whio-auth/postgres-integration", "whio-library/postgres
 name = "whio-api"
 path = "src/main.rs"
 
-[[bin]]
-name = "whio-worker"
-path = "src/bin/whio-worker.rs"
-
 [dependencies]
 awa.workspace = true
 whio-llm.workspace = true

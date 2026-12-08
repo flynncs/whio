@@ -7,11 +7,9 @@ use std::{
 
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::{
-    app::database::Database,
-    jobs::probe::{PROBE_FAILING_MAX_ATTEMPTS, PROBE_QUEUE},
-};
+use whio_core::app::database::Database;
 use whio_platform::jobs::Enqueued;
+use whio_worker::jobs::probe::{PROBE_FAILING_MAX_ATTEMPTS, PROBE_QUEUE};
 
 use crate::support;
 
@@ -174,14 +172,14 @@ async fn a_rolled_back_enqueue_leaves_no_job(pool: PgPool) {
 
     let rolled_back = Uuid::now_v7();
     let mut tx = pool.begin().await.expect("a transaction");
-    whio_core::jobs::probe::enqueue(&mut tx, rolled_back)
+    whio_worker::jobs::probe::enqueue(&mut tx, rolled_back)
         .await
         .expect("an enqueue");
     tx.rollback().await.expect("the rollback");
 
     let committed = Uuid::now_v7();
     let mut tx = pool.begin().await.expect("a transaction");
-    whio_core::jobs::probe::enqueue(&mut tx, committed)
+    whio_worker::jobs::probe::enqueue(&mut tx, committed)
         .await
         .expect("an enqueue");
     tx.commit().await.expect("the commit");
@@ -208,7 +206,7 @@ async fn two_identical_enqueues_coalesce(pool: PgPool) {
 
     let operation_id = Uuid::now_v7();
     let mut tx = pool.begin().await.expect("a transaction");
-    let first = whio_core::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
+    let first = whio_worker::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
         .await
         .expect("an enqueue");
     tx.commit().await.expect("the commit");
@@ -221,7 +219,7 @@ async fn two_identical_enqueues_coalesce(pool: PgPool) {
 
     for _ in 0..2 {
         let mut tx = pool.begin().await.expect("a transaction");
-        let repeated = whio_core::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
+        let repeated = whio_worker::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
             .await
             .expect("an enqueue");
         tx.commit().await.expect("the commit");
@@ -253,7 +251,7 @@ async fn two_identical_enqueues_coalesce(pool: PgPool) {
     assert!(worker.await_exit(Duration::from_secs(30)).await.success());
 
     let mut tx = pool.begin().await.expect("a transaction");
-    let after_completion = whio_core::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
+    let after_completion = whio_worker::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
         .await
         .expect("an enqueue after completion");
     tx.commit().await.expect("the commit");
@@ -276,7 +274,7 @@ async fn a_duplicate_execution_has_one_effect(pool: PgPool) {
     let operation_id = Uuid::now_v7();
 
     let mut tx = pool.begin().await.expect("a transaction");
-    let enqueued = whio_core::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
+    let enqueued = whio_worker::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
         .await
         .expect("an enqueue");
     tx.commit().await.expect("the commit");
@@ -324,7 +322,7 @@ async fn the_worker_uses_the_injected_retry_schedule(pool: PgPool) {
         .expect("the worker's own migrations");
     let operation_id = Uuid::now_v7();
     let mut tx = pool.begin().await.expect("a transaction");
-    let enqueued = whio_core::jobs::probe::enqueue_failing(&mut tx, operation_id)
+    let enqueued = whio_worker::jobs::probe::enqueue_failing(&mut tx, operation_id)
         .await
         .expect("a failing job enqueue");
     tx.commit().await.expect("the commit");
@@ -390,8 +388,8 @@ async fn concurrent_coalesced_enqueues_produce_one_job(pool: PgPool) {
     let operation_id = Uuid::now_v7();
 
     let (first, second) = tokio::join!(
-        whio_core::jobs::probe::enqueue_coalesced(&pool, operation_id),
-        whio_core::jobs::probe::enqueue_coalesced(&pool, operation_id),
+        whio_worker::jobs::probe::enqueue_coalesced(&pool, operation_id),
+        whio_worker::jobs::probe::enqueue_coalesced(&pool, operation_id),
     );
 
     let inserted = [first.expect("an enqueue"), second.expect("an enqueue")]
@@ -415,7 +413,7 @@ async fn concurrent_coalesced_enqueues_produce_one_job(pool: PgPool) {
         .await
         .expect("the explicit running state");
 
-    let while_running = whio_core::jobs::probe::enqueue_coalesced(&pool, operation_id)
+    let while_running = whio_worker::jobs::probe::enqueue_coalesced(&pool, operation_id)
         .await
         .expect("an enqueue while running");
     assert_eq!(while_running, Enqueued::Coalesced);
@@ -430,7 +428,7 @@ async fn concurrent_coalesced_enqueues_produce_one_job(pool: PgPool) {
         .execute(&pool)
         .await
         .expect("the explicit completed state");
-    let after_terminal = whio_core::jobs::probe::enqueue_coalesced(&pool, operation_id)
+    let after_terminal = whio_worker::jobs::probe::enqueue_coalesced(&pool, operation_id)
         .await
         .expect("a post-completion enqueue");
     assert!(matches!(after_terminal, Enqueued::Inserted { .. }));
@@ -451,7 +449,7 @@ async fn a_job_enqueued_while_stopped_runs_on_start(pool: PgPool) {
     let operation_id = Uuid::now_v7();
 
     let mut tx = pool.begin().await.expect("a transaction");
-    let enqueued = whio_core::jobs::probe::enqueue(&mut tx, operation_id)
+    let enqueued = whio_worker::jobs::probe::enqueue(&mut tx, operation_id)
         .await
         .expect("an enqueue");
     tx.commit().await.expect("the commit");
@@ -490,14 +488,14 @@ async fn a_graceful_stop_drains_or_releases(pool: PgPool) {
     let queued_id = Uuid::now_v7();
 
     let mut tx = pool.begin().await.expect("a transaction");
-    let enqueued = whio_core::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
+    let enqueued = whio_worker::jobs::probe::enqueue_slow(&mut tx, operation_id, false)
         .await
         .expect("an enqueue");
     tx.commit().await.expect("the commit");
     assert!(matches!(enqueued, Enqueued::Inserted { .. }));
 
     let mut tx = pool.begin().await.expect("a transaction");
-    let queued = whio_core::jobs::probe::enqueue(&mut tx, queued_id)
+    let queued = whio_worker::jobs::probe::enqueue(&mut tx, queued_id)
         .await
         .expect("an enqueue");
     tx.commit().await.expect("the commit");
@@ -555,7 +553,7 @@ async fn a_graceful_stop_releases_a_job_that_outlasts_the_drain(pool: PgPool) {
     let operation_id = Uuid::now_v7();
 
     let mut tx = pool.begin().await.expect("a transaction");
-    let enqueued = whio_core::jobs::probe::enqueue_slow(&mut tx, operation_id, true)
+    let enqueued = whio_worker::jobs::probe::enqueue_slow(&mut tx, operation_id, true)
         .await
         .expect("an enqueue");
     tx.commit().await.expect("the commit");
