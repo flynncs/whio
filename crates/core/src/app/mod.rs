@@ -17,7 +17,6 @@ use axum::{Router, extract::FromRef};
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
-        auth::sessions::OidcLogin,
         discovery::DiscoveryService,
         listens::{ListenService, delivery::DeliveryService, destinations::DestinationService},
         metadata::MetadataService,
@@ -35,9 +34,10 @@ use crate::{
         queue::RestoreQueueService,
     },
 };
+use whio_auth::sessions::OidcLogin;
 use whio_platform::client_ip::ClientIpPolicy;
 
-use crate::features::auth::Access;
+use whio_auth::Access;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -53,8 +53,7 @@ pub struct AppState {
     playback_activity: Arc<PlaybackActivityService>,
     access: Access,
     oidc_login: Option<Arc<OidcLogin>>,
-    facade_accounts:
-        Option<Arc<crate::features::auth::app_logins::provisioning::FacadeProvisioningService>>,
+    facade_accounts: Option<Arc<whio_auth::app_logins::provisioning::FacadeProvisioningService>>,
     database: Option<Arc<database::Database>>,
     library_state: Arc<LibraryStateService>,
     streaming: Arc<StreamingService>,
@@ -279,7 +278,7 @@ impl AppState {
         });
         let facade_accounts = database
             .as_ref()
-            .map(|db| Arc::new(crate::features::auth::app_logins::provision(db.pool())));
+            .map(|db| Arc::new(whio_auth::app_logins::provision(db.pool())));
         let queue = Arc::new(RestoreQueueService::disabled());
         let listen = Arc::new(ListenService::disabled());
         let playback_activity = Arc::new(PlaybackActivityService::disabled(Arc::clone(&library)));
@@ -333,7 +332,7 @@ impl AppState {
     /// when the state has a database.
     pub fn with_facade_accounts(
         mut self,
-        provisioning: crate::features::auth::app_logins::provisioning::FacadeProvisioningService,
+        provisioning: whio_auth::app_logins::provisioning::FacadeProvisioningService,
     ) -> Self {
         self.facade_accounts = Some(Arc::new(provisioning));
         self

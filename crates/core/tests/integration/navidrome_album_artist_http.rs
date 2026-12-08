@@ -117,7 +117,7 @@ async fn fixture_with_providers(
 
 async fn app_with_libraries(
     pool: PgPool,
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     registry: Option<Arc<LibraryRegistry>>,
 ) -> axum::Router {
     let (search, library, playback) = services(pool, Vec::new());

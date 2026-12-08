@@ -1,4 +1,4 @@
-use crate::features::auth::users::provisioning::{ProvisioningError, ProvisioningService};
+use whio_auth::users::provisioning::{ProvisioningError, ProvisioningService};
 
 pub(crate) async fn create_user(
     service: &ProvisioningService,

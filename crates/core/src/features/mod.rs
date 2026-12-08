@@ -1,5 +1,4 @@
 pub mod acquisition;
-pub mod auth;
 pub mod discovery;
 pub mod listens;
 pub mod metadata;

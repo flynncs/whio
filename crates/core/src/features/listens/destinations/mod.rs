@@ -2,6 +2,8 @@
 //! accounts and their encrypted tokens.
 
 pub(crate) mod storage;
+#[cfg(test)]
+mod tests;
 
 use std::fmt;
 use std::sync::Arc;
@@ -11,8 +13,8 @@ use chrono::{DateTime, Utc};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::features::auth::users::domain::Principal;
-use crate::features::auth::users::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
+use whio_auth::users::domain::Principal;
+use whio_auth::users::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
 
 use self::storage::{DestinationAccount, DestinationStore, DestinationStoreError};
 

@@ -7,13 +7,13 @@ use uuid::Uuid;
 
 use super::PostgresFacadeAccountRepository;
 use super::repository::FacadeAccountRepository;
-use crate::features::auth::app_logins::domain::{Facade, FacadeAccountId, PresentedAuth};
-use crate::features::auth::app_logins::provisioning::FacadeProvisioningError;
-use crate::features::auth::users::LoginThrottleConfig;
-use crate::features::auth::users::secrets::{
+use crate::app_logins::domain::{Facade, FacadeAccountId, PresentedAuth};
+use crate::app_logins::provisioning::FacadeProvisioningError;
+use crate::users::LoginThrottleConfig;
+use crate::users::secrets::{
     CredentialKey, decrypt_secret, encrypt_secret, generate_app_secret, lookup_digest,
 };
-use crate::features::auth::users::service::AuthError;
+use crate::users::service::AuthError;
 use whio_platform::request::{RequestContext, RequestId};
 
 fn test_key() -> CredentialKey {

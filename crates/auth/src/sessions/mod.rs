@@ -22,7 +22,7 @@ pub fn service(pool: sqlx::PgPool) -> NativeAuthService {
     )
 }
 
-#[cfg(any(test, feature = "postgres-integration"))]
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support {
     //! An in-memory store, for fixtures that have no database.
 
@@ -34,7 +34,7 @@ pub mod test_support {
 
     use super::domain::{ActiveSession, LinkedIdentity, NewSession, StoredSession as SessionRow};
     use super::{NativeAuthStore, NativeAuthStoreError};
-    use crate::features::auth::users::domain::UserId;
+    use crate::users::domain::UserId;
 
     struct StoredSession {
         session: NewSession,

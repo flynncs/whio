@@ -802,7 +802,7 @@ pub(crate) async fn unsubscribe(
 async fn set_subscription(
     state: PlaylistsState,
     context: RequestContext,
-    principal: crate::features::auth::users::domain::Principal,
+    principal: whio_auth::users::domain::Principal,
     raw_id: String,
     subscribed: bool,
 ) -> Result<Json<SubscriptionResponse>, PlaylistApiError> {

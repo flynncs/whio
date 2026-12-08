@@ -11,17 +11,12 @@ use base64::engine::general_purpose::STANDARD_NO_PAD;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
-use whio_core::{
-    features::{
-        auth::{
-            Access,
-            app_logins::{self, Facade},
-            users::{self, LoginThrottleConfig, secrets::CredentialKey},
-        },
-        playback::PlaybackProvider,
-    },
-    integrations::ytm::playback::YtmPlayback,
+use whio_auth::{
+    Access,
+    app_logins::{self, Facade},
+    users::{self, LoginThrottleConfig, secrets::CredentialKey},
 };
+use whio_core::{features::playback::PlaybackProvider, integrations::ytm::playback::YtmPlayback};
 
 use crate::support::{self, StorePorts, router};
 

@@ -15,10 +15,10 @@ use axum::{
 use md5::{Digest, Md5};
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use whio_auth::users::secrets::generate_app_secret;
 use whio_core::{
     app::AppState,
     features::{
-        auth::users::secrets::generate_app_secret,
         music_library::{
             domain::{
                 AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity,
@@ -35,7 +35,7 @@ use whio_core::{
     integrations::ytm::playback::YtmPlayback,
 };
 
-fn app(pool: PgPool, credential: whio_core::features::auth::Access) -> axum::Router {
+fn app(pool: PgPool, credential: whio_auth::Access) -> axum::Router {
     let ports = StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();
     let playback = ports.streaming(vec![
@@ -271,25 +271,19 @@ async fn revoked_credentials_still_fail_authentication(pool: PgPool) {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD_NO_PAD;
 
-    let key = whio_core::features::auth::users::secrets::CredentialKey::from_base64(
-        &STANDARD_NO_PAD.encode([11u8; 32]),
-    )
-    .expect("valid key");
-    let provisioning = whio_core::features::auth::users::provision(pool.clone());
+    let key =
+        whio_auth::users::secrets::CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32]))
+            .expect("valid key");
+    let provisioning = whio_auth::users::provision(pool.clone());
     provisioning.create_user("flynn", "Flynn").await.unwrap();
     let (credential_id, secret) =
-        whio_core::features::auth::app_logins::test_support::mint_app_password(
-            &pool,
-            &key,
-            "flynn",
-            "integration",
-        )
-        .await
-        .unwrap();
-    let service = whio_core::features::auth::app_logins::test_support::database_access(
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
+            .await
+            .unwrap();
+    let service = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
     let app = app(pool.clone(), service);
     let auth = format!("u=flynn&v=1.16.1&c=test-client&p={secret}");
@@ -298,7 +292,7 @@ async fn revoked_credentials_still_fail_authentication(pool: PgPool) {
     assert_eq!(response["subsonic-response"]["status"], json!("ok"));
 
     assert!(
-        whio_core::features::auth::app_logins::provision(pool.clone())
+        whio_auth::app_logins::provision(pool.clone())
             .revoke(credential_id)
             .await
             .unwrap()

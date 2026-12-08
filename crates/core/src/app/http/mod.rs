@@ -9,9 +9,9 @@ use axum::{
 };
 
 use crate::app::http::native::app_logins as facade_accounts;
-use crate::features::auth::app_logins::Facade;
 use crate::{app::AppState, facades};
 use axum::{Extension, middleware::from_fn};
+use whio_auth::app_logins::Facade;
 
 struct UnconstructedValidator;
 

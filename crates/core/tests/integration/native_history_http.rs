@@ -14,10 +14,10 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
+use whio_auth::users::{provision, secrets::CredentialKey};
 use whio_core::{
     app::{AppState, router},
     features::{
-        auth::users::{provision, secrets::CredentialKey},
         listens::ListenService,
         music_library::{
             availability::ProviderRegistry,
@@ -71,20 +71,18 @@ async fn fixture(pool: PgPool) -> Fixture {
             .create_user(username, display_name)
             .await
             .unwrap();
-        let (_, secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
-            &pool, &key, username, PASSWORD,
-        )
-        .await
-        .unwrap();
+        let (_, secret) =
+            whio_auth::app_logins::test_support::mint_app_password(&pool, &key, username, PASSWORD)
+                .await
+                .unwrap();
         auth.push(auth_query(username, &secret));
     }
 
-    let credential: whio_core::features::auth::Access =
-        whio_core::features::auth::app_logins::test_support::database_access(
-            pool.clone(),
-            key,
-            whio_core::features::auth::users::LoginThrottleConfig::default(),
-        );
+    let credential: whio_auth::Access = whio_auth::app_logins::test_support::database_access(
+        pool.clone(),
+        key,
+        whio_auth::users::LoginThrottleConfig::default(),
+    );
     let ports = StorePorts::new(pool.clone());
     let library = Arc::new(
         LibraryService::new(ports.library(), ports.sources(), ports.state())

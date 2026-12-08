@@ -11,7 +11,7 @@ use sqlx::PgPool;
 
 use super::provisioning::FacadeProvisioningService;
 use super::service::FacadeCredentialService;
-use crate::features::auth::users::{LoginThrottleConfig, secrets::CredentialKey};
+use crate::users::{LoginThrottleConfig, secrets::CredentialKey};
 
 pub use postgres::PostgresFacadeAccountRepository;
 

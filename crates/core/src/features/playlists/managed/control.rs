@@ -10,7 +10,6 @@ use uuid::Uuid;
 
 use crate::features::playlists::{CommentPatch, Playlist};
 use crate::features::{
-    auth::users::domain::Principal,
     music_library::domain::{PlaylistId, TrackId},
     playlists::{
         jobs::{
@@ -23,6 +22,7 @@ use crate::features::{
         },
     },
 };
+use whio_auth::users::domain::Principal;
 use whio_platform::{clock::Clock, jobs::Enqueued};
 
 const MAX_TITLE_CHARS: usize = 500;

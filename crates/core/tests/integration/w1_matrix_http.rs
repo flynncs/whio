@@ -14,20 +14,16 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+use whio_auth::users::{provision, secrets::CredentialKey};
 use whio_core::{
     app::AppState,
-    features::{
-        auth::users::{provision, secrets::CredentialKey},
-        music_library::{
-            domain::{
-                AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity,
-                SourceScope, StateTarget, TrackId, TrackMetadata,
-            },
-            library::{Library, LibraryRegistration, LibraryRegistry},
-            test_support::{
-                CatalogueWrite, PostgresLibraryStore, PostgresTrackRepository, StateStore,
-            },
+    features::music_library::{
+        domain::{
+            AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity,
+            SourceScope, StateTarget, TrackId, TrackMetadata,
         },
+        library::{Library, LibraryRegistration, LibraryRegistry},
+        test_support::{CatalogueWrite, PostgresLibraryStore, PostgresTrackRepository, StateStore},
     },
 };
 
@@ -212,7 +208,7 @@ async fn fixture(pool: PgPool) -> Fixture {
     let (credential, alice_secret) = database_credential_service(pool.clone()).await;
     let provisioning = provision(pool.clone());
     provisioning.create_user("bob", "Bob").await.unwrap();
-    let (_, bob_secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
+    let (_, bob_secret) = whio_auth::app_logins::test_support::mint_app_password(
         &pool,
         &credential_key(),
         "bob",

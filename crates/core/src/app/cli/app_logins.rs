@@ -1,10 +1,10 @@
 use uuid::Uuid;
 
-use crate::features::auth::app_logins::{
+use whio_auth::app_logins::{
     Facade, FacadeAccountId,
     provisioning::{FacadeProvisioningError, FacadeProvisioningService, IssuedCredential},
 };
-use crate::features::auth::users::secrets::CredentialKey;
+use whio_auth::users::secrets::CredentialKey;
 
 pub(crate) async fn create_account(
     service: &FacadeProvisioningService,

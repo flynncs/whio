@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::features::auth::users::domain::User;
+use crate::users::domain::User;
 
 use super::domain::{Principal, UserId, UserRole};
 use super::storage::repository::{CredentialRepository, CredentialStoreError};

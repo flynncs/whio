@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::auth::users::domain::{UserId, UserRole};
-use crate::features::auth::users::provisioning::{ProvisioningStore, ProvisioningStoreError};
+use crate::users::domain::{UserId, UserRole};
+use crate::users::provisioning::{ProvisioningStore, ProvisioningStoreError};
 
 pub(super) struct PostgresProvisioningStore {
     pool: PgPool,

@@ -2,7 +2,7 @@ use std::fmt;
 
 use uuid::Uuid;
 
-use crate::features::auth::users::domain::{Principal, UserId, UserRole};
+use crate::users::domain::{Principal, UserId, UserRole};
 
 /// A compatibility surface that facade accounts are bound to. A credential
 /// issued for one facade is refused by every other facade and by native routes.

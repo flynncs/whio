@@ -6,10 +6,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use super::domain::{Facade, FacadeAccount, FacadeAccountId};
-use crate::features::auth::users::domain::UserId;
-use crate::features::auth::users::secrets::{
-    CredentialKey, SecretError, encrypt_secret, generate_app_secret,
-};
+use crate::users::domain::UserId;
+use crate::users::secrets::{CredentialKey, SecretError, encrypt_secret, generate_app_secret};
 
 #[derive(Debug, Error)]
 pub enum FacadeProvisioningError {
@@ -237,7 +235,7 @@ impl FacadeProvisioningService {
 
     /// Fixtures need one known secret on several accounts, the shape the
     /// migration gives existing passwords.
-    #[cfg(any(test, feature = "postgres-integration"))]
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn create_account_with_known_secret(
         &self,
         key: &CredentialKey,

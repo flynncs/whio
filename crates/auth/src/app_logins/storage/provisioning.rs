@@ -4,11 +4,11 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::postgres::{ACCOUNT_COLUMNS, account};
-use crate::features::auth::app_logins::domain::{Facade, FacadeAccountId};
-use crate::features::auth::app_logins::provisioning::{
+use crate::app_logins::domain::{Facade, FacadeAccountId};
+use crate::app_logins::provisioning::{
     FacadeProvisioningStore, FacadeProvisioningStoreError, NewAppPassword, OwnedFacadeAccount,
 };
-use crate::features::auth::users::domain::UserId;
+use crate::users::domain::UserId;
 
 pub(super) struct PostgresFacadeProvisioningStore {
     pool: PgPool,

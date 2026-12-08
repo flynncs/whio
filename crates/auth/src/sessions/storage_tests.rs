@@ -6,10 +6,9 @@ use super::{SessionPolicy, service};
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn sessions_and_links_follow_their_user(pool: PgPool) {
-    let users = crate::features::auth::users::provision(pool.clone());
-    let flynn = crate::features::auth::users::domain::UserId::from_uuid(
-        users.create_user("flynn", "Flynn").await.unwrap(),
-    );
+    let users = crate::users::provision(pool.clone());
+    let flynn =
+        crate::users::domain::UserId::from_uuid(users.create_user("flynn", "Flynn").await.unwrap());
     users.create_user("guest", "Guest").await.unwrap();
     let auth = service(pool.clone());
 
@@ -59,10 +58,9 @@ async fn sessions_and_links_follow_their_user(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn expiry_is_enforced_by_the_query(pool: PgPool) {
-    let users = crate::features::auth::users::provision(pool.clone());
-    let flynn = crate::features::auth::users::domain::UserId::from_uuid(
-        users.create_user("flynn", "Flynn").await.unwrap(),
-    );
+    let users = crate::users::provision(pool.clone());
+    let flynn =
+        crate::users::domain::UserId::from_uuid(users.create_user("flynn", "Flynn").await.unwrap());
     let short = super::NativeAuthService::new(
         std::sync::Arc::new(super::storage::PostgresNativeAuthStore::new(pool.clone())),
         whio_platform::clock::Clock::system(),

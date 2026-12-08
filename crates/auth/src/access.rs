@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::features::auth::{
+use crate::{
     app_logins::FacadeCredentialService, sessions::NativeAuthService, users::service::UserDirectory,
 };
 

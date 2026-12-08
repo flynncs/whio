@@ -4,7 +4,6 @@ use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::features::auth::users::domain::{Principal, UserId};
 use crate::features::music_library::{
     catalogue::{CatalogueError, LibraryService},
     domain::{PlaylistId, SortDirection, TrackId, TrackView},
@@ -15,6 +14,7 @@ use crate::features::playlists::{
     PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch, PlaylistOccurrence, PlaylistOrder,
     PlaylistSearch, PlaylistStore, PlaylistWrite, PlaylistWriteOutcome,
 };
+use whio_auth::users::domain::{Principal, UserId};
 
 #[derive(Debug, Error)]
 pub enum PlaylistError {

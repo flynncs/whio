@@ -11,7 +11,6 @@ use uuid::Uuid;
 use crate::features::metadata::{ArtistInformation, RefreshDemand};
 use crate::features::playlists::{Playlist, PlaylistOrder, PlaylistSearch};
 use crate::features::{
-    auth::users::{domain::Principal, service::UserDirectory},
     discovery::{
         DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
         SimilarTracksRequest, TopItem, TopRequest,
@@ -40,6 +39,7 @@ use crate::features::{
         RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
     },
 };
+use whio_auth::users::{domain::Principal, service::UserDirectory};
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
 
 use super::mapping;

@@ -138,24 +138,22 @@ mod persistence {
                 state::{NavidromeQueueState, NavidromeState},
             },
         },
-        features::{
-            auth::{
-                app_logins::{
-                    Facade, FacadeAccount, FacadeAccountId, FacadeCredentialService,
-                    test_support::{FacadeAccountRepository, StoredAppPassword},
-                },
-                users::{
-                    domain::{User, UserId},
-                    secrets::CredentialKey,
-                    service::UserDirectory,
-                    test_support::{CredentialRepository, CredentialStoreError},
-                },
-            },
-            music_library::{
-                catalogue::DedupMode,
-                domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-                test_support::{CatalogueWrite, PostgresTrackRepository},
-            },
+        features::music_library::{
+            catalogue::DedupMode,
+            domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+            test_support::{CatalogueWrite, PostgresTrackRepository},
+        },
+    };
+    use whio_auth::{
+        app_logins::{
+            Facade, FacadeAccount, FacadeAccountId, FacadeCredentialService,
+            test_support::{FacadeAccountRepository, StoredAppPassword},
+        },
+        users::{
+            domain::{User, UserId},
+            secrets::CredentialKey,
+            service::UserDirectory,
+            test_support::{CredentialRepository, CredentialStoreError},
         },
     };
     use whio_platform::request::{RequestContext, RequestId};
@@ -277,7 +275,7 @@ mod persistence {
         let credential = Arc::new(FacadeCredentialService::new(
             store_credentials.clone(),
             key,
-            crate::features::auth::users::LoginThrottleConfig::default(),
+            whio_auth::users::LoginThrottleConfig::default(),
         ));
         let state = NavidromeQueueState {
             navidrome: NavidromeState {

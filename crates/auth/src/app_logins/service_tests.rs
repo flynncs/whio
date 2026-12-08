@@ -11,10 +11,10 @@ use md5::{Digest, Md5};
 use uuid::Uuid;
 
 use super::*;
-use crate::features::auth::app_logins::domain::{FacadeAccountId, StoredAppPassword};
-use crate::features::auth::app_logins::storage::repository::CredentialStoreError;
-use crate::features::auth::users::domain::{UserId, UserRole};
-use crate::features::auth::users::secrets::{encrypt_secret, generate_app_secret};
+use crate::app_logins::domain::{FacadeAccountId, StoredAppPassword};
+use crate::app_logins::storage::repository::CredentialStoreError;
+use crate::users::domain::{UserId, UserRole};
+use crate::users::secrets::{encrypt_secret, generate_app_secret};
 
 // test-local fixture standing in for postgres
 struct StubRepository {

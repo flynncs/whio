@@ -1,4 +1,4 @@
-use crate::features::auth::sessions::{NativeAuthService, NativeAuthStoreError};
+use whio_auth::sessions::{NativeAuthService, NativeAuthStoreError};
 
 pub(crate) async fn link_identity(
     service: &NativeAuthService,

@@ -1,10 +1,8 @@
 use super::PostgresCredentialRepository;
 use super::provisioning::PostgresProvisioningStore;
 use super::repository::{CredentialRepository, CredentialStoreError};
-use crate::features::auth::users::domain::{UserId, UserRole};
-use crate::features::auth::users::provisioning::{
-    ProvisioningError, ProvisioningService, ProvisioningStore,
-};
+use crate::users::domain::{UserId, UserRole};
+use crate::users::provisioning::{ProvisioningError, ProvisioningService, ProvisioningStore};
 use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;

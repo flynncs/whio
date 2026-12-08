@@ -21,7 +21,6 @@ use crate::{
         playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
     },
     features::{
-        auth::users::domain::Principal,
         music_library::{
             catalogue::ValidationError,
             domain::{PlaylistId, TrackId},
@@ -29,12 +28,13 @@ use crate::{
         playlists::PlaylistService,
     },
 };
+use whio_auth::users::domain::Principal;
 use whio_platform::{http_response::error_response, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct AdminState {
     pub(crate) playlists: Arc<PlaylistService>,
-    pub(crate) credential: crate::features::auth::Access,
+    pub(crate) credential: whio_auth::Access,
 }
 
 impl FromRef<AdminState> for NativeState {

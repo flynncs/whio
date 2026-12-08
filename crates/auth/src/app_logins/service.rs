@@ -5,9 +5,9 @@ use subtle::ConstantTimeEq;
 use tracing::warn;
 use uuid::Uuid;
 
-use crate::features::auth::users::secrets::{CredentialKey, decrypt_secret, lookup_digest};
-use crate::features::auth::users::service::AuthError;
-use crate::features::auth::users::throttle::{LoginThrottle, LoginThrottleConfig};
+use crate::users::secrets::{CredentialKey, decrypt_secret, lookup_digest};
+use crate::users::service::AuthError;
+use crate::users::throttle::{LoginThrottle, LoginThrottleConfig};
 use whio_platform::{clock::Clock, request::RequestContext};
 
 use super::domain::{Facade, FacadeAccount, FacadePrincipal, PresentedAuth};
@@ -114,7 +114,7 @@ impl FacadeCredentialService {
             .map(|account| FacadePrincipal::of(&account)))
     }
 
-    pub(crate) fn key(&self) -> &CredentialKey {
+    pub fn key(&self) -> &CredentialKey {
         &self.key
     }
 

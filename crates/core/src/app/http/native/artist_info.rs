@@ -45,7 +45,7 @@ use whio_platform::{http_response::error_response, raw_query::RawQuery, request:
 #[derive(Clone)]
 pub(crate) struct ArtistInfoState {
     pub(crate) library: Arc<LibraryService>,
-    pub(crate) credential: crate::features::auth::Access,
+    pub(crate) credential: whio_auth::Access,
     pub(crate) profile: MetadataProfile,
     pub(crate) language: String,
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
@@ -55,7 +55,7 @@ pub(crate) struct ArtistInfoState {
 impl ArtistInfoState {
     pub(crate) fn with_defaults(
         library: Arc<LibraryService>,
-        credential: crate::features::auth::Access,
+        credential: whio_auth::Access,
         profile: MetadataProfile,
         language: String,
         discovery: Option<Arc<DiscoveryService>>,

@@ -9,24 +9,24 @@ mod storage;
 pub use domain::{Facade, FacadeAccount, FacadeAccountId, FacadePrincipal, PresentedAuth};
 pub use service::FacadeCredentialService;
 
-#[cfg(any(test, feature = "postgres-integration"))]
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support {
     use std::sync::Arc;
 
     pub use super::domain::StoredAppPassword;
     pub use super::storage::repository::{CredentialStoreError, FacadeAccountRepository};
     use super::{Facade, FacadeAccountId};
-    use crate::features::auth::users::{LoginThrottleConfig, secrets::CredentialKey};
+    use crate::users::{LoginThrottleConfig, secrets::CredentialKey};
 
     /// Both credential planes over one database.
     pub fn database_access(
         pool: sqlx::PgPool,
         key: CredentialKey,
         throttle: LoginThrottleConfig,
-    ) -> crate::features::auth::Access {
-        crate::features::auth::Access {
-            directory: Arc::new(crate::features::auth::users::directory(pool.clone())),
-            native: Arc::new(crate::features::auth::sessions::service(pool.clone())),
+    ) -> crate::Access {
+        crate::Access {
+            directory: Arc::new(crate::users::directory(pool.clone())),
+            native: Arc::new(crate::sessions::service(pool.clone())),
             facades: Arc::new(super::credentials(pool, key, throttle)),
         }
     }
@@ -64,8 +64,8 @@ pub mod test_support {
 
 pub fn credentials(
     pool: sqlx::PgPool,
-    key: crate::features::auth::users::secrets::CredentialKey,
-    throttle: crate::features::auth::users::LoginThrottleConfig,
+    key: crate::users::secrets::CredentialKey,
+    throttle: crate::users::LoginThrottleConfig,
 ) -> FacadeCredentialService {
     storage::credentials(pool, key, throttle)
 }

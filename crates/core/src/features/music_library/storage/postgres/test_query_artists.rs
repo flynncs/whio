@@ -7,7 +7,6 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PostgresTrackRepository;
-use crate::features::auth::users::provision;
 use crate::features::music_library::{
     catalogue::LibraryService,
     domain::{
@@ -22,6 +21,7 @@ use crate::features::music_library::{
         CatalogueWrite, LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
     },
 };
+use whio_auth::users::provision;
 
 const LOCAL_ROOT: &str = "/music";
 const OTHER_ROOT: &str = "/elsewhere";

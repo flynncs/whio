@@ -1,16 +1,11 @@
 use std::env;
 
-use crate::{
-    app::database::Database,
-    features::{
-        auth::{
-            app_logins::{Facade, FacadeAccountId, provisioning::FacadeProvisioningError},
-            users::{provisioning, secrets::CredentialKey},
-        },
-        music_library::maintenance::MaintenanceError,
-    },
-};
+use crate::{app::database::Database, features::music_library::maintenance::MaintenanceError};
 use thiserror::Error;
+use whio_auth::{
+    app_logins::{Facade, FacadeAccountId, provisioning::FacadeProvisioningError},
+    users::{provisioning, secrets::CredentialKey},
+};
 
 mod app_logins;
 mod library;
@@ -34,7 +29,7 @@ pub enum CliError {
     Dotenv(#[from] std::io::Error),
 
     #[error("invalid WHIO_CREDENTIAL_KEY: {0}")]
-    CredentialKey(#[from] crate::features::auth::users::secrets::SecretError),
+    CredentialKey(#[from] whio_auth::users::secrets::SecretError),
 
     #[error(transparent)]
     Database(#[from] crate::app::database::DatabaseError),
@@ -46,7 +41,7 @@ pub enum CliError {
     FacadeProvisioning(#[from] FacadeProvisioningError),
 
     #[error(transparent)]
-    NativeAuth(#[from] crate::features::auth::sessions::NativeAuthStoreError),
+    NativeAuth(#[from] whio_auth::sessions::NativeAuthStoreError),
 
     #[error("id is not a valid UUID")]
     InvalidCredentialId,
@@ -258,7 +253,7 @@ pub async fn run() -> Result<(), CliError> {
             display_name,
         } => {
             users::create_user(
-                &crate::features::auth::users::provision(database.pool()),
+                &whio_auth::users::provision(database.pool()),
                 &username,
                 &display_name,
             )
@@ -273,7 +268,7 @@ pub async fn run() -> Result<(), CliError> {
             let raw_key = resolve_config(&dotenv, credential_key_flag, "WHIO_CREDENTIAL_KEY")?;
             let key = CredentialKey::from_base64(&raw_key)?;
             app_logins::create_account(
-                &crate::features::auth::app_logins::provision(database.pool()),
+                &whio_auth::app_logins::provision(database.pool()),
                 &key,
                 &owner,
                 facade,
@@ -286,7 +281,7 @@ pub async fn run() -> Result<(), CliError> {
             let raw_key = resolve_config(&dotenv, credential_key_flag, "WHIO_CREDENTIAL_KEY")?;
             let key = CredentialKey::from_base64(&raw_key)?;
             app_logins::add_password(
-                &crate::features::auth::app_logins::provision(database.pool()),
+                &whio_auth::app_logins::provision(database.pool()),
                 &key,
                 account,
                 &label,
@@ -294,19 +289,11 @@ pub async fn run() -> Result<(), CliError> {
             .await?;
         }
         Operation::ListFacadeAccounts { owner } => {
-            app_logins::list_accounts(
-                &crate::features::auth::app_logins::provision(database.pool()),
-                &owner,
-            )
-            .await?;
+            app_logins::list_accounts(&whio_auth::app_logins::provision(database.pool()), &owner)
+                .await?;
         }
         Operation::Revoke { id } => {
-            if !app_logins::revoke(
-                &crate::features::auth::app_logins::provision(database.pool()),
-                id,
-            )
-            .await?
-            {
+            if !app_logins::revoke(&whio_auth::app_logins::provision(database.pool()), id).await? {
                 return Err(CliError::Usage(format!(
                     "active facade account or credential {id} was not found"
                 )));
@@ -318,7 +305,7 @@ pub async fn run() -> Result<(), CliError> {
             subject,
         } => {
             sessions::link_identity(
-                &crate::features::auth::sessions::service(database.pool()),
+                &whio_auth::sessions::service(database.pool()),
                 &username,
                 &issuer,
                 &subject,
@@ -327,7 +314,7 @@ pub async fn run() -> Result<(), CliError> {
         }
         Operation::UnlinkIdentity { issuer, subject } => {
             if !sessions::unlink_identity(
-                &crate::features::auth::sessions::service(database.pool()),
+                &whio_auth::sessions::service(database.pool()),
                 &issuer,
                 &subject,
             )
@@ -339,25 +326,15 @@ pub async fn run() -> Result<(), CliError> {
             }
         }
         Operation::ListIdentities { username } => {
-            sessions::list_identities(
-                &crate::features::auth::sessions::service(database.pool()),
-                &username,
-            )
-            .await?;
+            sessions::list_identities(&whio_auth::sessions::service(database.pool()), &username)
+                .await?;
         }
         Operation::EndSessions { username } => {
-            sessions::end_sessions(
-                &crate::features::auth::sessions::service(database.pool()),
-                &username,
-            )
-            .await?;
+            sessions::end_sessions(&whio_auth::sessions::service(database.pool()), &username)
+                .await?;
         }
         Operation::AssignAdmin { username } => {
-            users::assign_admin(
-                &crate::features::auth::users::provision(database.pool()),
-                &username,
-            )
-            .await?;
+            users::assign_admin(&whio_auth::users::provision(database.pool()), &username).await?;
         }
         Operation::Duplicates { limit } => {
             library::duplicates(

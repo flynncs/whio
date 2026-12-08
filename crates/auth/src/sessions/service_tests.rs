@@ -10,7 +10,7 @@ use super::domain::{SessionPolicy, SessionToken};
 use super::service::NativeAuthService;
 use super::storage::NativeAuthStoreError;
 use super::test_support::MemoryNativeAuthStore;
-use crate::features::auth::users::domain::UserId;
+use crate::users::domain::UserId;
 use whio_platform::clock::Clock;
 
 const POLICY: SessionPolicy = SessionPolicy {

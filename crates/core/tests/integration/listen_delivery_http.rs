@@ -25,14 +25,14 @@ use tokio::{
 };
 use tower::ServiceExt;
 use uuid::Uuid;
+use whio_auth::users::{
+    domain::{Principal, User, UserId, UserRole},
+    secrets::CredentialKey,
+};
 use whio_core::features::listens::{
     DeliveryStore, ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission,
 };
 use whio_core::features::{
-    auth::users::{
-        domain::{Principal, User, UserId, UserRole},
-        secrets::CredentialKey,
-    },
     listens::{
         delivery::{
             DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, ListenSender,
@@ -419,7 +419,7 @@ fn status_router(principal: Uuid, delivery: Arc<DeliveryService>, pool: &PgPool)
     let credential = support::credentials::memory_access(
         store,
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
     let ports = support::StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();

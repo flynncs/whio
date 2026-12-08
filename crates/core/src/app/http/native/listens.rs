@@ -477,7 +477,7 @@ pub(crate) async fn read(
 #[derive(Clone)]
 pub struct ListenDeliveryState {
     pub delivery: Option<Arc<DeliveryService>>,
-    pub credential: crate::features::auth::Access,
+    pub credential: whio_auth::Access,
 }
 
 impl FromRef<ListenDeliveryState> for NativeState {

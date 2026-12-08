@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::domain::{ActiveSession, LinkedIdentity, NewSession, StoredSession};
-use crate::features::auth::users::domain::UserId;
+use crate::users::domain::UserId;
 
 #[derive(Debug, thiserror::Error)]
 pub enum NativeAuthStoreError {

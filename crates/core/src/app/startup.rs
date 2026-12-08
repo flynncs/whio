@@ -8,7 +8,6 @@ use crate::features::listens::DeliveryStore;
 use crate::{
     app::{AppState, database::Database},
     features::{
-        auth::users,
         listens::destinations::DestinationValidator,
         metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore},
         music_library::{
@@ -36,6 +35,7 @@ use crate::{
         },
     },
 };
+use whio_auth::users;
 
 pub(crate) async fn shutdown_signal() {
     let ctrl_c = async {
@@ -111,14 +111,15 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     let ytm_playback = Arc::new(YtmPlayback::new(transport.clone()));
     let ytm_catalogue = Arc::new(YtmCatalogue::new(transport.clone()));
 
-    let access = crate::features::auth::Access {
+    let access = whio_auth::Access {
         directory: Arc::new(users::directory(database.pool())),
         native: Arc::new(match &config.oidc {
-            Some(oidc) => crate::features::auth::sessions::service(database.pool())
-                .with_trusted_origin(&oidc.public_url),
-            None => crate::features::auth::sessions::service(database.pool()),
+            Some(oidc) => {
+                whio_auth::sessions::service(database.pool()).with_trusted_origin(&oidc.public_url)
+            }
+            None => whio_auth::sessions::service(database.pool()),
         }),
-        facades: Arc::new(crate::features::auth::app_logins::credentials(
+        facades: Arc::new(whio_auth::app_logins::credentials(
             database.pool(),
             config.credential_key.clone(),
             config.auth_failure_throttle,
@@ -269,7 +270,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         state = state.with_metadata_service(Arc::clone(metadata));
     }
     if let Some(oidc) = &config.oidc {
-        let login = crate::features::auth::sessions::OidcLogin::new(
+        let login = whio_auth::sessions::OidcLogin::new(
             whio_oidc::OidcClient::new(oidc.clone()),
             config.credential_key.clone(),
             state.access().native,

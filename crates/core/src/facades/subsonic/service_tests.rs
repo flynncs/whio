@@ -9,10 +9,6 @@ use crate::{
         auth::AuthenticatedPrincipal,
     },
     features::{
-        auth::users::{
-            domain::{Principal, UserId, UserRole},
-            secrets::CredentialKey,
-        },
         listens::ListenService,
         metadata::{
             MetadataStore, PostgresMetadataStore,
@@ -55,6 +51,10 @@ use std::{
     },
 };
 use uuid::Uuid;
+use whio_auth::users::{
+    domain::{Principal, UserId, UserRole},
+    secrets::CredentialKey,
+};
 use whio_platform::{
     raw_query::RawQuery,
     request::{RequestContext, RequestId},
@@ -1924,7 +1924,7 @@ async fn reporting_fixture(pool: sqlx::PgPool, duration_ms: Option<u64>) -> Repo
     ReportingFixture {
         activity,
         library,
-        credential: Arc::new(crate::features::auth::users::directory(pool.clone())),
+        credential: Arc::new(whio_auth::users::directory(pool.clone())),
         principal: Principal {
             user_id: UserId::from_uuid(user),
             role: UserRole::Member,
@@ -3297,10 +3297,10 @@ async fn the_native_route_and_the_subsonic_facade_observe_the_same_composed_resu
     let (library, discovery, counting, data) = shared_composition_catalogue(pool.clone()).await;
     let state = ArtistInfoState::with_defaults(
         Arc::clone(&library),
-        crate::features::auth::app_logins::test_support::database_access(
+        whio_auth::app_logins::test_support::database_access(
             pool.clone(),
             reporting_key(),
-            crate::features::auth::users::LoginThrottleConfig::default(),
+            whio_auth::users::LoginThrottleConfig::default(),
         ),
         MetadataProfile::artist_display(),
         "en".to_owned(),

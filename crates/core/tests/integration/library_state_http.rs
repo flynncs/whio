@@ -452,7 +452,7 @@ async fn subsonic_state_list_types_filter_their_membership(pool: PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_scan_status_reports_but_facades_cannot_start_a_scan(pool: PgPool) {
     let seeded = seeded_app(pool.clone()).await;
-    whio_core::features::auth::users::provision(pool.clone())
+    whio_auth::users::provision(pool.clone())
         .assign_admin("flynn")
         .await
         .unwrap();

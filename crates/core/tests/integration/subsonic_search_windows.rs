@@ -483,33 +483,27 @@ async fn the_read_takes_one_membership(pool: PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums(pool: PgPool) {
     use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
+    use whio_auth::users::secrets::CredentialKey;
     use whio_core::features::playlists::{CommentPatch, PlaylistStore};
-    use whio_core::features::{
-        auth::users::secrets::CredentialKey,
-        playlists::{
-            PlaylistService,
-            managed::{
-                ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistRefresh,
-                ManagedPlaylistService, PostgresManagedPlaylistStore,
-            },
+    use whio_core::features::playlists::{
+        PlaylistService,
+        managed::{
+            ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistRefresh,
+            ManagedPlaylistService, PostgresManagedPlaylistStore,
         },
     };
 
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
-    let provisioning = whio_core::features::auth::users::provision(pool.clone());
+    let provisioning = whio_auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (_, secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
-        &pool,
-        &key,
-        "flynn",
-        "integration",
-    )
-    .await
-    .unwrap();
-    let credential = whio_core::features::auth::app_logins::test_support::database_access(
+    let (_, secret) =
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
+            .await
+            .unwrap();
+    let credential = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
 
     let store = Arc::new(PostgresTrackRepository::new(pool.clone()));

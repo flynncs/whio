@@ -13,7 +13,6 @@ use crate::features::playlists::{
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
-        auth::{app_logins::FacadeCredentialService, users::service::AuthError},
         music_library::{
             artwork::CoverArtTarget,
             catalogue::{CatalogueError, CompletionService, LibraryService},
@@ -34,6 +33,7 @@ use crate::{
         queue::{RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueSnapshot},
     },
 };
+use whio_auth::{app_logins::FacadeCredentialService, users::service::AuthError};
 use whio_platform::request::RequestContext;
 
 use super::{

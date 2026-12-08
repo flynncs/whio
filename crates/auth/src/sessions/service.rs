@@ -7,7 +7,7 @@ use super::domain::{
     ActiveSession, LinkedIdentity, NewSession, SessionPolicy, SessionSummary, SessionToken,
 };
 use super::storage::{NativeAuthStore, NativeAuthStoreError};
-use crate::features::auth::users::domain::UserId;
+use crate::users::domain::UserId;
 use whio_platform::clock::Clock;
 
 /// Native sign-in: which provider identities belong to which user, and the

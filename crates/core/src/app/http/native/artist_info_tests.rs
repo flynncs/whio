@@ -24,10 +24,6 @@ use crate::app::http::native::artist_info::{
     ArtistInfoState, info, refresh, related, request_refresh, top,
 };
 use crate::app::http::native::auth::AuthenticatedPrincipal;
-use crate::features::auth::users::domain::{Principal, User, UserId, UserRole};
-use crate::features::auth::users::secrets::CredentialKey;
-use crate::features::auth::users::service::UserDirectory;
-use crate::features::auth::users::test_support::{CredentialRepository, CredentialStoreError};
 use crate::features::discovery::{
     DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest,
 };
@@ -67,6 +63,10 @@ use crate::features::music_library::storage::contracts::ArtworkStore;
 use crate::features::music_library::test_support::{
     LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
+use whio_auth::users::domain::{Principal, User, UserId, UserRole};
+use whio_auth::users::secrets::CredentialKey;
+use whio_auth::users::service::UserDirectory;
+use whio_auth::users::test_support::{CredentialRepository, CredentialStoreError};
 use whio_platform::raw_query::RawQuery;
 use whio_platform::request::{RequestContext, RequestId};
 
@@ -136,63 +136,52 @@ impl CredentialRepository for UnavailableCredentials {
 }
 
 #[async_trait]
-impl crate::features::auth::app_logins::test_support::FacadeAccountRepository
-    for UnavailableCredentials
-{
+impl whio_auth::app_logins::test_support::FacadeAccountRepository for UnavailableCredentials {
     async fn find_active_account(
         &self,
-        _facade: crate::features::auth::app_logins::Facade,
+        _facade: whio_auth::app_logins::Facade,
         _username: &str,
-    ) -> Result<Option<crate::features::auth::app_logins::FacadeAccount>, CredentialStoreError>
-    {
+    ) -> Result<Option<whio_auth::app_logins::FacadeAccount>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
 
     async fn list_active_app_passwords(
         &self,
-        _account: crate::features::auth::app_logins::FacadeAccountId,
-    ) -> Result<
-        Vec<crate::features::auth::app_logins::test_support::StoredAppPassword>,
-        CredentialStoreError,
-    > {
+        _account: whio_auth::app_logins::FacadeAccountId,
+    ) -> Result<Vec<whio_auth::app_logins::test_support::StoredAppPassword>, CredentialStoreError>
+    {
         Err(CredentialStoreError::Unavailable)
     }
 
     async fn find_account_by_app_password(
         &self,
         _credential_id: Uuid,
-    ) -> Result<Option<crate::features::auth::app_logins::FacadeAccount>, CredentialStoreError>
-    {
+    ) -> Result<Option<whio_auth::app_logins::FacadeAccount>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
 
     async fn find_account_by_api_key(
         &self,
         _digest: [u8; 32],
-    ) -> Result<Option<crate::features::auth::app_logins::FacadeAccount>, CredentialStoreError>
-    {
+    ) -> Result<Option<whio_auth::app_logins::FacadeAccount>, CredentialStoreError> {
         Err(CredentialStoreError::Unavailable)
     }
 }
 
-fn credential_service() -> crate::features::auth::Access {
+fn credential_service() -> whio_auth::Access {
     let encoded = STANDARD_NO_PAD.encode([9u8; 32]);
     let key = CredentialKey::from_base64(&encoded).expect("a credential key");
 
-    crate::features::auth::Access {
+    whio_auth::Access {
         directory: Arc::new(UserDirectory::new(Arc::new(UnavailableCredentials))),
-        native: Arc::new(
-            crate::features::auth::sessions::test_support::memory_service(Arc::new(
-                crate::features::auth::sessions::test_support::MemoryNativeAuthStore::default(),
-            )),
-        ),
-        facades: Arc::new(
-            crate::features::auth::app_logins::FacadeCredentialService::new(
-                Arc::new(UnavailableCredentials),
-                key,
-                crate::features::auth::users::LoginThrottleConfig::default(),
-            ),
-        ),
+        native: Arc::new(whio_auth::sessions::test_support::memory_service(Arc::new(
+            whio_auth::sessions::test_support::MemoryNativeAuthStore::default(),
+        ))),
+        facades: Arc::new(whio_auth::app_logins::FacadeCredentialService::new(
+            Arc::new(UnavailableCredentials),
+            key,
+            whio_auth::users::LoginThrottleConfig::default(),
+        )),
     }
 }
 

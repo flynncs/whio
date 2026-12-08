@@ -13,9 +13,9 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
+use whio_auth::users::secrets::CredentialKey;
 use whio_core::features::playlists::PlaylistStore;
 use whio_core::features::{
-    auth::users::secrets::CredentialKey,
     music_library::{
         catalogue::{LibraryService, SearchService},
         domain::{
@@ -52,30 +52,21 @@ fn metadata(title: &str) -> TrackMetadata {
 
 async fn fixture(pool: PgPool) -> Fixture {
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
-    let provisioning = whio_core::features::auth::users::provision(pool.clone());
+    let provisioning = whio_auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
     let stranger_id = provisioning.create_user("other", "Other").await.unwrap();
-    let (_, owner_secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
-        &pool,
-        &key,
-        "flynn",
-        "integration",
-    )
-    .await
-    .unwrap();
+    let (_, owner_secret) =
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
+            .await
+            .unwrap();
     let (_, stranger_secret) =
-        whio_core::features::auth::app_logins::test_support::mint_app_password(
-            &pool,
-            &key,
-            "other",
-            "integration",
-        )
-        .await
-        .unwrap();
-    let credential = whio_core::features::auth::app_logins::test_support::database_access(
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "other", "integration")
+            .await
+            .unwrap();
+    let credential = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
     let ports = StorePorts::new(pool);
     let library = Arc::new(LibraryService::new(
@@ -848,30 +839,21 @@ async fn managed_fixture(pool: PgPool) -> (Fixture, StorePorts) {
         .expect("database + awa migrations");
 
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
-    let provisioning = whio_core::features::auth::users::provision(pool.clone());
+    let provisioning = whio_auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
     let stranger_id = provisioning.create_user("other", "Other").await.unwrap();
-    let (_, owner_secret) = whio_core::features::auth::app_logins::test_support::mint_app_password(
-        &pool,
-        &key,
-        "flynn",
-        "integration",
-    )
-    .await
-    .unwrap();
+    let (_, owner_secret) =
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
+            .await
+            .unwrap();
     let (_, stranger_secret) =
-        whio_core::features::auth::app_logins::test_support::mint_app_password(
-            &pool,
-            &key,
-            "other",
-            "integration",
-        )
-        .await
-        .unwrap();
-    let credential = whio_core::features::auth::app_logins::test_support::database_access(
+        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "other", "integration")
+            .await
+            .unwrap();
+    let credential = whio_auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     );
     let ports = StorePorts::new(pool.clone());
     let library = Arc::new(LibraryService::new(

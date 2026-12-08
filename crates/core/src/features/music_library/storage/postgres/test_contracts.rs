@@ -840,7 +840,7 @@ async fn albums_order_by_title_artist_and_creation(pool: sqlx::PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn per_user_state_round_trips_for_every_entity(pool: sqlx::PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
-    let user = crate::features::auth::users::provision(pool.clone())
+    let user = whio_auth::users::provision(pool.clone())
         .create_user("contract-user", "Contract User")
         .await
         .unwrap();
@@ -938,7 +938,7 @@ async fn per_user_state_round_trips_for_every_entity(pool: sqlx::PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn album_orders_reflect_plays_and_ratings(pool: sqlx::PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
-    let user = crate::features::auth::users::provision(pool.clone())
+    let user = whio_auth::users::provision(pool.clone())
         .create_user("contract-user", "Contract User")
         .await
         .unwrap();
@@ -1169,7 +1169,7 @@ async fn page_tracks_returns_matching_total_and_stable_order(pool: sqlx::PgPool)
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn deep_offset_beyond_end_reports_exact_total(pool: sqlx::PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
-    let user = crate::features::auth::users::provision(pool.clone())
+    let user = whio_auth::users::provision(pool.clone())
         .create_user("page-user", "Page User")
         .await
         .unwrap();
@@ -1251,7 +1251,7 @@ async fn deep_offset_beyond_end_reports_exact_total(pool: sqlx::PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn engaged_scope_is_principal_derived(pool: sqlx::PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
-    let provision = crate::features::auth::users::provision(pool.clone());
+    let provision = whio_auth::users::provision(pool.clone());
     let listener = provision.create_user("listener", "Listener").await.unwrap();
     let stranger = provision.create_user("stranger", "Stranger").await.unwrap();
 
@@ -1331,7 +1331,7 @@ async fn engaged_scope_is_principal_derived(pool: sqlx::PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn anonymous_engaged_scope_equals_owned(pool: sqlx::PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
-    let user = crate::features::auth::users::provision(pool.clone())
+    let user = whio_auth::users::provision(pool.clone())
         .create_user("anonymous-user", "Anonymous User")
         .await
         .unwrap();
@@ -1386,7 +1386,7 @@ async fn anonymous_engaged_scope_equals_owned(pool: sqlx::PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn owned_scope_excludes_engaged_only_tracks(pool: sqlx::PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
-    let user = crate::features::auth::users::provision(pool.clone())
+    let user = whio_auth::users::provision(pool.clone())
         .create_user("scope-user", "Scope User")
         .await
         .unwrap();
@@ -1507,7 +1507,7 @@ async fn recently_added_orders_descending_with_id_tie_break(pool: sqlx::PgPool) 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn page_items_carry_album_membership_state_and_sources(pool: sqlx::PgPool) {
     let repository = PostgresTrackRepository::new(pool.clone());
-    let user = crate::features::auth::users::provision(pool.clone())
+    let user = whio_auth::users::provision(pool.clone())
         .create_user("deep-user", "Deep User")
         .await
         .unwrap();

@@ -77,7 +77,7 @@ mod native_library {
             .collect()
     }
 
-    fn router_for(pool: PgPool, credential: whio_core::features::auth::Access) -> Router {
+    fn router_for(pool: PgPool, credential: whio_auth::Access) -> Router {
         let (search, library, playback) = services(pool, vec![]);
 
         router(credential, search, library, playback)

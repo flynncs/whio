@@ -3,7 +3,6 @@ use std::sync::Arc;
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
-        auth::{app_logins::FacadeCredentialService, users::service::UserDirectory},
         discovery::DiscoveryService,
         music_library::{
             artwork::ArtworkService,
@@ -16,6 +15,7 @@ use crate::{
         queue::RestoreQueueService,
     },
 };
+use whio_auth::{app_logins::FacadeCredentialService, users::service::UserDirectory};
 
 /// Only public application operations needed by the Subsonic protocol.
 #[derive(Clone)]

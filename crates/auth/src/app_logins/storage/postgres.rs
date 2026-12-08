@@ -3,10 +3,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::repository::{CredentialStoreError, FacadeAccountRepository};
-use crate::features::auth::app_logins::domain::{
-    Facade, FacadeAccount, FacadeAccountId, StoredAppPassword,
-};
-use crate::features::auth::users::domain::UserId;
+use crate::app_logins::domain::{Facade, FacadeAccount, FacadeAccountId, StoredAppPassword};
+use crate::users::domain::UserId;
 
 pub struct PostgresFacadeAccountRepository {
     pool: PgPool,

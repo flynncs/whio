@@ -1,10 +1,8 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::features::auth::app_logins::domain::{
-    Facade, FacadeAccount, FacadeAccountId, StoredAppPassword,
-};
-pub use crate::features::auth::users::CredentialStoreError;
+use crate::app_logins::domain::{Facade, FacadeAccount, FacadeAccountId, StoredAppPassword};
+pub use crate::users::CredentialStoreError;
 
 /// Read side of facade credentials. Every lookup is scoped to active
 /// (unrevoked) accounts and credentials.

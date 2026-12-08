@@ -3,7 +3,6 @@ use std::sync::Arc;
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
-        auth::{app_logins::FacadeCredentialService, users::service::UserDirectory},
         music_library::{
             catalogue::{CompletionService, LibraryService},
             library::LibraryRegistry,
@@ -12,6 +11,7 @@ use crate::{
         queue::RestoreQueueService,
     },
 };
+use whio_auth::{app_logins::FacadeCredentialService, users::service::UserDirectory};
 
 #[derive(Clone)]
 pub(crate) struct NavidromeState {

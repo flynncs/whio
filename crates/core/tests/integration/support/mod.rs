@@ -10,11 +10,11 @@ use async_trait::async_trait;
 use axum::Router;
 use sqlx::PgPool;
 use uuid::Uuid;
+use whio_auth::users::service::UserDirectory;
 use whio_core::{
     app::AppState,
     facades::SourceTags,
     features::{
-        auth::users::service::UserDirectory,
         music_library::{
             artwork::ArtworkService,
             catalogue::{
@@ -79,7 +79,7 @@ pub mod worker;
 // the single place test suites assemble app state; new services are wired
 // here once instead of in every suite
 pub fn router(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playback: Arc<StreamingService>,
@@ -88,7 +88,7 @@ pub fn router(
 }
 
 pub fn router_with_source_tags(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playback: Arc<StreamingService>,
@@ -100,7 +100,7 @@ pub fn router_with_source_tags(
 }
 
 pub fn router_with_artwork(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playback: Arc<StreamingService>,
@@ -112,7 +112,7 @@ pub fn router_with_artwork(
 }
 
 pub fn router_with_completion(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     completion: Arc<CompletionService>,
@@ -124,7 +124,7 @@ pub fn router_with_completion(
 }
 
 pub fn router_with_playlists(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playlists: Arc<PlaylistService>,
@@ -137,7 +137,7 @@ pub fn router_with_playlists(
 
 pub fn router_with_managed_playlists(
     pool: sqlx::PgPool,
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     playlists: Arc<PlaylistService>,
@@ -157,7 +157,7 @@ pub fn router_with_managed_playlists(
 }
 
 pub fn router_with_queue(
-    credential: whio_core::features::auth::Access,
+    credential: whio_auth::Access,
     search: Arc<SearchService>,
     library: Arc<LibraryService>,
     queue: Arc<RestoreQueueService>,

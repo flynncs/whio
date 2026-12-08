@@ -17,25 +17,21 @@ use uuid::Uuid;
 
 use support::credentials::{MemoryCredentialStore, TEST_PASSWORD};
 use support::{NATIVE_AUTH_QUERY, StorePorts, router_with_artwork};
-use whio_core::features::{
-    auth::users::{
-        domain::{User, UserId, UserRole},
-        secrets::CredentialKey,
-    },
-    music_library::{
-        ArtworkStore,
-        artwork::{
-            ArtworkAssetDescriptor, ArtworkCache, ArtworkRole, ArtworkService, ArtworkVariant,
-        },
-        domain::{ArtistId, ArtworkRef, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-    },
+use whio_auth::users::{
+    domain::{User, UserId, UserRole},
+    secrets::CredentialKey,
+};
+use whio_core::features::music_library::{
+    ArtworkStore,
+    artwork::{ArtworkAssetDescriptor, ArtworkCache, ArtworkRole, ArtworkService, ArtworkVariant},
+    domain::{ArtistId, ArtworkRef, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
 };
 
 fn credential_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")
 }
 
-fn credentials() -> (whio_core::features::auth::Access, Uuid, CredentialKey) {
+fn credentials() -> (whio_auth::Access, Uuid, CredentialKey) {
     let key = credential_key();
     let store = Arc::new(MemoryCredentialStore::new());
     let user_id = UserId::from_uuid(Uuid::now_v7());
@@ -52,7 +48,7 @@ fn credentials() -> (whio_core::features::auth::Access, Uuid, CredentialKey) {
         support::credentials::memory_access(
             store,
             key.clone(),
-            whio_core::features::auth::users::LoginThrottleConfig::default(),
+            whio_auth::users::LoginThrottleConfig::default(),
         ),
         user_uuid,
         key,

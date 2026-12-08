@@ -1,4 +1,4 @@
-use crate::features::auth::app_logins::PresentedAuth;
+use whio_auth::app_logins::PresentedAuth;
 use whio_platform::raw_query::RawQuery;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

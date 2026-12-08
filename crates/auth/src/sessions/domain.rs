@@ -3,7 +3,7 @@ use std::{fmt, time::Duration};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::features::auth::users::domain::UserId;
+use crate::users::domain::UserId;
 
 /// The secret a browser presents in its session cookie. Only its digest is
 /// stored, and it never prints.
@@ -12,7 +12,7 @@ pub struct SessionToken(String);
 
 impl SessionToken {
     pub(crate) fn generate() -> Self {
-        Self(crate::features::auth::users::secrets::generate_app_secret())
+        Self(crate::users::secrets::generate_app_secret())
     }
 
     pub fn from_cookie(value: &str) -> Self {
@@ -24,7 +24,7 @@ impl SessionToken {
     }
 
     pub(crate) fn digest(&self) -> [u8; 32] {
-        crate::features::auth::users::secrets::lookup_digest(&self.0)
+        crate::users::secrets::lookup_digest(&self.0)
     }
 }
 

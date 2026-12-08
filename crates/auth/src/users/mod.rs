@@ -9,7 +9,7 @@ pub(crate) mod throttle;
 pub use storage::repository::CredentialStoreError;
 pub use throttle::LoginThrottleConfig;
 
-#[cfg(any(test, feature = "postgres-integration"))]
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support {
     pub use super::storage::repository::{CredentialRepository, CredentialStoreError};
 }

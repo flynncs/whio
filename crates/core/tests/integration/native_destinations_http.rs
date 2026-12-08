@@ -20,17 +20,15 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
+use whio_auth::users::{
+    domain::{User, UserId, UserRole},
+    secrets::CredentialKey,
+};
 use whio_core::{
     app::AppState,
-    features::{
-        auth::users::{
-            domain::{User, UserId, UserRole},
-            secrets::CredentialKey,
-        },
-        listens::destinations::{
-            DestinationProvider, DestinationService, DestinationValidator, ValidatedDestination,
-            ValidationError,
-        },
+    features::listens::destinations::{
+        DestinationProvider, DestinationService, DestinationValidator, ValidatedDestination,
+        ValidationError,
     },
     integrations::listenbrainz::{ListenBrainzAdapter, SUBMIT_PATH, VALIDATE_PATH},
 };
@@ -44,7 +42,7 @@ fn credential_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")
 }
 
-fn credential_service(users: &[(Uuid, &str)]) -> whio_core::features::auth::Access {
+fn credential_service(users: &[(Uuid, &str)]) -> whio_auth::Access {
     let key = credential_key();
     let store = Arc::new(support::credentials::MemoryCredentialStore::new());
 
@@ -61,7 +59,7 @@ fn credential_service(users: &[(Uuid, &str)]) -> whio_core::features::auth::Acce
     support::credentials::memory_access(
         store,
         key,
-        whio_core::features::auth::users::LoginThrottleConfig::default(),
+        whio_auth::users::LoginThrottleConfig::default(),
     )
 }
 

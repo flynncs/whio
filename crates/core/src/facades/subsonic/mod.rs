@@ -18,13 +18,6 @@ use axum::{
 use whio_subsonic_api::models;
 
 use crate::features::{
-    auth::{
-        app_logins::FacadePrincipal,
-        users::{
-            domain::{Principal, UserRole},
-            service::AuthError,
-        },
-    },
     music_library::{
         catalogue::{SearchLimit, SearchOffset, SearchWindow, SearchWindows},
         domain::{RandomSeed, Resource},
@@ -50,6 +43,13 @@ use envelope::{
 };
 use payload::PayloadContext;
 use state::SubsonicState;
+use whio_auth::{
+    app_logins::FacadePrincipal,
+    users::{
+        domain::{Principal, UserRole},
+        service::AuthError,
+    },
+};
 use whio_platform::{http::FetchError, raw_query::RawQuery, request::RequestContext};
 
 fn payload_context(state: &SubsonicState, query: &RawQuery) -> PayloadContext {

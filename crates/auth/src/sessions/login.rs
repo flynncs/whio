@@ -11,13 +11,13 @@ use serde::{Deserialize, Serialize};
 use super::domain::SessionToken;
 use super::service::NativeAuthService;
 use super::storage::NativeAuthStoreError;
-use crate::features::auth::users::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
+use crate::users::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
 use whio_oidc::{OidcClient, OidcError};
 use whio_platform::clock::Clock;
 
 const STATE_AAD: &[u8] = b"oidc-login";
 /// How long the provider round trip may take.
-pub(crate) const STATE_TTL_SECS: i64 = 600;
+pub const STATE_TTL_SECS: i64 = 600;
 
 #[derive(Debug, thiserror::Error)]
 pub enum LoginError {

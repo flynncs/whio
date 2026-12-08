@@ -24,17 +24,13 @@ use reqwest::Url;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
+use whio_auth::{
+    app_logins::test_support::database_access,
+    sessions::{self, OidcLogin},
+    users::{self, LoginThrottleConfig, secrets::CredentialKey},
+};
 use whio_core::{
-    app::AppState,
-    features::{
-        auth::{
-            app_logins::test_support::database_access,
-            sessions::{self, OidcLogin},
-            users::{self, LoginThrottleConfig, secrets::CredentialKey},
-        },
-        playback::PlaybackProvider,
-    },
-    integrations::ytm::playback::YtmPlayback,
+    app::AppState, features::playback::PlaybackProvider, integrations::ytm::playback::YtmPlayback,
 };
 use whio_oidc::{Config, OidcClient};
 use whio_platform::clock::Clock;
@@ -334,7 +330,7 @@ async fn a_linked_identity_signs_in_and_out(pool: PgPool) {
 
     let stored: (i64,) =
         sqlx::query_as("SELECT count(*) FROM web_sessions WHERE token_digest = $1")
-            .bind(&whio_core::features::auth::users::secrets::lookup_digest(&session)[..])
+            .bind(&whio_auth::users::secrets::lookup_digest(&session)[..])
             .fetch_one(&f.pool)
             .await
             .unwrap();

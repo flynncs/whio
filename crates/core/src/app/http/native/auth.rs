@@ -8,13 +8,11 @@ use axum::{
 };
 use serde::Serialize;
 
-use crate::{
-    app::http::native::query_auth,
-    features::auth::{
-        app_logins::{Facade, FacadeCredentialService},
-        sessions::NativeAuthService,
-        users::{domain::Principal, service::AuthError},
-    },
+use crate::app::http::native::query_auth;
+use whio_auth::{
+    app_logins::{Facade, FacadeCredentialService},
+    sessions::NativeAuthService,
+    users::{domain::Principal, service::AuthError},
 };
 use whio_platform::{
     raw_query::RawQuery,
@@ -23,13 +21,13 @@ use whio_platform::{
 
 #[derive(Clone)]
 pub(crate) struct NativeState {
-    pub(crate) directory: Arc<crate::features::auth::users::service::UserDirectory>,
+    pub(crate) directory: Arc<whio_auth::users::service::UserDirectory>,
     pub(crate) native: Arc<NativeAuthService>,
     pub(crate) facades: Arc<FacadeCredentialService>,
 }
 
-impl From<&crate::features::auth::Access> for NativeState {
-    fn from(access: &crate::features::auth::Access) -> Self {
+impl From<&whio_auth::Access> for NativeState {
+    fn from(access: &whio_auth::Access) -> Self {
         Self {
             directory: Arc::clone(&access.directory),
             native: Arc::clone(&access.native),

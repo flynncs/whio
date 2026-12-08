@@ -28,7 +28,7 @@ fn unknown_query(query: &RawQuery, allowed: &[&str]) -> bool {
 #[derive(Clone)]
 pub(crate) struct AcquisitionState {
     pub(crate) service: Option<Arc<AcquisitionService>>,
-    pub(crate) credential: crate::features::auth::Access,
+    pub(crate) credential: whio_auth::Access,
 }
 
 impl FromRef<AcquisitionState> for NativeState {
@@ -114,7 +114,7 @@ fn service(
 }
 
 fn require_admin(
-    principal: &crate::features::auth::users::domain::Principal,
+    principal: &whio_auth::users::domain::Principal,
     context: &RequestContext,
 ) -> Result<(), AcquisitionApiError> {
     if principal.is_admin() {

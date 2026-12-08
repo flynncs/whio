@@ -6,11 +6,11 @@ use std::{
 };
 
 use crate::facades::{PlaylistNaming, SourceTags};
-use crate::features::auth::users::secrets;
 use crate::features::metadata::{
     ARTIST_DISPLAY_PROFILE, MetadataProfile, domain::FieldId, selection::FieldOrder,
 };
 use reqwest::Url;
+use whio_auth::users::secrets;
 use whio_platform::config::{invalid, parse_timeout};
 
 const DEFAULT_BIND_ADDRESS: &str = "127.0.0.1:3000";
@@ -112,7 +112,7 @@ const DEFAULT_YOUTUBE_MEDIA_SUFFIX: &str =
 pub(crate) struct Config {
     pub(crate) bind_address: SocketAddr,
     pub(crate) trusted_proxies: Vec<IpAddr>,
-    pub(crate) auth_failure_throttle: crate::features::auth::users::LoginThrottleConfig,
+    pub(crate) auth_failure_throttle: whio_auth::users::LoginThrottleConfig,
     pub(crate) database_url: String,
     pub(crate) credential_key: secrets::CredentialKey,
     pub(crate) oidc: Option<whio_oidc::Config>,
@@ -767,7 +767,7 @@ fn parse_trusted_proxies(vars: &HashMap<String, String>) -> Result<Vec<IpAddr>, 
 
 fn parse_auth_failure_throttle(
     vars: &HashMap<String, String>,
-) -> Result<crate::features::auth::users::LoginThrottleConfig, ConfigError> {
+) -> Result<whio_auth::users::LoginThrottleConfig, ConfigError> {
     let burst_raw = vars
         .get(AUTH_FAILURE_BURST)
         .map(String::as_str)
@@ -792,7 +792,7 @@ fn parse_auth_failure_throttle(
                 "must be a positive number of seconds",
             )
         })?;
-    Ok(crate::features::auth::users::LoginThrottleConfig {
+    Ok(whio_auth::users::LoginThrottleConfig {
         burst,
         replenish: Duration::from_secs(replenish_seconds),
     })

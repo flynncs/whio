@@ -11,11 +11,9 @@ use serde::Deserialize;
 
 use crate::{
     app::http::native::auth::{AuthenticatedPrincipal, NativeState},
-    features::{
-        auth::users::domain::Principal,
-        listens::destinations::{DestinationError, DestinationService, DestinationStatus},
-    },
+    features::listens::destinations::{DestinationError, DestinationService, DestinationStatus},
 };
+use whio_auth::users::domain::Principal;
 use whio_platform::{
     http_response::{error_response, invalid_request_response},
     raw_query::RawQuery,
@@ -25,14 +23,11 @@ use whio_platform::{
 #[derive(Clone)]
 pub struct DestinationState {
     pub(crate) destinations: Arc<DestinationService>,
-    pub(crate) credential: crate::features::auth::Access,
+    pub(crate) credential: whio_auth::Access,
 }
 
 impl DestinationState {
-    pub fn new(
-        destinations: Arc<DestinationService>,
-        credential: crate::features::auth::Access,
-    ) -> Self {
+    pub fn new(destinations: Arc<DestinationService>, credential: whio_auth::Access) -> Self {
         Self {
             destinations,
             credential,
