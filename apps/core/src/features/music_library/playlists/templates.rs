@@ -20,8 +20,9 @@ pub const DAILY_MIX_CADENCE_SECONDS: u64 = 24 * 60 * 60;
 pub const DAYLIST_CADENCE_SECONDS: u64 = 12 * 60 * 60;
 pub const MAX_DAILY_MIXES: usize = 6;
 
-const DEFAULT_MAX_TRACKS: usize = 35;
-const DEFAULT_ON_REPEAT_DISCOVER_TRACKS: usize = 30;
+const DEFAULT_MAX_TRACKS: usize = 50;
+const DEFAULT_ON_REPEAT_DISCOVER_TRACKS: usize = 50;
+const DEFAULT_ON_REPEAT_TRACKS: usize = 40;
 const DEFAULT_MIN_TRACKS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,8 +69,8 @@ pub fn daily_mix_provision(
             "cluster_id": cluster.id,
             "max_tracks": DEFAULT_MAX_TRACKS,
             "min_tracks": DEFAULT_MIN_TRACKS,
-            "familiar_ratio_min": 0.60,
-            "familiar_ratio_max": 0.80,
+            "familiar_ratio_min": 0.35,
+            "familiar_ratio_max": 0.50,
         }),
         DAILY_MIX_CADENCE_SECONDS,
         now,
@@ -116,7 +117,7 @@ pub fn on_repeat_provision(
         Some(MADE_FOR_YOU_GROUP),
         &["on-repeat".to_owned(), "personalized".to_owned()],
         json!({
-            "max_tracks": DEFAULT_ON_REPEAT_DISCOVER_TRACKS,
+            "max_tracks": DEFAULT_ON_REPEAT_TRACKS,
             "min_tracks": DEFAULT_MIN_TRACKS,
         }),
         ON_REPEAT_CADENCE_SECONDS,
@@ -140,7 +141,7 @@ pub fn discover_weekly_provision(
         Some(MADE_FOR_YOU_GROUP),
         &["discover-weekly".to_owned(), "personalized".to_owned()],
         json!({
-            "max_tracks": DEFAULT_ON_REPEAT_DISCOVER_TRACKS,
+            "max_tracks": DEFAULT_ON_REPEAT_TRACKS,
             "min_tracks": DEFAULT_MIN_TRACKS,
         }),
         DISCOVER_WEEKLY_CADENCE_SECONDS,

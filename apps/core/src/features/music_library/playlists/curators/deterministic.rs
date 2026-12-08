@@ -822,13 +822,13 @@ impl PersonalizedRefresher {
             {
                 prompt.get_or_insert_with(|| {
                     format!(
-                        "Curate Daily Mix for cluster `{}` (vibes: {}; artists: {}). Aim for ~70% familiar (`familiar == true`) and ~30% fresh (`familiar == false`).",
+                        "Curate Daily Mix for cluster `{}` (vibes: {}; artists: {}). Aim for ~40% familiar (`F`) and ~60% fresh discovery (`N`), blending newer tracks with older classics/deep cuts in this vibe. Actively search YouTube Music via tools for adjacent artists outside the user's library.",
                         cluster.name,
                         cluster.vibe_tags.join(", "),
                         cluster.artists.join(", ")
                     )
                 });
-                for c in fam.into_iter().take(25).chain(fresh.into_iter().take(20)) {
+                for c in fam.into_iter().take(20).chain(fresh.into_iter().take(35)) {
                     if let CuratedSlot::Provider(cand) = &c.slot
                         && let Some(ext) = &c.external_id
                     {
@@ -863,7 +863,7 @@ impl PersonalizedRefresher {
                 )
             });
             fallback_daylist_copy = Some((fb_title, fb_comment, daylist_ctx));
-            for c in pool.into_iter().take(40) {
+            for c in pool.into_iter().take(55) {
                 if let CuratedSlot::Provider(cand) = &c.slot
                     && let Some(ext) = &c.external_id
                 {
@@ -884,7 +884,7 @@ impl PersonalizedRefresher {
                 .load_prompt_pool(user_id, &prompt_text, profile.as_ref(), context)
                 .await
             {
-                for c in pool.into_iter().take(40) {
+                for c in pool.into_iter().take(55) {
                     if let CuratedSlot::Provider(cand) = &c.slot
                         && let Some(ext) = &c.external_id
                     {
@@ -1189,6 +1189,33 @@ impl PersonalizedRefresher {
             let mut seeds = self
                 .load_radio_seeds_for_ids(&cluster.seed_track_ids)
                 .await?;
+            if seeds.is_empty()
+                && let Some(songs) = &self.songs
+                && let Ok(limit) = SearchLimit::new(2)
+            {
+                for artist in cluster.artists.iter().take(3) {
+                    if let Ok(query) = SearchQuery::new(artist.clone())
+                        && let Ok(candidates) = songs
+                            .search_tracks(&CatalogueSearch::new(query, limit), context)
+                            .await
+                    {
+                        for cand in candidates {
+                            let cand_artist = cand
+                                .artists()
+                                .first()
+                                .map(|a| a.name().to_owned())
+                                .unwrap_or_default();
+                            seeds.push(RadioSeed {
+                                source: cand.source().clone(),
+                                title: cand.title().to_owned(),
+                                artist: cand_artist,
+                                duration_ms: cand.duration_ms(),
+                                video_type: Some(VideoType::Atv),
+                            });
+                        }
+                    }
+                }
+            }
             if seeds.is_empty() {
                 seeds = self.load_radio_seeds(user_id, profile).await?;
             }
@@ -1304,12 +1331,12 @@ impl PersonalizedRefresher {
             .source_spec
             .get("familiar_ratio_min")
             .and_then(|v| v.as_f64())
-            .unwrap_or(0.60);
+            .unwrap_or(0.35);
         let fam_max = playlist
             .source_spec
             .get("familiar_ratio_max")
             .and_then(|v| v.as_f64())
-            .unwrap_or(0.80);
+            .unwrap_or(0.50);
 
         let profile = match self
             .taste
