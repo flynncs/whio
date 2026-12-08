@@ -3,19 +3,16 @@
 //! retrying refresh is never doubled.
 
 use super::retry::{RetryPolicy, RetryableWorker};
-use crate::features::music_library::playlists::jobs::*;
+use crate::features::playlists::jobs::*;
 use crate::{
     app::playlists::PlaylistJobs,
     features::{
-        managed_playlists::{
-            ManagedPlaylistKind, RefreshError, RefreshOutcome, refresh::is_editorial,
-        },
-        music_library::{
-            domain::PlaylistId,
-            playlists::{
-                curators::is_personalized, templates::all_personalized_provisions_for_user,
-            },
+        music_library::domain::PlaylistId,
+        playlists::{
+            curators::is_personalized,
+            managed::{ManagedPlaylistKind, RefreshError, RefreshOutcome, refresh::is_editorial},
             taste::{TasteError, UserTasteProfile},
+            templates::all_personalized_provisions_for_user,
         },
     },
 };
@@ -220,7 +217,7 @@ impl Worker for GeneratePromptWorker {
 }
 
 async fn provision_personalized_for_profile(
-    playlists: &crate::features::managed_playlists::ManagedPlaylistService,
+    playlists: &crate::features::playlists::managed::ManagedPlaylistService,
     profile: &UserTasteProfile,
 ) {
     let provisions = match all_personalized_provisions_for_user(

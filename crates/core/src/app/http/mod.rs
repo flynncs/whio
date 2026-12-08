@@ -78,38 +78,39 @@ pub(crate) fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/playlists",
-            get(music_library::api::playlists::list).post(music_library::api::playlists::create),
+            get(crate::features::playlists::api::list)
+                .post(crate::features::playlists::api::create),
         )
         .route(
             "/api/v1/playlists/discover",
-            get(music_library::api::playlists::discover),
+            get(crate::features::playlists::api::discover),
         )
         .route(
             "/api/v1/playlists/generate",
-            post(music_library::api::playlists::generate),
+            post(crate::features::playlists::api::generate),
         )
         .route(
             "/api/v1/playlists/{id}",
-            get(music_library::api::playlists::detail)
-                .patch(music_library::api::playlists::update)
-                .delete(music_library::api::playlists::remove),
+            get(crate::features::playlists::api::detail)
+                .patch(crate::features::playlists::api::update)
+                .delete(crate::features::playlists::api::remove),
         )
         .route(
             "/api/v1/playlists/{id}/fork",
-            post(music_library::api::playlists::fork),
+            post(crate::features::playlists::api::fork),
         )
         .route(
             "/api/v1/playlists/{id}/refresh",
-            post(music_library::api::playlists::refresh),
+            post(crate::features::playlists::api::refresh),
         )
         .route(
             "/api/v1/playlists/{id}/subscription",
-            axum::routing::put(music_library::api::playlists::subscribe)
-                .delete(music_library::api::playlists::unsubscribe),
+            axum::routing::put(crate::features::playlists::api::subscribe)
+                .delete(crate::features::playlists::api::unsubscribe),
         )
         .route(
             "/api/v1/playlists/{id}/entries/{entry_id}/move",
-            post(music_library::api::playlists::move_entry),
+            post(crate::features::playlists::api::move_entry),
         )
         .route("/api/v1/listens", post(listens::api::submit))
         .route("/api/v1/history", get(listens::api::read))
@@ -165,8 +166,8 @@ pub(crate) fn router(state: AppState) -> Router {
             "/compat/navidrome",
             facades::navidrome::router::<AppState>().layer(from_fn(facades::cors)),
         )
-        .merge(music_library::api::admin::routes().with_state(
-            music_library::api::admin::AdminState {
+        .merge(crate::features::playlists::admin_api::routes().with_state(
+            crate::features::playlists::admin_api::AdminState {
                 playlists: std::sync::Arc::clone(&state.playlists),
                 credential: state.access(),
             },

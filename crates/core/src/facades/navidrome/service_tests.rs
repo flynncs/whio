@@ -570,13 +570,10 @@ async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_
     pool: sqlx::PgPool,
 ) {
     use crate::features::{
-        managed_playlists::editorial::{
+        music_library::{catalogue::ProviderError, domain::YOUTUBE_MUSIC_PROVIDER_ID},
+        playlists::managed::editorial::{
             ChartCountry, Charts, EditorialPlaylistTracks, EditorialTrack, MoodParams, MoodSection,
             PlaylistSearch as EdSearch, PlaylistTrackLimit, WatchRadioLimit,
-        },
-        music_library::{
-            catalogue::ProviderError, domain::YOUTUBE_MUSIC_PROVIDER_ID,
-            test_support::PlaylistStore,
         },
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -665,7 +662,8 @@ async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_
         Arc::clone(&store) as Arc<dyn StateStore>,
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::clone(&store) as Arc<dyn PlaylistStore>,
+        Arc::new(crate::features::playlists::playlists_over(&store))
+            as Arc<dyn crate::features::playlists::PlaylistStore>,
         library,
     ));
 

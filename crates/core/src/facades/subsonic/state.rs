@@ -11,9 +11,9 @@ use crate::{
             discovery::DiscoveryService,
             library::{LibraryRegistry, ScanService},
             library_state::LibraryStateService,
-            playlists::PlaylistService,
         },
         playback::{ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner},
+        playlists::PlaylistService,
         queue::RestoreQueueService,
     },
 };

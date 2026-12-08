@@ -203,7 +203,7 @@ fn check_queue_dependencies(
             });
         }
 
-        if queue.name == crate::features::music_library::playlists::jobs::PLAYLISTS_QUEUE
+        if queue.name == crate::features::playlists::jobs::PLAYLISTS_QUEUE
             && integrations.ytm.is_none()
         {
             return Err(WorkerError::UnavailableDependency {
@@ -457,7 +457,7 @@ mod tests {
                 crate::features::metadata::jobs::METADATA_REFRESH_QUEUE,
                 crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
                 crate::features::acquisition::jobs::ACQUISITION_QUEUE,
-                crate::features::music_library::playlists::jobs::PLAYLISTS_QUEUE,
+                crate::features::playlists::jobs::PLAYLISTS_QUEUE,
             ]
         );
         assert!(queues.iter().all(|queue| !queue.kinds.is_empty()));

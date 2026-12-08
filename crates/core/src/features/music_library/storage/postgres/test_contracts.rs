@@ -1,4 +1,4 @@
-use super::PostgresTrackRepository;
+use crate::features::music_library::PostgresTrackRepository;
 use crate::features::music_library::{
     domain::{
         AlbumListFilter, AlbumMetadata, AlbumOrder, AlbumTrack, ArtistCredit, ArtistListFilter,
@@ -8,10 +8,10 @@ use crate::features::music_library::{
     },
     library_state::test_support::seed_play,
     storage::contracts::{
-        CatalogueWrite, LibraryRead, PlaylistStore, ReconcileReport, SourceFileFacts, SourceLookup,
-        StateStore,
+        CatalogueWrite, LibraryRead, ReconcileReport, SourceFileFacts, SourceLookup, StateStore,
     },
 };
+use crate::features::playlists::PlaylistStore;
 use uuid::Uuid;
 
 fn genre_set(values: &[&str]) -> IdSet<SelectorText> {
@@ -1285,11 +1285,11 @@ async fn engaged_scope_is_principal_derived(pool: sqlx::PgPool) {
         .await
         .unwrap();
     seed_play(&pool, listener, played.id(), chrono::Utc::now()).await;
-    let playlist = repository
+    let playlist = crate::features::playlists::playlists_over(&repository)
         .create_playlist(listener, "Mixed", None)
         .await
         .unwrap();
-    repository
+    crate::features::playlists::playlists_over(&repository)
         .add_playlist_track(listener, playlist.id(), listed.id())
         .await
         .unwrap();

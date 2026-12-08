@@ -10,7 +10,6 @@ pub(crate) mod decode;
 mod enrichment;
 mod libraries;
 mod library;
-mod playlists;
 mod reports;
 pub(crate) mod schema;
 mod sources;
@@ -43,9 +42,6 @@ mod test_libraries;
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_migrations.rs"]
 mod test_migrations;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_playlists.rs"]
-mod test_playlists;
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_provider_state.rs"]
 mod test_provider_state;

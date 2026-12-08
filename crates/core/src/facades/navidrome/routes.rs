@@ -7,16 +7,19 @@ use axum::{
 
 use uuid::Uuid;
 
+use crate::features::playlists::{
+    CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryError,
+    PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch,
+};
 use crate::{
     facades::navidrome::state::{NavidromeQueueState, NavidromeState},
     features::music_library::domain::{
-        AlbumId, AlbumListFilter, ArtistId, ArtistListFilter, CommentPatch, FullTextSelector,
-        IdSet, MAX_PAGE_LIMIT, OccurrenceSelector, PageLimit, Playlist, PlaylistEntryChange,
-        PlaylistEntryError, PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch, Range,
-        RoleSelector, RoleSet, SelectorText, SortDirection, TrackId, TrackListFilter, TrackOrder,
+        AlbumId, AlbumListFilter, ArtistId, ArtistListFilter, FullTextSelector, IdSet,
+        MAX_PAGE_LIMIT, PageLimit, Range, RoleSelector, RoleSet, SelectorText, SortDirection,
+        TrackId, TrackListFilter, TrackOrder,
     },
     features::music_library::library::{LibraryId, LibraryRegistry},
-    features::music_library::playlists::PlaylistError,
+    features::playlists::PlaylistError,
     features::queue::RestoreQueueError,
     platform::raw_query::RawQuery,
     platform::request::RequestContext,

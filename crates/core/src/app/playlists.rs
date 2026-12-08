@@ -8,10 +8,10 @@ use whio_resolver_api::apis::configuration::Configuration;
 
 use crate::{
     features::{
-        managed_playlists::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
-        music_library::{
-            catalogue::{CatalogueMaterializer, CatalogueProvider},
-            playlists::curators::PersonalizedRefresher,
+        music_library::catalogue::{CatalogueMaterializer, CatalogueProvider},
+        playlists::{
+            curators::PersonalizedRefresher,
+            managed::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
             taste::TasteProfileService,
         },
     },

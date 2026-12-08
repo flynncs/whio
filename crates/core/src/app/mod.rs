@@ -18,17 +18,17 @@ use crate::{
     features::identity::destinations::DestinationService,
     features::listens::ListenService,
     features::listens::delivery::DeliveryService,
-    features::managed_playlists::editorial::EditorialCatalogue,
     features::metadata::MetadataService,
     features::music_library::artwork::ArtworkService,
     features::music_library::catalogue::{CompletionService, LibraryService, SearchService},
     features::music_library::discovery::DiscoveryService,
     features::music_library::library::{LibraryRegistry, ScanService},
     features::music_library::library_state::LibraryStateService,
-    features::music_library::playlists::{PlaylistService, managed::ManagedPlaylistControlService},
     features::native_auth::OidcLogin,
     features::playback::StreamingService,
     features::playback::activity::PlaybackActivityService,
+    features::playlists::managed::editorial::EditorialCatalogue,
+    features::playlists::{PlaylistService, managed::control::ManagedPlaylistControlService},
     features::queue::RestoreQueueService,
     platform::client_ip::ClientIpPolicy,
 };
@@ -350,7 +350,7 @@ impl FromRef<AppState> for crate::features::music_library::api::native::NativeSt
     }
 }
 
-impl FromRef<AppState> for crate::features::music_library::api::playlists::PlaylistsState {
+impl FromRef<AppState> for crate::features::playlists::api::PlaylistsState {
     fn from_ref(state: &AppState) -> Self {
         Self {
             playlists: Arc::clone(&state.playlists),

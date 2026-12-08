@@ -12,11 +12,10 @@ use super::super::{
     discovery::DiscoveryService,
     library::{LibraryRegistry, ScanService},
     library_state::LibraryStateService,
-    playlists::PlaylistService,
     sources::SourceQueries,
     storage::contracts::{
-        ArtworkStore, CatalogueWrite, LibraryRead, LibraryStore, PlaylistCovers, PlaylistStore,
-        SourceLookup, StateStore,
+        ArtworkStore, CatalogueWrite, LibraryRead, LibraryStore, PlaylistCovers, SourceLookup,
+        StateStore,
     },
     storage::postgres::{PostgresLibraryStore, PostgresTrackRepository},
 };
@@ -29,6 +28,7 @@ use crate::features::metadata::{
     MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
     selection::FieldOrder, storage::MetadataStore,
 };
+use crate::features::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
 use crate::features::queue::{PostgresQueueStore, RestoreQueueService};
 
 pub struct LibraryWiring {
@@ -111,6 +111,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         ))
     });
     let queue_store = Arc::new(PostgresQueueStore::new(pool.clone()));
+    let store_pool = pool.clone();
     let store = PostgresTrackRepository::new(pool.clone()).with_registry(registry.clone());
     let store = Arc::new(store);
     let library_store: Arc<dyn LibraryStore> = Arc::new(PostgresLibraryStore::new(pool.clone()));
@@ -178,8 +179,9 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         )
         .with_registry(registry),
     );
+    let playlist_store = Arc::new(PostgresPlaylistStore::new(store_pool.clone()));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::clone(&store) as Arc<dyn PlaylistStore>,
+        Arc::clone(&playlist_store) as Arc<dyn PlaylistStore>,
         Arc::clone(&library_service),
     ));
     let listen = Arc::new(ListenService::new(
@@ -198,7 +200,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
             Arc::clone(&sources),
             artwork_host_suffixes,
         )
-        .with_playlist_covers(Arc::clone(&store) as Arc<dyn PlaylistCovers>),
+        .with_playlist_covers(playlist_store as Arc<dyn PlaylistCovers>),
     );
     let activity = Arc::new(LibraryStateService::new(
         Arc::clone(&state),

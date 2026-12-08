@@ -1,5 +1,6 @@
 use whio_subsonic_api::models;
 
+use crate::features::playlists::Playlist;
 use crate::{
     facades::PlaylistNaming,
     features::metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence},
@@ -7,11 +8,11 @@ use crate::{
     features::music_library::catalogue::{AlbumDetail, ArtistDetail},
     features::music_library::domain::{
         AlbumEntry, AlbumSummary, AlbumTrack, Artist, ArtistInformation, ArtistSummary,
-        GenreSummary, LibraryState, Playlist, TrackView,
+        GenreSummary, LibraryState, TrackView,
     },
     features::music_library::library::Library,
-    features::music_library::playlists::{PlaylistDetail, PlaylistEntry},
     features::playback::{ActivitySession, PlaybackState},
+    features::playlists::{PlaylistDetail, PlaylistEntry},
 };
 
 use super::payload::PayloadContext;
@@ -775,9 +776,10 @@ mod tests {
     };
     use crate::features::metadata::licences::{LicenceTerms, licence_terms};
     use crate::features::music_library::domain::{
-        Album, AlbumId, Artist, ArtistId, PlaylistEntryId, ProviderId, RefreshStatus,
-        SourceIdentity, SourceRepresentationFacts, SourceScope, Track, TrackId, TrackMetadata,
+        Album, AlbumId, Artist, ArtistId, ProviderId, RefreshStatus, SourceIdentity,
+        SourceRepresentationFacts, SourceScope, Track, TrackId, TrackMetadata,
     };
+    use crate::features::playlists::PlaylistEntryId;
     use crate::features::queue::MAX_RESTORE_QUEUE_ENTRIES;
 
     fn track(artists: &[&str]) -> Track {

@@ -1,7 +1,8 @@
 use bytes::Bytes;
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{AlbumId, ArtistId, Playlist, PlaylistId, TrackId};
+use crate::features::music_library::domain::{AlbumId, ArtistId, PlaylistId, TrackId};
+use crate::features::playlists::Playlist;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CoverArtTarget {

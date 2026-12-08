@@ -5,12 +5,11 @@ use crate::{
     features::{
         facade_access::FacadeCredentialService,
         identity::service::UserDirectory,
-        managed_playlists::editorial::EditorialCatalogue,
         music_library::{
             catalogue::{CompletionService, LibraryService},
             library::LibraryRegistry,
-            playlists::PlaylistService,
         },
+        playlists::{PlaylistService, managed::editorial::EditorialCatalogue},
         queue::RestoreQueueService,
     },
 };
