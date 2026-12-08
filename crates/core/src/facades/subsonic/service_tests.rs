@@ -2431,6 +2431,7 @@ async fn subsonic_artist_info_reports_a_disabled_metadata_feature(pool: sqlx::Pg
 
     let error = artist_info2(
         &library,
+        None,
         Some(&discovery),
         &artist.id().to_string(),
         None,
@@ -2466,18 +2467,18 @@ async fn subsonic_artist_info_distinguishes_a_bad_id_from_an_unknown_one(pool: s
     let discovery = discovery_over(&repository);
 
     assert!(matches!(
-        artist_info2(&library, Some(&discovery), "not-a-uuid", None, 20).await,
+        artist_info2(&library, None, Some(&discovery), "not-a-uuid", None, 20).await,
         Err(BrowseError::ArtistNotFound)
     ));
 
     let unknown = ArtistId::new().to_string();
 
     assert!(matches!(
-        artist_info2(&library, Some(&discovery), &unknown, None, 20).await,
+        artist_info2(&library, None, Some(&discovery), &unknown, None, 20).await,
         Err(BrowseError::ArtistNotFound)
     ));
     assert!(matches!(
-        artist_info(&library, &unknown, None).await,
+        artist_info(&library, None, &unknown, None).await,
         Err(BrowseError::ArtistNotFound)
     ));
 }
@@ -3300,6 +3301,7 @@ async fn the_native_route_and_the_subsonic_facade_observe_the_same_composed_resu
         MetadataProfile::artist_display(),
         "en".to_owned(),
         Some(Arc::clone(&discovery)),
+        None,
     );
     let user = Uuid::now_v7();
     let principal = Principal {

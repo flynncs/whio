@@ -359,10 +359,11 @@ mod native_artist_info {
                 "v1".to_owned(),
                 Arc::new(NoJitter),
             ));
-            let library = Arc::new(
-                LibraryService::new(ports.library(), ports.sources(), ports.state())
-                    .with_metadata(Arc::clone(&metadata)),
-            );
+            let library = Arc::new(LibraryService::new(
+                ports.library(),
+                ports.sources(),
+                ports.state(),
+            ));
             let discovery = Arc::new(DiscoveryService::new(
                 ports.library(),
                 ports.sources(),

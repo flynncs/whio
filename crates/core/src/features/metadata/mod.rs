@@ -1,3 +1,4 @@
+pub mod artist_information;
 pub mod capabilities;
 pub mod domain;
 pub mod freshness;
@@ -8,6 +9,7 @@ pub mod selection;
 pub mod service;
 pub mod storage;
 
+pub use artist_information::{ArtistInformation, RefreshDemand, RefreshStatus, artist_information};
 pub use capabilities::{CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot};
 pub use freshness::{Jitter, NoJitter};
 pub use providers::{DocumentProvider, DocumentProviders, DuplicateProvider};

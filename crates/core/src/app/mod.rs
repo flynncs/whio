@@ -439,6 +439,7 @@ impl FromRef<AppState> for crate::facades::subsonic::state::SubsonicState {
             scanner: Arc::clone(&state.scanner),
             streaming: Arc::clone(&state.streaming),
             discovery: state.discovery.clone(),
+            metadata: state.metadata.clone(),
             source_tags: state.source_tags,
             playlist_naming: state.playlist_naming,
             client_formats: state.client_formats.clone(),

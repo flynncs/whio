@@ -1,19 +1,16 @@
 use std::sync::Arc;
 
-use chrono::Utc;
 use uuid::Uuid;
 
-use crate::features::metadata::{MetadataError, MetadataProfile, MetadataService, RefreshReason};
 use crate::features::music_library::{
-    artwork::{ArtworkCache, ArtworkError, ArtworkRole, CoverArtTarget},
+    artwork::{ArtworkAssetDescriptor, ArtworkCache, ArtworkError, ArtworkRole},
     availability::ProviderRegistry,
     {
         domain::{
             AlbumEntry, AlbumId, AlbumListFilter, AlbumOrder, AlbumPage, AlbumSummary, ArtistId,
-            ArtistInformation, ArtistListFilter, ArtistSort, ArtistSummary, Availability,
-            EnrichmentSubject, GenreSummary, LibraryState, PageLimit, RefreshDemand, RefreshStatus,
-            SourceIdentity, Track, TrackId, TrackListFilter, TrackOrder, TrackPage, TrackView,
-            ValidationError,
+            ArtistListFilter, ArtistSort, ArtistSummary, Availability, EnrichmentSubject,
+            GenreSummary, LibraryState, PageLimit, SourceIdentity, Track, TrackId, TrackListFilter,
+            TrackOrder, TrackPage, TrackView, ValidationError,
         },
         storage::contracts::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError},
     },
@@ -26,7 +23,6 @@ pub struct LibraryService {
     source_lookup: Arc<dyn SourceLookup>,
     state: Arc<dyn StateStore>,
     registry: ProviderRegistry,
-    metadata: Option<Arc<MetadataService>>,
     artwork: Option<Arc<ArtworkCache>>,
 }
 
@@ -53,20 +49,6 @@ fn catalogue_error(error: TrackRepositoryError) -> CatalogueError {
     }
 }
 
-fn metadata_failure(error: MetadataError) -> CatalogueError {
-    match error {
-        MetadataError::Disabled => CatalogueError::Provider(ProviderError::Disabled),
-        MetadataError::Unavailable
-        | MetadataError::DisabledSource
-        | MetadataError::ProviderUnavailable => {
-            CatalogueError::Provider(ProviderError::ProviderUnavailable)
-        }
-        MetadataError::InvalidData => {
-            CatalogueError::Provider(ProviderError::malformed(MetadataError::InvalidData))
-        }
-    }
-}
-
 fn artwork_failure(error: ArtworkError) -> CatalogueError {
     match error {
         ArtworkError::Repository(error) => CatalogueError::Repository(error),
@@ -85,18 +67,12 @@ impl LibraryService {
             source_lookup: sources,
             state,
             registry: ProviderRegistry::builtin(),
-            metadata: None,
             artwork: None,
         }
     }
 
     pub fn with_registry(mut self, registry: ProviderRegistry) -> Self {
         self.registry = registry;
-        self
-    }
-
-    pub fn with_metadata(mut self, metadata: Arc<MetadataService>) -> Self {
-        self.metadata = Some(metadata);
         self
     }
 
@@ -322,49 +298,11 @@ impl LibraryService {
         )))
     }
 
-    pub async fn artist_information(
+    /// the artist's ready portrait and wide artwork, for the artist page.
+    pub async fn artist_portraits(
         &self,
         artist_id: &ArtistId,
-        user: Option<&Uuid>,
-        profile: &MetadataProfile,
-        language: &str,
-        refresh: RefreshDemand,
-    ) -> Result<Option<ArtistInformation>, CatalogueError> {
-        let Some(artist) = self.artist_detail(artist_id, user).await? else {
-            return Ok(None);
-        };
-        let metadata = self
-            .metadata
-            .as_ref()
-            .ok_or_else(|| CatalogueError::Provider(ProviderError::Disabled))?;
-        let Some(subject) = self.enrichment_subject(artist_id).await? else {
-            return Ok(None);
-        };
-
-        let record = metadata
-            .read_artist(&subject, profile, language, Utc::now())
-            .await
-            .map_err(metadata_failure)?;
-        let outcome = match refresh {
-            RefreshDemand::ReadOnly => None,
-            RefreshDemand::RequestIfDue => Some(
-                metadata
-                    .request_refresh(&subject, profile, language, RefreshReason::Read)
-                    .await
-                    .map_err(metadata_failure)?,
-            ),
-            RefreshDemand::Force => Some(
-                metadata
-                    .request_refresh(&subject, profile, language, RefreshReason::Manual)
-                    .await
-                    .map_err(metadata_failure)?,
-            ),
-        };
-        let state = metadata
-            .refresh_state(&subject, profile, language)
-            .await
-            .map_err(metadata_failure)?;
-
+    ) -> Result<Vec<ArtworkAssetDescriptor>, CatalogueError> {
         let mut portraits = Vec::new();
         if let Some(cache) = self.artwork.as_ref() {
             for role in [ArtworkRole::Portrait, ArtworkRole::Wide] {
@@ -377,14 +315,7 @@ impl LibraryService {
                 }
             }
         }
-
-        Ok(Some(ArtistInformation {
-            artist,
-            metadata: record,
-            portraits,
-            cover_art: CoverArtTarget::artist(artist_id).encode(),
-            refresh: RefreshStatus { state, outcome },
-        }))
+        Ok(portraits)
     }
 
     pub async fn track_page(

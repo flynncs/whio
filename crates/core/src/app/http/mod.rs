@@ -187,6 +187,7 @@ pub(crate) fn router(state: AppState) -> Router {
                     state.metadata_profile().clone(),
                     state.metadata_language().to_owned(),
                     state.discovery_service(),
+                    state.metadata_service(),
                 ),
             ),
         )

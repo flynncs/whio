@@ -427,10 +427,11 @@ mod subsonic_discovery {
             "v1".to_owned(),
             Arc::new(NoJitter),
         ));
-        let library = Arc::new(
-            LibraryService::new(ports.library(), ports.sources(), ports.state())
-                .with_metadata(Arc::clone(&metadata)),
-        );
+        let library = Arc::new(LibraryService::new(
+            ports.library(),
+            ports.sources(),
+            ports.state(),
+        ));
         let state = AppState::new(credential, search, library, playback)
             .with_discovery(discovery)
             .with_metadata_service(metadata);

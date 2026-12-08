@@ -22,9 +22,8 @@ FEATURES = ROOT / "crates" / "core" / "src" / "features"
 # what each feature may use besides `platform`. lower layers first.
 ALLOWED: dict[str, set[str]] = {
     "auth": set(),
-    # todo: library -> auth goes away when http handlers move to apps/api,
-    # library <-> metadata needs an artist info port before crates split.
-    "music_library": {"auth", "metadata"},
+    # todo: library -> auth goes away when http handlers move to apps/api.
+    "music_library": {"auth"},
     "metadata": {"music_library"},
     "queue": {"music_library", "auth"},
     "listens": {"music_library", "auth"},

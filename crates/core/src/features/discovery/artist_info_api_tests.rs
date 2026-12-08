@@ -36,6 +36,7 @@ use crate::features::listens::{
     ListenCount, ListenCoverage, ListenOutcome, ListenPage, ListenQuery, ListenSubmission,
     ListenWindow,
 };
+use crate::features::metadata::RefreshDemand;
 use crate::features::metadata::capabilities::{
     CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
 };
@@ -59,7 +60,7 @@ use crate::features::music_library::catalogue::{
     LibraryService, MAX_PAGE_LIMIT, TrackListFilter, TrackOrder, TrackPage,
 };
 use crate::features::music_library::domain::{
-    AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, PageLimit, ProviderId, RefreshDemand,
+    AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, PageLimit, ProviderId,
     SourceIdentity, SourceScope, Track, TrackId, TrackView,
 };
 use crate::features::music_library::storage::contracts::ArtworkStore;
@@ -644,9 +645,6 @@ impl Harness {
             Arc::clone(&sources),
             Arc::clone(&library_state),
         );
-        if self.metadata {
-            library = library.with_metadata(Arc::clone(&metadata));
-        }
         if let Some(artwork) = self.artwork.as_ref() {
             library = library.with_artwork_cache(Arc::new(ArtworkCache::new(
                 Arc::clone(artwork) as Arc<dyn ArtworkStore>,
@@ -662,7 +660,7 @@ impl Harness {
             Arc::new(FakeListens) as Arc<dyn ListenStore>,
         );
         if self.metadata {
-            discovery = discovery.with_metadata(metadata);
+            discovery = discovery.with_metadata(Arc::clone(&metadata));
         }
         let discovery = Arc::new(discovery);
         let state = ArtistInfoState::with_defaults(
@@ -671,6 +669,7 @@ impl Harness {
             MetadataProfile::artist_display(),
             "en".to_owned(),
             self.discovery.then(|| Arc::clone(&discovery)),
+            self.metadata.then(|| Arc::clone(&metadata)),
         );
 
         Fixture {
@@ -1172,24 +1171,36 @@ async fn the_composition_maps_each_demand_onto_the_metadata_operation() {
     let id = fixture.id();
     let profile = MetadataProfile::artist_display();
 
-    let read_only = fixture
-        .library
-        .artist_information(&id, None, &profile, "en", RefreshDemand::ReadOnly)
-        .await
-        .expect("a readable artist")
-        .expect("a known artist");
+    let read_only = crate::features::metadata::artist_information(
+        &fixture.library,
+        fixture.state.metadata.as_deref(),
+        &id,
+        None,
+        &profile,
+        "en",
+        RefreshDemand::ReadOnly,
+    )
+    .await
+    .expect("a readable artist")
+    .expect("a known artist");
     assert_eq!(read_only.refresh.outcome, None);
     assert!(read_only.portraits.is_empty());
     assert_eq!(read_only.cover_art, format!("ar-{id}"));
     assert_eq!(read_only.metadata.fields.len(), 16);
 
     for refresh in [RefreshDemand::RequestIfDue, RefreshDemand::Force] {
-        let demanded = fixture
-            .library
-            .artist_information(&id, None, &profile, "en", refresh)
-            .await
-            .expect("a readable artist")
-            .expect("a known artist");
+        let demanded = crate::features::metadata::artist_information(
+            &fixture.library,
+            fixture.state.metadata.as_deref(),
+            &id,
+            None,
+            &profile,
+            "en",
+            refresh,
+        )
+        .await
+        .expect("a readable artist")
+        .expect("a known artist");
 
         assert_eq!(demanded.refresh.outcome, Some(RefreshOutcome::Unavailable));
     }
@@ -1201,17 +1212,17 @@ async fn the_composition_maps_each_demand_onto_the_metadata_operation() {
 #[tokio::test]
 async fn the_composition_is_absent_for_an_unknown_artist() {
     let fixture = Harness::new().unfound().build();
-    let absent = fixture
-        .library
-        .artist_information(
-            &ArtistId::new(),
-            None,
-            &MetadataProfile::artist_display(),
-            "en",
-            RefreshDemand::RequestIfDue,
-        )
-        .await
-        .expect("a readable artist");
+    let absent = crate::features::metadata::artist_information(
+        &fixture.library,
+        fixture.state.metadata.as_deref(),
+        &ArtistId::new(),
+        None,
+        &MetadataProfile::artist_display(),
+        "en",
+        RefreshDemand::RequestIfDue,
+    )
+    .await
+    .expect("a readable artist");
 
     assert!(absent.is_none());
 }

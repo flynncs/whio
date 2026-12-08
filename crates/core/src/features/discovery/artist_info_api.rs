@@ -11,6 +11,9 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use crate::features::metadata::{
+    ArtistInformation, MetadataService, RefreshDemand, RefreshStatus, artist_information,
+};
 use crate::features::{
     auth::users::api::native::{AuthenticatedPrincipal, NativeState},
     discovery::{
@@ -32,7 +35,7 @@ use crate::features::{
         },
         artwork::ArtworkAssetDescriptor,
         catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
-        domain::{ArtistId, ArtistInformation, RefreshDemand, RefreshStatus},
+        domain::ArtistId,
     },
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
@@ -44,6 +47,7 @@ pub(crate) struct ArtistInfoState {
     pub(crate) profile: MetadataProfile,
     pub(crate) language: String,
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
+    pub(crate) metadata: Option<Arc<MetadataService>>,
 }
 
 impl ArtistInfoState {
@@ -53,6 +57,7 @@ impl ArtistInfoState {
         profile: MetadataProfile,
         language: String,
         discovery: Option<Arc<DiscoveryService>>,
+        metadata: Option<Arc<MetadataService>>,
     ) -> Self {
         Self {
             library,
@@ -60,6 +65,7 @@ impl ArtistInfoState {
             profile,
             language,
             discovery,
+            metadata,
         }
     }
 }
@@ -242,10 +248,16 @@ async fn load_information(
     refresh: RefreshDemand,
     context: &RequestContext,
 ) -> Result<ArtistInformation, ArtistInfoApiError> {
-    match state
-        .library
-        .artist_information(artist_id, user, profile, language, refresh)
-        .await
+    match artist_information(
+        &state.library,
+        state.metadata.as_deref(),
+        artist_id,
+        user,
+        profile,
+        language,
+        refresh,
+    )
+    .await
     {
         Ok(Some(information)) => Ok(information),
         Ok(None) => Err(not_found(context)),
