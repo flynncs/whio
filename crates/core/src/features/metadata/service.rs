@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::features::metadata::jobs::MetadataRefreshV1;
 use crate::features::metadata::{
     capabilities::{CapabilitySnapshot, Snapshot},
     domain::{
@@ -17,7 +18,6 @@ use crate::features::metadata::{
     storage::{MetadataRepositoryError, MetadataStore},
 };
 use crate::features::music_library::domain::EnrichmentSubject;
-use crate::jobs::metadata_refresh::MetadataRefreshV1;
 use crate::platform::jobs::Enqueued;
 
 pub const ARTIST_DISPLAY_PROFILE: &str = "artist-display.v1";
@@ -297,7 +297,7 @@ impl MetadataService {
 
         let payload = self.payload(subject, profile, language);
 
-        match crate::jobs::metadata_refresh::request(&self.pool, &payload).await {
+        match crate::features::metadata::jobs::request(&self.pool, &payload).await {
             Ok(Enqueued::Inserted { .. }) => Ok(RefreshOutcome::Inserted),
             Ok(Enqueued::Coalesced) => Ok(RefreshOutcome::Coalesced),
             Err(_) => Err(MetadataError::Unavailable),
@@ -326,7 +326,7 @@ impl MetadataService {
         }
 
         let operation_id = self.payload(subject, profile, language).operation_id;
-        let observed = crate::jobs::metadata_refresh::phase(&self.pool, operation_id)
+        let observed = crate::features::metadata::jobs::phase(&self.pool, operation_id)
             .await
             .map_err(|_| MetadataError::Unavailable)?;
 

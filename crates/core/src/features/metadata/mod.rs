@@ -39,6 +39,7 @@ mod selection_tests;
 #[path = "service_tests.rs"]
 mod service_tests;
 
+pub mod jobs;
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "service_postgres_tests.rs"]
 mod service_postgres_tests;

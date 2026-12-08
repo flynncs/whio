@@ -968,7 +968,7 @@ async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPo
     let job_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM awa.jobs WHERE kind = $1 AND args->>'playlist_id' = $2",
     )
-    .bind(whio_core::jobs::playlists::GENERATE_PROMPT_KIND)
+    .bind(whio_core::features::music_library::playlists::jobs::GENERATE_PROMPT_KIND)
     .bind(id)
     .fetch_one(&pool)
     .await

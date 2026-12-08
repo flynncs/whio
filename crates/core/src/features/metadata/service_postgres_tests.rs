@@ -5,6 +5,9 @@ use chrono::Utc;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::features::metadata::jobs::{
+    METADATA_REFRESH_KIND, METADATA_REFRESH_QUEUE, MetadataRefreshV1,
+};
 use crate::features::metadata::{
     capabilities::{
         CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
@@ -29,9 +32,6 @@ use crate::features::music_library::{
     EnrichmentGuard,
     domain::{ArtistCredit, EnrichmentSubject, ProviderId, SourceIdentity, SourceScope},
     test_support::{CatalogueWrite, PostgresTrackRepository},
-};
-use crate::jobs::metadata_refresh::{
-    METADATA_REFRESH_KIND, METADATA_REFRESH_QUEUE, MetadataRefreshV1,
 };
 use crate::platform::jobs::Enqueued;
 
@@ -440,8 +440,8 @@ async fn two_identical_payloads_hold_one_job_and_a_terminal_state_releases_it(po
     let payload = MetadataRefreshV1::for_artist(entity_id, "revision", "en", "artist-display.v1");
 
     let (first, second) = tokio::join!(
-        crate::jobs::metadata_refresh::request(&pool, &payload),
-        crate::jobs::metadata_refresh::request(&pool, &payload),
+        crate::features::metadata::jobs::request(&pool, &payload),
+        crate::features::metadata::jobs::request(&pool, &payload),
     );
     let inserted = [first, second]
         .into_iter()
@@ -462,7 +462,7 @@ async fn two_identical_payloads_hold_one_job_and_a_terminal_state_releases_it(po
     assert!(cancelled >= 1, "the non-terminal job is cancelled");
     assert_eq!(non_terminal_jobs(&pool, payload.operation_id).await, 0);
 
-    let third = crate::jobs::metadata_refresh::request(&pool, &payload)
+    let third = crate::features::metadata::jobs::request(&pool, &payload)
         .await
         .expect("a post-terminal request");
 

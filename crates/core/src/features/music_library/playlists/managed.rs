@@ -9,6 +9,10 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::{
+    features::music_library::playlists::jobs::{
+        enqueue_generate_prompt, enqueue_generate_prompt_in_tx, enqueue_personalized_refresh,
+        enqueue_refresh,
+    },
     features::{
         identity::domain::Principal,
         managed_playlists::{
@@ -16,10 +20,6 @@ use crate::{
             ManagedPlaylistService, RefreshError, refresh::is_editorial,
         },
         music_library::domain::{CommentPatch, Playlist, PlaylistId, TrackId},
-    },
-    jobs::playlists::{
-        enqueue_generate_prompt, enqueue_generate_prompt_in_tx, enqueue_personalized_refresh,
-        enqueue_refresh,
     },
     platform::{clock::Clock, jobs::Enqueued},
 };

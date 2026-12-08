@@ -194,7 +194,7 @@ fn check_queue_dependencies(
     acquisition_enabled: bool,
 ) -> Result<(), WorkerError> {
     for queue in queues {
-        if queue.name == jobs::metadata_refresh::METADATA_REFRESH_QUEUE
+        if queue.name == crate::features::metadata::jobs::METADATA_REFRESH_QUEUE
             && !integrations.has_document_provider()
         {
             return Err(WorkerError::UnavailableDependency {
@@ -203,14 +203,18 @@ fn check_queue_dependencies(
             });
         }
 
-        if queue.name == jobs::playlists::PLAYLISTS_QUEUE && integrations.ytm.is_none() {
+        if queue.name == crate::features::music_library::playlists::jobs::PLAYLISTS_QUEUE
+            && integrations.ytm.is_none()
+        {
             return Err(WorkerError::UnavailableDependency {
                 queue: queue.name.to_owned(),
                 dependency: "the YouTube Music resolver (WHIO_YOUTUBE_ENABLED)",
             });
         }
 
-        if queue.name == jobs::acquisition::ACQUISITION_QUEUE && !acquisition_enabled {
+        if queue.name == crate::features::acquisition::jobs::ACQUISITION_QUEUE
+            && !acquisition_enabled
+        {
             return Err(WorkerError::UnavailableDependency {
                 queue: queue.name.to_owned(),
                 dependency: "WHIO_ACQUISITION_ENABLED",
@@ -236,10 +240,10 @@ fn queue_config(
 
 fn queue_deadline(name: &str, beets_deadline: Option<Duration>) -> Duration {
     match name {
-        jobs::listening_delivery::LISTEN_DELIVERY_QUEUE => {
-            jobs::listening_delivery::LISTEN_DELIVERY_DEADLINE
+        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE => {
+            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_DEADLINE
         }
-        jobs::acquisition::ACQUISITION_QUEUE => beets_deadline
+        crate::features::acquisition::jobs::ACQUISITION_QUEUE => beets_deadline
             .map(|deadline| deadline + Duration::from_secs(120))
             .unwrap_or_else(|| awa::QueueConfig::default().deadline_duration),
         _ => awa::QueueConfig::default().deadline_duration,
@@ -450,10 +454,10 @@ mod tests {
             names,
             vec![
                 jobs::probe::PROBE_QUEUE,
-                jobs::metadata_refresh::METADATA_REFRESH_QUEUE,
-                jobs::listening_delivery::LISTEN_DELIVERY_QUEUE,
-                jobs::acquisition::ACQUISITION_QUEUE,
-                jobs::playlists::PLAYLISTS_QUEUE,
+                crate::features::metadata::jobs::METADATA_REFRESH_QUEUE,
+                crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE,
+                crate::features::acquisition::jobs::ACQUISITION_QUEUE,
+                crate::features::music_library::playlists::jobs::PLAYLISTS_QUEUE,
             ]
         );
         assert!(queues.iter().all(|queue| !queue.kinds.is_empty()));
@@ -485,7 +489,7 @@ mod tests {
 
     #[test]
     fn a_metadata_refresh_queue_without_the_resolver_is_refused_and_named() {
-        let queue = registry_queue(jobs::metadata_refresh::METADATA_REFRESH_QUEUE);
+        let queue = registry_queue(crate::features::metadata::jobs::METADATA_REFRESH_QUEUE);
 
         let error = check_queue_dependencies(
             &[&queue],
@@ -505,7 +509,7 @@ mod tests {
         assert!(matches!(
             &error,
             WorkerError::UnavailableDependency { queue, dependency }
-                if queue == jobs::metadata_refresh::METADATA_REFRESH_QUEUE
+                if queue == crate::features::metadata::jobs::METADATA_REFRESH_QUEUE
                     && *dependency == "a metadata document provider (WHIO_MUSICBRAINZ_ENABLED, WHIO_AUDIODB_ENABLED, WHIO_LISTENBRAINZ_METADATA_ENABLED or WHIO_YOUTUBE_ENABLED)"
         ));
         assert!(error.to_string().contains("WHIO_MUSICBRAINZ_ENABLED"));
@@ -513,7 +517,7 @@ mod tests {
 
     #[test]
     fn a_metadata_refresh_queue_with_the_resolver_and_a_probe_queue_are_accepted() {
-        let metadata = registry_queue(jobs::metadata_refresh::METADATA_REFRESH_QUEUE);
+        let metadata = registry_queue(crate::features::metadata::jobs::METADATA_REFRESH_QUEUE);
         let probe = registry_queue(jobs::probe::PROBE_QUEUE);
 
         assert!(check_queue_dependencies(&[&metadata], &enabled_integrations(), false).is_ok());
@@ -537,7 +541,7 @@ mod tests {
 
     #[test]
     fn the_acquisition_queue_requires_acquisition() {
-        let queue = registry_queue(jobs::acquisition::ACQUISITION_QUEUE);
+        let queue = registry_queue(crate::features::acquisition::jobs::ACQUISITION_QUEUE);
 
         let error = check_queue_dependencies(&[&queue], &enabled_integrations(), false)
             .expect_err("the acquisition queue needs acquisition");
@@ -545,7 +549,7 @@ mod tests {
         assert!(matches!(
             &error,
             WorkerError::UnavailableDependency { queue, dependency }
-                if queue == jobs::acquisition::ACQUISITION_QUEUE
+                if queue == crate::features::acquisition::jobs::ACQUISITION_QUEUE
                     && *dependency == "WHIO_ACQUISITION_ENABLED"
         ));
         assert!(
@@ -557,7 +561,7 @@ mod tests {
     #[test]
     fn the_acquisition_queue_deadline_covers_the_beets_run() {
         let deadline = queue_deadline(
-            jobs::acquisition::ACQUISITION_QUEUE,
+            crate::features::acquisition::jobs::ACQUISITION_QUEUE,
             Some(Duration::from_secs(600)),
         );
 
@@ -578,14 +582,15 @@ mod tests {
             heartbeat_staleness: None,
             retry_policy: jobs::RetryPolicy::default(),
         };
-        let delivery = registry_queue(jobs::listening_delivery::LISTEN_DELIVERY_QUEUE);
+        let delivery =
+            registry_queue(crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE);
         let probe = registry_queue(jobs::probe::PROBE_QUEUE);
 
         let configured = queue_config(&worker, &delivery, None);
 
         assert_eq!(
             configured.deadline_duration,
-            jobs::listening_delivery::LISTEN_DELIVERY_DEADLINE
+            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_DEADLINE
         );
         assert!(
             configured.deadline_duration

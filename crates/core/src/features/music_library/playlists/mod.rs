@@ -1,5 +1,6 @@
 pub mod curator;
 pub mod curators;
+pub mod jobs;
 pub mod managed;
 pub mod quality_gates;
 pub mod radio;

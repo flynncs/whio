@@ -25,6 +25,7 @@ pub use api::history::{ListenDeliveryState, delivery_routes};
 pub mod artwork;
 pub mod catalogue;
 pub mod delivery;
+pub mod delivery_jobs;
 pub mod discovery;
 pub mod history;
 pub mod library;

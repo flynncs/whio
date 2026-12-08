@@ -12,6 +12,7 @@ use crate::features::music_library::delivery::{
     DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, DeliveryState,
     ListenSender, ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
 };
+use crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_MAX_ATTEMPTS;
 use crate::features::music_library::domain::{
     ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission, ProviderId,
     SourceIdentity, SourceScope, Track, TrackId, TrackMetadata,
@@ -19,7 +20,6 @@ use crate::features::music_library::domain::{
 use crate::features::music_library::storage::contracts::{
     CatalogueWrite, DeliveryStore, ListenStore, TrackRepositoryError,
 };
-use crate::jobs::listening_delivery::LISTEN_DELIVERY_MAX_ATTEMPTS;
 
 use super::PostgresTrackRepository;
 
@@ -327,7 +327,11 @@ async fn an_accepted_listen_records_one_row_and_one_job_per_destination(pool: Pg
 
     assert_eq!(delivery_rows(&pool, principal).await, 2);
     assert_eq!(
-        delivery_jobs(&pool, crate::jobs::listening_delivery::LISTEN_DELIVERY_KIND).await,
+        delivery_jobs(
+            &pool,
+            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND
+        )
+        .await,
         2
     );
     assert_eq!(listen_rows(&pool, principal).await, 1);
@@ -370,7 +374,11 @@ async fn a_forced_enqueue_failure_rolls_back_the_listen(pool: PgPool) {
     assert_eq!(listen_rows(&pool, principal).await, 0);
     assert_eq!(delivery_rows(&pool, principal).await, 0);
     assert_eq!(
-        delivery_jobs(&pool, crate::jobs::listening_delivery::LISTEN_DELIVERY_KIND).await,
+        delivery_jobs(
+            &pool,
+            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND
+        )
+        .await,
         0
     );
 }
@@ -402,7 +410,11 @@ async fn a_duplicate_listen_records_no_delivery_and_no_job(pool: PgPool) {
     assert_eq!(listen_rows(&pool, principal).await, 1);
     assert_eq!(delivery_rows(&pool, principal).await, 1);
     assert_eq!(
-        delivery_jobs(&pool, crate::jobs::listening_delivery::LISTEN_DELIVERY_KIND).await,
+        delivery_jobs(
+            &pool,
+            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND
+        )
+        .await,
         1
     );
 }
@@ -427,7 +439,11 @@ async fn a_listen_without_an_enabled_destination_is_still_accepted(pool: PgPool)
     assert_eq!(listen_rows(&pool, principal).await, 1);
     assert_eq!(delivery_rows(&pool, principal).await, 0);
     assert_eq!(
-        delivery_jobs(&pool, crate::jobs::listening_delivery::LISTEN_DELIVERY_KIND).await,
+        delivery_jobs(
+            &pool,
+            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_KIND
+        )
+        .await,
         0
     );
 }
@@ -964,7 +980,7 @@ async fn await_terminal_job(pool: &PgPool, delivery_id: Uuid, within: Duration) 
 
 async fn start_delivery_worker(pool: &PgPool, delivery: Arc<DeliveryService>) -> awa::Client {
     let builder = awa::Client::builder(pool.clone()).state(delivery).queue(
-        crate::jobs::listening_delivery::LISTEN_DELIVERY_QUEUE,
+        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE,
         awa::QueueConfig {
             max_workers: 1,
             poll_interval: Duration::from_millis(20),
