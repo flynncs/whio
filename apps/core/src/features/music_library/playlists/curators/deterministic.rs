@@ -853,7 +853,7 @@ impl PersonalizedRefresher {
                 deterministic_daylist_copy(&daylist_ctx, &vibe_tags, &top_artists);
             prompt.get_or_insert_with(|| {
                 format!(
-                    "Curate a Daylist for {} {} (time bucket: `{}`, timezone: {}). Vibe tags: [{}]. Top artists: [{}]. Supply a concise, evocative `title` and `description` in finalize_playlist.",
+                    "Curate a Daylist for {} {} (time bucket: `{}`, timezone: {}). Vibe tags: [{}]. Top artists: [{}]. Supply a plain 2-4 word `title` and a short 5-12 word Spotify-style `description` (artist list like 'Phoebe Bridgers, Jack Johnson and more.' or a brief plain vibe line — no poetic prose or em-dashes) in finalize_playlist.",
                     daylist_ctx.day_name,
                     daylist_ctx.period_label,
                     daylist_ctx.bucket.as_str(),
@@ -984,6 +984,13 @@ impl PersonalizedRefresher {
                                         obj.insert("title".to_owned(), json!(chosen_title));
                                     }
                                     (Some(chosen_title), CommentPatch::Set(Some(chosen_comment)))
+                                } else if playlist.kind == ManagedPlaylistKind::Prompt {
+                                    let comment = result
+                                        .description
+                                        .filter(|s| !s.trim().is_empty())
+                                        .map(|desc| CommentPatch::Set(Some(desc)))
+                                        .unwrap_or(CommentPatch::Keep);
+                                    (None, comment)
                                 } else {
                                     (None, CommentPatch::Keep)
                                 };

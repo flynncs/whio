@@ -801,8 +801,14 @@ impl PlaylistToolSession {
                             "type": "array",
                             "items": { "type": "string" }
                         },
-                        "title": { "type": "string" },
-                        "description": { "type": "string" },
+                        "title": {
+                            "type": "string",
+                            "description": "Optional short 2-4 word plain title (for Daylist only). No poetic cliches."
+                        },
+                        "description": {
+                            "type": "string",
+                            "description": "Short, plain 5-12 word Spotify-style summary (e.g. 'Radiohead, The Strokes, Jeff Buckley and more.'). No metaphors, no em-dashes, no AI prose."
+                        },
                         "rationale": { "type": "string" }
                     },
                     "required": ["handles"]

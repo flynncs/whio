@@ -18,6 +18,7 @@ pub const DISCOVER_WEEKLY_CADENCE_SECONDS: u64 = 7 * 24 * 60 * 60;
 pub const RELEASE_RADAR_CADENCE_SECONDS: u64 = 7 * 24 * 60 * 60;
 pub const DAILY_MIX_CADENCE_SECONDS: u64 = 24 * 60 * 60;
 pub const DAYLIST_CADENCE_SECONDS: u64 = 12 * 60 * 60;
+pub const VIBE_MIX_CADENCE_SECONDS: u64 = 7 * 24 * 60 * 60;
 pub const MAX_DAILY_MIXES: usize = 6;
 
 const DEFAULT_MAX_TRACKS: usize = 50;
@@ -200,8 +201,72 @@ pub fn personalized_provisions_for_user(
     Ok(out)
 }
 
+/// Builds the 4 personalized weekly genre/mood discovery mixes for a user
+/// (`Alt & Indie Mix`, `Pop Rock Mix`, `Soft & Chill Mix`, `Late Night Mix`).
+pub fn personalized_vibe_mix_provisions(
+    owner_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<Vec<ManagedPlaylistProvision>, ManagedPlaylistValidationError> {
+    let specs: &[(&str, &str, &str, &[&str], &str)] = &[
+        (
+            "mix_alt_indie",
+            "Alt & Indie Mix",
+            "Alt-rock, art-rock, and guitar indie tailored to your taste.",
+            &["alt-rock", "indie", "personalized"],
+            "Curate a 50-track Alt & Indie Mix anchored on alt-rock, art-rock, and guitar-driven indie artists that fit the user's taste (e.g. Radiohead, The Strokes, Jeff Buckley, Arctic Monkeys, or matching artists from their profile). Aim for ~30% familiar tracks and ~70% fresh discovery (`N`) from adjacent 90s–present artists they haven't played yet. Use ytm_search_tracks and ytm_watch_radio heavily.",
+        ),
+        (
+            "mix_pop_rock",
+            "Pop Rock Mix",
+            "Pop-rock, alt-pop, and upbeat indie tailored to your taste.",
+            &["pop-rock", "alt-pop", "personalized"],
+            "Curate a 50-track Pop Rock Mix anchored on pop-rock, alt-pop, and confessional upbeat indie artists that fit the user's taste (e.g. Olivia Rodrigo, Hayley Williams, Paramore, beabadoobee, or matching artists from their profile). Aim for ~30% familiar tracks and ~70% fresh discovery (`N`) from similar artists they haven't played yet. Use ytm_search_tracks and ytm_watch_radio heavily.",
+        ),
+        (
+            "mix_soft_chill",
+            "Soft & Chill Mix",
+            "Soft acoustic, indie folk, and relaxing tracks for winding down.",
+            &["chill", "acoustic", "personalized"],
+            "Curate a 50-track Soft & Chill Mix of relaxing acoustic, mellow indie-folk, and gentle chill tracks anchored on soft artists from the user's taste (e.g. Jack Johnson, Phoebe Bridgers, Men I Trust, or similar mellow artists from their profile). Aim for ~30% familiar tracks and ~70% fresh discovery (`N`) from undiscovered relaxing artists. Use ytm_search_tracks and ytm_watch_radio heavily.",
+        ),
+        (
+            "mix_late_night",
+            "Late Night Mix",
+            "Moody indie, dreamy R&B, and slow-burn late-night tracks.",
+            &["late-night", "moody", "personalized"],
+            "Curate a 50-track Late Night Mix of atmospheric indie, dreamy R&B, and slow-burn tracks tailored to the user's taste. Aim for ~25% familiar anchors and ~75% fresh discovery (`N`) from adjacent artists they haven't played yet. Use ytm_search_tracks and ytm_watch_radio heavily.",
+        ),
+    ];
+
+    specs
+        .iter()
+        .map(|(key, name, comment, raw_tags, prompt)| {
+            let tags: Vec<String> = raw_tags.iter().map(|t| (*t).to_owned()).collect();
+            ManagedPlaylistProvision::new(
+                owner_id,
+                name,
+                Some(comment),
+                false,
+                key,
+                ManagedPlaylistKind::Prompt,
+                Some(MADE_FOR_YOU_GROUP),
+                &tags,
+                json!({
+                    "prompt": prompt,
+                    "max_tracks": DEFAULT_MAX_TRACKS,
+                    "min_tracks": DEFAULT_MIN_TRACKS,
+                }),
+                VIBE_MIX_CADENCE_SECONDS,
+                now,
+                true,
+            )
+        })
+        .collect()
+}
+
 /// Yields the full set of per-user personalized provisions:
-/// `on_repeat`, `discover_weekly`, `daylist`, and `daily_mix_1..N`.
+/// `on_repeat`, `discover_weekly`, `release_radar`, `daylist`, `daily_mix_1..N`,
+/// and personalized vibe mixes (`mix_*`).
 pub fn all_personalized_provisions_for_user(
     owner_id: Uuid,
     profile: Option<&UserTasteProfile>,
@@ -213,6 +278,7 @@ pub fn all_personalized_provisions_for_user(
         release_radar_provision(owner_id, now)?,
     ];
     out.extend(personalized_provisions_for_user(owner_id, profile, now)?);
+    out.extend(personalized_vibe_mix_provisions(owner_id, now)?);
     Ok(out)
 }
 
@@ -424,7 +490,11 @@ mod tests {
                 "discover_weekly",
                 "release_radar",
                 "daylist",
-                "daily_mix_1"
+                "daily_mix_1",
+                "mix_alt_indie",
+                "mix_pop_rock",
+                "mix_soft_chill",
+                "mix_late_night",
             ]
         );
         assert_eq!(provisions[0].kind, ManagedPlaylistKind::OnRepeat);
