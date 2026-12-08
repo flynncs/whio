@@ -21,15 +21,13 @@ use crate::features::metadata::refresh::{DocumentError, DocumentOutcome, Metadat
 use crate::features::metadata::selection::{FieldOrder, YOUTUBE_MUSIC};
 use crate::features::metadata::service::{MetadataProfile, MetadataService};
 use crate::features::metadata::storage::{CommitOutcome, MetadataRepositoryError, MetadataStore};
-use crate::features::music_library::domain::normalize_for_matching;
-use crate::features::music_library::domain::{
+use whio_library::domain::normalize_for_matching;
+use whio_library::domain::{
     Album, AlbumId, AlbumSummary, Artist, ArtistCredit, ArtistId, ArtworkRef, EnrichmentSubject,
     LibraryState, PageLimit, ProviderId, SourceIdentity, SourceScope, Track, TrackHit, TrackId,
     TrackListFilter, TrackListScope, TrackMetadata, TrackOrder, TrackPage, TrackView,
 };
-use crate::features::music_library::test_support::{
-    LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
-};
+use whio_library::test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError};
 
 fn artist(name: &str, mbid: Option<&str>) -> Artist {
     Artist::new(

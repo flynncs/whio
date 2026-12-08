@@ -26,15 +26,15 @@ use crate::{
             ListenError, ListenService,
             delivery::{DeliveryError, DeliveryService, DeliveryState},
         },
-        music_library::{
-            catalogue::{CatalogueError, ValidationError},
-            domain::TrackId,
-        },
         playback::{
             ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
             PlaybackReport, PlaybackState,
         },
     },
+};
+use whio_library::{
+    catalogue::{CatalogueError, ValidationError},
+    domain::TrackId,
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 

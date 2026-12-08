@@ -4,10 +4,8 @@ use std::{
 };
 
 use super::*;
-use crate::features::{
-    music_library::domain::{ProviderId, SourceIdentity},
-    playback::PlaybackSource,
-};
+use crate::features::playback::PlaybackSource;
+use whio_library::domain::{ProviderId, SourceIdentity};
 
 #[derive(Default)]
 struct MemoryStore {

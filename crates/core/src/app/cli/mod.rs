@@ -1,11 +1,12 @@
 use std::env;
 
-use crate::{app::database::Database, features::music_library::maintenance::MaintenanceError};
+use crate::app::database::Database;
 use thiserror::Error;
 use whio_auth::{
     app_logins::{Facade, FacadeAccountId, provisioning::FacadeProvisioningError},
     users::{provisioning, secrets::CredentialKey},
 };
+use whio_library::maintenance::MaintenanceError;
 
 mod app_logins;
 mod library;
@@ -337,18 +338,10 @@ pub async fn run() -> Result<(), CliError> {
             users::assign_admin(&whio_auth::users::provision(database.pool()), &username).await?;
         }
         Operation::Duplicates { limit } => {
-            library::duplicates(
-                &crate::features::music_library::maintenance(database.pool()),
-                limit,
-            )
-            .await?
+            library::duplicates(&whio_library::maintenance(database.pool()), limit).await?
         }
         Operation::Retention { evict } => {
-            library::retention(
-                &crate::features::music_library::maintenance(database.pool()),
-                evict,
-            )
-            .await?
+            library::retention(&whio_library::maintenance(database.pool()), evict).await?
         }
         Operation::PruneProviderDuplicates { apply } => {
             let mut vars: whio_platform::config::Vars = dotenv.into_iter().collect();
@@ -359,7 +352,7 @@ pub async fn run() -> Result<(), CliError> {
             }
             let protected = prune_protected_origins(&vars, database.pool()).await?;
             library::prune_provider_duplicates(
-                &crate::features::music_library::maintenance(database.pool()),
+                &whio_library::maintenance(database.pool()),
                 apply,
                 &protected,
             )
@@ -450,7 +443,7 @@ pub async fn run() -> Result<(), CliError> {
 async fn prune_protected_origins(
     vars: &whio_platform::config::Vars,
     pool: sqlx::PgPool,
-) -> Result<Vec<crate::features::music_library::domain::TrackId>, CliError> {
+) -> Result<Vec<whio_library::domain::TrackId>, CliError> {
     if !crate::features::acquisition::config::AcquisitionConfig::enabled_from_vars(vars)? {
         return Ok(Vec::new());
     }
@@ -518,7 +511,7 @@ enum Operation {
         target: playlists::RefreshTarget,
     },
     PlaylistRuns {
-        playlist_id: crate::features::music_library::domain::PlaylistId,
+        playlist_id: whio_library::domain::PlaylistId,
         limit: u32,
     },
     PlaylistsGenerate {
@@ -529,7 +522,7 @@ enum Operation {
     },
     PlaylistsFork {
         user: String,
-        playlist_id: crate::features::music_library::domain::PlaylistId,
+        playlist_id: whio_library::domain::PlaylistId,
         name: Option<String>,
     },
     PlaylistsDiscover {
@@ -538,7 +531,7 @@ enum Operation {
     },
     PlaylistsSubscribe {
         user: String,
-        playlist_id: crate::features::music_library::domain::PlaylistId,
+        playlist_id: whio_library::domain::PlaylistId,
         subscribed: bool,
     },
     TasteRecompute {
@@ -702,11 +695,9 @@ fn parse_playlists(args: &mut impl Iterator<Item = String>) -> Result<Operation,
     Ok(operation)
 }
 
-fn parse_cli_playlist_id(
-    raw: &str,
-) -> Result<crate::features::music_library::domain::PlaylistId, CliError> {
+fn parse_cli_playlist_id(raw: &str) -> Result<whio_library::domain::PlaylistId, CliError> {
     raw.parse::<Uuid>()
-        .map(crate::features::music_library::domain::PlaylistId::from_uuid)
+        .map(whio_library::domain::PlaylistId::from_uuid)
         .map_err(|_| CliError::Usage(format!("`{raw}` is not a playlist id")))
 }
 

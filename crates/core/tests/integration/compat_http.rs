@@ -1,14 +1,14 @@
 use crate::support;
 use sqlx::PgPool;
 use whio_core::features::listens::ListenService;
-use whio_core::features::music_library::domain::{
+use whio_core::features::playlists::PlaylistStore;
+use whio_library::domain::{
     AlbumMetadata, AlbumTrack, ArtistCredit, ArtistListFilter, ArtistSort, ProviderId,
     ProviderKind, SourceIdentity, SourceScope, StateTarget, TrackId, TrackMetadata,
 };
-use whio_core::features::music_library::test_support::{
+use whio_library::test_support::{
     CatalogueWrite, LibraryRead, PostgresTrackRepository, SourceFileFacts, StateStore,
 };
-use whio_core::features::playlists::PlaylistStore;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -29,10 +29,6 @@ use whio_core::{
     app::AppState,
     facades::SourceTags,
     features::{
-        music_library::{
-            catalogue::{LibraryService, SearchService},
-            library_state::LibraryStateService,
-        },
         playback::{
             ClientFormats, PlaybackActivityService, PlaybackProvider, PlaybackSource,
             ResolvedPlayback, StreamingService, providers::ProviderError,
@@ -41,6 +37,10 @@ use whio_core::{
         queue::{RestoreQueueSave, RestoreQueueService},
     },
     integrations::ytm::playback::YtmPlayback,
+};
+use whio_library::{
+    catalogue::{LibraryService, SearchService},
+    library_state::LibraryStateService,
 };
 use whio_platform::{clock::Clock, request::RequestContext};
 
@@ -54,16 +54,13 @@ use support::{
 fn role_app(
     pool: PgPool,
     credential: whio_auth::Access,
-) -> (
-    axum::Router,
-    Arc<whio_core::features::music_library::library::ScanService>,
-) {
+) -> (axum::Router, Arc<whio_library::library::ScanService>) {
     let ports = StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();
     let playback = ports.streaming(vec![
         Arc::new(YtmPlayback::disabled()) as Arc<dyn PlaybackProvider>
     ]);
-    let scanner = whio_core::features::music_library::library::ScanService::new(
+    let scanner = whio_library::library::ScanService::new(
         ports.catalogue(),
         ports.sources(),
         vec![std::env::temp_dir()],
@@ -115,11 +112,11 @@ async fn get_status_bounded(app: axum::Router, uri: &str, limit: usize) -> (Stat
 }
 
 async fn browse_app(pool: PgPool, credential: whio_auth::Access) -> axum::Router {
-    use whio_core::features::music_library::domain::{
+    use whio_library::domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
         TrackMetadata,
     };
-    use whio_core::features::music_library::test_support::CatalogueWrite;
+    use whio_library::test_support::CatalogueWrite;
 
     let local_source = |external_id: &str| {
         SourceIdentity::new(
@@ -267,11 +264,11 @@ async fn artist_scope_app(
     pool: PgPool,
     credential: whio_auth::Access,
 ) -> (axum::Router, Arc<PostgresTrackRepository>) {
-    use whio_core::features::music_library::domain::{
+    use whio_library::domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
         SourceScope, TrackMetadata,
     };
-    use whio_core::features::music_library::test_support::CatalogueWrite;
+    use whio_library::test_support::CatalogueWrite;
 
     let local_source = |external_id: &str| {
         SourceIdentity::new(
@@ -417,15 +414,13 @@ async fn subsonic_artist_surfaces_are_album_artist_scoped(pool: PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_get_artist_settles_empty_sources_and_retries_failures(pool: PgPool) {
     use std::collections::HashMap;
-    use whio_core::{
-        features::music_library::availability::ProviderRegistry,
-        features::music_library::catalogue::{
+    use whio_library::{
+        availability::ProviderRegistry,
+        catalogue::{
             CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
             ProviderError,
         },
-        features::music_library::domain::{
-            AlbumMetadata, ArtistCredit, SourceIdentity, SourceScope,
-        },
+        domain::{AlbumMetadata, ArtistCredit, SourceIdentity, SourceScope},
     };
 
     struct ArtistAlbumsProvider {
@@ -868,12 +863,10 @@ async fn song_list_returns_mapped_tracks_for_a_login_token(pool: PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn source_tags_label_the_artist_in_both_song_surfaces(pool: PgPool) {
     use support::{router_with_source_tags, services};
-    use whio_core::{
-        facades::SourceTags,
-        features::music_library::catalogue::CatalogueCandidate,
-        features::music_library::domain::{
-            ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata,
-        },
+    use whio_core::facades::SourceTags;
+    use whio_library::{
+        catalogue::CatalogueCandidate,
+        domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
     };
 
     let (service, secret) = support::credentials::database_credential_service(pool.clone()).await;
@@ -930,13 +923,13 @@ async fn source_tags_label_the_artist_in_both_song_surfaces(pool: PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn source_tags_reach_an_album_track_listing(pool: PgPool) {
     use support::router_with_source_tags;
-    use whio_core::{
-        facades::SourceTags,
-        features::music_library::domain::{
+    use whio_core::facades::SourceTags;
+    use whio_library::{
+        domain::{
             AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
             TrackMetadata,
         },
-        features::music_library::test_support::CatalogueWrite,
+        test_support::CatalogueWrite,
     };
 
     let (service, secret) = credential_service_with_known_app_password();
@@ -1004,7 +997,7 @@ async fn source_tags_reach_an_album_track_listing(pool: PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn opening_a_partial_provider_album_completes_it_over_the_facade(pool: PgPool) {
     use async_trait::async_trait;
-    use whio_core::features::music_library::{
+    use whio_library::{
         availability::ProviderRegistry,
         catalogue::{
             CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
@@ -1152,12 +1145,12 @@ async fn opening_a_partial_provider_album_completes_it_over_the_facade(pool: PgP
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_playlist_verbs_round_trip(pool: PgPool) {
+    use whio_core::features::playlists::PlaylistService;
     use whio_core::features::playlists::PlaylistStore;
-    use whio_core::{
-        features::music_library::catalogue::{LibraryService, SearchService},
-        features::music_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-        features::music_library::test_support::CatalogueWrite,
-        features::playlists::PlaylistService,
+    use whio_library::{
+        catalogue::{LibraryService, SearchService},
+        domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+        test_support::CatalogueWrite,
     };
 
     fn source(provider: &str, scope: SourceScope, external_id: &str) -> SourceIdentity {
@@ -2155,12 +2148,12 @@ async fn subsonic_edit_without_a_revision_is_last_write_wins(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_surface_lists_its_songs(pool: PgPool) {
+    use whio_core::features::playlists::PlaylistService;
     use whio_core::features::playlists::PlaylistStore;
-    use whio_core::{
-        features::music_library::catalogue::{LibraryService, SearchService},
-        features::music_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-        features::music_library::test_support::CatalogueWrite,
-        features::playlists::PlaylistService,
+    use whio_library::{
+        catalogue::{LibraryService, SearchService},
+        domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+        test_support::CatalogueWrite,
     };
 
     let (service, secret) = support::credentials::database_credential_service(pool.clone()).await;
@@ -2607,8 +2600,8 @@ fn enumeration_client(
     pool: PgPool,
     responses: Vec<
         Result<
-            Vec<whio_core::features::music_library::catalogue::CatalogueCandidate>,
-            whio_core::features::music_library::catalogue::ProviderError,
+            Vec<whio_library::catalogue::CatalogueCandidate>,
+            whio_library::catalogue::ProviderError,
         >,
     >,
 ) -> (axum::Router, String) {
@@ -2788,7 +2781,7 @@ async fn deep_song_offset_enumeration_passes(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn nonempty_query_still_uses_bounded_provider_search(pool: PgPool) {
-    use whio_core::features::music_library::catalogue::CatalogueCandidate;
+    use whio_library::catalogue::CatalogueCandidate;
 
     let candidates = (0..30)
         .map(|index| {

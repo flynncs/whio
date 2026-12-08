@@ -17,10 +17,10 @@ use whio_core::{
             DocumentProviders, MetadataDocuments, MetadataProfile, Snapshot,
             selection::{MUSICBRAINZ, THEAUDIODB, YOUTUBE_MUSIC},
         },
-        music_library::domain::{ProviderId, SourceIdentity, SourceScope},
     },
     integrations::listenbrainz::ListenBrainzAdapter,
 };
+use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
 use whio_resolver_api::apis::configuration::Configuration;
 
 fn identity(provider_id: &str, external_id: &str) -> SourceIdentity {
@@ -507,12 +507,10 @@ mod postgres {
     use super::*;
 
     use sqlx::PgPool;
+    use whio_core::app::music::{LibraryWiring, W4Dependencies};
     use whio_core::features::listens::DeliveryStore;
     use whio_core::features::listens::delivery::{DeliveryService, ListenSource};
-    use whio_core::{
-        app::music::{LibraryWiring, W4Dependencies},
-        features::music_library::catalogue::DedupMode,
-    };
+    use whio_library::catalogue::DedupMode;
 
     struct UnusedSender;
 
@@ -560,7 +558,7 @@ mod postgres {
         );
         let source: Arc<dyn ListenSource> = Arc::new(
             whio_core::features::listens::delivery::LibraryListenSource::new(Arc::new(
-                whio_core::features::music_library::PostgresTrackRepository::new(pool.clone()),
+                whio_library::PostgresTrackRepository::new(pool.clone()),
             )),
         );
 
@@ -648,9 +646,7 @@ mod postgres {
         let store: Arc<dyn whio_core::features::metadata::MetadataStore> =
             Arc::new(whio_core::features::metadata::PostgresMetadataStore::new(
                 pool.clone(),
-                Arc::new(
-                    whio_core::features::music_library::PostgresTrackRepository::new(pool.clone()),
-                ),
+                Arc::new(whio_library::PostgresTrackRepository::new(pool.clone())),
                 33_554_432,
             ));
 

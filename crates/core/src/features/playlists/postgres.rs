@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use sqlx::PgPool;
 
-use crate::features::music_library::{
+use whio_library::{
     TrackRepositoryError,
     domain::{PlaylistCoverSource, PlaylistId, TrackId},
     storage::{contracts::PlaylistCovers, postgres::decode::repository_error},

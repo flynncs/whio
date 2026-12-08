@@ -3,7 +3,7 @@ use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::features::music_library::{TrackRepositoryError, domain::TrackId};
+use whio_library::{TrackRepositoryError, domain::TrackId};
 
 use super::{
     RestoreQueueSnapshot, RestoreQueueStore, RestoreQueueValidationError, RestoreQueueWrite,

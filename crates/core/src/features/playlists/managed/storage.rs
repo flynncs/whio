@@ -3,8 +3,8 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{PlaylistId, TrackId};
 use crate::features::playlists::CommentPatch;
+use whio_library::domain::{PlaylistId, TrackId};
 
 use super::domain::{
     ArtworkSourceUrl, ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistProvision,

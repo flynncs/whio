@@ -367,11 +367,11 @@ mod tests {
     use std::process::Command;
 
     use super::*;
-    use crate::features::music_library::domain::SourceIdentity;
     use crate::features::playback::{
         AudioCodec, Container, PlaybackSource, SourceKey,
         media::{Converter, FfmpegConverter},
     };
+    use whio_library::domain::SourceIdentity;
 
     fn test_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("whio-hls-test-{name}-{}", Uuid::now_v7()));
@@ -381,9 +381,8 @@ mod tests {
 
     fn source_key(id: &str) -> SourceKey {
         let identity = SourceIdentity::new(
-            crate::features::music_library::domain::ProviderId::new("youtube_music".to_owned())
-                .unwrap(),
-            crate::features::music_library::domain::SourceScope::Global,
+            whio_library::domain::ProviderId::new("youtube_music".to_owned()).unwrap(),
+            whio_library::domain::SourceScope::Global,
             id.to_owned(),
         )
         .unwrap();

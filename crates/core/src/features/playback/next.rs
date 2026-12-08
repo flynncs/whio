@@ -3,11 +3,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::features::music_library::{
+use crate::features::queue::{RestoreQueueService, RestoreQueueSnapshot};
+use whio_library::{
     catalogue::{LibraryService, MAX_PAGE_LIMIT, PageLimit, TrackListFilter, TrackOrder},
     domain::{AlbumId, TrackId},
 };
-use crate::features::queue::{RestoreQueueService, RestoreQueueSnapshot};
 
 #[async_trait]
 pub trait NextTracks: Send + Sync {
@@ -177,17 +177,17 @@ pub(crate) mod fixtures {
     use async_trait::async_trait;
     use uuid::Uuid;
 
-    use crate::features::music_library::{
+    use crate::features::queue::{
+        RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueService, RestoreQueueSnapshot,
+        RestoreQueueStore, RestoreQueueWrite, RestoreQueueWriteOutcome,
+    };
+    use whio_library::{
         catalogue::{LibraryService, TrackListFilter, TrackOrder},
         domain::{
             Album, AlbumId, ArtworkRef, LibraryState, ProviderId, SourceIdentity, SourceScope,
             Track, TrackId, TrackMetadata, TrackPage, TrackView,
         },
         test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError},
-    };
-    use crate::features::queue::{
-        RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueService, RestoreQueueSnapshot,
-        RestoreQueueStore, RestoreQueueWrite, RestoreQueueWriteOutcome,
     };
 
     pub(crate) fn youtube(external_id: &str) -> SourceIdentity {
@@ -448,7 +448,7 @@ mod tests {
         CatalogueNextTracks, NextTracks,
         fixtures::{FakeQueue, library, queue, track},
     };
-    use crate::features::music_library::domain::{Track, TrackId};
+    use whio_library::domain::{Track, TrackId};
 
     const USER: Uuid = Uuid::from_u128(1);
 

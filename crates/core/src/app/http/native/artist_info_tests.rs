@@ -49,24 +49,20 @@ use crate::features::metadata::selection::{
 };
 use crate::features::metadata::service::{MetadataProfile, MetadataService, RefreshOutcome};
 use crate::features::metadata::storage::{CommitOutcome, MetadataRepositoryError, MetadataStore};
-use crate::features::music_library::artwork::{
-    ArtworkAssetDescriptor, ArtworkCache, ArtworkRole, ArtworkVariant,
-};
-use crate::features::music_library::catalogue::{
-    LibraryService, MAX_PAGE_LIMIT, TrackListFilter, TrackOrder, TrackPage,
-};
-use crate::features::music_library::domain::{
-    AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, PageLimit, ProviderId,
-    SourceIdentity, SourceScope, Track, TrackId, TrackView,
-};
-use crate::features::music_library::storage::contracts::ArtworkStore;
-use crate::features::music_library::test_support::{
-    LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
-};
 use whio_auth::users::domain::{Principal, User, UserId, UserRole};
 use whio_auth::users::secrets::CredentialKey;
 use whio_auth::users::service::UserDirectory;
 use whio_auth::users::test_support::{CredentialRepository, CredentialStoreError};
+use whio_library::artwork::{ArtworkAssetDescriptor, ArtworkCache, ArtworkRole, ArtworkVariant};
+use whio_library::catalogue::{
+    LibraryService, MAX_PAGE_LIMIT, TrackListFilter, TrackOrder, TrackPage,
+};
+use whio_library::domain::{
+    AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, PageLimit, ProviderId,
+    SourceIdentity, SourceScope, Track, TrackId, TrackView,
+};
+use whio_library::storage::contracts::ArtworkStore;
+use whio_library::test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError};
 use whio_platform::raw_query::RawQuery;
 use whio_platform::request::{RequestContext, RequestId};
 

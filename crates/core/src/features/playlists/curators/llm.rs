@@ -8,21 +8,17 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::features::{
-    music_library::catalogue::{CatalogueCandidate, CatalogueProvider},
-    playlists::{
-        curator::{
-            CuratedCandidateRef, CurationError, CurationMetrics, CurationRequest, CurationResult,
-            PlaylistCuratorPort,
-        },
-        managed::{ManagedPlaylistKind, editorial::EditorialCatalogue},
-        quality_gates::{
-            QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates,
-        },
-        taste::UserTasteProfile,
-        tools::{PlaylistToolBackend, PlaylistToolSession, RegisteredCandidate},
+use crate::features::playlists::{
+    curator::{
+        CuratedCandidateRef, CurationError, CurationMetrics, CurationRequest, CurationResult,
+        PlaylistCuratorPort,
     },
+    managed::{ManagedPlaylistKind, editorial::EditorialCatalogue},
+    quality_gates::{QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates},
+    taste::UserTasteProfile,
+    tools::{PlaylistToolBackend, PlaylistToolSession, RegisteredCandidate},
 };
+use whio_library::catalogue::{CatalogueCandidate, CatalogueProvider};
 use whio_llm::{
     client::LlmChatClient,
     types::{ChatMessage, ChatRequest, ToolChoice},
@@ -442,7 +438,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::features::music_library::domain::TrackId;
+    use whio_library::domain::TrackId;
     use whio_llm::types::{ChatResponse, LlmError, TokenUsage, ToolCall};
 
     struct SequenceLlm {

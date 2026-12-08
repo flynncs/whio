@@ -249,13 +249,11 @@ mod tests {
     use tokio::sync::Semaphore;
 
     use super::*;
-    use crate::features::{
-        music_library::domain::{ProviderId, SourceIdentity, SourceScope},
-        playback::{
-            PlaybackSource,
-            media::{MediaBody, MediaFetchError},
-        },
+    use crate::features::playback::{
+        PlaybackSource,
+        media::{MediaBody, MediaFetchError},
     };
+    use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
     use whio_platform::clock::Clock;
 
     fn source(external_id: &str) -> SourceKey {

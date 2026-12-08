@@ -1,10 +1,8 @@
-use crate::{
-    features::music_library::domain::YOUTUBE_MUSIC_PROVIDER_ID,
-    features::playback::{
-        LocalMedia, PlayableMedia, ResolvedPlayback, SourceAudio, SourceKey,
-        transcode::{is_aac_codec, is_lossless_codec, is_lossless_content_type},
-    },
+use crate::features::playback::{
+    LocalMedia, PlayableMedia, ResolvedPlayback, SourceAudio, SourceKey,
+    transcode::{is_aac_codec, is_lossless_codec, is_lossless_content_type},
 };
+use whio_library::domain::YOUTUBE_MUSIC_PROVIDER_ID;
 
 pub(super) fn from_resolved(key: &SourceKey, resolved: &ResolvedPlayback) -> SourceAudio {
     match resolved {

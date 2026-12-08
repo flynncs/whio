@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
-use crate::features::music_library::{
+use whio_library::{
     PostgresTrackRepository,
     domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
     storage::contracts::CatalogueWrite,

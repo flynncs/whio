@@ -4,9 +4,7 @@ use uuid::Uuid;
 
 use sqlx::PgPool;
 
-use crate::features::music_library::{
-    TrackRepositoryError, storage::postgres::decode::repository_error,
-};
+use whio_library::{TrackRepositoryError, storage::postgres::decode::repository_error};
 
 use super::{
     DeliveryStore,

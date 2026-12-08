@@ -7,19 +7,17 @@ use sqlx::PgPool;
 use whio_resolver_api::apis::configuration::Configuration;
 
 use crate::{
-    features::{
-        music_library::catalogue::{CatalogueMaterializer, CatalogueProvider},
-        playlists::{
-            curators::PersonalizedRefresher,
-            managed::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
-            taste::TasteProfileService,
-        },
+    features::playlists::{
+        curators::PersonalizedRefresher,
+        managed::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
+        taste::TasteProfileService,
     },
     integrations::ytm::{
         catalogue::YtmCatalogue,
         editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
     },
 };
+use whio_library::catalogue::{CatalogueMaterializer, CatalogueProvider};
 use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
 

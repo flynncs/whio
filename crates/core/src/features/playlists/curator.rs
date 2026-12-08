@@ -6,10 +6,10 @@ use async_trait::async_trait;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::features::music_library::catalogue::CatalogueCandidate;
-use crate::features::music_library::domain::TrackId;
 use crate::features::playlists::managed::ManagedPlaylistKind;
 use crate::features::playlists::taste::UserTasteProfile;
+use whio_library::catalogue::CatalogueCandidate;
+use whio_library::domain::TrackId;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CuratedCandidateRef {

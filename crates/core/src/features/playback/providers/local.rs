@@ -3,14 +3,12 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::features::{
-    music_library::{
-        domain::{ProviderKind, SourceScope},
-        sources::{SourceQueries, SourceQueryError},
-    },
-    playback::{
-        LocalMedia, PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
-    },
+use crate::features::playback::{
+    LocalMedia, PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
+};
+use whio_library::{
+    domain::{ProviderKind, SourceScope},
+    sources::{SourceQueries, SourceQueryError},
 };
 use whio_platform::{request::RequestContext, source_path::local_path};
 
@@ -122,11 +120,11 @@ fn repository_error(error: SourceQueryError) -> ProviderError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::music_library::{
+    use std::path::{Path, PathBuf};
+    use whio_library::{
         domain::{AlbumId, ArtworkRef, ProviderId, SourceIdentity, TrackId},
         test_support::{SourceFileFacts, SourceLookup, TrackRepositoryError},
     };
-    use std::path::{Path, PathBuf};
     use whio_platform::request::RequestId;
 
     struct FileFacts {
@@ -226,7 +224,7 @@ mod tests {
         let root = root("resolve");
         let file = root.join("a.flac");
         std::fs::copy(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tagged.flac"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../library/tests/fixtures/tagged.flac"),
             &file,
         )
         .unwrap();

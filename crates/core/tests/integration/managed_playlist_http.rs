@@ -23,19 +23,17 @@ use whio_core::features::playlists::PlaylistStore;
 use whio_core::{
     app::AppState,
     facades::PlaylistNaming,
-    features::{
-        music_library::{
-            catalogue::{LibraryService, SearchService},
-            domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-        },
-        playlists::{
-            PlaylistService,
-            managed::{
-                ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService,
-                ManagedPlaylistStore, PostgresManagedPlaylistStore,
-            },
+    features::playlists::{
+        PlaylistService,
+        managed::{
+            ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService,
+            ManagedPlaylistStore, PostgresManagedPlaylistStore,
         },
     },
+};
+use whio_library::{
+    catalogue::{LibraryService, SearchService},
+    domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
 };
 
 use support::StorePorts;

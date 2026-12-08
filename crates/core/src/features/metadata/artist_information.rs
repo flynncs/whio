@@ -4,7 +4,7 @@
 use chrono::Utc;
 use uuid::Uuid;
 
-use crate::features::music_library::{
+use whio_library::{
     artwork::{ArtworkAssetDescriptor, CoverArtTarget},
     catalogue::{ArtistDetail, CatalogueError, LibraryService, ProviderError},
     domain::ArtistId,

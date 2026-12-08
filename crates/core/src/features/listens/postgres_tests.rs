@@ -4,15 +4,15 @@ use crate::features::listens::{
     ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenQuery, ListenSessionId,
     ListenSubmission, ListenWindow,
 };
-use crate::features::music_library::PostgresTrackRepository;
-use crate::features::music_library::domain::{
-    PageLimit, ProviderId, SourceIdentity, SourceScope, Track, TrackId, TrackMetadata,
-};
-use crate::features::music_library::storage::contracts::{CatalogueWrite, LibraryRead, StateStore};
 use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;
+use whio_library::PostgresTrackRepository;
+use whio_library::domain::{
+    PageLimit, ProviderId, SourceIdentity, SourceScope, Track, TrackId, TrackMetadata,
+};
+use whio_library::storage::contracts::{CatalogueWrite, LibraryRead, StateStore};
 
 fn local_source(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(

@@ -4,8 +4,8 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::music_library::domain::TrackId;
 use crate::features::playlists::managed::SYSTEM_CURATOR_USERNAME;
+use whio_library::domain::TrackId;
 
 use super::domain::{
     TasteError, TasteSourceStats, TasteWindowSummary, TimeBucketKey, TimeBucketSummary,

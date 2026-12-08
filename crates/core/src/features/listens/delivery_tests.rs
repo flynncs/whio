@@ -15,10 +15,8 @@ use crate::features::listens::delivery::{
 };
 use crate::features::listens::destinations::{DestinationCredential, DestinationProvider};
 use crate::features::listens::{ListenOrigin, ListenSessionId, ListenSubmission};
-use crate::features::music_library::domain::{
-    Album, AlbumId, ArtistCredit, Track, TrackId, TrackMetadata,
-};
-use crate::features::music_library::storage::contracts::TrackRepositoryError;
+use whio_library::domain::{Album, AlbumId, ArtistCredit, Track, TrackId, TrackMetadata};
+use whio_library::storage::contracts::TrackRepositoryError;
 
 fn track(title: &str, credits: Vec<ArtistCredit>, recording_mbid: Option<&str>) -> Track {
     let metadata = TrackMetadata::new(title.to_owned(), credits, Some(240_000))

@@ -14,8 +14,8 @@ use crate::features::metadata::{
     licences::licence_terms,
     storage::contracts::{CommitOutcome, MetadataRepositoryError, MetadataStore},
 };
-use crate::features::music_library::EnrichmentGuard;
-use crate::features::music_library::domain::EnrichmentSubject;
+use whio_library::EnrichmentGuard;
+use whio_library::domain::EnrichmentSubject;
 
 const FACT_COLUMNS: &str = "field, source_provider_id, source_external_id, \
      value_kind, value_text, value_count, value_json, unit, population, period, as_of, \

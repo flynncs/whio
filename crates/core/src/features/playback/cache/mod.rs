@@ -19,10 +19,8 @@ use std::{
 use async_trait::async_trait;
 use sha2::{Digest, Sha256};
 
-use crate::features::{
-    music_library::domain::{SourceScope, YOUTUBE_MUSIC_PROVIDER_ID},
-    playback::{LocalMedia, SourceKey},
-};
+use crate::features::playback::{LocalMedia, SourceKey};
+use whio_library::domain::{SourceScope, YOUTUBE_MUSIC_PROVIDER_ID};
 
 pub use postgres::PgPlaybackCacheStore;
 pub use sweep::{ORPHAN_GRACE, SweepConfig, SweepReport, sweep};

@@ -4,16 +4,16 @@ use chrono::{DateTime, Duration, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::music_library::{
-    domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-    test_support::{CatalogueWrite, PostgresTrackRepository},
-};
 use crate::features::playlists::managed::{
     ManagedPlaylistError, ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistRefresh,
     ManagedPlaylistService, ManagedPlaylistStore, PostgresManagedPlaylistStore, RefreshRunFinish,
     RefreshRunStatus, RefreshStrategy,
 };
 use crate::features::playlists::{CommentPatch, PlaylistStore};
+use whio_library::{
+    domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+    test_support::{CatalogueWrite, PostgresTrackRepository},
+};
 use whio_platform::clock::Clock;
 
 fn local_source(external_id: &str) -> SourceIdentity {

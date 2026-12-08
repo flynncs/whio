@@ -22,18 +22,16 @@ use uuid::Uuid;
 use whio_core::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_core::{
     app::database::Database,
-    features::{
-        music_library::{
-            PostgresTrackRepository,
-            domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-            test_support::CatalogueWrite,
-        },
-        playlists::{
-            jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh},
-            managed::{ManagedPlaylistService, PostgresManagedPlaylistStore, RefreshRunStatus},
-            templates::daylist_provision,
-        },
+    features::playlists::{
+        jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh},
+        managed::{ManagedPlaylistService, PostgresManagedPlaylistStore, RefreshRunStatus},
+        templates::daylist_provision,
     },
+};
+use whio_library::{
+    PostgresTrackRepository,
+    domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+    test_support::CatalogueWrite,
 };
 use whio_platform::clock::Clock;
 

@@ -11,7 +11,7 @@ use axum::{
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
-use whio_core::features::music_library::domain::{ArtistCredit, ArtistId};
+use whio_library::domain::{ArtistCredit, ArtistId};
 
 fn client(pool: PgPool) -> (Router, String) {
     let (credential, secret) = credential_service_with_known_app_password();
@@ -211,9 +211,9 @@ mod subsonic_discovery {
     use whio_core::features::metadata::selection::{FieldOrder, YOUTUBE_MUSIC};
     use whio_core::features::metadata::service::{MetadataProfile, MetadataService};
     use whio_core::features::metadata::{MetadataStore, PostgresMetadataStore};
-    use whio_core::features::music_library::EnrichmentGuard;
-    use whio_core::features::music_library::catalogue::LibraryService;
-    use whio_core::features::music_library::domain::{
+    use whio_library::EnrichmentGuard;
+    use whio_library::catalogue::LibraryService;
+    use whio_library::domain::{
         AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
         SourceScope, TrackId, TrackMetadata,
     };

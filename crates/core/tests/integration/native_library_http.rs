@@ -19,7 +19,7 @@ mod native_library {
     use std::collections::HashSet;
     use tower::ServiceExt;
     use uuid::Uuid;
-    use whio_core::features::music_library::{
+    use whio_library::{
         domain::{
             AlbumId, AlbumListFilter, AlbumListScope, AlbumMetadata, AlbumTrack, ArtistCredit,
             ArtistId, ArtistListFilter, CreditRole, ProviderId, RoleSelector, RoleSet,

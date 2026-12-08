@@ -6,8 +6,8 @@ use super::{
     dto::{Queue, Song},
     service,
 };
-use crate::features::music_library::domain::TrackId;
 use crate::features::queue::{RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueSnapshot};
+use whio_library::domain::TrackId;
 
 fn song(id: &str, title: &str) -> Song {
     Song {
@@ -138,11 +138,6 @@ mod persistence {
                 state::{NavidromeQueueState, NavidromeState},
             },
         },
-        features::music_library::{
-            catalogue::DedupMode,
-            domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-            test_support::{CatalogueWrite, PostgresTrackRepository},
-        },
     };
     use whio_auth::{
         app_logins::{
@@ -155,6 +150,11 @@ mod persistence {
             service::UserDirectory,
             test_support::{CredentialRepository, CredentialStoreError},
         },
+    };
+    use whio_library::{
+        catalogue::DedupMode,
+        domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+        test_support::{CatalogueWrite, PostgresTrackRepository},
     };
     use whio_platform::request::{RequestContext, RequestId};
 

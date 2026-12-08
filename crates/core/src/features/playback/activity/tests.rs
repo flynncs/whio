@@ -10,7 +10,7 @@ use crate::features::listens::{
     ListenCount, ListenCoverage, ListenOrigin, ListenOutcome, ListenPage, ListenQuery, ListenStore,
     ListenSubmission, ListenWindow,
 };
-use crate::features::music_library::{
+use whio_library::{
     catalogue::LibraryService,
     domain::{
         AlbumId, ArtworkRef, SourceIdentity, Track, TrackId, TrackListFilter, TrackMetadata,

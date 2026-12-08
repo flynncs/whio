@@ -4,7 +4,7 @@ use uuid::Uuid;
 use crate::features::metadata::domain::{
     AttemptError, FieldId, FieldWrite, MetadataEntityKind, SubjectFacts, SubjectKey,
 };
-use crate::features::music_library::domain::EnrichmentSubject;
+use whio_library::domain::EnrichmentSubject;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommitOutcome {

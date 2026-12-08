@@ -1,6 +1,6 @@
 use crate::support;
 use sqlx::PgPool;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
+use whio_library::test_support::PostgresTrackRepository;
 
 use std::sync::Arc;
 
@@ -11,15 +11,15 @@ use axum::{
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use whio_core::{
-    app::AppState,
-    features::music_library::domain::{
+    app::AppState, features::playback::PlaybackProvider, integrations::ytm::playback::YtmPlayback,
+};
+use whio_library::{
+    domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
         SourceScope, TrackMetadata,
     },
-    features::music_library::library::ScanService,
-    features::music_library::test_support::CatalogueWrite,
-    features::playback::PlaybackProvider,
-    integrations::ytm::playback::YtmPlayback,
+    library::ScanService,
+    test_support::CatalogueWrite,
 };
 
 use support::{StorePorts, credentials::database_credential_service};
@@ -119,12 +119,10 @@ async fn seeded_app(pool: PgPool) -> Seeded {
     let scanner = ScanService::new(ports.catalogue(), ports.sources(), vec![root]);
     scanner.start();
     let (search, library) = ports.bare_catalogue();
-    let library_state = Arc::new(
-        whio_core::features::music_library::library_state::LibraryStateService::new(
-            ports.state(),
-            ports.library(),
-        ),
-    );
+    let library_state = Arc::new(whio_library::library_state::LibraryStateService::new(
+        ports.state(),
+        ports.library(),
+    ));
     let listens = Arc::new(whio_core::features::listens::ListenService::new(
         ports.listens(),
         ports.library(),

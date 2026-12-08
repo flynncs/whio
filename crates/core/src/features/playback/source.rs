@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 
 use sha2::{Digest, Sha256};
 
-use crate::features::music_library::domain::{ProviderKind, SourceIdentity, SourceScope};
+use whio_library::domain::{ProviderKind, SourceIdentity, SourceScope};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlaybackSource {
@@ -113,7 +113,7 @@ impl YoutubeSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::music_library::domain::ProviderId;
+    use whio_library::domain::ProviderId;
 
     fn identity(provider: &str, scope: SourceScope, external_id: &str) -> SourceIdentity {
         SourceIdentity::new(

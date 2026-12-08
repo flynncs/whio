@@ -1,6 +1,6 @@
 use sqlx::PgPool;
 use std::sync::Arc;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
+use whio_library::test_support::PostgresTrackRepository;
 
 use crate::support;
 
@@ -13,12 +13,13 @@ use axum::{
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use whio_core::{
-    features::music_library::catalogue::CatalogueProvider,
-    features::music_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
-    features::music_library::test_support::CatalogueWrite,
     features::playback::PlaybackProvider,
-    integrations::ytm::catalogue::YtmCatalogue,
-    integrations::ytm::playback::YtmPlayback,
+    integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback},
+};
+use whio_library::{
+    catalogue::CatalogueProvider,
+    domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+    test_support::CatalogueWrite,
 };
 
 fn source() -> SourceIdentity {

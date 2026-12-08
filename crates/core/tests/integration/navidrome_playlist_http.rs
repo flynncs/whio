@@ -14,17 +14,15 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use whio_auth::users::secrets::CredentialKey;
+use whio_core::features::playlists::PlaylistService;
 use whio_core::features::playlists::PlaylistStore;
-use whio_core::features::{
-    music_library::{
-        catalogue::{LibraryService, SearchService},
-        domain::{
-            AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
-            TrackId, TrackMetadata,
-        },
-        test_support::CatalogueWrite,
+use whio_library::{
+    catalogue::{LibraryService, SearchService},
+    domain::{
+        AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope, TrackId,
+        TrackMetadata,
     },
-    playlists::PlaylistService,
+    test_support::CatalogueWrite,
 };
 
 use support::{StorePorts, router_with_playlists};
@@ -1316,14 +1314,12 @@ async fn an_unsupported_playlist_sort_is_refused_not_defaulted(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeout(pool: PgPool) {
-    use whio_core::features::{
-        music_library::catalogue::ProviderError,
-        playlists::managed::editorial::{
-            ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
-            EditorialTrack, MoodParams, MoodSection, PlaylistSearch as EdSearch,
-            PlaylistTrackLimit, WatchRadioLimit,
-        },
+    use whio_core::features::playlists::managed::editorial::{
+        ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
+        EditorialTrack, MoodParams, MoodSection, PlaylistSearch as EdSearch, PlaylistTrackLimit,
+        WatchRadioLimit,
     };
+    use whio_library::catalogue::ProviderError;
 
     struct SlowEditorial;
 

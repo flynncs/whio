@@ -8,20 +8,17 @@ use sqlx::PgPool;
 
 use crate::{
     app::music::{LibraryWiring, W4Dependencies, construct},
-    features::{
-        music_library::{catalogue::DedupMode, domain::PlaylistId},
-        playlists::{
-            PlaylistError,
-            curators::{PersonalizedRefresher, is_personalized},
-            managed::control::{
-                DiscoverFilter, GeneratePromptInput, ManagedControlError,
-                ManagedPlaylistControlService,
-            },
-            taste::{TasteError, TasteProfileService},
-            templates::all_personalized_provisions_for_user,
+    features::playlists::{
+        PlaylistError,
+        curators::{PersonalizedRefresher, is_personalized},
+        managed::control::{
+            DiscoverFilter, GeneratePromptInput, ManagedControlError, ManagedPlaylistControlService,
         },
+        taste::{TasteError, TasteProfileService},
+        templates::all_personalized_provisions_for_user,
     },
 };
+use whio_library::{catalogue::DedupMode, domain::PlaylistId};
 use whio_platform::clock::Clock;
 
 use crate::features::playlists::managed::{

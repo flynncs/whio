@@ -23,21 +23,19 @@ use serde_json::{Value, json};
 use support::{NATIVE_AUTH_QUERY, StorePorts, credential_service, router};
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_core::features::{
-    music_library::{
-        catalogue::{
-            CatalogueCandidate, CatalogueProvider, CatalogueSearch,
-            ProviderError as CatalogueProviderError,
-        },
-        domain::{ProviderId, ProviderKind, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+use whio_core::features::playback::{
+    ClientFormats, MediaMetadata, PlayableMedia, PlaybackProvider, PlaybackSource, PlaybackUrl,
+    ResolvedPlayback, StreamingService,
+    delivery::{DEFAULT_MAX_SESSIONS, StreamDelivery},
+    media::{FfmpegConverter, MediaBody, MediaFetchError, MediaFetcher, MediaInfo},
+    providers::ProviderError,
+};
+use whio_library::{
+    catalogue::{
+        CatalogueCandidate, CatalogueProvider, CatalogueSearch,
+        ProviderError as CatalogueProviderError,
     },
-    playback::{
-        ClientFormats, MediaMetadata, PlayableMedia, PlaybackProvider, PlaybackSource, PlaybackUrl,
-        ResolvedPlayback, StreamingService,
-        delivery::{DEFAULT_MAX_SESSIONS, StreamDelivery},
-        media::{FfmpegConverter, MediaBody, MediaFetchError, MediaFetcher, MediaInfo},
-        providers::ProviderError,
-    },
+    domain::{ProviderId, ProviderKind, SourceIdentity, SourceScope, TrackId, TrackMetadata},
 };
 use whio_platform::request::RequestContext;
 
@@ -573,7 +571,8 @@ fn subsonic_stream_request(track_id: &str, client: &str, parameters: &str) -> Re
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn client_format_rules_decide_the_streamed_representation(pool: PgPool) {
     let bytes = std::fs::read(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lossless.flac"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../library/tests/fixtures/lossless.flac"),
     )
     .unwrap();
     let app = app_with_conversion(pool.clone(), bytes.clone(), "Arpeggi=aac").await;
@@ -616,7 +615,8 @@ async fn client_format_rules_decide_the_streamed_representation(pool: PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn open_subsonic_transcode_decision_and_stream_negotiate_fmp4_aac(pool: PgPool) {
     let bytes = std::fs::read(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lossless.flac"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../library/tests/fixtures/lossless.flac"),
     )
     .unwrap();
     let app = app_with_conversion(pool, bytes, "").await;
@@ -733,7 +733,8 @@ async fn open_subsonic_transcode_decision_and_stream_negotiate_fmp4_aac(pool: Pg
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn open_subsonic_hls_decision_serves_vod_playlist_and_fmp4_segments(pool: PgPool) {
     let bytes = std::fs::read(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/lossless.flac"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../library/tests/fixtures/lossless.flac"),
     )
     .unwrap();
     let app = app_with_conversion(pool, bytes, "").await;
@@ -890,7 +891,7 @@ async fn youtube_dash_mp4_aac_remuxes_to_faststart_mp4_and_reuses_cache_across_r
     pool: PgPool,
 ) {
     let bytes = std::fs::read(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aac.m4a"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../library/tests/fixtures/aac.m4a"),
     )
     .unwrap();
     let media = PlayableMedia::new(
@@ -1019,7 +1020,7 @@ async fn a_remuxed_youtube_track_is_replayed_from_the_disk_cache_without_resolvi
     use whio_core::features::playback::cache::{MediaCache, PgPlaybackCacheStore};
 
     let bytes = std::fs::read(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/aac.m4a"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../library/tests/fixtures/aac.m4a"),
     )
     .unwrap();
     let media = PlayableMedia::new(

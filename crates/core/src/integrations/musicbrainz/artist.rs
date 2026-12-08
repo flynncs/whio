@@ -3,16 +3,14 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
-use crate::features::{
-    metadata::{
-        domain::{Attribution, CandidateItem, FieldId, FieldValue, ImageFact, MatchBasis},
-        licences::LicenceAssertion,
-        refresh::{
-            CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
-        },
+use crate::features::metadata::{
+    domain::{Attribution, CandidateItem, FieldId, FieldValue, ImageFact, MatchBasis},
+    licences::LicenceAssertion,
+    refresh::{
+        CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
     },
-    music_library::domain::SourceIdentity,
 };
+use whio_library::domain::SourceIdentity;
 
 use super::{
     client::MusicBrainzClient,
@@ -893,9 +891,8 @@ mod tests {
             .collect::<Vec<_>>();
         let artist = json!({"tags":values});
         let source = SourceIdentity::new(
-            crate::features::music_library::domain::ProviderId::new("musicbrainz".to_owned())
-                .unwrap(),
-            crate::features::music_library::domain::SourceScope::Global,
+            whio_library::domain::ProviderId::new("musicbrainz".to_owned()).unwrap(),
+            whio_library::domain::SourceScope::Global,
             "mbid".to_owned(),
         )
         .unwrap();
@@ -995,9 +992,8 @@ mod tests {
         .unwrap();
         let docs = MusicBrainzDocuments::with_client(Arc::new(client));
         let source = SourceIdentity::new(
-            crate::features::music_library::domain::ProviderId::new("musicbrainz".to_owned())
-                .unwrap(),
-            crate::features::music_library::domain::SourceScope::Global,
+            whio_library::domain::ProviderId::new("musicbrainz".to_owned()).unwrap(),
+            whio_library::domain::SourceScope::Global,
             "cc197bad-dc9c-440d-a5b5-d52ba2e14234".to_owned(),
         )
         .unwrap();

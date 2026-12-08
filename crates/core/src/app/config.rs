@@ -139,9 +139,9 @@ pub(crate) struct Config {
     pub(crate) artwork_host_suffixes: Vec<String>,
     pub(crate) source_tags: SourceTags,
     pub(crate) playlist_naming: PlaylistNaming,
-    pub(crate) dedup_mode: crate::features::music_library::catalogue::DedupMode,
+    pub(crate) dedup_mode: whio_library::catalogue::DedupMode,
     pub(crate) search_response_budget: Duration,
-    pub(crate) libraries: Vec<crate::features::music_library::library::LibraryRegistration>,
+    pub(crate) libraries: Vec<whio_library::library::LibraryRegistration>,
     pub(crate) acquisition: crate::features::acquisition::config::AcquisitionConfig,
     pub(crate) worker: WorkerConfig,
 }
@@ -464,8 +464,7 @@ impl Config {
             .filter(|raw| !raw.is_empty())
             .unwrap_or_else(|| DEFAULT_YOUTUBE_MEDIA_SUFFIX.to_owned());
 
-        let default_artwork_suffixes =
-            crate::features::music_library::artwork::DEFAULT_HOST_SUFFIXES.join(",");
+        let default_artwork_suffixes = whio_library::artwork::DEFAULT_HOST_SUFFIXES.join(",");
         let artwork_host_suffixes = parse_suffixes(
             vars.get(ARTWORK_HOST_SUFFIXES)
                 .map(String::as_str)
@@ -490,7 +489,7 @@ impl Config {
             Some(raw) => parse_media_roots(raw)?,
         };
 
-        let media_roots = crate::features::music_library::library::deduplicated_roots(&libraries);
+        let media_roots = whio_library::library::deduplicated_roots(&libraries);
         let acquisition = crate::features::acquisition::config::AcquisitionConfig::from_vars(
             vars,
             integrations.slskd.is_some(),
@@ -503,9 +502,9 @@ impl Config {
             .map(String::as_str)
             .unwrap_or("suppress")
         {
-            "off" => crate::features::music_library::catalogue::DedupMode::Off,
-            "shadow" => crate::features::music_library::catalogue::DedupMode::Shadow,
-            "suppress" => crate::features::music_library::catalogue::DedupMode::Suppress,
+            "off" => whio_library::catalogue::DedupMode::Off,
+            "shadow" => whio_library::catalogue::DedupMode::Shadow,
+            "suppress" => whio_library::catalogue::DedupMode::Suppress,
             raw => {
                 return Err(invalid(
                     "WHIO_DEDUP_MODE",
@@ -616,7 +615,7 @@ impl Config {
         let playback_cache = parse_playback_cache(
             vars,
             &spool_dir,
-            &crate::features::music_library::library::deduplicated_roots(&libraries),
+            &whio_library::library::deduplicated_roots(&libraries),
         )?;
 
         Ok(Self {
@@ -658,7 +657,7 @@ impl Config {
     }
 
     pub(crate) fn media_roots(&self) -> Vec<std::path::PathBuf> {
-        crate::features::music_library::library::deduplicated_roots(&self.libraries)
+        whio_library::library::deduplicated_roots(&self.libraries)
     }
 }
 
@@ -937,10 +936,8 @@ fn parse_source_order(raw: &str) -> Result<FieldOrder, ConfigError> {
 
 fn parse_media_roots(
     raw: &str,
-) -> Result<Vec<crate::features::music_library::library::LibraryRegistration>, ConfigError> {
-    use crate::features::music_library::library::{
-        DEFAULT_LABEL, LibraryRegistration, is_label_token,
-    };
+) -> Result<Vec<whio_library::library::LibraryRegistration>, ConfigError> {
+    use whio_library::library::{DEFAULT_LABEL, LibraryRegistration, is_label_token};
 
     let mut entries: Vec<(String, std::path::PathBuf)> = Vec::new();
 
@@ -1080,7 +1077,7 @@ mod tests {
 
     #[test]
     fn dedup_defaults_to_suppression_and_accepts_rollback_modes() {
-        use crate::features::music_library::catalogue::DedupMode;
+        use whio_library::catalogue::DedupMode;
         assert_eq!(parse_config(&[]).unwrap().dedup_mode, DedupMode::Suppress);
         assert_eq!(
             parse_config(&[("WHIO_DEDUP_MODE", "off")])

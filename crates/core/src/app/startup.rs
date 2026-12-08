@@ -10,12 +10,6 @@ use crate::{
     features::{
         listens::destinations::DestinationValidator,
         metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore},
-        music_library::{
-            ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
-            catalogue::{CatalogueProvider, LibraryService},
-            domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
-            library::LibraryRegistrationError,
-        },
         playback::{
             CatalogueNextTracks, PlaybackProvider, StreamingService, TrackDurationError,
             TrackDurations,
@@ -36,6 +30,12 @@ use crate::{
     },
 };
 use whio_auth::users;
+use whio_library::{
+    ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
+    catalogue::{CatalogueProvider, LibraryService},
+    domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
+    library::LibraryRegistrationError,
+};
 
 pub(crate) async fn shutdown_signal() {
     let ctrl_c = async {
@@ -79,7 +79,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let scanner = state.scanner_handle();
     register_then_scan(state.library_registry().register(&config.libraries), || {
         scanner.start();
-        scanner.trigger(crate::features::music_library::library::ScanMode::Incremental);
+        scanner.trigger(whio_library::library::ScanMode::Incremental);
     })
     .await?;
 
@@ -87,7 +87,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _watcher = if media_roots.is_empty() {
         None
     } else {
-        match crate::features::music_library::library::watch(&media_roots, Arc::clone(&scanner)) {
+        match whio_library::library::watch(&media_roots, Arc::clone(&scanner)) {
             Ok(watcher) => Some(watcher),
             Err(error) => {
                 tracing::warn!(%error, "media watcher could not start");
@@ -384,21 +384,19 @@ pub(crate) fn worker_state(
         &destinations,
         musicbrainz.as_ref(),
     )?;
-    let catalogue_providers: Vec<
-        Arc<dyn crate::features::music_library::catalogue::CatalogueProvider>,
-    > = youtube_transport
-        .as_ref()
-        .map(|transport| {
-            vec![
-                Arc::new(crate::integrations::ytm::catalogue::YtmCatalogue::new(
-                    Some(Arc::clone(transport)),
-                ))
-                    as Arc<dyn crate::features::music_library::catalogue::CatalogueProvider>,
-            ]
-        })
-        .unwrap_or_default();
+    let catalogue_providers: Vec<Arc<dyn whio_library::catalogue::CatalogueProvider>> =
+        youtube_transport
+            .as_ref()
+            .map(|transport| {
+                vec![
+                    Arc::new(crate::integrations::ytm::catalogue::YtmCatalogue::new(
+                        Some(Arc::clone(transport)),
+                    )) as Arc<dyn whio_library::catalogue::CatalogueProvider>,
+                ]
+            })
+            .unwrap_or_default();
     let enabled_providers: Vec<&'static str> = if youtube_transport.is_some() {
-        vec![crate::features::music_library::domain::YOUTUBE_MUSIC_PROVIDER_ID]
+        vec![whio_library::domain::YOUTUBE_MUSIC_PROVIDER_ID]
     } else {
         Vec::new()
     };
@@ -704,8 +702,8 @@ async fn register_then_scan<T>(
 mod tests {
     use super::*;
     use crate::features::metadata::{CapabilityError, CapabilitySource, Snapshot};
-    use crate::features::music_library::test_support::TrackRepositoryError;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use whio_library::test_support::TrackRepositoryError;
 
     struct CountingCapabilities(Arc<AtomicUsize>);
 
@@ -746,9 +744,9 @@ mod tests {
 
         let result = register_then_scan(
             async {
-                Err::<Vec<crate::features::music_library::library::Library>, _>(
-                    LibraryRegistrationError::Store(TrackRepositoryError::Unavailable),
-                )
+                Err::<Vec<whio_library::library::Library>, _>(LibraryRegistrationError::Store(
+                    TrackRepositoryError::Unavailable,
+                ))
             },
             move || flag.store(true, Ordering::SeqCst),
         )
@@ -792,7 +790,7 @@ mod tests {
     #[cfg(feature = "postgres-integration")]
     #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn the_startup_sequence_registers_before_a_real_scan(pool: sqlx::PgPool) {
-        use crate::features::music_library::{
+        use whio_library::{
             library::{LibraryRegistration, LibraryRegistry, ScanMode, ScanService},
             test_support::{
                 CatalogueWrite, LibraryStore, PostgresLibraryStore, PostgresTrackRepository,
@@ -814,7 +812,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("whio-startup-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(&root).unwrap();
         std::fs::copy(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tagged.flac"),
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../library/tests/fixtures/tagged.flac"),
             root.join("a.flac"),
         )
         .unwrap();

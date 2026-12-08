@@ -11,19 +11,17 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use whio_core::{
-    app::AppState,
-    features::music_library::{
-        domain::{
-            AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ArtistId, ProviderId, SourceIdentity,
-            SourceScope, StateTarget, TrackId, TrackMetadata,
-        },
-        library::{Library, LibraryId, LibraryRegistration, LibraryRegistry},
-        library_state::test_support::seed_play,
-        test_support::{
-            CatalogueWrite, LibraryStore, PostgresLibraryStore, PostgresTrackRepository,
-            SourceLookup, StateStore, TrackRepositoryError,
-        },
+use whio_core::app::AppState;
+use whio_library::{
+    domain::{
+        AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ArtistId, ProviderId, SourceIdentity,
+        SourceScope, StateTarget, TrackId, TrackMetadata,
+    },
+    library::{Library, LibraryId, LibraryRegistration, LibraryRegistry},
+    library_state::test_support::seed_play,
+    test_support::{
+        CatalogueWrite, LibraryStore, PostgresLibraryStore, PostgresTrackRepository, SourceLookup,
+        StateStore, TrackRepositoryError,
     },
 };
 
@@ -49,7 +47,7 @@ async fn fixture(pool: PgPool) -> Fixture {
 
 async fn fixture_with_providers(
     pool: PgPool,
-    providers: Vec<Arc<dyn whio_core::features::music_library::catalogue::CatalogueProvider>>,
+    providers: Vec<Arc<dyn whio_library::catalogue::CatalogueProvider>>,
 ) -> Fixture {
     let (credential, secret) = database_credential_service(pool.clone()).await;
     let (mut search, mut library, playback) = services(pool.clone(), Vec::new());
@@ -79,7 +77,7 @@ async fn fixture_with_providers(
     let state = if providers.is_empty() {
         state
     } else {
-        let completion = whio_core::features::music_library::catalogue::CompletionService::new(
+        let completion = whio_library::catalogue::CompletionService::new(
             Arc::clone(&library),
             Arc::clone(&store) as Arc<dyn CatalogueWrite>,
             Arc::clone(&store) as Arc<dyn SourceLookup>,
@@ -487,37 +485,35 @@ enum AlbumSearchOutcome {
 }
 
 #[async_trait::async_trait]
-impl whio_core::features::music_library::catalogue::CatalogueProvider for AlbumSearchProvider {
+impl whio_library::catalogue::CatalogueProvider for AlbumSearchProvider {
     async fn search_tracks(
         &self,
-        _search: &whio_core::features::music_library::catalogue::CatalogueSearch,
+        _search: &whio_library::catalogue::CatalogueSearch,
         _context: &whio_platform::request::RequestContext,
     ) -> Result<
-        Vec<whio_core::features::music_library::catalogue::CatalogueCandidate>,
-        whio_core::features::music_library::catalogue::ProviderError,
+        Vec<whio_library::catalogue::CatalogueCandidate>,
+        whio_library::catalogue::ProviderError,
     > {
         Ok(Vec::new())
     }
 
     async fn search_albums(
         &self,
-        search: &whio_core::features::music_library::catalogue::CatalogueSearch,
+        search: &whio_library::catalogue::CatalogueSearch,
         _context: &whio_platform::request::RequestContext,
     ) -> Result<
-        whio_core::features::music_library::catalogue::CataloguePage<AlbumMetadata>,
-        whio_core::features::music_library::catalogue::ProviderError,
+        whio_library::catalogue::CataloguePage<AlbumMetadata>,
+        whio_library::catalogue::ProviderError,
     > {
         self.calls
             .lock()
             .unwrap()
             .push(search.query().as_str().to_owned());
         match *self.outcome.lock().unwrap() {
-            AlbumSearchOutcome::Results => Ok(
-                whio_core::features::music_library::catalogue::CataloguePage::new(
-                    self.album.iter().cloned().collect(),
-                    None,
-                ),
-            ),
+            AlbumSearchOutcome::Results => Ok(whio_library::catalogue::CataloguePage::new(
+                self.album.iter().cloned().collect(),
+                None,
+            )),
         }
     }
 }
@@ -526,7 +522,7 @@ impl whio_core::features::music_library::catalogue::CatalogueProvider for AlbumS
 async fn navidrome_text_album_list_discovers_provider_rows_and_preserves_browse_scope(
     pool: PgPool,
 ) {
-    use whio_core::features::music_library::catalogue::CatalogueProvider;
+    use whio_library::catalogue::CatalogueProvider;
 
     let calls = Arc::new(std::sync::Mutex::new(Vec::new()));
     let album_source = SourceIdentity::new(
@@ -611,25 +607,25 @@ struct ArtistSearchProvider {
 }
 
 #[async_trait::async_trait]
-impl whio_core::features::music_library::catalogue::CatalogueProvider for ArtistSearchProvider {
+impl whio_library::catalogue::CatalogueProvider for ArtistSearchProvider {
     async fn search_tracks(
         &self,
-        _search: &whio_core::features::music_library::catalogue::CatalogueSearch,
+        _search: &whio_library::catalogue::CatalogueSearch,
         _context: &whio_platform::request::RequestContext,
     ) -> Result<
-        Vec<whio_core::features::music_library::catalogue::CatalogueCandidate>,
-        whio_core::features::music_library::catalogue::ProviderError,
+        Vec<whio_library::catalogue::CatalogueCandidate>,
+        whio_library::catalogue::ProviderError,
     > {
         Ok(Vec::new())
     }
 
     async fn search_artists(
         &self,
-        search: &whio_core::features::music_library::catalogue::CatalogueSearch,
+        search: &whio_library::catalogue::CatalogueSearch,
         _context: &whio_platform::request::RequestContext,
     ) -> Result<
-        whio_core::features::music_library::catalogue::CataloguePage<ArtistCredit>,
-        whio_core::features::music_library::catalogue::ProviderError,
+        whio_library::catalogue::CataloguePage<ArtistCredit>,
+        whio_library::catalogue::ProviderError,
     > {
         self.calls
             .lock()
@@ -644,13 +640,16 @@ impl whio_core::features::music_library::catalogue::CatalogueProvider for Artist
         let artist = ArtistCredit::new("beabadoobee".to_owned(), None)
             .unwrap()
             .with_provider(Some(source));
-        Ok(whio_core::features::music_library::catalogue::CataloguePage::new(vec![artist], None))
+        Ok(whio_library::catalogue::CataloguePage::new(
+            vec![artist],
+            None,
+        ))
     }
 }
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_text_artist_list_discovers_provider_rows(pool: PgPool) {
-    use whio_core::features::music_library::catalogue::CatalogueProvider;
+    use whio_library::catalogue::CatalogueProvider;
 
     let calls = Arc::new(std::sync::Mutex::new(Vec::new()));
     let fixture = fixture_with_providers(
@@ -1147,7 +1146,7 @@ async fn navidrome_artist_detail_completes_multiple_sources_and_pages_trackless_
     pool: PgPool,
 ) {
     use std::collections::HashMap;
-    use whio_core::features::music_library::catalogue::{
+    use whio_library::catalogue::{
         CatalogueCandidate, CatalogueProvider, CatalogueSearch, ProviderError,
     };
 

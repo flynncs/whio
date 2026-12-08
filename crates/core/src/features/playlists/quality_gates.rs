@@ -6,10 +6,8 @@ use std::collections::{HashMap, HashSet};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::features::{
-    music_library::domain::TrackId,
-    playlists::managed::studio_match::{normalize_name, normalize_title},
-};
+use crate::features::playlists::managed::studio_match::{normalize_name, normalize_title};
+use whio_library::domain::TrackId;
 
 #[derive(Debug, Clone)]
 pub struct QualityCandidate<T> {

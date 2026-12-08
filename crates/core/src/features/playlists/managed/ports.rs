@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::features::music_library::{
+use whio_library::{
     catalogue::{CatalogueCandidate, CatalogueError, CatalogueMaterializer},
     domain::{PlaylistId, SourceIdentity, TrackId},
 };

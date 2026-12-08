@@ -6,7 +6,7 @@ rust-version = "1.97.1"
 default-run = "whio-api"
 
 [features]
-postgres-integration = ["whio-auth/postgres-integration"]
+postgres-integration = ["whio-auth/postgres-integration", "whio-library/postgres-integration"]
 
 [[bin]]
 name = "whio-api"
@@ -25,6 +25,7 @@ awa.workspace = true
 whio-llm.workspace = true
 whio-oidc.workspace = true
 whio-db.workspace = true
+whio-library.workspace = true
 whio-auth.workspace = true
 whio-platform.workspace = true
 axum.workspace = true
@@ -65,6 +66,7 @@ openidconnect.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]
+whio-library = { workspace = true, features = ["test-support"] }
 whio-auth = { workspace = true, features = ["test-support"] }
 whio-platform = { workspace = true, features = ["test-support"] }
 tower = { version = "0.5.3", features = ["util"] }

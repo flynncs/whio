@@ -9,11 +9,9 @@ use axum::{
 
 use crate::{
     app::http::native::{auth::AuthenticatedPrincipal, playback_errors::ApiError},
-    features::{
-        music_library::domain::TrackId,
-        playback::{PlaybackError, StreamRequest},
-    },
+    features::playback::{PlaybackError, StreamRequest},
 };
+use whio_library::domain::TrackId;
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]

@@ -4,16 +4,20 @@ use crate::features::metadata::ArtistInformation;
 use crate::features::playlists::Playlist;
 use crate::{
     facades::PlaylistNaming,
-    features::metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence},
-    features::music_library::artwork::CoverArtTarget,
-    features::music_library::catalogue::{AlbumDetail, ArtistDetail},
-    features::music_library::domain::{
+    features::{
+        metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence},
+        playback::{ActivitySession, PlaybackState},
+        playlists::{PlaylistDetail, PlaylistEntry},
+    },
+};
+use whio_library::{
+    artwork::CoverArtTarget,
+    catalogue::{AlbumDetail, ArtistDetail},
+    domain::{
         AlbumEntry, AlbumSummary, AlbumTrack, Artist, ArtistSummary, GenreSummary, LibraryState,
         TrackView,
     },
-    features::music_library::library::Library,
-    features::playback::{ActivitySession, PlaybackState},
-    features::playlists::{PlaylistDetail, PlaylistEntry},
+    library::Library,
 };
 
 use super::payload::PayloadContext;
@@ -779,12 +783,12 @@ mod tests {
         MetadataRecord,
     };
     use crate::features::metadata::licences::{LicenceTerms, licence_terms};
-    use crate::features::music_library::domain::{
+    use crate::features::playlists::PlaylistEntryId;
+    use crate::features::queue::MAX_RESTORE_QUEUE_ENTRIES;
+    use whio_library::domain::{
         Album, AlbumId, Artist, ArtistId, ProviderId, SourceIdentity, SourceRepresentationFacts,
         SourceScope, Track, TrackId, TrackMetadata,
     };
-    use crate::features::playlists::PlaylistEntryId;
-    use crate::features::queue::MAX_RESTORE_QUEUE_ENTRIES;
 
     fn track(artists: &[&str]) -> Track {
         Track::new(
@@ -1084,7 +1088,7 @@ mod tests {
     fn information(artist: Artist, fields: Vec<FieldEntry>) -> ArtistInformation {
         ArtistInformation {
             cover_art: CoverArtTarget::artist(artist.id()).encode(),
-            artist: crate::features::music_library::catalogue::ArtistDetail {
+            artist: whio_library::catalogue::ArtistDetail {
                 artist: ArtistSummary::new(artist, 2),
                 albums: Vec::new(),
             },

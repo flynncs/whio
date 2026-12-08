@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{PlaylistId, TrackId};
+use whio_library::domain::{PlaylistId, TrackId};
 use whio_platform::clock::Clock;
 
 use super::domain::{

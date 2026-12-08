@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{LOCAL_PROVIDER_ID, SourceIdentity, TrackId};
+use whio_library::domain::{LOCAL_PROVIDER_ID, SourceIdentity, TrackId};
 
 use super::ports::{LibraryRecording, ManagedPlaylistStoreError, RecordingLookup};
 

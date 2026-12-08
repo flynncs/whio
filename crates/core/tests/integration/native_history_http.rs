@@ -18,16 +18,14 @@ use whio_auth::users::{provision, secrets::CredentialKey};
 use whio_core::{
     app::{AppState, router},
     features::{
-        listens::ListenService,
-        music_library::{
-            availability::ProviderRegistry,
-            catalogue::{LibraryService, SearchService},
-            domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-            test_support::LibraryRead,
-        },
-        playback::PlaybackActivityService,
-        queue::RestoreQueueService,
+        listens::ListenService, playback::PlaybackActivityService, queue::RestoreQueueService,
     },
+};
+use whio_library::{
+    availability::ProviderRegistry,
+    catalogue::{LibraryService, SearchService},
+    domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+    test_support::LibraryRead,
 };
 
 use support::StorePorts;

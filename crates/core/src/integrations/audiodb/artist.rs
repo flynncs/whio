@@ -1,16 +1,14 @@
 use chrono::Utc;
 use serde_json::Value;
 
-use crate::features::{
-    metadata::{
-        domain::{Attribution, FieldId, FieldValue, ImageFact, MatchBasis},
-        licences::LicenceAssertion,
-        refresh::{
-            CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
-        },
+use crate::features::metadata::{
+    domain::{Attribution, FieldId, FieldValue, ImageFact, MatchBasis},
+    licences::LicenceAssertion,
+    refresh::{
+        CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
     },
-    music_library::domain::SourceIdentity,
 };
+use whio_library::domain::SourceIdentity;
 
 const PROVIDER: &str = "theaudiodb";
 const TERMS: &str = "https://www.theaudiodb.com/docs_terms_of_use.php";
@@ -355,8 +353,8 @@ mod tests {
 
     fn source() -> SourceIdentity {
         SourceIdentity::new(
-            crate::features::music_library::domain::ProviderId::new(PROVIDER.to_owned()).unwrap(),
-            crate::features::music_library::domain::SourceScope::Global,
+            whio_library::domain::ProviderId::new(PROVIDER.to_owned()).unwrap(),
+            whio_library::domain::SourceScope::Global,
             "mbid".to_owned(),
         )
         .unwrap()

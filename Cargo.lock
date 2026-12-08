@@ -4025,6 +4025,7 @@ dependencies = [
  "uuid",
  "whio-auth",
  "whio-db",
+ "whio-library",
  "whio-llm",
  "whio-oidc",
  "whio-platform",
@@ -4037,6 +4038,38 @@ name = "whio-db"
 version = "0.1.0"
 dependencies = [
  "sqlx",
+]
+
+[[package]]
+name = "whio-library"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bytes",
+ "chrono",
+ "hex",
+ "image",
+ "jwalk",
+ "lofty",
+ "md-5",
+ "notify",
+ "notify-debouncer-full",
+ "parking_lot",
+ "rayon",
+ "reqwest",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "tracing-subscriber",
+ "unicode-normalization",
+ "uuid",
+ "whio-auth",
+ "whio-db",
+ "whio-platform",
 ]
 
 [[package]]

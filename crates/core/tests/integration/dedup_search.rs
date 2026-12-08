@@ -1,8 +1,8 @@
 use sqlx::PgPool;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use uuid::Uuid;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
-use whio_core::features::music_library::{
+use whio_library::test_support::PostgresTrackRepository;
+use whio_library::{
     catalogue::{
         CatalogueSearch, DedupMode, SearchLimit, SearchOffset, SearchQuery, SearchRequest,
         SearchService, SearchWindow,
@@ -96,7 +96,7 @@ impl Fixture {
         &self,
         mode: DedupMode,
         budget: Duration,
-    ) -> Vec<whio_core::features::music_library::domain::TrackHit> {
+    ) -> Vec<whio_library::domain::TrackHit> {
         let service = SearchService::new(
             Arc::clone(&self.repository) as Arc<dyn LibraryRead>,
             Arc::clone(&self.repository) as Arc<dyn CatalogueWrite>,
@@ -260,14 +260,14 @@ async fn ambiguity_and_alternate_recordings_stay_separate(pool: PgPool) {
 struct OneResult;
 
 #[async_trait::async_trait]
-impl whio_core::features::music_library::catalogue::CatalogueProvider for OneResult {
+impl whio_library::catalogue::CatalogueProvider for OneResult {
     async fn search_tracks(
         &self,
         _search: &CatalogueSearch,
         _context: &RequestContext,
     ) -> Result<
-        Vec<whio_core::features::music_library::catalogue::CatalogueCandidate>,
-        whio_core::features::music_library::catalogue::ProviderError,
+        Vec<whio_library::catalogue::CatalogueCandidate>,
+        whio_library::catalogue::ProviderError,
     > {
         let source = SourceIdentity::new(
             ProviderId::new("youtube_music".into()).unwrap(),
@@ -276,13 +276,9 @@ impl whio_core::features::music_library::catalogue::CatalogueProvider for OneRes
         )
         .unwrap();
         Ok(vec![
-            whio_core::features::music_library::catalogue::CatalogueCandidate::new(
-                source,
-                metadata("Song"),
-            )
-            .with_album(Some(
-                AlbumMetadata::new("Remote Compilation".into()).unwrap(),
-            )),
+            whio_library::catalogue::CatalogueCandidate::new(source, metadata("Song")).with_album(
+                Some(AlbumMetadata::new("Remote Compilation".into()).unwrap()),
+            ),
         ])
     }
 }
@@ -307,7 +303,7 @@ async fn fresh_provider_result_uses_local_state_without_changing_album_or_source
     f.repository
         .set_rating(
             user,
-            whio_core::features::music_library::domain::StateTarget::Track(local.id()),
+            whio_library::domain::StateTarget::Track(local.id()),
             Some(5),
         )
         .await

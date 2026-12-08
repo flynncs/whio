@@ -6,7 +6,7 @@ use crate::features::listens::delivery::{
     DeliveryFailure, DeliveryRow, DeliveryState, DeliveryStatus,
 };
 
-use crate::features::music_library::TrackRepositoryError;
+use whio_library::TrackRepositoryError;
 
 #[async_trait]
 pub trait DeliveryStore: Send + Sync {

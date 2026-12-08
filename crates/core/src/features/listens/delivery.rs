@@ -12,8 +12,8 @@ use crate::features::listens::jobs::{
     LISTEN_DELIVERY_MAX_ATTEMPTS, LISTEN_DELIVERY_PRIORITY, LISTEN_DELIVERY_QUEUE,
     ListeningDeliveryV1,
 };
-use crate::features::music_library::domain::{Album, ArtistCredit, Track, TrackId};
-use crate::features::music_library::storage::contracts::{LibraryRead, TrackRepositoryError};
+use whio_library::domain::{Album, ArtistCredit, Track, TrackId};
+use whio_library::storage::contracts::{LibraryRead, TrackRepositoryError};
 
 use super::{DeliveryStore, ListenSubmission};
 use whio_platform::jobs::{JobsError, PendingJob, enqueue};

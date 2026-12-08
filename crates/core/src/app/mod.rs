@@ -20,12 +20,6 @@ use crate::{
         discovery::DiscoveryService,
         listens::{ListenService, delivery::DeliveryService, destinations::DestinationService},
         metadata::MetadataService,
-        music_library::{
-            artwork::ArtworkService,
-            catalogue::{CompletionService, LibraryService, SearchService},
-            library::{LibraryRegistry, ScanService},
-            library_state::LibraryStateService,
-        },
         playback::{StreamingService, activity::PlaybackActivityService},
         playlists::{
             PlaylistService,
@@ -35,6 +29,12 @@ use crate::{
     },
 };
 use whio_auth::sessions::OidcLogin;
+use whio_library::{
+    artwork::ArtworkService,
+    catalogue::{CompletionService, LibraryService, SearchService},
+    library::{LibraryRegistry, ScanService},
+    library_state::LibraryStateService,
+};
 use whio_platform::client_ip::ClientIpPolicy;
 
 use whio_auth::Access;

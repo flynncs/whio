@@ -165,7 +165,8 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::features::{music_library::sources::SourceQueryError, playback::TrackDurationError};
+    use crate::features::playback::TrackDurationError;
+    use whio_library::sources::SourceQueryError;
     use whio_platform::request::RequestId;
 
     fn context() -> RequestContext {

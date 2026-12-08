@@ -2,7 +2,7 @@ use std::{collections::HashMap, env, fs};
 
 use crate::dedup_fixture::from_ytm;
 use serde_json::{Value, json};
-use whio_core::features::music_library::domain::{MatchRecord, RecordingIndex};
+use whio_library::domain::{MatchRecord, RecordingIndex};
 
 fn review_dir() -> String {
     format!(

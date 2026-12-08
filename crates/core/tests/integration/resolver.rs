@@ -14,22 +14,18 @@ use axum::{
 };
 use serde_json::json;
 use whio_core::{
-    features::{
-        music_library::{
-            catalogue::{
-                CatalogueCandidate, CatalogueProvider, CatalogueSearch,
-                ProviderError as CatalogueProviderError, SearchLimit, SearchQuery,
-            },
-            domain::{
-                ProviderId, SourceIdentity, SourceScope, ValidationError as TrackValidationError,
-            },
-        },
-        playback::{
-            PlayableMedia, PlaybackProvider, PlaybackSource,
-            ValidationError as PlaybackValidationError, providers::ProviderError,
-        },
+    features::playback::{
+        PlayableMedia, PlaybackProvider, PlaybackSource,
+        ValidationError as PlaybackValidationError, providers::ProviderError,
     },
     integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback},
+};
+use whio_library::{
+    catalogue::{
+        CatalogueProvider, CatalogueSearch, ProviderError as CatalogueProviderError, SearchLimit,
+        SearchQuery,
+    },
+    domain::{ProviderId, SourceIdentity, SourceScope, ValidationError as TrackValidationError},
 };
 use whio_platform::request::{RequestContext, RequestId};
 use whio_resolver_api::{
@@ -114,7 +110,9 @@ fn playback_source() -> PlaybackSource {
 
 #[test]
 fn valid_candidate_dto_maps_to_domain_candidate() {
-    let candidate = CatalogueCandidate::try_from(candidate_dto()).unwrap();
+    let candidate =
+        whio_core::integrations::ytm::catalogue::mapping::candidate_from_dto(candidate_dto())
+            .unwrap();
 
     assert_eq!(candidate.source().provider_id().as_str(), "example_music");
     assert_eq!(candidate.source().external_id(), "example-source-id");
@@ -151,7 +149,7 @@ fn invalid_candidate_dto_is_rejected() {
     dto.duration_ms = Some(Some(-1));
 
     assert!(matches!(
-        CatalogueCandidate::try_from(dto),
+        whio_core::integrations::ytm::catalogue::mapping::candidate_from_dto(dto),
         Err(TrackValidationError::InvalidDuration)
     ));
 }

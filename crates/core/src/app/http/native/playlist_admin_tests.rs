@@ -18,17 +18,15 @@ use uuid::Uuid;
 use crate::features::playlists::PlaylistStore;
 use crate::{
     app::http::native::playlist_admin::{self, AdminState},
-    features::{
-        music_library::{
-            catalogue::LibraryService,
-            domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-            storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore},
-            test_support::PostgresTrackRepository,
-        },
-        playlists::{PlaylistEdit, PlaylistService},
-    },
+    features::playlists::{PlaylistEdit, PlaylistService},
 };
 use whio_auth::users::secrets::CredentialKey;
+use whio_library::{
+    catalogue::LibraryService,
+    domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+    storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore},
+    test_support::PostgresTrackRepository,
+};
 use whio_platform::request::{RequestContext, RequestId};
 
 fn local_source(external_id: &str) -> SourceIdentity {

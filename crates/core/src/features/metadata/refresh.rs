@@ -16,7 +16,7 @@ use crate::features::metadata::{
     },
     storage::CommitOutcome,
 };
-use crate::features::music_library::domain::{EnrichmentSubject, ProviderId, SourceIdentity};
+use whio_library::domain::{EnrichmentSubject, ProviderId, SourceIdentity};
 
 pub const ARTIST_DISPLAY_OPERATION: &str = "metadata.artist.display";
 pub const MAX_DEFERRAL_HOURS: i64 = 24;

@@ -7,21 +7,17 @@ use whio_resolver_api::{
     models,
 };
 
-use crate::features::{
-    metadata::{
-        domain::{
-            Attribution, CandidateItem, FieldId, FieldValue, ImageFact, MatchBasis, MetricFact,
-        },
-        licences::LicenceAssertion,
-        providers::DocumentProvider,
-        refresh::{
-            CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
-        },
-        selection::LOCAL,
-        service::MetadataProfile,
+use crate::features::metadata::{
+    domain::{Attribution, CandidateItem, FieldId, FieldValue, ImageFact, MatchBasis, MetricFact},
+    licences::LicenceAssertion,
+    providers::DocumentProvider,
+    refresh::{
+        CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
     },
-    music_library::domain::{ProviderId, SourceIdentity, SourceScope},
+    selection::LOCAL,
+    service::MetadataProfile,
 };
+use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
 
 pub struct ResolverDocuments {
     provider_id: String,

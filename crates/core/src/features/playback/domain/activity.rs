@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::features::listens::ListenSessionId;
-use crate::features::music_library::domain::TrackId;
+use whio_library::domain::TrackId;
 
 const MAX_CLIENT_LENGTH: usize = 128;
 

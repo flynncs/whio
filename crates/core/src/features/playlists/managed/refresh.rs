@@ -12,7 +12,8 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 use thiserror::Error;
 
-use crate::features::music_library::{
+use crate::features::playlists::CommentPatch;
+use whio_library::{
     catalogue::{
         CatalogueCandidate, CatalogueProvider, CatalogueSearch, ProviderError, SearchLimit,
         SearchQuery,
@@ -21,7 +22,6 @@ use crate::features::music_library::{
         PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, YOUTUBE_MUSIC_PROVIDER_ID,
     },
 };
-use crate::features::playlists::CommentPatch;
 use whio_platform::{
     clock::Clock,
     request::{RequestContext, RequestId},

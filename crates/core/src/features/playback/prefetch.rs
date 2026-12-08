@@ -3,10 +3,8 @@ use std::sync::Arc;
 use tokio::sync::Semaphore;
 use uuid::Uuid;
 
-use crate::features::{
-    music_library::domain::TrackId,
-    playback::{PlaybackDelivery, ResolvedPlayback, SourceKey},
-};
+use crate::features::playback::{PlaybackDelivery, ResolvedPlayback, SourceKey};
+use whio_library::domain::TrackId;
 use whio_platform::request::RequestContext;
 
 use super::{next::NextTracks, service::SourceResolver};
@@ -136,19 +134,17 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::features::{
-        music_library::{
-            domain::{ProviderKind, SourceIdentity},
-            sources::SourceQueries,
-            test_support::SourceLookup,
-        },
-        playback::{
-            CatalogueNextTracks, DeliveryError, DeliveryResult, LocalMedia, MediaMetadata,
-            PlayableMedia, PlaybackProvider, PlaybackSource, PlaybackUrl, StreamRequest,
-            StreamingService,
-            next::fixtures::{FakeQueue, FakeSources, library, local, queue, track, youtube},
-            providers::ProviderError,
-        },
+    use crate::features::playback::{
+        CatalogueNextTracks, DeliveryError, DeliveryResult, LocalMedia, MediaMetadata,
+        PlayableMedia, PlaybackProvider, PlaybackSource, PlaybackUrl, StreamRequest,
+        StreamingService,
+        next::fixtures::{FakeQueue, FakeSources, library, local, queue, track, youtube},
+        providers::ProviderError,
+    };
+    use whio_library::{
+        domain::{ProviderKind, SourceIdentity},
+        sources::SourceQueries,
+        test_support::SourceLookup,
     };
     use whio_platform::request::{RequestContext, RequestId};
 

@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::features::music_library::{
+use whio_library::{
     TrackRepositoryError, domain::TrackId, storage::postgres::decode::repository_error,
 };
 

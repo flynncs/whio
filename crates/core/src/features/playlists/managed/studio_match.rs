@@ -4,7 +4,7 @@
 //! Matching is strict on purpose. Keeping the music video is always safe, so
 //! a doubtful match is no match.
 
-use crate::features::music_library::catalogue::CatalogueCandidate;
+use whio_library::catalogue::CatalogueCandidate;
 
 /// A studio recording may be this much longer than its video...
 const LONGER_TOLERANCE_MS: u64 = 5_000;
@@ -164,7 +164,7 @@ fn strip_featuring(title: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::music_library::domain::{
+    use whio_library::domain::{
         ArtistCredit, ProviderId, SourceIdentity, SourceScope, TrackMetadata,
     };
 

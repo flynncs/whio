@@ -2,7 +2,11 @@ use super::{
     MAX_RESTORE_QUEUE_ENTRIES, PostgresQueueStore, RestoreQueueError, RestoreQueueSave,
     RestoreQueueService, RestoreQueueSnapshot, RestoreQueueValidationError,
 };
-use crate::features::music_library::{
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+use std::sync::Arc;
+use uuid::Uuid;
+use whio_library::{
     PostgresTrackRepository,
     domain::{
         AlbumListFilter, AlbumMetadata, AlbumOrder, AlbumTrack, ArtistListFilter, ArtistSort,
@@ -12,10 +16,6 @@ use crate::features::music_library::{
     library_state::test_support::seed_play,
     storage::contracts::{CatalogueWrite, LibraryRead, Retention},
 };
-use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
-use std::sync::Arc;
-use uuid::Uuid;
 
 fn local_source(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(

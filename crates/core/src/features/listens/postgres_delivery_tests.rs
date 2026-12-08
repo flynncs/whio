@@ -18,12 +18,12 @@ use crate::features::listens::{DeliveryStore, ListenStore};
 use crate::features::listens::{
     ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission,
 };
-use crate::features::music_library::domain::{
+use whio_library::domain::{
     ProviderId, SourceIdentity, SourceScope, Track, TrackId, TrackMetadata,
 };
-use crate::features::music_library::storage::contracts::{CatalogueWrite, TrackRepositoryError};
+use whio_library::storage::contracts::{CatalogueWrite, TrackRepositoryError};
 
-use crate::features::music_library::PostgresTrackRepository;
+use whio_library::PostgresTrackRepository;
 
 #[derive(Default)]
 struct RecordingSender {

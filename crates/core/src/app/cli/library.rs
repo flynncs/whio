@@ -1,4 +1,4 @@
-use crate::features::music_library::{
+use whio_library::{
     domain::{
         DuplicateCandidate, DuplicateKind, EvictionReport, ProviderDuplicateReport,
         RetentionReport, SkipReason, SplitArtist, SplitArtistRow, TrackId,
@@ -257,10 +257,10 @@ fn human_bytes(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::music_library::domain::{
+    use uuid::Uuid;
+    use whio_library::domain::{
         ArtistMerge, ProviderDuplicate, ProviderDuplicateReport, SkipReason, SkippedDuplicate,
     };
-    use uuid::Uuid;
 
     #[test]
     fn prune_without_apply_prints_would_delete() {
@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn prune_prints_track_merges_and_refetch_before_the_counts() {
-        use crate::features::music_library::domain::{AlbumRefetch, TrackMerge};
+        use whio_library::domain::{AlbumRefetch, TrackMerge};
         let report = ProviderDuplicateReport {
             track_merges: vec![TrackMerge {
                 id: Uuid::from_u128(2),
@@ -338,7 +338,7 @@ mod tests {
 
     #[test]
     fn prune_prints_album_splits_before_the_counts() {
-        use crate::features::music_library::domain::AlbumSplit;
+        use whio_library::domain::AlbumSplit;
         let report = ProviderDuplicateReport {
             splits: vec![AlbumSplit {
                 id: Uuid::from_u128(4),

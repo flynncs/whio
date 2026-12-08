@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{AlbumId, TrackId};
+use whio_library::domain::{AlbumId, TrackId};
 
 use super::ports::{
     AcquisitionTarget, CandidateFile, ExpectedTrack, ImportedItem, MbId, ReleaseCandidate,

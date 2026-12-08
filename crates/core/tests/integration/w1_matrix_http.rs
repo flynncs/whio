@@ -15,16 +15,14 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 use whio_auth::users::{provision, secrets::CredentialKey};
-use whio_core::{
-    app::AppState,
-    features::music_library::{
-        domain::{
-            AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity,
-            SourceScope, StateTarget, TrackId, TrackMetadata,
-        },
-        library::{Library, LibraryRegistration, LibraryRegistry},
-        test_support::{CatalogueWrite, PostgresLibraryStore, PostgresTrackRepository, StateStore},
+use whio_core::app::AppState;
+use whio_library::{
+    domain::{
+        AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
+        StateTarget, TrackId, TrackMetadata,
     },
+    library::{Library, LibraryRegistration, LibraryRegistry},
+    test_support::{CatalogueWrite, PostgresLibraryStore, PostgresTrackRepository, StateStore},
 };
 
 use support::{credentials::database_credential_service, services};

@@ -1,8 +1,5 @@
 use super::*;
 use crate::features::listens::ListenStore;
-use crate::features::music_library::test_support::{
-    CatalogueWrite, LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
-};
 use crate::{
     app::http::native::{
         artist_info::{ArtistInfoState, related, top},
@@ -20,19 +17,6 @@ use crate::{
             refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
             selection::{FieldOrder, YOUTUBE_MUSIC},
             service::{MetadataProfile, MetadataService},
-        },
-        music_library::{
-            EnrichmentGuard,
-            catalogue::{
-                CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
-                ProviderError, SearchService,
-            },
-            domain::{
-                AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, Resource,
-                SourceIdentity, SourceScope, TrackMetadata,
-            },
-            library::ScanService,
-            test_support::PostgresTrackRepository,
         },
         playback::PlaybackActivityService,
     },
@@ -54,6 +38,22 @@ use uuid::Uuid;
 use whio_auth::users::{
     domain::{Principal, UserId, UserRole},
     secrets::CredentialKey,
+};
+use whio_library::test_support::{
+    CatalogueWrite, LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
+};
+use whio_library::{
+    EnrichmentGuard,
+    catalogue::{
+        CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService, ProviderError,
+        SearchService,
+    },
+    domain::{
+        AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, Resource, SourceIdentity,
+        SourceScope, TrackMetadata,
+    },
+    library::ScanService,
+    test_support::PostgresTrackRepository,
 };
 use whio_platform::{
     raw_query::RawQuery,
@@ -392,8 +392,8 @@ impl CountingLibrary {
 impl LibraryRead for CountingLibrary {
     async fn find_track(
         &self,
-        track_id: &crate::features::music_library::domain::TrackId,
-    ) -> Result<Option<crate::features::music_library::domain::Track>, TrackRepositoryError> {
+        track_id: &whio_library::domain::TrackId,
+    ) -> Result<Option<whio_library::domain::Track>, TrackRepositoryError> {
         self.inner.find_track(track_id).await
     }
 
@@ -401,7 +401,7 @@ impl LibraryRead for CountingLibrary {
         &self,
         artist_id: &ArtistId,
         user: Option<Uuid>,
-    ) -> Result<Option<crate::features::music_library::domain::Artist>, TrackRepositoryError> {
+    ) -> Result<Option<whio_library::domain::Artist>, TrackRepositoryError> {
         self.inner.find_artist(artist_id, user).await
     }
 
@@ -417,7 +417,7 @@ impl LibraryRead for CountingLibrary {
     async fn tracks_credited_to(
         &self,
         artist_ids: &[ArtistId],
-    ) -> Result<Vec<crate::features::music_library::domain::TrackId>, TrackRepositoryError> {
+    ) -> Result<Vec<whio_library::domain::TrackId>, TrackRepositoryError> {
         self.note(format!("tracks_credited_to:{}", artist_ids.len()));
 
         self.inner.tracks_credited_to(artist_ids).await
@@ -427,7 +427,7 @@ impl LibraryRead for CountingLibrary {
         &self,
         keys: &[String],
         limit: u32,
-    ) -> Result<Vec<crate::features::music_library::domain::TrackHit>, TrackRepositoryError> {
+    ) -> Result<Vec<whio_library::domain::TrackHit>, TrackRepositoryError> {
         self.note(format!("dedup_candidates:{}", keys.len()));
 
         self.inner.dedup_candidates(keys, limit).await
@@ -440,8 +440,7 @@ impl LibraryRead for CountingLibrary {
         order: AlbumOrder,
         filter: AlbumListFilter,
         user: Option<Uuid>,
-    ) -> Result<Vec<crate::features::music_library::domain::AlbumSummary>, TrackRepositoryError>
-    {
+    ) -> Result<Vec<whio_library::domain::AlbumSummary>, TrackRepositoryError> {
         self.album_calls.fetch_add(1, Ordering::SeqCst);
 
         self.inner
@@ -456,8 +455,7 @@ impl LibraryRead for CountingLibrary {
         sort: ArtistSort,
         filter: &ArtistListFilter,
         user: Option<Uuid>,
-    ) -> Result<Vec<crate::features::music_library::domain::ArtistSummary>, TrackRepositoryError>
-    {
+    ) -> Result<Vec<whio_library::domain::ArtistSummary>, TrackRepositoryError> {
         self.artist_calls.fetch_add(1, Ordering::SeqCst);
 
         self.inner
@@ -472,7 +470,7 @@ impl LibraryRead for CountingLibrary {
         order: TrackOrder,
         filter: &TrackListFilter,
         user: Option<Uuid>,
-    ) -> Result<crate::features::music_library::domain::TrackPage, TrackRepositoryError> {
+    ) -> Result<whio_library::domain::TrackPage, TrackRepositoryError> {
         self.track_calls.fetch_add(1, Ordering::SeqCst);
         self.note("page_tracks".to_owned());
 
@@ -483,9 +481,9 @@ impl LibraryRead for CountingLibrary {
 
     async fn track_views(
         &self,
-        track_ids: &[crate::features::music_library::domain::TrackId],
+        track_ids: &[whio_library::domain::TrackId],
         user: Option<Uuid>,
-    ) -> Result<Vec<crate::features::music_library::domain::TrackView>, TrackRepositoryError> {
+    ) -> Result<Vec<whio_library::domain::TrackView>, TrackRepositoryError> {
         self.note(format!("track_views:{}", track_ids.len()));
 
         self.inner.track_views(track_ids, user).await
@@ -2530,7 +2528,7 @@ async fn named_artist(repository: &PostgresTrackRepository, name: &str, mbid: &s
 
 struct SeededDiscovery {
     seed: ArtistId,
-    seed_album: crate::features::music_library::domain::AlbumId,
+    seed_album: whio_library::domain::AlbumId,
     peer: ArtistId,
     second_peer: ArtistId,
     quiet: ArtistId,

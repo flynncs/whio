@@ -286,10 +286,9 @@ mod tests {
         )
         .unwrap();
         let documents = super::super::documents_artist::ListenBrainzDocuments::with_client(client);
-        let source = crate::features::music_library::domain::SourceIdentity::new(
-            crate::features::music_library::domain::ProviderId::new("listenbrainz".to_owned())
-                .unwrap(),
-            crate::features::music_library::domain::SourceScope::Global,
+        let source = whio_library::domain::SourceIdentity::new(
+            whio_library::domain::ProviderId::new("listenbrainz".to_owned()).unwrap(),
+            whio_library::domain::SourceScope::Global,
             "mbid".to_owned(),
         )
         .unwrap();

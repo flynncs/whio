@@ -1,7 +1,7 @@
 use super::ports::{ExpectedTrack, MbRecording, MbRelease};
 use super::selection::{lengths_agree, normalise};
 
-use crate::features::music_library::domain::{
+use whio_library::domain::{
     AlbumEntry, MatchRecord, normalize_for_matching, strict_recording_match,
 };
 
@@ -193,7 +193,7 @@ mod tests {
     }
 
     fn album_entry(title: &str, duration: Option<u64>) -> AlbumEntry {
-        use crate::features::music_library::domain::{AlbumTrack, Track, TrackId, TrackMetadata};
+        use whio_library::domain::{AlbumTrack, Track, TrackId, TrackMetadata};
         AlbumEntry::new(
             Track::new(
                 TrackId::new(),
@@ -231,9 +231,7 @@ mod tests {
 
     #[test]
     fn collapse_keeps_same_named_identified_artists_separate() {
-        use crate::features::music_library::domain::{
-            AlbumTrack, ArtistCredit, Track, TrackId, TrackMetadata,
-        };
+        use whio_library::domain::{AlbumTrack, ArtistCredit, Track, TrackId, TrackMetadata};
         let entries = ["artist-one", "artist-two"]
             .into_iter()
             .map(|identifier| {

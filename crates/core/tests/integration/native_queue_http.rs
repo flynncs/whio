@@ -10,12 +10,12 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::sync::Arc;
 use tower::ServiceExt;
-use whio_core::features::music_library::{
+use whio_core::features::queue::{MAX_RESTORE_QUEUE_ENTRIES, RestoreQueueService};
+use whio_library::{
     availability::ProviderRegistry,
     catalogue::{LibraryService, SearchService},
     domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
 };
-use whio_core::features::queue::{MAX_RESTORE_QUEUE_ENTRIES, RestoreQueueService};
 
 use support::{StorePorts, credentials::database_credential_service, router_with_queue};
 

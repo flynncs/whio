@@ -4,17 +4,17 @@ use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::features::music_library::{
-    catalogue::{CatalogueError, LibraryService},
-    domain::{PlaylistId, SortDirection, TrackId, TrackView},
-    storage::contracts::TrackRepositoryError,
-};
 use crate::features::playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
     PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch, PlaylistOccurrence, PlaylistOrder,
     PlaylistSearch, PlaylistStore, PlaylistWrite, PlaylistWriteOutcome,
 };
 use whio_auth::users::domain::{Principal, UserId};
+use whio_library::{
+    catalogue::{CatalogueError, LibraryService},
+    domain::{PlaylistId, SortDirection, TrackId, TrackView},
+    storage::contracts::TrackRepositoryError,
+};
 
 #[derive(Debug, Error)]
 pub enum PlaylistError {

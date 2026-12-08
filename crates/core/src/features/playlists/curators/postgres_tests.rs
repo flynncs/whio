@@ -11,30 +11,28 @@ use crate::features::listens::{
 };
 use crate::{
     app::music::{LibraryWiring, W4Dependencies, construct},
-    features::{
-        music_library::{
-            PostgresTrackRepository,
-            catalogue::{CatalogueCandidate, DedupMode, ProviderError},
-            domain::{
-                ArtistCredit, LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, Track,
-                TrackMetadata, YOUTUBE_MUSIC_PROVIDER_ID,
+    features::playlists::{
+        managed::{
+            ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService, ManagedTags,
+            NamingGroup, PostgresManagedPlaylistStore, RefreshCadence, RefreshRunStatus,
+            TemplateKey, TrackMaterializer,
+            editorial::{
+                ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist,
+                EditorialPlaylistTracks, EditorialTrack, MoodCategory, MoodParams, MoodSection,
+                PlaylistSearch, PlaylistTrackLimit, VideoType, WatchRadioLimit,
             },
-            storage::contracts::CatalogueWrite,
         },
-        playlists::{
-            managed::{
-                ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService, ManagedTags,
-                NamingGroup, PostgresManagedPlaylistStore, RefreshCadence, RefreshRunStatus,
-                TemplateKey, TrackMaterializer,
-                editorial::{
-                    ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist,
-                    EditorialPlaylistTracks, EditorialTrack, MoodCategory, MoodParams, MoodSection,
-                    PlaylistSearch, PlaylistTrackLimit, VideoType, WatchRadioLimit,
-                },
-            },
-            taste::TasteProfileService,
-        },
+        taste::TasteProfileService,
     },
+};
+use whio_library::{
+    PostgresTrackRepository,
+    catalogue::{CatalogueCandidate, DedupMode, ProviderError},
+    domain::{
+        ArtistCredit, LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, Track,
+        TrackMetadata, YOUTUBE_MUSIC_PROVIDER_ID,
+    },
+    storage::contracts::CatalogueWrite,
 };
 use whio_platform::{clock::Clock, request::RequestContext};
 

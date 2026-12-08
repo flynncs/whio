@@ -12,7 +12,7 @@ use crate::features::metadata::{
     },
     licences::licence_terms,
 };
-use crate::features::music_library::{
+use whio_library::{
     EnrichmentGuard,
     domain::{ArtistCredit, ArtistId, EnrichmentSubject, ProviderId, SourceIdentity, SourceScope},
     test_support::{CatalogueWrite, PostgresTrackRepository},

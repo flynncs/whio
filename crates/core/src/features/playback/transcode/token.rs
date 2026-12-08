@@ -6,10 +6,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::features::{
-    music_library::domain::TrackId,
-    playback::transcode::{DeliveryProtocol, TranscodeSpec},
-};
+use crate::features::playback::transcode::{DeliveryProtocol, TranscodeSpec};
+use whio_library::domain::TrackId;
 use whio_platform::clock::Clock;
 
 pub const DEFAULT_TRANSCODE_TOKEN_TTL_SECONDS: i64 = 86_400;

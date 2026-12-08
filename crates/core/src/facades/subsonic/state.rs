@@ -4,18 +4,18 @@ use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
         discovery::DiscoveryService,
-        music_library::{
-            artwork::ArtworkService,
-            catalogue::{CompletionService, LibraryService, SearchService},
-            library::{LibraryRegistry, ScanService},
-            library_state::LibraryStateService,
-        },
         playback::{ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner},
         playlists::PlaylistService,
         queue::RestoreQueueService,
     },
 };
 use whio_auth::{app_logins::FacadeCredentialService, users::service::UserDirectory};
+use whio_library::{
+    artwork::ArtworkService,
+    catalogue::{CompletionService, LibraryService, SearchService},
+    library::{LibraryRegistry, ScanService},
+    library_state::LibraryStateService,
+};
 
 /// Only public application operations needed by the Subsonic protocol.
 #[derive(Clone)]

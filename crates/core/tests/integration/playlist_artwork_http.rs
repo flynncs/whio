@@ -19,12 +19,12 @@ use whio_auth::users::{
     domain::{User, UserId, UserRole},
     secrets::CredentialKey,
 };
-use whio_core::features::music_library::{
+use whio_core::features::playlists::PlaylistStore;
+use whio_library::{
     artwork::{ArtworkService, CoverArtTarget, default_host_suffixes},
     domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
     test_support::{CatalogueWrite, PlaylistCovers, PostgresTrackRepository, SourceFileFacts},
 };
-use whio_core::features::playlists::PlaylistStore;
 
 use crate::support::{
     self, StorePorts,
@@ -119,7 +119,8 @@ async fn pictured_track(fixture: &Fixture, name: &str, colour: [u8; 3]) -> Track
     let directory = fixture._root.0.join(name);
     std::fs::create_dir_all(&directory).unwrap();
     std::fs::copy(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tagged.flac"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../library/tests/fixtures/tagged.flac"),
         directory.join("a.flac"),
     )
     .unwrap();

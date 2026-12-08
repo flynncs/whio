@@ -14,16 +14,14 @@ use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
 use whio_auth::users::secrets::CredentialKey;
+use whio_core::features::playlists::PlaylistService;
 use whio_core::features::playlists::PlaylistStore;
-use whio_core::features::{
-    music_library::{
-        catalogue::{LibraryService, SearchService},
-        domain::{
-            AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
-            TrackId, TrackMetadata,
-        },
+use whio_library::{
+    catalogue::{LibraryService, SearchService},
+    domain::{
+        AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope, TrackId,
+        TrackMetadata,
     },
-    playlists::PlaylistService,
 };
 
 use support::{StorePorts, router_with_playlists};

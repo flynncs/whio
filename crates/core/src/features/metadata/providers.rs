@@ -2,15 +2,13 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use async_trait::async_trait;
 
-use crate::features::{
-    metadata::{
-        capabilities::{CapabilityError, CapabilitySource, Snapshot},
-        domain::FieldId,
-        refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
-        service::MetadataProfile,
-    },
-    music_library::domain::SourceIdentity,
+use crate::features::metadata::{
+    capabilities::{CapabilityError, CapabilitySource, Snapshot},
+    domain::FieldId,
+    refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
+    service::MetadataProfile,
 };
+use whio_library::domain::SourceIdentity;
 
 #[async_trait]
 pub trait DocumentProvider: Send + Sync {

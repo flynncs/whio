@@ -15,25 +15,25 @@ use whio_core::{
     app::AppState,
     facades::SourceTags,
     features::{
-        music_library::{
-            artwork::ArtworkService,
-            catalogue::{
-                CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
-                LibraryService, ProviderError as CatalogueProviderError, SearchService,
-            },
-            domain::ProviderKind,
-            sources::SourceQueries,
-            test_support::{
-                CatalogueWrite, DuplicateReport, LibraryRead, PostgresTrackRepository,
-                SourceLookup, StateStore,
-            },
-        },
         playback::{
             PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService,
             providers::ProviderError,
         },
         playlists::PlaylistService,
         queue::RestoreQueueService,
+    },
+};
+use whio_library::{
+    artwork::ArtworkService,
+    catalogue::{
+        CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService, LibraryService,
+        ProviderError as CatalogueProviderError, SearchService,
+    },
+    domain::ProviderKind,
+    sources::SourceQueries,
+    test_support::{
+        CatalogueWrite, DuplicateReport, LibraryRead, PostgresTrackRepository, SourceLookup,
+        StateStore,
     },
 };
 use whio_platform::request::RequestContext;

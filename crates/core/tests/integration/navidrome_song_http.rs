@@ -17,7 +17,13 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use whio_core::features::music_library::{
+use whio_core::{
+    app::AppState,
+    features::playback::{
+        PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
+    },
+};
+use whio_library::{
     catalogue::{CatalogueCandidate, ProviderError as CatalogueProviderError},
     domain::{
         AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, ProviderKind, SourceIdentity,
@@ -27,12 +33,6 @@ use whio_core::features::music_library::{
     test_support::{
         CatalogueWrite, LibraryRead, PostgresLibraryStore, PostgresTrackRepository,
         SourceFileFacts, StateStore,
-    },
-};
-use whio_core::{
-    app::AppState,
-    features::playback::{
-        PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
     },
 };
 use whio_platform::request::RequestContext;
@@ -699,7 +699,7 @@ async fn song_list_applies_registered_library_selector(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn invalid_song_queries_do_not_complete_provider_albums(pool: PgPool) {
-    use whio_core::features::music_library::{
+    use whio_library::{
         availability::ProviderRegistry,
         catalogue::{
             CatalogueProvider, CatalogueSearch, CompletionService, FetchedAlbum, LibraryService,
@@ -868,7 +868,7 @@ async fn song_sort_aliases_match_their_canonical_orders(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn song_list_applies_available_library_selectors_and_combinations(pool: PgPool) {
-    use whio_core::features::music_library::library_state::test_support::seed_play;
+    use whio_library::library_state::test_support::seed_play;
 
     let fixture = api_fixture(pool.clone()).await;
     let first_metadata = AlbumMetadata::new("First Album".to_owned())

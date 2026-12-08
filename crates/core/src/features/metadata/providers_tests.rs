@@ -9,10 +9,8 @@ use super::{
     CapabilityError, CapabilitySource, DocumentError, DocumentProvider, DocumentProviders,
     MetadataProfile, Snapshot,
 };
-use crate::features::{
-    metadata::{DocumentOutcome, MetadataDocuments, domain::FieldId},
-    music_library::domain::SourceIdentity,
-};
+use crate::features::metadata::{DocumentOutcome, MetadataDocuments, domain::FieldId};
+use whio_library::domain::SourceIdentity;
 
 struct Stub {
     id: &'static str,
@@ -63,9 +61,9 @@ async fn unknown_document_provider_is_unsupported_without_a_call() {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let providers =
         DocumentProviders::new(vec![stub("known", Ok(true), Arc::clone(&calls))]).unwrap();
-    let source = crate::features::music_library::domain::SourceIdentity::new(
-        crate::features::music_library::domain::ProviderId::new("unknown".to_owned()).unwrap(),
-        crate::features::music_library::domain::SourceScope::Global,
+    let source = whio_library::domain::SourceIdentity::new(
+        whio_library::domain::ProviderId::new("unknown".to_owned()).unwrap(),
+        whio_library::domain::SourceScope::Global,
         "id".to_owned(),
     )
     .unwrap();

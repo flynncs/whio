@@ -70,7 +70,7 @@ impl PostgresAcquisitionStore {
 
     pub async fn live_track_origins(
         &self,
-    ) -> Result<Vec<crate::features::music_library::domain::TrackId>, StorageError> {
+    ) -> Result<Vec<whio_library::domain::TrackId>, StorageError> {
         let ids = sqlx::query_scalar::<_, String>(&format!(
             "SELECT DISTINCT origin_id FROM acquisition_requests WHERE origin_kind = 'track' AND state NOT IN ({TERMINAL_STATES}) ORDER BY origin_id"
         ))

@@ -5,9 +5,7 @@ use std::{
 
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{
-    PlaylistId, TrackId, ValidationError, text::optional,
-};
+use whio_library::domain::{PlaylistId, TrackId, ValidationError, text::optional};
 
 const MAX_NAME: usize = 500;
 const MAX_COMMENT: usize = 2000;

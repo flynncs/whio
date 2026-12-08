@@ -1,13 +1,11 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::features::{
-    music_library::domain::{ProviderKind, TrackId},
-    playback::{
-        DeliveryError, DeliveryResult, PlaybackSource, ResolvedPlayback, SourceKey, StreamRequest,
-        TranscodeSpec, providers::ProviderError,
-    },
+use crate::features::playback::{
+    DeliveryError, DeliveryResult, PlaybackSource, ResolvedPlayback, SourceKey, StreamRequest,
+    TranscodeSpec, providers::ProviderError,
 };
+use whio_library::domain::{ProviderKind, TrackId};
 use whio_platform::request::RequestContext;
 
 #[derive(Debug, thiserror::Error)]

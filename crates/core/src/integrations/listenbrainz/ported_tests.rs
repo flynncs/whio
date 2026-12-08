@@ -146,10 +146,10 @@ fn client(api: &Url, labs: &Url, token: &str, algorithm: &str) -> ListenBrainzCl
     .unwrap()
 }
 
-fn source() -> crate::features::music_library::domain::SourceIdentity {
-    crate::features::music_library::domain::SourceIdentity::new(
-        crate::features::music_library::domain::ProviderId::new("listenbrainz".to_owned()).unwrap(),
-        crate::features::music_library::domain::SourceScope::Global,
+fn source() -> whio_library::domain::SourceIdentity {
+    whio_library::domain::SourceIdentity::new(
+        whio_library::domain::ProviderId::new("listenbrainz".to_owned()).unwrap(),
+        whio_library::domain::SourceScope::Global,
         MBID.to_owned(),
     )
     .unwrap()

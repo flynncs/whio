@@ -14,36 +14,27 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::features::playlists::CommentPatch;
-use crate::features::{
-    music_library::{
-        catalogue::{
-            CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery,
-        },
-        domain::{
-            LOCAL_PROVIDER_ID, PlaylistId, SourceIdentity, TrackId, YOUTUBE_MUSIC_PROVIDER_ID,
-        },
+use crate::features::playlists::{
+    curator::{CuratedCandidateRef, CurationMetrics, CurationRequest, PlaylistCuratorPort},
+    curators::llm::LlmPlaylistCurator,
+    managed::{
+        ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistService, RefreshError, RefreshOutcome,
+        RefreshRunFinish, RefreshRunStatus, RefreshStrategy, SkipReason, TrackMaterializer,
+        control::{InPlaceRefreshUpdate, apply_in_place_refresh},
+        editorial::{EditorialCatalogue, VideoType},
+        refresh::fetch_editorial_tracks,
+        source_spec::EditorialSourceSpec,
+        studio_match::{normalize_name, normalize_title},
     },
-    playlists::{
-        curator::{CuratedCandidateRef, CurationMetrics, CurationRequest, PlaylistCuratorPort},
-        curators::llm::LlmPlaylistCurator,
-        managed::{
-            ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistService, RefreshError,
-            RefreshOutcome, RefreshRunFinish, RefreshRunStatus, RefreshStrategy, SkipReason,
-            TrackMaterializer,
-            control::{InPlaceRefreshUpdate, apply_in_place_refresh},
-            editorial::{EditorialCatalogue, VideoType},
-            refresh::fetch_editorial_tracks,
-            source_spec::EditorialSourceSpec,
-            studio_match::{normalize_name, normalize_title},
-        },
-        quality_gates::{
-            QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates,
-        },
-        radio::{RadioConfig, RadioExclusions, RadioSeed, expand_watch_radio},
-        taste::{TasteCluster, TasteProfileService, UserTasteProfile},
-        templates::{DaylistContext, daylist_slot_from_local, deterministic_daylist_copy},
-        tools::{PlaylistToolBackend, PostgresPlaylistToolBackend},
-    },
+    quality_gates::{QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates},
+    radio::{RadioConfig, RadioExclusions, RadioSeed, expand_watch_radio},
+    taste::{TasteCluster, TasteProfileService, UserTasteProfile},
+    templates::{DaylistContext, daylist_slot_from_local, deterministic_daylist_copy},
+    tools::{PlaylistToolBackend, PostgresPlaylistToolBackend},
+};
+use whio_library::{
+    catalogue::{CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery},
+    domain::{LOCAL_PROVIDER_ID, PlaylistId, SourceIdentity, TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
 };
 use whio_llm::client::LlmChatClient;
 use whio_platform::{
@@ -1302,11 +1293,9 @@ impl PersonalizedRefresher {
         for id in track_ids {
             if let Some(row) = by_id.get(id)
                 && let Ok(source) = SourceIdentity::new(
-                    crate::features::music_library::domain::ProviderId::new(
-                        YOUTUBE_MUSIC_PROVIDER_ID.to_owned(),
-                    )
-                    .unwrap(),
-                    crate::features::music_library::domain::SourceScope::Global,
+                    whio_library::domain::ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned())
+                        .unwrap(),
+                    whio_library::domain::SourceScope::Global,
                     row.external_id.clone(),
                 )
             {
@@ -2323,11 +2312,9 @@ impl PersonalizedRefresher {
         for id in candidate_ids {
             if let Some(row) = by_id.get(&id)
                 && let Ok(source) = SourceIdentity::new(
-                    crate::features::music_library::domain::ProviderId::new(
-                        YOUTUBE_MUSIC_PROVIDER_ID.to_owned(),
-                    )
-                    .unwrap(),
-                    crate::features::music_library::domain::SourceScope::Global,
+                    whio_library::domain::ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned())
+                        .unwrap(),
+                    whio_library::domain::SourceScope::Global,
                     row.external_id.clone(),
                 )
             {
@@ -2546,10 +2533,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::features::{
-        music_library::domain::{ArtistCredit, ProviderId, SourceScope, TrackMetadata},
-        playlists::taste::{ArtistAffinity, TasteSourceStats, TasteWindowSummary, TrackAffinity},
+    use crate::features::playlists::taste::{
+        ArtistAffinity, TasteSourceStats, TasteWindowSummary, TrackAffinity,
     };
+    use whio_library::domain::{ArtistCredit, ProviderId, SourceScope, TrackMetadata};
 
     fn tid(n: u128) -> TrackId {
         TrackId::from_uuid(Uuid::from_u128(n))

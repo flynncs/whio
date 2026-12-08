@@ -19,18 +19,16 @@ use whio_resolver_api::{
 };
 
 use super::catalogue::{advertises, map_catalogue_transport_error, mapping};
-use crate::features::{
-    music_library::{
-        catalogue::{CatalogueCandidate, ProviderError},
-        domain::{
-            ArtworkRef, ProviderId, SourceIdentity, SourceScope, ValidationError,
-            YOUTUBE_MUSIC_PROVIDER_ID,
-        },
-    },
-    playlists::managed::editorial::{
-        ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
-        EditorialTrack, MoodCategory, MoodParams, MoodSection, PlaylistSearch, PlaylistSearchScope,
-        PlaylistTrackLimit, VideoType, WatchRadioLimit,
+use crate::features::playlists::managed::editorial::{
+    ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
+    EditorialTrack, MoodCategory, MoodParams, MoodSection, PlaylistSearch, PlaylistSearchScope,
+    PlaylistTrackLimit, VideoType, WatchRadioLimit,
+};
+use whio_library::{
+    catalogue::ProviderError,
+    domain::{
+        ArtworkRef, ProviderId, SourceIdentity, SourceScope, ValidationError,
+        YOUTUBE_MUSIC_PROVIDER_ID,
     },
 };
 use whio_platform::request::RequestContext;
@@ -259,7 +257,7 @@ fn editorial_track(mut track: CandidateDto) -> Result<EditorialTrack, ProviderEr
         CatalogueVideoType::Omv => VideoType::Omv,
     });
     Ok(EditorialTrack {
-        candidate: CatalogueCandidate::try_from(track)
+        candidate: super::catalogue::mapping::candidate_from_dto(track)
             .map_err(ProviderError::InvalidCatalogueData)?,
         video_type,
     })

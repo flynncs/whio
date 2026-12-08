@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::features::listens::{
     ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission,
 };
-use crate::features::music_library::domain::TrackId;
+use whio_library::domain::TrackId;
 use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
 

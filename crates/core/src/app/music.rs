@@ -12,7 +12,9 @@ use crate::features::metadata::{
     MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
     selection::FieldOrder, storage::MetadataStore,
 };
-use crate::features::music_library::{
+use crate::features::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
+use crate::features::queue::{PostgresQueueStore, RestoreQueueService};
+use whio_library::{
     artwork::{ArtworkCache, ArtworkService},
     availability::ProviderRegistry,
     catalogue::{
@@ -30,8 +32,6 @@ use crate::features::music_library::{
         postgres::{PostgresLibraryStore, PostgresTrackRepository},
     },
 };
-use crate::features::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
-use crate::features::queue::{PostgresQueueStore, RestoreQueueService};
 
 pub struct LibraryWiring {
     pub pool: PgPool,
@@ -254,7 +254,7 @@ impl crate::features::metadata::SubjectSource for LibrarySubjects {
         kind: crate::features::metadata::domain::MetadataEntityKind,
         id: uuid::Uuid,
     ) -> Result<
-        Option<crate::features::music_library::domain::EnrichmentSubject>,
+        Option<whio_library::domain::EnrichmentSubject>,
         crate::features::metadata::MetadataError,
     > {
         if kind != crate::features::metadata::domain::MetadataEntityKind::Artist {
@@ -262,10 +262,10 @@ impl crate::features::metadata::SubjectSource for LibrarySubjects {
         }
 
         self.library
-            .enrichment_subject(&crate::features::music_library::domain::ArtistId::from_uuid(id))
+            .enrichment_subject(&whio_library::domain::ArtistId::from_uuid(id))
             .await
             .map_err(|error| match error {
-                crate::features::music_library::catalogue::CatalogueError::Repository(_) => {
+                whio_library::catalogue::CatalogueError::Repository(_) => {
                     crate::features::metadata::MetadataError::Unavailable
                 }
                 _ => crate::features::metadata::MetadataError::InvalidData,

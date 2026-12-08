@@ -7,17 +7,15 @@ use sqlx::PgPool;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use tower::ServiceExt;
-use whio_core::features::music_library::catalogue::{
+use whio_library::catalogue::{
     CatalogueCandidate, ProviderError, SearchLimit, SearchOffset, SearchQuery,
     SearchRequest as CatalogueSearchRequest, SearchWindow,
 };
-use whio_core::features::music_library::domain::{
+use whio_library::domain::{
     AlbumMetadata, AlbumTrack, ArtistCredit, ArtistListFilter, ArtistSort, CreditRole, ProviderId,
     RoleSelector, RoleSet, SourceIdentity, SourceScope, TrackMetadata,
 };
-use whio_core::features::music_library::test_support::{
-    CatalogueWrite, LibraryRead, PostgresTrackRepository,
-};
+use whio_library::test_support::{CatalogueWrite, LibraryRead, PostgresTrackRepository};
 use whio_platform::request::{RequestContext, RequestId};
 
 use crate::support;

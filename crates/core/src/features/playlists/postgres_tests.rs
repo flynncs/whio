@@ -1,24 +1,20 @@
-use crate::features::music_library::PostgresTrackRepository;
-use crate::features::music_library::domain::{
-    AlbumListFilter, AlbumMetadata, AlbumOrder, AlbumTrack, ArtistListFilter, ArtistSort,
-    PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata,
-};
-use crate::features::music_library::storage::contracts::{
-    CatalogueWrite, LibraryRead, SourceLookup, StateStore,
-};
 use crate::features::playlists::PlaylistStore;
 use crate::features::playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
     PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch, PlaylistOccurrence, PlaylistSearch,
     PlaylistWrite, PlaylistWriteOutcome,
 };
-use crate::features::{
-    music_library::catalogue::LibraryService,
-    playlists::{PlaylistEdit, PlaylistError, PlaylistService},
-};
+use crate::features::playlists::{PlaylistEdit, PlaylistError, PlaylistService};
 use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;
+use whio_library::PostgresTrackRepository;
+use whio_library::catalogue::LibraryService;
+use whio_library::domain::{
+    AlbumListFilter, AlbumMetadata, AlbumOrder, AlbumTrack, ArtistListFilter, ArtistSort,
+    PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata,
+};
+use whio_library::storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore};
 
 fn source(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(

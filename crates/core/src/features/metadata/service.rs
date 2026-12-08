@@ -17,7 +17,7 @@ use crate::features::metadata::{
     selection::{self, FieldOrder, MUSICBRAINZ},
     storage::{MetadataRepositoryError, MetadataStore},
 };
-use crate::features::music_library::domain::EnrichmentSubject;
+use whio_library::domain::EnrichmentSubject;
 use whio_platform::jobs::Enqueued;
 
 pub const ARTIST_DISPLAY_PROFILE: &str = "artist-display.v1";
@@ -408,7 +408,7 @@ impl MetadataService {
         subject: &'a EnrichmentSubject,
         advertised: &'a Snapshot,
         field: FieldId,
-    ) -> impl Iterator<Item = &'a crate::features::music_library::domain::SourceIdentity> {
+    ) -> impl Iterator<Item = &'a whio_library::domain::SourceIdentity> {
         self.order
             .sources(field)
             .iter()

@@ -1,8 +1,8 @@
 use chrono::{DateTime, TimeDelta, Timelike, Utc};
 use uuid::Uuid;
 
-use crate::features::music_library::domain::{PlaylistId, TrackId, ValidationError};
 use crate::features::playlists::{CommentPatch, Playlist};
+use whio_library::domain::{PlaylistId, TrackId, ValidationError};
 
 pub const SYSTEM_CURATOR_USERNAME: &str = "whio";
 pub const SYSTEM_CURATOR_DISPLAY_NAME: &str = "Whio";

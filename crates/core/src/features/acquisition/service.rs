@@ -7,8 +7,8 @@ use std::{
 
 use uuid::Uuid;
 
-use crate::features::music_library::catalogue::{CompletionService, LibraryService};
-use crate::features::music_library::domain::{AlbumId, TrackId};
+use whio_library::catalogue::{CompletionService, LibraryService};
+use whio_library::domain::{AlbumId, TrackId};
 use whio_platform::clock::Clock;
 
 use super::config::AcquisitionConfig;

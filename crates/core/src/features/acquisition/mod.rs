@@ -17,7 +17,7 @@ pub mod test_support {
     use super::domain::RequestState;
     use super::service::{AcquisitionPorts, AcquisitionService};
     use super::storage::PostgresAcquisitionStore;
-    use crate::features::music_library::catalogue::LibraryService;
+    use whio_library::catalogue::LibraryService;
     use whio_platform::clock::Clock;
 
     pub fn service(

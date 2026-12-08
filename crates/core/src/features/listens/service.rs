@@ -7,7 +7,7 @@ use crate::features::listens::{
     ListenCount, ListenOutcome, ListenPage, ListenQuery, ListenStore, ListenSubmission,
     ListenWindow,
 };
-use crate::features::music_library::{
+use whio_library::{
     domain::TrackId,
     storage::contracts::{LibraryRead, TrackRepositoryError},
 };

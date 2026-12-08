@@ -14,16 +14,14 @@ use super::{
     spool::{DEFAULT_SPOOL_IDLE_SECONDS, SpoolStrategy},
     spool_cache::{Cached, SpoolKey},
 };
-use crate::features::{
-    music_library::domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
-    playback::{
-        ClientFormats, DeliveryError, DeliveryResult, PlaybackDelivery, Representation,
-        ResolvedPlayback, SourceAudio, SourceKey, StreamRequest, TrackDurations,
-        cache::{MediaCache, PromotedAudio},
-        media::{ConversionInput, Converter, HlsSegmenter, MediaFetcher},
-        transcode::{TranscodeSpec, request_is_explicit_raw},
-    },
+use crate::features::playback::{
+    ClientFormats, DeliveryError, DeliveryResult, PlaybackDelivery, Representation,
+    ResolvedPlayback, SourceAudio, SourceKey, StreamRequest, TrackDurations,
+    cache::{MediaCache, PromotedAudio},
+    media::{ConversionInput, Converter, HlsSegmenter, MediaFetcher},
+    transcode::{TranscodeSpec, request_is_explicit_raw},
 };
+use whio_library::domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID};
 use whio_platform::clock::Clock;
 
 pub const DEFAULT_MAX_SESSIONS: usize = 16;
@@ -701,16 +699,12 @@ mod tests {
     use tokio_stream::StreamExt;
 
     use super::*;
-    use crate::features::{
-        music_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackId},
-        playback::{
-            LocalMedia, MediaMetadata, PlayableMedia, PlaybackSource, PlaybackUrl,
-            TrackDurationError, TrackDurations, TranscodeSpec,
-            media::{
-                ConversionByteStream, ConversionTarget, MediaBody, MediaFetchError, MediaInfo,
-            },
-        },
+    use crate::features::playback::{
+        LocalMedia, MediaMetadata, PlayableMedia, PlaybackSource, PlaybackUrl, TrackDurationError,
+        TrackDurations, TranscodeSpec,
+        media::{ConversionByteStream, ConversionTarget, MediaBody, MediaFetchError, MediaInfo},
     };
+    use whio_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackId};
     use whio_platform::clock::Clock;
 
     fn track() -> TrackId {

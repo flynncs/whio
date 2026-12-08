@@ -11,19 +11,17 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::*;
-use crate::features::{
-    music_library::{
-        catalogue::CatalogueError,
-        domain::{ArtistCredit, ArtworkRef, TrackMetadata},
+use crate::features::playlists::managed::{
+    domain::{
+        ManagedPlaylistProvision, ManagedRefreshOutcome, ManagedTags, RefreshCadence,
+        RefreshRunRecord, TemplateKey,
     },
-    playlists::managed::{
-        domain::{
-            ManagedPlaylistProvision, ManagedRefreshOutcome, ManagedTags, RefreshCadence,
-            RefreshRunRecord, TemplateKey,
-        },
-        editorial::{ChartCountry, Charts, MoodCategory, MoodSection},
-        ports::{LibraryRecording, ManagedPlaylistStore, ManagedPlaylistStoreError},
-    },
+    editorial::{ChartCountry, Charts, MoodCategory, MoodSection},
+    ports::{LibraryRecording, ManagedPlaylistStore, ManagedPlaylistStoreError},
+};
+use whio_library::{
+    catalogue::CatalogueError,
+    domain::{ArtistCredit, ArtworkRef, TrackMetadata},
 };
 
 fn now() -> DateTime<Utc> {

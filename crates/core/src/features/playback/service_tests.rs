@@ -8,12 +8,10 @@ use axum::{
 use parking_lot::Mutex;
 
 use super::*;
-use crate::features::{
-    music_library::domain::{AlbumId, ArtworkRef, ProviderId, SourceIdentity, SourceScope},
-    playback::{
-        MediaMetadata, PlayableMedia, PlaybackUrl, SourceKey, StreamRequest, media::MediaFetchError,
-    },
+use crate::features::playback::{
+    MediaMetadata, PlayableMedia, PlaybackUrl, SourceKey, StreamRequest, media::MediaFetchError,
 };
+use whio_library::domain::{AlbumId, ArtworkRef, ProviderId, SourceIdentity, SourceScope};
 use whio_platform::request::RequestId;
 
 struct QueueProvider {
@@ -185,7 +183,7 @@ impl SourceLookup for ScriptedSources {
     }
 }
 
-use crate::features::music_library::test_support::{SourceLookup, TrackRepositoryError};
+use whio_library::test_support::{SourceLookup, TrackRepositoryError};
 
 fn global(external_id: &str) -> SourceIdentity {
     SourceIdentity::new(

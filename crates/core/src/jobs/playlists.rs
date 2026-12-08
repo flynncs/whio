@@ -6,14 +6,11 @@ use super::retry::{RetryPolicy, RetryableWorker};
 use crate::features::playlists::jobs::*;
 use crate::{
     app::playlists::PlaylistJobs,
-    features::{
-        music_library::domain::PlaylistId,
-        playlists::{
-            curators::is_personalized,
-            managed::{ManagedPlaylistKind, RefreshError, RefreshOutcome, refresh::is_editorial},
-            taste::{TasteError, UserTasteProfile},
-            templates::all_personalized_provisions_for_user,
-        },
+    features::playlists::{
+        curators::is_personalized,
+        managed::{ManagedPlaylistKind, RefreshError, RefreshOutcome, refresh::is_editorial},
+        taste::{TasteError, UserTasteProfile},
+        templates::all_personalized_provisions_for_user,
     },
 };
 use awa::{
@@ -22,6 +19,7 @@ use awa::{
 };
 use std::sync::Arc;
 use uuid::Uuid;
+use whio_library::domain::PlaylistId;
 
 const SCHEDULE_BATCH: u32 = 100;
 

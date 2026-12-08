@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::features::music_library::TrackRepositoryError;
+use whio_library::TrackRepositoryError;
 
 use super::domain::{RestoreQueueSnapshot, RestoreQueueWrite, RestoreQueueWriteOutcome};
 

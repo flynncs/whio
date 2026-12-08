@@ -9,20 +9,18 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::features::playlists::{CommentPatch, Playlist};
-use crate::features::{
-    music_library::domain::{PlaylistId, TrackId},
-    playlists::{
-        jobs::{
-            enqueue_generate_prompt, enqueue_generate_prompt_in_tx, enqueue_personalized_refresh,
-            enqueue_refresh,
-        },
-        managed::{
-            ManagedPlaylist, ManagedPlaylistError, ManagedPlaylistKind, ManagedPlaylistRefresh,
-            ManagedPlaylistService, RefreshError, refresh::is_editorial,
-        },
+use crate::features::playlists::{
+    jobs::{
+        enqueue_generate_prompt, enqueue_generate_prompt_in_tx, enqueue_personalized_refresh,
+        enqueue_refresh,
+    },
+    managed::{
+        ManagedPlaylist, ManagedPlaylistError, ManagedPlaylistKind, ManagedPlaylistRefresh,
+        ManagedPlaylistService, RefreshError, refresh::is_editorial,
     },
 };
 use whio_auth::users::domain::Principal;
+use whio_library::domain::{PlaylistId, TrackId};
 use whio_platform::{clock::Clock, jobs::Enqueued};
 
 const MAX_TITLE_CHARS: usize = 500;
@@ -572,9 +570,9 @@ fn contains_pattern(term: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::music_library::domain::PlaylistId;
     use crate::features::playlists::PlaylistNaming;
     use crate::features::playlists::{Playlist, PlaylistCuration};
+    use whio_library::domain::PlaylistId;
 
     #[test]
     fn sanitize_strips_folder_prefix_and_preserves_clean_naming_modes() {

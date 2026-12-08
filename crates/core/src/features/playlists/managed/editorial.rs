@@ -7,7 +7,7 @@
 
 use async_trait::async_trait;
 
-use crate::features::music_library::{
+use whio_library::{
     catalogue::{CatalogueCandidate, ProviderError},
     domain::{ArtistCredit, ArtworkRef, SourceIdentity, ValidationError},
 };

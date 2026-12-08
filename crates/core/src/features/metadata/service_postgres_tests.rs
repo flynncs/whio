@@ -28,7 +28,7 @@ use crate::features::metadata::{
     },
     storage::{CommitOutcome, MetadataRepositoryError, MetadataStore, PostgresMetadataStore},
 };
-use crate::features::music_library::{
+use whio_library::{
     EnrichmentGuard,
     domain::{ArtistCredit, EnrichmentSubject, ProviderId, SourceIdentity, SourceScope},
     test_support::{CatalogueWrite, PostgresTrackRepository},

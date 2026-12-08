@@ -1,12 +1,4 @@
 use super::*;
-use crate::features::music_library::catalogue::SearchService;
-use crate::features::music_library::domain::{
-    AlbumMetadata, AlbumTrack, ArtistCredit, FullTextSelector, ProviderId, SourceIdentity,
-    SourceScope, Track, TrackMetadata,
-};
-use crate::features::music_library::test_support::{
-    CatalogueWrite, LibraryRead, PostgresTrackRepository, SourceLookup, StateStore,
-};
 use async_trait::async_trait;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -15,6 +7,14 @@ use whio_auth::app_logins::{
     test_support::{CredentialStoreError, FacadeAccountRepository, StoredAppPassword},
 };
 use whio_auth::users::{domain::UserId, secrets::CredentialKey};
+use whio_library::catalogue::SearchService;
+use whio_library::domain::{
+    AlbumMetadata, AlbumTrack, ArtistCredit, FullTextSelector, ProviderId, SourceIdentity,
+    SourceScope, Track, TrackMetadata,
+};
+use whio_library::test_support::{
+    CatalogueWrite, LibraryRead, PostgresTrackRepository, SourceLookup, StateStore,
+};
 use whio_platform::request::{RequestContext, RequestId};
 
 struct StubCredentialStore {
@@ -426,8 +426,8 @@ fn track_maps_to_song() {
         )
         .expect("valid metadata"),
     );
-    let album = crate::features::music_library::domain::Album::new(
-        crate::features::music_library::domain::AlbumId::new(),
+    let album = whio_library::domain::Album::new(
+        whio_library::domain::AlbumId::new(),
         "album".to_owned(),
         None,
         None,
@@ -445,7 +445,7 @@ fn track_maps_to_song() {
             Some(album),
             None,
             None,
-            crate::features::music_library::domain::LibraryState::default(),
+            whio_library::domain::LibraryState::default(),
             Vec::new(),
         ),
         SourceTags::Off,
@@ -569,14 +569,12 @@ fn the_order_parameter_is_an_explicit_direction() {
 async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_local(
     pool: sqlx::PgPool,
 ) {
-    use crate::features::{
-        music_library::{catalogue::ProviderError, domain::YOUTUBE_MUSIC_PROVIDER_ID},
-        playlists::managed::editorial::{
-            ChartCountry, Charts, EditorialPlaylistTracks, EditorialTrack, MoodParams, MoodSection,
-            PlaylistSearch as EdSearch, PlaylistTrackLimit, WatchRadioLimit,
-        },
+    use crate::features::playlists::managed::editorial::{
+        ChartCountry, Charts, EditorialPlaylistTracks, EditorialTrack, MoodParams, MoodSection,
+        PlaylistSearch as EdSearch, PlaylistTrackLimit, WatchRadioLimit,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use whio_library::{catalogue::ProviderError, domain::YOUTUBE_MUSIC_PROVIDER_ID};
 
     struct StubEditorial {
         delay: Duration,

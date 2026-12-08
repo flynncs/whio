@@ -16,20 +16,6 @@ use crate::features::{
         SimilarTracksRequest, TopItem, TopRequest,
     },
     metadata::{MetadataProfile, MetadataService, artist_information},
-    music_library::{
-        catalogue::{
-            CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
-            ProviderError, SearchHit, SearchQuery, SearchRequest, SearchService, SearchWindows,
-            TrackListFilter, TrackOrder,
-        },
-        domain::{
-            AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistListFilter,
-            ArtistSort, IdSet, PlaylistId, RandomSeed, Range, RoleSelector, RoleSet, SelectorText,
-            SortDirection, StateTarget, TrackId, TrackView, ValidationError,
-        },
-        library::{LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService},
-        library_state::{LibraryStateError, LibraryStateService},
-    },
     playback::{
         ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
         PlaybackState,
@@ -40,6 +26,20 @@ use crate::features::{
     },
 };
 use whio_auth::users::{domain::Principal, service::UserDirectory};
+use whio_library::{
+    catalogue::{
+        CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
+        ProviderError, SearchHit, SearchQuery, SearchRequest, SearchService, SearchWindows,
+        TrackListFilter, TrackOrder,
+    },
+    domain::{
+        AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistListFilter,
+        ArtistSort, IdSet, PlaylistId, RandomSeed, Range, RoleSelector, RoleSet, SelectorText,
+        SortDirection, StateTarget, TrackId, TrackView, ValidationError,
+    },
+    library::{LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService},
+    library_state::{LibraryStateError, LibraryStateService},
+};
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
 
 use super::mapping;

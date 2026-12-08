@@ -38,7 +38,7 @@ pub use store::PlaylistStore;
 /// a playlist store over the same pool as a test's track repository.
 #[cfg(all(test, feature = "postgres-integration"))]
 pub(crate) fn playlists_over(
-    repo: &crate::features::music_library::PostgresTrackRepository,
+    repo: &whio_library::PostgresTrackRepository,
 ) -> PostgresPlaylistStore {
     PostgresPlaylistStore::new(repo.pool().clone())
 }

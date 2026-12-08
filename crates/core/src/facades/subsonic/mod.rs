@@ -18,11 +18,6 @@ use axum::{
 use whio_subsonic_api::models;
 
 use crate::features::{
-    music_library::{
-        catalogue::{SearchLimit, SearchOffset, SearchWindow, SearchWindows},
-        domain::{RandomSeed, Resource},
-        library::{ScanMode, ScanRequestError},
-    },
     playback::{DeliveryError, PlaybackError, StreamRequest},
     playlists::PlaylistError,
 };
@@ -49,6 +44,11 @@ use whio_auth::{
         domain::{Principal, UserRole},
         service::AuthError,
     },
+};
+use whio_library::{
+    catalogue::{SearchLimit, SearchOffset, SearchWindow, SearchWindows},
+    domain::{RandomSeed, Resource},
+    library::{ScanMode, ScanRequestError},
 };
 use whio_platform::{http::FetchError, raw_query::RawQuery, request::RequestContext};
 
@@ -846,9 +846,8 @@ pub(crate) async fn stream(
     query: RawQuery,
     headers: HeaderMap,
 ) -> Response {
-    use crate::{
-        features::music_library::domain::TrackId, features::playback::delivery::into_response,
-    };
+    use crate::features::playback::delivery::into_response;
+    use whio_library::domain::TrackId;
 
     let principal = match authenticate(&state, &context, auth).await {
         Ok(principal) => principal,
@@ -918,8 +917,8 @@ pub(crate) async fn get_cover_art(
     query: RawQuery,
     headers: HeaderMap,
 ) -> Response {
-    use crate::features::music_library::artwork::{ArtworkOutcome, CoverArtTarget, response};
     use axum::http::header::IF_NONE_MATCH;
+    use whio_library::artwork::{ArtworkOutcome, CoverArtTarget, response};
 
     if let Err(response) = authenticate(&state, &context, auth).await {
         return response;

@@ -19,22 +19,20 @@ use crate::{
         errors::ApiError,
         library::{TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected},
     },
-    features::{
-        music_library::{
-            catalogue::{CatalogueError, LibraryService, ValidationError},
-            domain::{PlaylistId, TrackId},
-        },
-        playlists::{
-            PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
-            managed::{
-                ManagedPlaylistKind,
-                control::{
-                    DiscoverFilter, DiscoverablePlaylist, GeneratePromptInput, ManagedControlError,
-                    ManagedPlaylistControlService,
-                },
+    features::playlists::{
+        PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
+        managed::{
+            ManagedPlaylistKind,
+            control::{
+                DiscoverFilter, DiscoverablePlaylist, GeneratePromptInput, ManagedControlError,
+                ManagedPlaylistControlService,
             },
         },
     },
+};
+use whio_library::{
+    catalogue::{CatalogueError, LibraryService, ValidationError},
+    domain::{PlaylistId, TrackId},
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 

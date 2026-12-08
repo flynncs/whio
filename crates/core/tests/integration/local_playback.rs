@@ -1,6 +1,6 @@
 use crate::support;
 use sqlx::PgPool;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
+use whio_library::test_support::PostgresTrackRepository;
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -11,13 +11,10 @@ use axum::{
 };
 use support::{NATIVE_AUTH_QUERY, StorePorts, credential_service, router};
 use tower::ServiceExt;
-use whio_core::{
-    features::music_library::domain::{
-        ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata,
-    },
-    features::music_library::test_support::{CatalogueWrite, SourceFileFacts},
-    features::playback::PlaybackProvider,
-    features::playback::providers::LocalPlaybackProvider,
+use whio_core::features::playback::{PlaybackProvider, providers::LocalPlaybackProvider};
+use whio_library::{
+    domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+    test_support::{CatalogueWrite, SourceFileFacts},
 };
 
 const AUDIO_BYTES: &[u8] = b"local playback fixture bytes";

@@ -32,21 +32,19 @@ use whio_auth::users::{
 use whio_core::features::listens::{
     DeliveryStore, ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission,
 };
-use whio_core::features::{
-    listens::{
-        delivery::{
-            DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, ListenSender,
-            ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
-        },
-        destinations::{
-            DestinationCredential, DestinationError, DestinationProvider, DestinationService,
-            DestinationValidator, ValidatedDestination, ValidationError,
-        },
+use whio_core::features::listens::{
+    delivery::{
+        DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, ListenSender,
+        ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
     },
-    music_library::{
-        domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
-        test_support::{CatalogueWrite, PostgresTrackRepository},
+    destinations::{
+        DestinationCredential, DestinationError, DestinationProvider, DestinationService,
+        DestinationValidator, ValidatedDestination, ValidationError,
     },
+};
+use whio_library::{
+    domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
+    test_support::{CatalogueWrite, PostgresTrackRepository},
 };
 
 struct DestinationHost {

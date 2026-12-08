@@ -13,7 +13,7 @@ use crate::app::http::native::auth::{AuthenticatedPrincipal, NativeState};
 use crate::features::acquisition::domain::{AcquisitionOrigin, OriginKind, Request};
 use crate::features::acquisition::ports::{AcquisitionTarget, MbId};
 use crate::features::acquisition::service::{AcquisitionError, AcquisitionService};
-use crate::features::music_library::domain::{AlbumId, TrackId};
+use whio_library::domain::{AlbumId, TrackId};
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 
 const MAX_ORIGINS: usize = 100;

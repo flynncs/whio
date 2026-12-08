@@ -33,9 +33,7 @@ use crate::features::metadata::{
     },
     storage::{CommitOutcome, MetadataRepositoryError, MetadataStore},
 };
-use crate::features::music_library::domain::{
-    ArtistId, EnrichmentSubject, ProviderId, SourceIdentity, SourceScope,
-};
+use whio_library::domain::{ArtistId, EnrichmentSubject, ProviderId, SourceIdentity, SourceScope};
 
 fn at(seconds: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000 + seconds, 0).expect("a valid instant")

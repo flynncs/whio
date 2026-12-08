@@ -25,8 +25,8 @@ use crate::features::acquisition::service::{
     AcquisitionError, AcquisitionPorts, AcquisitionService, Step,
 };
 use crate::features::acquisition::storage::PostgresAcquisitionStore;
-use crate::features::music_library::catalogue::{CompletionService, LibraryService, SearchService};
-use crate::features::music_library::test_support::PostgresTrackRepository;
+use whio_library::catalogue::{CompletionService, LibraryService, SearchService};
+use whio_library::test_support::PostgresTrackRepository;
 use whio_platform::clock::Clock;
 
 struct Hold {
@@ -377,18 +377,15 @@ impl Harness {
         hook: Option<crate::features::acquisition::service::ConflictHook>,
         before: Option<crate::features::acquisition::service::ConflictHook>,
         race_width: usize,
-        provider: Option<Arc<dyn crate::features::music_library::catalogue::CatalogueProvider>>,
+        provider: Option<Arc<dyn whio_library::catalogue::CatalogueProvider>>,
     ) -> Self {
         awa::migrations::run(&pool).await.expect("the awa schema");
 
         let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
         let library = Arc::new(LibraryService::new(
-            Arc::clone(&repository)
-                as Arc<dyn crate::features::music_library::test_support::LibraryRead>,
-            Arc::clone(&repository)
-                as Arc<dyn crate::features::music_library::test_support::SourceLookup>,
-            Arc::clone(&repository)
-                as Arc<dyn crate::features::music_library::test_support::StateStore>,
+            Arc::clone(&repository) as Arc<dyn whio_library::test_support::LibraryRead>,
+            Arc::clone(&repository) as Arc<dyn whio_library::test_support::SourceLookup>,
+            Arc::clone(&repository) as Arc<dyn whio_library::test_support::StateStore>,
         ));
         let search = Arc::new(FakeSearch {
             responses: Mutex::new(VecDeque::new()),
@@ -405,30 +402,22 @@ impl Harness {
         });
         let store = Arc::new(PostgresAcquisitionStore::new(pool));
         let search_service = Arc::new(SearchService::new(
-            Arc::clone(&repository)
-                as Arc<dyn crate::features::music_library::test_support::LibraryRead>,
-            Arc::clone(&repository)
-                as Arc<dyn crate::features::music_library::test_support::CatalogueWrite>,
-            Arc::clone(&repository)
-                as Arc<dyn crate::features::music_library::test_support::SourceLookup>,
-            Arc::clone(&repository)
-                as Arc<dyn crate::features::music_library::test_support::StateStore>,
+            Arc::clone(&repository) as Arc<dyn whio_library::test_support::LibraryRead>,
+            Arc::clone(&repository) as Arc<dyn whio_library::test_support::CatalogueWrite>,
+            Arc::clone(&repository) as Arc<dyn whio_library::test_support::SourceLookup>,
+            Arc::clone(&repository) as Arc<dyn whio_library::test_support::StateStore>,
         ));
         let completion = Arc::new(match provider {
             Some(provider) => CompletionService::new(
                 Arc::clone(&library),
-                Arc::clone(&repository)
-                    as Arc<dyn crate::features::music_library::test_support::CatalogueWrite>,
-                Arc::clone(&repository)
-                    as Arc<dyn crate::features::music_library::test_support::SourceLookup>,
+                Arc::clone(&repository) as Arc<dyn whio_library::test_support::CatalogueWrite>,
+                Arc::clone(&repository) as Arc<dyn whio_library::test_support::SourceLookup>,
                 vec![provider],
                 search_service,
             )
-            .with_registry(
-                crate::features::music_library::availability::ProviderRegistry::with_enabled([
-                    "youtube_music",
-                ]),
-            ),
+            .with_registry(whio_library::availability::ProviderRegistry::with_enabled(
+                ["youtube_music"],
+            )),
             None => CompletionService::disabled(Arc::clone(&library), search_service),
         });
         let ports = AcquisitionPorts::new(
@@ -1983,38 +1972,35 @@ fn only_unavailable_provider_errors_are_retryable() {
 }
 
 struct AlbumFixtureProvider {
-    fetched: crate::features::music_library::catalogue::FetchedAlbum,
+    fetched: whio_library::catalogue::FetchedAlbum,
     calls: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 #[async_trait]
-impl crate::features::music_library::catalogue::CatalogueProvider for AlbumFixtureProvider {
+impl whio_library::catalogue::CatalogueProvider for AlbumFixtureProvider {
     async fn search_tracks(
         &self,
-        _search: &crate::features::music_library::catalogue::CatalogueSearch,
+        _search: &whio_library::catalogue::CatalogueSearch,
         _context: &whio_platform::request::RequestContext,
     ) -> Result<
-        Vec<crate::features::music_library::catalogue::CatalogueCandidate>,
-        crate::features::music_library::catalogue::ProviderError,
+        Vec<whio_library::catalogue::CatalogueCandidate>,
+        whio_library::catalogue::ProviderError,
     > {
-        Err(crate::features::music_library::catalogue::ProviderError::UnsupportedProvider)
+        Err(whio_library::catalogue::ProviderError::UnsupportedProvider)
     }
 
     async fn fetch_album(
         &self,
-        _source: &crate::features::music_library::domain::SourceIdentity,
+        _source: &whio_library::domain::SourceIdentity,
         _context: &whio_platform::request::RequestContext,
-    ) -> Result<
-        crate::features::music_library::catalogue::FetchedAlbum,
-        crate::features::music_library::catalogue::ProviderError,
-    > {
+    ) -> Result<whio_library::catalogue::FetchedAlbum, whio_library::catalogue::ProviderError> {
         self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(self.fetched.clone())
     }
 }
 
-fn album_fixture_source(video: &str) -> crate::features::music_library::domain::SourceIdentity {
-    use crate::features::music_library::domain::{ProviderId, SourceIdentity, SourceScope};
+fn album_fixture_source(video: &str) -> whio_library::domain::SourceIdentity {
+    use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
     SourceIdentity::new(
         ProviderId::new("youtube_music".to_owned()).unwrap(),
         SourceScope::Global,
@@ -2023,9 +2009,9 @@ fn album_fixture_source(video: &str) -> crate::features::music_library::domain::
     .unwrap()
 }
 
-fn pylon_candidates() -> Vec<crate::features::music_library::catalogue::CatalogueCandidate> {
-    use crate::features::music_library::catalogue::CatalogueCandidate;
-    use crate::features::music_library::domain::{AlbumMetadata, ArtistCredit, TrackMetadata};
+fn pylon_candidates() -> Vec<whio_library::catalogue::CatalogueCandidate> {
+    use whio_library::catalogue::CatalogueCandidate;
+    use whio_library::domain::{AlbumMetadata, ArtistCredit, TrackMetadata};
     let album = AlbumMetadata::new("Pylon".to_owned())
         .unwrap()
         .with_album_artist(ArtistCredit::new("An Artist".to_owned(), None).unwrap())
@@ -2054,9 +2040,9 @@ fn pylon_candidates() -> Vec<crate::features::music_library::catalogue::Catalogu
         .collect()
 }
 
-async fn seed_legacy_pylon(pool: &PgPool) -> crate::features::music_library::domain::AlbumId {
-    use crate::features::music_library::domain::AlbumTrack;
-    use crate::features::music_library::test_support::CatalogueWrite;
+async fn seed_legacy_pylon(pool: &PgPool) -> whio_library::domain::AlbumId {
+    use whio_library::domain::AlbumTrack;
+    use whio_library::test_support::CatalogueWrite;
     let repository = PostgresTrackRepository::new(pool.clone());
     let songs = pylon_candidates();
     let album = repository
@@ -2093,12 +2079,7 @@ async fn seed_legacy_pylon(pool: &PgPool) -> crate::features::music_library::dom
     repository
         .set_provider_entity_state(
             &album_fixture_source("MPREb_pylon"),
-            &crate::features::music_library::domain::ProviderEntityState::new(
-                Utc::now(),
-                Some(14),
-                None,
-            )
-            .unwrap(),
+            &whio_library::domain::ProviderEntityState::new(Utc::now(), Some(14), None).unwrap(),
         )
         .await
         .unwrap();
@@ -2127,10 +2108,8 @@ fn pylon_release() -> MbRelease {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_pending_track_origin_is_protected_during_repair_then_pins_normally(pool: PgPool) {
-    use crate::features::music_library::domain::{
-        AlbumMetadata, AlbumTrack, SkipReason, TrackMetadata,
-    };
-    use crate::features::music_library::test_support::{CatalogueWrite, LibraryRead, SourceLookup};
+    use whio_library::domain::{AlbumMetadata, AlbumTrack, SkipReason, TrackMetadata};
+    use whio_library::test_support::{CatalogueWrite, LibraryRead, SourceLookup};
     let repository = PostgresTrackRepository::new(pool.clone());
     let metadata = TrackMetadata::from_names(
         "One".to_owned(),
@@ -2169,7 +2148,7 @@ async fn a_pending_track_origin_is_protected_during_repair_then_pins_normally(po
         .unwrap();
     let protected = harness.service.live_track_origins().await.unwrap();
     assert_eq!(protected, [removed.id().clone()]);
-    let maintenance = crate::features::music_library::maintenance(pool.clone());
+    let maintenance = whio_library::maintenance(pool.clone());
     let request_before = harness
         .store
         .find_request(request.request.id)
@@ -2262,12 +2241,10 @@ async fn a_pending_track_origin_is_protected_during_repair_then_pins_normally(po
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn pylon_feature_credits_and_versions_agree_for_library_album_repair_and_pin(pool: PgPool) {
-    use crate::features::music_library::domain::{
+    use whio_library::domain::{
         AlbumMetadata, AlbumTrack, ProviderId, SourceIdentity, SourceScope, TrackMetadata,
     };
-    use crate::features::music_library::test_support::{
-        CatalogueWrite, LibraryRead, Retention, SourceLookup,
-    };
+    use whio_library::test_support::{CatalogueWrite, LibraryRead, Retention, SourceLookup};
     let repository = PostgresTrackRepository::new(pool.clone());
     let metadata = |title: &str, artists: &[&str], duration| {
         TrackMetadata::from_names(
@@ -2457,12 +2434,10 @@ async fn pylon_feature_credits_and_versions_agree_for_library_album_repair_and_p
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn feature_title_selection_agrees_for_library_album_repair_and_pin(pool: PgPool) {
-    use crate::features::music_library::domain::{
+    use whio_library::domain::{
         AlbumMetadata, AlbumTrack, ProviderId, SourceIdentity, SourceScope, TrackMetadata,
     };
-    use crate::features::music_library::test_support::{
-        CatalogueWrite, LibraryRead, Retention, SourceLookup,
-    };
+    use whio_library::test_support::{CatalogueWrite, LibraryRead, Retention, SourceLookup};
     let repository = PostgresTrackRepository::new(pool.clone());
     let metadata = |title: &str, artist: &str| {
         TrackMetadata::from_names(title.to_owned(), vec![artist.to_owned()], Some(200_000)).unwrap()
@@ -2569,10 +2544,8 @@ async fn feature_title_selection_agrees_for_library_album_repair_and_pin(pool: P
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn pylon_repair_refetch_orders_fourteen_tracks_and_pins_the_release(pool: PgPool) {
-    use crate::features::music_library::domain::{ProviderId, SourceIdentity, SourceScope};
-    use crate::features::music_library::test_support::{
-        CatalogueWrite, LibraryRead, Retention, SourceLookup,
-    };
+    use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
+    use whio_library::test_support::{CatalogueWrite, LibraryRead, Retention, SourceLookup};
     let album_id = seed_legacy_pylon(&pool).await;
     let repository = PostgresTrackRepository::new(pool.clone());
     let library_source = SourceIdentity::new(
@@ -2640,10 +2613,7 @@ async fn pylon_repair_refetch_orders_fourteen_tracks_and_pins_the_release(pool: 
         None,
         1,
         Some(Arc::new(AlbumFixtureProvider {
-            fetched: crate::features::music_library::catalogue::FetchedAlbum::new(
-                pylon_candidates(),
-                Some(14),
-            ),
+            fetched: whio_library::catalogue::FetchedAlbum::new(pylon_candidates(), Some(14)),
             calls: Arc::clone(&calls),
         })),
     )
@@ -2798,8 +2768,8 @@ async fn album_pin_failures_store_and_log_the_collapsed_count_once(pool: PgPool)
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_ambiguous_album_pin_stores_the_candidate_counts(pool: PgPool) {
-    use crate::features::music_library::domain::AlbumTrack;
-    use crate::features::music_library::test_support::CatalogueWrite;
+    use whio_library::domain::AlbumTrack;
+    use whio_library::test_support::CatalogueWrite;
     let repository = PostgresTrackRepository::new(pool.clone());
     let song = &pylon_candidates()[0];
     let album = repository
@@ -2865,30 +2835,27 @@ async fn an_ambiguous_album_pin_stores_the_candidate_counts(pool: PgPool) {
 struct HeldProvider {
     called: Arc<tokio::sync::Notify>,
     release: Arc<tokio::sync::Notify>,
-    fetched: crate::features::music_library::catalogue::FetchedAlbum,
+    fetched: whio_library::catalogue::FetchedAlbum,
 }
 
 #[async_trait]
-impl crate::features::music_library::catalogue::CatalogueProvider for HeldProvider {
+impl whio_library::catalogue::CatalogueProvider for HeldProvider {
     async fn search_tracks(
         &self,
-        _search: &crate::features::music_library::catalogue::CatalogueSearch,
+        _search: &whio_library::catalogue::CatalogueSearch,
         _context: &whio_platform::request::RequestContext,
     ) -> Result<
-        Vec<crate::features::music_library::catalogue::CatalogueCandidate>,
-        crate::features::music_library::catalogue::ProviderError,
+        Vec<whio_library::catalogue::CatalogueCandidate>,
+        whio_library::catalogue::ProviderError,
     > {
         Ok(Vec::new())
     }
 
     async fn fetch_album(
         &self,
-        _source: &crate::features::music_library::domain::SourceIdentity,
+        _source: &whio_library::domain::SourceIdentity,
         _context: &whio_platform::request::RequestContext,
-    ) -> Result<
-        crate::features::music_library::catalogue::FetchedAlbum,
-        crate::features::music_library::catalogue::ProviderError,
-    > {
+    ) -> Result<whio_library::catalogue::FetchedAlbum, whio_library::catalogue::ProviderError> {
         self.called.notify_one();
         self.release.notified().await;
 
@@ -2898,21 +2865,18 @@ impl crate::features::music_library::catalogue::CatalogueProvider for HeldProvid
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_album_pin_waits_for_completion(pool: PgPool) {
-    use crate::features::music_library::availability::ProviderRegistry;
-    use crate::features::music_library::domain::SourceIdentity;
-    use crate::features::music_library::domain::{AlbumMetadata, ProviderId, SourceScope};
-    use crate::features::music_library::test_support::CatalogueWrite;
+    use whio_library::availability::ProviderRegistry;
+    use whio_library::domain::SourceIdentity;
+    use whio_library::domain::{AlbumMetadata, ProviderId, SourceScope};
+    use whio_library::test_support::CatalogueWrite;
 
     awa::migrations::run(&pool).await.expect("the awa schema");
 
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library = Arc::new(LibraryService::new(
-        Arc::clone(&repository)
-            as Arc<dyn crate::features::music_library::test_support::LibraryRead>,
-        Arc::clone(&repository)
-            as Arc<dyn crate::features::music_library::test_support::SourceLookup>,
-        Arc::clone(&repository)
-            as Arc<dyn crate::features::music_library::test_support::StateStore>,
+        Arc::clone(&repository) as Arc<dyn whio_library::test_support::LibraryRead>,
+        Arc::clone(&repository) as Arc<dyn whio_library::test_support::SourceLookup>,
+        Arc::clone(&repository) as Arc<dyn whio_library::test_support::StateStore>,
     ));
     let album = repository
         .resolve_or_create_album(&AlbumMetadata::new("Provider Album".to_owned()).unwrap())
@@ -2930,26 +2894,22 @@ async fn an_album_pin_waits_for_completion(pool: PgPool) {
         .unwrap();
 
     let search_service = Arc::new(SearchService::new(
-        Arc::clone(&repository)
-            as Arc<dyn crate::features::music_library::test_support::LibraryRead>,
-        Arc::clone(&repository)
-            as Arc<dyn crate::features::music_library::test_support::CatalogueWrite>,
-        Arc::clone(&repository)
-            as Arc<dyn crate::features::music_library::test_support::SourceLookup>,
-        Arc::clone(&repository)
-            as Arc<dyn crate::features::music_library::test_support::StateStore>,
+        Arc::clone(&repository) as Arc<dyn whio_library::test_support::LibraryRead>,
+        Arc::clone(&repository) as Arc<dyn whio_library::test_support::CatalogueWrite>,
+        Arc::clone(&repository) as Arc<dyn whio_library::test_support::SourceLookup>,
+        Arc::clone(&repository) as Arc<dyn whio_library::test_support::StateStore>,
     ));
     let called = Arc::new(tokio::sync::Notify::new());
     let release = Arc::new(tokio::sync::Notify::new());
-    let candidate_metadata = crate::features::music_library::domain::TrackMetadata::from_names(
+    let candidate_metadata = whio_library::domain::TrackMetadata::from_names(
         "Completed Track".to_owned(),
         vec!["An Artist".to_owned()],
         Some(200_000),
     )
     .unwrap();
-    let fetched = crate::features::music_library::catalogue::FetchedAlbum::new(
+    let fetched = whio_library::catalogue::FetchedAlbum::new(
         vec![
-            crate::features::music_library::catalogue::CatalogueCandidate::new(
+            whio_library::catalogue::CatalogueCandidate::new(
                 provider_source.clone(),
                 candidate_metadata,
             )
@@ -2962,10 +2922,8 @@ async fn an_album_pin_waits_for_completion(pool: PgPool) {
     let completion = Arc::new(
         CompletionService::new(
             Arc::clone(&library),
-            Arc::clone(&repository)
-                as Arc<dyn crate::features::music_library::test_support::CatalogueWrite>,
-            Arc::clone(&repository)
-                as Arc<dyn crate::features::music_library::test_support::SourceLookup>,
+            Arc::clone(&repository) as Arc<dyn whio_library::test_support::CatalogueWrite>,
+            Arc::clone(&repository) as Arc<dyn whio_library::test_support::SourceLookup>,
             vec![Arc::new(HeldProvider {
                 called: Arc::clone(&called),
                 release: Arc::clone(&release),

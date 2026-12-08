@@ -11,29 +11,27 @@ use std::str::FromStr;
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::{
-    app::http::native::{auth::AuthenticatedPrincipal, errors::ApiError},
-    features::music_library::{
-        catalogue::{
-            AlbumListFilter, AlbumListScope, AlbumOrder, ArtistListFilter, ArtistSort,
-            MAX_PAGE_LIMIT, PageLimit, SearchHit, SearchLimit, SearchOffset, SearchQuery,
-            SearchWindow, TrackListFilter, TrackListScope, TrackOrder, ValidationError,
-        },
-        domain::{
-            AlbumId, AlbumSummary, AlbumTrack, ArtistId, ArtistSummary, Availability,
-            FullTextSelector, IdSet, RandomSeed, Range, Resource, RoleSelector, RoleSet,
-            SelectorText, SortDirection, TrackView,
-        },
-        library::LibraryId,
+use crate::app::http::native::{auth::AuthenticatedPrincipal, errors::ApiError};
+use whio_library::{
+    catalogue::{
+        AlbumListFilter, AlbumListScope, AlbumOrder, ArtistListFilter, ArtistSort, MAX_PAGE_LIMIT,
+        PageLimit, SearchHit, SearchLimit, SearchOffset, SearchQuery, SearchWindow,
+        TrackListFilter, TrackListScope, TrackOrder, ValidationError,
     },
+    domain::{
+        AlbumId, AlbumSummary, AlbumTrack, ArtistId, ArtistSummary, Availability, FullTextSelector,
+        IdSet, RandomSeed, Range, Resource, RoleSelector, RoleSet, SelectorText, SortDirection,
+        TrackView,
+    },
+    library::LibraryId,
 };
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct NativeState {
-    pub(crate) search: Arc<crate::features::music_library::catalogue::SearchService>,
-    pub(crate) library: Arc<crate::features::music_library::catalogue::LibraryService>,
-    pub(crate) artwork: Arc<crate::features::music_library::artwork::ArtworkService>,
+    pub(crate) search: Arc<whio_library::catalogue::SearchService>,
+    pub(crate) library: Arc<whio_library::catalogue::LibraryService>,
+    pub(crate) artwork: Arc<whio_library::artwork::ArtworkService>,
 }
 
 #[derive(Deserialize)]
@@ -151,11 +149,11 @@ pub(crate) async fn artwork(
     headers: axum::http::HeaderMap,
     query: whio_platform::raw_query::RawQuery,
 ) -> Result<axum::response::Response, ApiError> {
-    use crate::features::music_library::artwork::{
+    use axum::http::header::IF_NONE_MATCH;
+    use whio_library::artwork::{
         ArtworkOutcome, CoverArtTarget,
         response::{found_response, not_modified_response, requested_size},
     };
-    use axum::http::header::IF_NONE_MATCH;
 
     let target = CoverArtTarget::parse(&cover_id).map_err(|error| ApiError::InvalidTrackId {
         context: context.clone(),
@@ -283,10 +281,10 @@ pub(crate) fn reject_unknown(query: &RawQuery, allowed: &[&str]) -> Result<(), V
 }
 
 pub(crate) fn rejected(
-    error: crate::features::music_library::domain::ValidationError,
+    error: whio_library::domain::ValidationError,
     field: &'static str,
 ) -> ValidationError {
-    use crate::features::music_library::domain::ValidationError as DomainError;
+    use whio_library::domain::ValidationError as DomainError;
 
     match error {
         DomainError::Empty { .. } => ValidationError::Empty { field },

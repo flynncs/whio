@@ -34,8 +34,8 @@ impl PlaylistNaming {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::music_library::domain::PlaylistId;
     use crate::features::playlists::PlaylistCuration;
+    use whio_library::domain::PlaylistId;
 
     fn playlist(folder: Option<&str>) -> Playlist {
         let now = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();

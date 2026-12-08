@@ -16,26 +16,22 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::{
-    music_library::{
-        catalogue::{
-            CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery,
+use crate::features::playlists::{
+    curator::CuratedCandidateRef,
+    managed::{
+        editorial::{
+            ChartCountry, EditorialCatalogue, MoodParams, PlaylistSearch, PlaylistSearchScope,
+            PlaylistTrackLimit, WatchRadioLimit,
         },
-        domain::{
-            LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackId,
-            YOUTUBE_MUSIC_PROVIDER_ID,
-        },
+        studio_match::{normalize_name, normalize_title},
     },
-    playlists::{
-        curator::CuratedCandidateRef,
-        managed::{
-            editorial::{
-                ChartCountry, EditorialCatalogue, MoodParams, PlaylistSearch, PlaylistSearchScope,
-                PlaylistTrackLimit, WatchRadioLimit,
-            },
-            studio_match::{normalize_name, normalize_title},
-        },
-        taste::{TimeBucketKey, UserTasteProfile},
+    taste::{TimeBucketKey, UserTasteProfile},
+};
+use whio_library::{
+    catalogue::{CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery},
+    domain::{
+        LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackId,
+        YOUTUBE_MUSIC_PROVIDER_ID,
     },
 };
 use whio_llm::types::ToolDefinition;
@@ -1383,21 +1379,18 @@ mod tests {
     use chrono::{DateTime, Utc};
 
     use super::*;
-    use crate::features::{
-        music_library::{
-            catalogue::ProviderError,
-            domain::{ArtistCredit, ArtworkRef, TrackMetadata},
+    use crate::features::playlists::{
+        managed::editorial::{
+            Charts, EditorialPlaylist, EditorialPlaylistTracks, EditorialTrack, MoodCategory,
+            MoodSection, VideoType,
         },
-        playlists::{
-            managed::editorial::{
-                Charts, EditorialPlaylist, EditorialPlaylistTracks, EditorialTrack, MoodCategory,
-                MoodSection, VideoType,
-            },
-            taste::{
-                ArtistAffinity, TasteSourceStats, TasteWindowSummary, TimeBucketSummary,
-                TrackAffinity,
-            },
+        taste::{
+            ArtistAffinity, TasteSourceStats, TasteWindowSummary, TimeBucketSummary, TrackAffinity,
         },
+    };
+    use whio_library::{
+        catalogue::ProviderError,
+        domain::{ArtistCredit, ArtworkRef, TrackMetadata},
     };
     use whio_platform::request::RequestId;
 

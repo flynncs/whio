@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::features::music_library::{TrackRepositoryError, domain::TrackId};
+use whio_library::{TrackRepositoryError, domain::TrackId};
 
 use super::domain::{
     ListenCount, ListenOutcome, ListenPage, ListenQuery, ListenSubmission, ListenWindow,

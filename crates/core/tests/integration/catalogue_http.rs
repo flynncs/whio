@@ -6,12 +6,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_core::features::music_library::test_support::PostgresTrackRepository;
-use whio_core::{
-    features::music_library::catalogue::CatalogueCandidate,
-    features::music_library::catalogue::CatalogueProvider,
-    features::music_library::catalogue::ProviderError,
-    features::music_library::domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
+use whio_library::test_support::PostgresTrackRepository;
+use whio_library::{
+    catalogue::{CatalogueCandidate, CatalogueProvider, ProviderError},
+    domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
 };
 
 use crate::support;
@@ -41,7 +39,7 @@ struct ProviderOnlyTrack;
 impl CatalogueProvider for ProviderOnlyTrack {
     async fn search_tracks(
         &self,
-        _search: &whio_core::features::music_library::catalogue::CatalogueSearch,
+        _search: &whio_library::catalogue::CatalogueSearch,
         _context: &whio_platform::request::RequestContext,
     ) -> Result<Vec<CatalogueCandidate>, ProviderError> {
         Ok(vec![CatalogueCandidate::new(
@@ -175,10 +173,8 @@ async fn unavailable_resolver_returns_service_unavailable(pool: PgPool) {
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_disabled_provider_track_is_reported_unavailable(pool: PgPool) {
     use std::sync::Arc;
-    use whio_core::{
-        features::music_library::availability::ProviderRegistry,
-        features::music_library::catalogue::LibraryService,
-        features::music_library::test_support::CatalogueWrite,
+    use whio_library::{
+        availability::ProviderRegistry, catalogue::LibraryService, test_support::CatalogueWrite,
     };
 
     fn source(provider: &str, scope: SourceScope, external_id: &str) -> SourceIdentity {

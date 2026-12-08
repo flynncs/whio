@@ -295,7 +295,7 @@ impl crate::features::metadata::DocumentProvider for documents_artist::ListenBra
     }
     async fn fetch(
         &self,
-        source: &crate::features::music_library::domain::SourceIdentity,
+        source: &whio_library::domain::SourceIdentity,
         _profile: &crate::features::metadata::MetadataProfile,
         _language: &str,
         fields: &[crate::features::metadata::domain::FieldId],

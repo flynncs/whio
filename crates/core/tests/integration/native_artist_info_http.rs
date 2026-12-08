@@ -18,12 +18,10 @@ mod native_artist_info {
     use tower::ServiceExt;
     use uuid::Uuid;
     use whio_core::app::AppState;
-    use whio_core::features::{
-        discovery::DiscoveryService,
-        music_library::{
-            catalogue::MAX_PAGE_LIMIT,
-            domain::{ArtistCredit, ArtistId},
-        },
+    use whio_core::features::discovery::DiscoveryService;
+    use whio_library::{
+        catalogue::MAX_PAGE_LIMIT,
+        domain::{ArtistCredit, ArtistId},
     };
 
     async fn send(app: &Router, method: &str, uri: &str) -> Response {
@@ -272,11 +270,9 @@ mod native_artist_info {
         use whio_core::features::metadata::selection::FieldOrder;
         use whio_core::features::metadata::service::{MetadataProfile, MetadataService};
         use whio_core::features::metadata::{MetadataStore, PostgresMetadataStore};
-        use whio_core::features::music_library::EnrichmentGuard;
-        use whio_core::features::music_library::catalogue::LibraryService;
-        use whio_core::features::music_library::domain::{
-            ArtistId, ProviderId, SourceIdentity, SourceScope,
-        };
+        use whio_library::EnrichmentGuard;
+        use whio_library::catalogue::LibraryService;
+        use whio_library::domain::{ArtistId, ProviderId, SourceIdentity, SourceScope};
 
         const WIKIPEDIA: &str = "wikipedia";
         const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;

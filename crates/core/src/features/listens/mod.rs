@@ -35,8 +35,6 @@ mod postgres_delivery_tests;
 
 /// a listen store over the same pool as a test's track repository.
 #[cfg(all(test, feature = "postgres-integration"))]
-pub(crate) fn listens_over(
-    repo: &crate::features::music_library::PostgresTrackRepository,
-) -> PostgresListenStore {
+pub(crate) fn listens_over(repo: &whio_library::PostgresTrackRepository) -> PostgresListenStore {
     PostgresListenStore::new(repo.pool().clone())
 }

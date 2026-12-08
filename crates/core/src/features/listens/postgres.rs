@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use std::sync::Arc;
 
-use crate::features::music_library::{
+use whio_library::{
     TrackRepositoryError, domain::TrackId, storage::postgres::decode::repository_error,
 };
 

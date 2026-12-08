@@ -10,14 +10,12 @@ use crate::features::acquisition::ports::{
 };
 use crate::features::acquisition::service::{AcquisitionPorts, AcquisitionService};
 use crate::features::acquisition::storage::PostgresAcquisitionStore;
-use crate::features::music_library::TrackRepositoryError;
-use crate::features::music_library::catalogue::{
-    CatalogueError, CompletionService, LibraryService,
-};
 use crate::features::playback::providers::ProviderError;
 use crate::integrations::beets::Beets;
 use crate::integrations::musicbrainz::client::MusicBrainzClient;
 use crate::integrations::slskd::Slskd;
+use whio_library::TrackRepositoryError;
+use whio_library::catalogue::{CatalogueError, CompletionService, LibraryService};
 use whio_platform::clock::Clock;
 
 struct OwnershipLibrary {
@@ -49,9 +47,9 @@ fn map_ownership(error: CatalogueError) -> OwnershipError {
             OwnershipError::Unavailable
         }
         CatalogueError::Provider(
-            crate::features::music_library::catalogue::ProviderError::Disabled
-            | crate::features::music_library::catalogue::ProviderError::ProviderUnavailable
-            | crate::features::music_library::catalogue::ProviderError::Request(_),
+            whio_library::catalogue::ProviderError::Disabled
+            | whio_library::catalogue::ProviderError::ProviderUnavailable
+            | whio_library::catalogue::ProviderError::Request(_),
         ) => OwnershipError::Unavailable,
         CatalogueError::Invalid(_)
         | CatalogueError::Provider(_)

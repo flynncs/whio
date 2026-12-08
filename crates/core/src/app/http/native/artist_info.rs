@@ -33,12 +33,12 @@ use crate::{
             },
             licences::LicenceTerms,
         },
-        music_library::{
-            artwork::ArtworkAssetDescriptor,
-            catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
-            domain::ArtistId,
-        },
     },
+};
+use whio_library::{
+    artwork::ArtworkAssetDescriptor,
+    catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
+    domain::ArtistId,
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 

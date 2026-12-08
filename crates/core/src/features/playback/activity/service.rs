@@ -11,7 +11,7 @@ use crate::features::listens::{ListenError, ListenService};
 use crate::features::listens::{
     ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission,
 };
-use crate::features::music_library::{
+use whio_library::{
     catalogue::{CatalogueError, LibraryService},
     domain::TrackId,
 };

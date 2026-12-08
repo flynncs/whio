@@ -13,16 +13,6 @@ use crate::features::playlists::{
 use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
-        music_library::{
-            artwork::CoverArtTarget,
-            catalogue::{CatalogueError, CompletionService, LibraryService},
-            domain::{
-                AlbumId, AlbumListFilter, AlbumOrder, AlbumSummary, ArtistId, ArtistListFilter,
-                ArtistSort, ArtistSummary, GenreSummary, IdSet, MAX_PAGE_LIMIT, PageLimit,
-                PlaylistId, SortDirection, TrackId, TrackListFilter, TrackOrder, TrackView,
-            },
-            library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
-        },
         playlists::{
             PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
             managed::editorial::{
@@ -34,6 +24,16 @@ use crate::{
     },
 };
 use whio_auth::{app_logins::FacadeCredentialService, users::service::AuthError};
+use whio_library::{
+    artwork::CoverArtTarget,
+    catalogue::{CatalogueError, CompletionService, LibraryService},
+    domain::{
+        AlbumId, AlbumListFilter, AlbumOrder, AlbumSummary, ArtistId, ArtistListFilter, ArtistSort,
+        ArtistSummary, GenreSummary, IdSet, MAX_PAGE_LIMIT, PageLimit, PlaylistId, SortDirection,
+        TrackId, TrackListFilter, TrackOrder, TrackView,
+    },
+    library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
+};
 use whio_platform::request::RequestContext;
 
 use super::{

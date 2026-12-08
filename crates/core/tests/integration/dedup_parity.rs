@@ -2,7 +2,7 @@ use std::{collections::HashMap, env, fs};
 
 use crate::dedup_fixture::from_ytm;
 use serde_json::Value;
-use whio_core::features::music_library::domain::{MatchRecord, RecordingIndex};
+use whio_library::domain::{MatchRecord, RecordingIndex};
 
 #[test]
 fn fixture_parser_preserves_clock_duration_and_provider_evidence() {

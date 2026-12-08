@@ -18,19 +18,15 @@ use axum::{
 };
 use serde_json::{Value, json};
 use whio_core::{
-    features::{
-        music_library::{
-            catalogue::{
-                CatalogueProvider, CatalogueSearch, ProviderError, SearchLimit, SearchQuery,
-            },
-            domain::{ProviderId, SourceIdentity, SourceScope},
-        },
-        playlists::managed::editorial::{
-            ChartCountry, EditorialCatalogue, PlaylistSearch, PlaylistSearchScope,
-            PlaylistTrackLimit, VideoType, WatchRadioLimit,
-        },
+    features::playlists::managed::editorial::{
+        ChartCountry, EditorialCatalogue, PlaylistSearch, PlaylistSearchScope, PlaylistTrackLimit,
+        VideoType, WatchRadioLimit,
     },
     integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport},
+};
+use whio_library::{
+    catalogue::{CatalogueProvider, CatalogueSearch, ProviderError, SearchLimit, SearchQuery},
+    domain::{ProviderId, SourceIdentity, SourceScope},
 };
 use whio_platform::request::{RequestContext, RequestId};
 use whio_resolver_api::apis::configuration::Configuration;

@@ -541,12 +541,9 @@ mod tests {
     fn key(external_id: &str) -> SourceKey {
         SourceKey::new(
             &crate::features::playback::PlaybackSource::from_identity(
-                crate::features::music_library::domain::SourceIdentity::new(
-                    crate::features::music_library::domain::ProviderId::new(
-                        "youtube_music".to_owned(),
-                    )
-                    .unwrap(),
-                    crate::features::music_library::domain::SourceScope::Global,
+                whio_library::domain::SourceIdentity::new(
+                    whio_library::domain::ProviderId::new("youtube_music".to_owned()).unwrap(),
+                    whio_library::domain::SourceScope::Global,
                     external_id.to_owned(),
                 )
                 .unwrap(),

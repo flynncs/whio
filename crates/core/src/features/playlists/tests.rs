@@ -12,18 +12,16 @@ use crate::features::playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, PlaylistEntryChange, PlaylistMetadataPatch,
     PlaylistStore,
 };
-use crate::features::{
-    music_library::{
-        catalogue::LibraryService,
-        domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
-        storage::contracts::{
-            CatalogueWrite, LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
-        },
-        test_support::PostgresTrackRepository,
-    },
-    playlists::{PlaylistEdit, PlaylistError, PlaylistService},
-};
+use crate::features::playlists::{PlaylistEdit, PlaylistError, PlaylistService};
 use whio_auth::users::domain::{Principal, UserId, UserRole};
+use whio_library::{
+    catalogue::LibraryService,
+    domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+    storage::contracts::{
+        CatalogueWrite, LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
+    },
+    test_support::PostgresTrackRepository,
+};
 use whio_platform::clock::Clock;
 
 fn local_source(external_id: &str) -> SourceIdentity {

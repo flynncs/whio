@@ -19,7 +19,7 @@ use whio_core::features::acquisition::ports::{
     TransferError, TransferHandle, TransferProgress, TransferRequest,
 };
 use whio_core::features::acquisition::service::AcquisitionPorts;
-use whio_core::features::music_library::catalogue::CompletionService;
+use whio_library::catalogue::CompletionService;
 
 use crate::support;
 

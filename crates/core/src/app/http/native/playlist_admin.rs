@@ -20,15 +20,13 @@ use crate::{
         library::rejected,
         playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
     },
-    features::{
-        music_library::{
-            catalogue::ValidationError,
-            domain::{PlaylistId, TrackId},
-        },
-        playlists::PlaylistService,
-    },
+    features::playlists::PlaylistService,
 };
 use whio_auth::users::domain::Principal;
+use whio_library::{
+    catalogue::ValidationError,
+    domain::{PlaylistId, TrackId},
+};
 use whio_platform::{http_response::error_response, request::RequestContext};
 
 #[derive(Clone)]
