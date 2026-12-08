@@ -4,13 +4,13 @@ use std::{path::Path, sync::Arc};
 
 use sqlx::PgPool;
 
-use crate::features::playlists::{
-    managed::ManagedPlaylistKind, templates::all_personalized_provisions_for_user,
-};
 use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
+use whio_playlists::{
+    managed::ManagedPlaylistKind, templates::all_personalized_provisions_for_user,
+};
 
-use crate::features::playlists::taste::{TasteError, TasteProfileService};
+use whio_playlists::taste::{TasteError, TasteProfileService};
 
 pub async fn recompute(
     pool: &PgPool,
@@ -28,8 +28,7 @@ pub async fn recompute(
         None => service.recompute_for_user(user_id).await?,
     };
 
-    let playlists =
-        crate::features::playlists::managed::ManagedPlaylistService::from_pool(pool.clone());
+    let playlists = whio_playlists::managed::ManagedPlaylistService::from_pool(pool.clone());
     let mut provisioned = 0_usize;
     match all_personalized_provisions_for_user(profile.user_id, Some(&profile), profile.computed_at)
     {

@@ -19,14 +19,7 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::{
-    app::database::Database,
-    features::playlists::{
-        jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh},
-        managed::{ManagedPlaylistService, PostgresManagedPlaylistStore, RefreshRunStatus},
-        templates::daylist_provision,
-    },
-};
+use whio_core::app::database::Database;
 use whio_library::{
     PostgresTrackRepository,
     domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
@@ -34,6 +27,11 @@ use whio_library::{
 };
 use whio_listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_platform::clock::Clock;
+use whio_playlists::{
+    jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh},
+    managed::{ManagedPlaylistService, PostgresManagedPlaylistStore, RefreshRunStatus},
+    templates::daylist_provision,
+};
 
 use crate::support::worker::Worker;
 

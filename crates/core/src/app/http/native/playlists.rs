@@ -9,32 +9,30 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::features::playlists::{
-    CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
-    PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch,
-};
-use crate::{
-    app::http::native::{
-        auth::AuthenticatedPrincipal,
-        errors::ApiError,
-        library::{TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected},
-    },
-    features::playlists::{
-        PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
-        managed::{
-            ManagedPlaylistKind,
-            control::{
-                DiscoverFilter, DiscoverablePlaylist, GeneratePromptInput, ManagedControlError,
-                ManagedPlaylistControlService,
-            },
-        },
-    },
+use crate::app::http::native::{
+    auth::AuthenticatedPrincipal,
+    errors::ApiError,
+    library::{TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected},
 };
 use whio_library::{
     catalogue::{CatalogueError, LibraryService, ValidationError},
     domain::{PlaylistId, TrackId},
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
+use whio_playlists::{
+    CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
+    PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch,
+};
+use whio_playlists::{
+    PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
+    managed::{
+        ManagedPlaylistKind,
+        control::{
+            DiscoverFilter, DiscoverablePlaylist, GeneratePromptInput, ManagedControlError,
+            ManagedPlaylistControlService,
+        },
+    },
+};
 
 #[derive(Clone)]
 pub(crate) struct PlaylistsState {

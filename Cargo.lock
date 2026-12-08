@@ -4054,6 +4054,7 @@ dependencies = [
  "whio-metadata",
  "whio-oidc",
  "whio-platform",
+ "whio-playlists",
  "whio-queue",
  "whio-resolver-api",
  "whio-subsonic-api",
@@ -4184,6 +4185,28 @@ dependencies = [
  "tracing-subscriber",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "whio-playlists"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "awa",
+ "chrono",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "tracing",
+ "uuid",
+ "whio-auth",
+ "whio-db",
+ "whio-library",
+ "whio-listens",
+ "whio-llm",
+ "whio-platform",
 ]
 
 [[package]]

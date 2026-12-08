@@ -8,7 +8,6 @@ use super::payload::PayloadContext;
 
 use uuid::Uuid;
 
-use crate::features::playlists::{Playlist, PlaylistOrder, PlaylistSearch};
 use crate::features::{
     discovery::{
         DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
@@ -18,7 +17,6 @@ use crate::features::{
         ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
         PlaybackState,
     },
-    playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService},
 };
 use whio_auth::users::{domain::Principal, service::UserDirectory};
 use whio_library::{
@@ -38,6 +36,8 @@ use whio_library::{
 use whio_metadata::{ArtistInformation, RefreshDemand};
 use whio_metadata::{MetadataProfile, MetadataService, artist_information};
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_playlists::{Playlist, PlaylistOrder, PlaylistSearch};
+use whio_playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService};
 use whio_queue::{
     RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
 };

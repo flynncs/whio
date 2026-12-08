@@ -14,12 +14,9 @@ use whio_auth::users::service::UserDirectory;
 use whio_core::{
     app::AppState,
     facades::SourceTags,
-    features::{
-        playback::{
-            PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService,
-            providers::ProviderError,
-        },
-        playlists::PlaylistService,
+    features::playback::{
+        PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService,
+        providers::ProviderError,
     },
 };
 use whio_library::{
@@ -36,6 +33,7 @@ use whio_library::{
     },
 };
 use whio_platform::request::RequestContext;
+use whio_playlists::PlaylistService;
 use whio_queue::RestoreQueueService;
 
 #[derive(Clone, Default)]
@@ -144,7 +142,7 @@ pub fn router_with_managed_playlists(
     playback: Arc<StreamingService>,
 ) -> Router {
     let managed = Arc::new(
-        whio_core::features::playlists::managed::control::ManagedPlaylistControlService::new(
+        whio_playlists::managed::control::ManagedPlaylistControlService::new(
             pool,
             whio_platform::clock::Clock::system(),
         ),

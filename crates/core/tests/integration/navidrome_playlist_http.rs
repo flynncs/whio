@@ -14,8 +14,6 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use whio_auth::users::secrets::CredentialKey;
-use whio_core::features::playlists::PlaylistService;
-use whio_core::features::playlists::PlaylistStore;
 use whio_library::{
     catalogue::{LibraryService, SearchService},
     domain::{
@@ -24,6 +22,8 @@ use whio_library::{
     },
     test_support::CatalogueWrite,
 };
+use whio_playlists::PlaylistService;
+use whio_playlists::PlaylistStore;
 
 use support::{StorePorts, router_with_playlists};
 
@@ -84,7 +84,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -1314,12 +1314,12 @@ async fn an_unsupported_playlist_sort_is_refused_not_defaulted(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeout(pool: PgPool) {
-    use whio_core::features::playlists::managed::editorial::{
+    use whio_library::catalogue::ProviderError;
+    use whio_playlists::managed::editorial::{
         ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
         EditorialTrack, MoodParams, MoodSection, PlaylistSearch as EdSearch, PlaylistTrackLimit,
         WatchRadioLimit,
     };
-    use whio_library::catalogue::ProviderError;
 
     struct SlowEditorial;
 
@@ -1396,7 +1396,7 @@ async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeou
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),

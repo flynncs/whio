@@ -6,22 +6,20 @@ use std::time::Duration;
 use chrono::{TimeDelta, Utc};
 use sqlx::PgPool;
 
-use crate::{
-    app::music::{LibraryWiring, W4Dependencies, construct},
-    features::playlists::{
-        PlaylistError,
-        curators::{PersonalizedRefresher, is_personalized},
-        managed::control::{
-            DiscoverFilter, GeneratePromptInput, ManagedControlError, ManagedPlaylistControlService,
-        },
-        taste::{TasteError, TasteProfileService},
-        templates::all_personalized_provisions_for_user,
-    },
-};
+use crate::app::music::{LibraryWiring, W4Dependencies, construct};
 use whio_library::{catalogue::DedupMode, domain::PlaylistId};
 use whio_platform::clock::Clock;
+use whio_playlists::{
+    PlaylistError,
+    curators::{PersonalizedRefresher, is_personalized},
+    managed::control::{
+        DiscoverFilter, GeneratePromptInput, ManagedControlError, ManagedPlaylistControlService,
+    },
+    taste::{TasteError, TasteProfileService},
+    templates::all_personalized_provisions_for_user,
+};
 
-use crate::features::playlists::managed::{
+use whio_playlists::managed::{
     EditorialRefresher, ManagedPlaylistError, ManagedPlaylistKind, ManagedPlaylistService,
     ManagedPlaylistValidationError, RefreshError, RefreshOutcome, refresh::is_editorial,
 };
@@ -139,8 +137,7 @@ pub async fn sync_personalized(pool: &PgPool, user: &str) -> Result<(), Playlist
     let taste = TasteProfileService::from_pool(pool.clone(), Clock::system());
     let user_id = taste.resolve_user_id(user).await?;
     let profile = taste.get_profile(user_id).await?;
-    let playlists =
-        crate::features::playlists::managed::ManagedPlaylistService::from_pool(pool.clone());
+    let playlists = whio_playlists::managed::ManagedPlaylistService::from_pool(pool.clone());
 
     let provisions = all_personalized_provisions_for_user(user_id, profile.as_ref(), Utc::now())?;
     let daily_mix_count = provisions

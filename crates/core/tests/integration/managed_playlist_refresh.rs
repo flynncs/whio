@@ -26,15 +26,6 @@ use whio_core::{
         database::Database,
         music::{LibraryWiring, W4Dependencies, construct},
     },
-    features::playlists::{
-        jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh, enqueue_refresh},
-        managed::{
-            EditorialRefresher, ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistProvision,
-            ManagedPlaylistService, ManagedTags, NamingGroup, PostgresManagedPlaylistStore,
-            PostgresRecordingLookup, RefreshCadence, RefreshError, RefreshOutcome,
-            RefreshRunStatus, TemplateKey,
-        },
-    },
     integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport},
 };
 use whio_library::{
@@ -45,6 +36,15 @@ use whio_library::{
 };
 use whio_listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_platform::clock::Clock;
+use whio_playlists::{
+    jobs::{PLAYLISTS_QUEUE, enqueue_personalized_refresh, enqueue_refresh},
+    managed::{
+        EditorialRefresher, ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistProvision,
+        ManagedPlaylistService, ManagedTags, NamingGroup, PostgresManagedPlaylistStore,
+        PostgresRecordingLookup, RefreshCadence, RefreshError, RefreshOutcome, RefreshRunStatus,
+        TemplateKey,
+    },
+};
 use whio_resolver_api::apis::configuration::Configuration;
 
 use crate::support::worker::Worker;

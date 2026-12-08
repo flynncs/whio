@@ -57,16 +57,16 @@ pub enum CliError {
     Provider(#[from] crate::features::playback::providers::ProviderError),
 
     #[error(transparent)]
-    ManagedPlaylist(#[from] crate::features::playlists::managed::ManagedPlaylistError),
+    ManagedPlaylist(#[from] whio_playlists::managed::ManagedPlaylistError),
 
     #[error(transparent)]
-    PlaylistRefresh(#[from] crate::features::playlists::managed::RefreshError),
+    PlaylistRefresh(#[from] whio_playlists::managed::RefreshError),
 
     #[error(transparent)]
     PlaylistControl(#[from] playlists::PlaylistControlCliError),
 
     #[error(transparent)]
-    Taste(#[from] crate::features::playlists::taste::TasteError),
+    Taste(#[from] whio_playlists::taste::TasteError),
 }
 
 impl From<whio_platform::config::ConfigError> for CliError {

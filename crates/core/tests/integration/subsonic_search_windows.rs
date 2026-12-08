@@ -482,8 +482,8 @@ async fn the_read_takes_one_membership(pool: PgPool) {
 async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums(pool: PgPool) {
     use base64::{Engine, engine::general_purpose::STANDARD_NO_PAD};
     use whio_auth::users::secrets::CredentialKey;
-    use whio_core::features::playlists::{CommentPatch, PlaylistStore};
-    use whio_core::features::playlists::{
+    use whio_playlists::{CommentPatch, PlaylistStore};
+    use whio_playlists::{
         PlaylistService,
         managed::{
             ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistRefresh,
@@ -557,7 +557,7 @@ async fn search3_boosts_matching_managed_playlist_songs_without_synthetic_albums
 
     let (search, library, playback) = services(pool, empty_responses(1));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),

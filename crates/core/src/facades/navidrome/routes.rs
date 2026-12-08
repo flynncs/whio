@@ -7,14 +7,7 @@ use axum::{
 
 use uuid::Uuid;
 
-use crate::features::playlists::{
-    CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryError,
-    PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch,
-};
-use crate::{
-    facades::navidrome::state::{NavidromeQueueState, NavidromeState},
-    features::playlists::PlaylistError,
-};
+use crate::facades::navidrome::state::{NavidromeQueueState, NavidromeState};
 use whio_library::{
     domain::{
         AlbumId, AlbumListFilter, ArtistId, ArtistListFilter, FullTextSelector, IdSet,
@@ -24,6 +17,11 @@ use whio_library::{
     library::{LibraryId, LibraryRegistry},
 };
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_playlists::PlaylistError;
+use whio_playlists::{
+    CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryError,
+    PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch,
+};
 use whio_queue::RestoreQueueError;
 
 use super::{

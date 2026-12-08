@@ -1,0 +1,37 @@
+[package]
+name = "whio-playlists"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "playlists: your own, managed ones, curators, taste profiles and radio"
+# feature: playlists
+
+[features]
+# fakes and helpers for other crates' tests
+test-support = []
+postgres-integration = ["test-support", "whio-auth/postgres-integration", "whio-library/postgres-integration", "whio-listens/postgres-integration"]
+
+[dependencies]
+async-trait.workspace = true
+awa.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+whio-auth.workspace = true
+whio-library.workspace = true
+whio-listens.workspace = true
+whio-llm.workspace = true
+whio-platform.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+whio-db.workspace = true
+whio-auth = { workspace = true, features = ["test-support"] }
+whio-library = { workspace = true, features = ["test-support"] }
+whio-listens = { workspace = true, features = ["test-support"] }
+whio-platform = { workspace = true, features = ["test-support"] }

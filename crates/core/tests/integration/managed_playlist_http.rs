@@ -19,21 +19,18 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 use whio_auth::users::secrets::CredentialKey;
-use whio_core::features::playlists::PlaylistStore;
-use whio_core::{
-    app::AppState,
-    facades::PlaylistNaming,
-    features::playlists::{
-        PlaylistService,
-        managed::{
-            ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService,
-            ManagedPlaylistStore, PostgresManagedPlaylistStore,
-        },
-    },
-};
+use whio_core::{app::AppState, facades::PlaylistNaming};
 use whio_library::{
     catalogue::{LibraryService, SearchService},
     domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
+};
+use whio_playlists::PlaylistStore;
+use whio_playlists::{
+    PlaylistService,
+    managed::{
+        ManagedPlaylistKind, ManagedPlaylistProvision, ManagedPlaylistService,
+        ManagedPlaylistStore, PostgresManagedPlaylistStore,
+    },
 };
 
 use support::StorePorts;
@@ -76,7 +73,7 @@ async fn fixture(pool: PgPool, naming: PlaylistNaming) -> Fixture {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),

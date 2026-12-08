@@ -14,8 +14,6 @@ use std::sync::Arc;
 use tower::ServiceExt;
 use uuid::Uuid;
 use whio_auth::users::secrets::CredentialKey;
-use whio_core::features::playlists::PlaylistService;
-use whio_core::features::playlists::PlaylistStore;
 use whio_library::{
     catalogue::{LibraryService, SearchService},
     domain::{
@@ -23,6 +21,8 @@ use whio_library::{
         TrackMetadata,
     },
 };
+use whio_playlists::PlaylistService;
+use whio_playlists::PlaylistStore;
 
 use support::{StorePorts, router_with_playlists};
 
@@ -79,7 +79,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -866,7 +866,7 @@ async fn managed_fixture(pool: PgPool) -> (Fixture, StorePorts) {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -954,7 +954,7 @@ async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPo
     let job_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM awa.jobs WHERE kind = $1 AND args->>'playlist_id' = $2",
     )
-    .bind(whio_core::features::playlists::jobs::GENERATE_PROMPT_KIND)
+    .bind(whio_playlists::jobs::GENERATE_PROMPT_KIND)
     .bind(id)
     .fetch_one(&pool)
     .await
@@ -968,24 +968,22 @@ async fn fork_copies_readonly_managed_playlist_into_editable_copy(pool: PgPool) 
     let t1 = track(&ports, "fork-track-1", "Fork Track One").await;
     let owner_uuid: Uuid = fixture.owner_id.parse().unwrap();
 
-    let svc = whio_core::features::playlists::managed::ManagedPlaylistService::new(
-        Arc::new(
-            whio_core::features::playlists::managed::PostgresManagedPlaylistStore::new(
-                pool.clone(),
-            ),
-        ),
+    let svc = whio_playlists::managed::ManagedPlaylistService::new(
+        Arc::new(whio_playlists::managed::PostgresManagedPlaylistStore::new(
+            pool.clone(),
+        )),
         whio_platform::clock::Clock::system(),
     );
     let now = chrono::Utc::now();
     let provisioned = svc
         .provision(
-            &whio_core::features::playlists::managed::ManagedPlaylistProvision::new(
+            &whio_playlists::managed::ManagedPlaylistProvision::new(
                 owner_uuid,
                 "Daily Mix 1",
                 Some("Readonly mix"),
                 false,
                 "daily_mix_1",
-                whio_core::features::playlists::managed::ManagedPlaylistKind::DailyMix,
+                whio_playlists::managed::ManagedPlaylistKind::DailyMix,
                 Some("Made for You"),
                 &["indie".to_owned()],
                 json!({"max_tracks": 10}),
@@ -999,9 +997,9 @@ async fn fork_copies_readonly_managed_playlist_into_editable_copy(pool: PgPool) 
         .unwrap();
     svc.apply_refresh(
         &provisioned.playlist_id,
-        &whio_core::features::playlists::managed::ManagedPlaylistRefresh::new(
+        &whio_playlists::managed::ManagedPlaylistRefresh::new(
             None,
-            whio_core::features::playlists::CommentPatch::Keep,
+            whio_playlists::CommentPatch::Keep,
             vec![t1],
             now,
             now + chrono::TimeDelta::days(1),
@@ -1084,24 +1082,22 @@ async fn discover_subscriptions_and_refresh_enforce_visibility_and_ownership(poo
     let (fixture, _) = managed_fixture(pool.clone()).await;
     let owner_uuid: Uuid = fixture.owner_id.parse().unwrap();
 
-    let svc = whio_core::features::playlists::managed::ManagedPlaylistService::new(
-        Arc::new(
-            whio_core::features::playlists::managed::PostgresManagedPlaylistStore::new(
-                pool.clone(),
-            ),
-        ),
+    let svc = whio_playlists::managed::ManagedPlaylistService::new(
+        Arc::new(whio_playlists::managed::PostgresManagedPlaylistStore::new(
+            pool.clone(),
+        )),
         whio_platform::clock::Clock::system(),
     );
     let now = chrono::Utc::now();
     let public_editorial = svc
         .provision(
-            &whio_core::features::playlists::managed::ManagedPlaylistProvision::new(
+            &whio_playlists::managed::ManagedPlaylistProvision::new(
                 owner_uuid,
                 "Gym Music",
                 Some("Workout energy"),
                 true,
                 "editorial.gym",
-                whio_core::features::playlists::managed::ManagedPlaylistKind::EditorialMood,
+                whio_playlists::managed::ManagedPlaylistKind::EditorialMood,
                 Some("Moods"),
                 &["workout".to_owned(), "gym".to_owned()],
                 json!({"origin": "mood", "category": "Workout", "max_tracks": 20}),
@@ -1115,13 +1111,13 @@ async fn discover_subscriptions_and_refresh_enforce_visibility_and_ownership(poo
         .unwrap();
     let private_personal = svc
         .provision(
-            &whio_core::features::playlists::managed::ManagedPlaylistProvision::new(
+            &whio_playlists::managed::ManagedPlaylistProvision::new(
                 owner_uuid,
                 "Secret Daylist",
                 Some("Only for owner"),
                 false,
                 "daylist",
-                whio_core::features::playlists::managed::ManagedPlaylistKind::Daylist,
+                whio_playlists::managed::ManagedPlaylistKind::Daylist,
                 Some("Made for You"),
                 &["daylist".to_owned()],
                 json!({"max_tracks": 20}),

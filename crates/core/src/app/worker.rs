@@ -203,9 +203,7 @@ fn check_queue_dependencies(
             });
         }
 
-        if queue.name == crate::features::playlists::jobs::PLAYLISTS_QUEUE
-            && integrations.ytm.is_none()
-        {
+        if queue.name == whio_playlists::jobs::PLAYLISTS_QUEUE && integrations.ytm.is_none() {
             return Err(WorkerError::UnavailableDependency {
                 queue: queue.name.to_owned(),
                 dependency: "the YouTube Music resolver (WHIO_YOUTUBE_ENABLED)",
@@ -453,7 +451,7 @@ mod tests {
                 whio_metadata::jobs::METADATA_REFRESH_QUEUE,
                 whio_listens::jobs::LISTEN_DELIVERY_QUEUE,
                 whio_acquisition::jobs::ACQUISITION_QUEUE,
-                crate::features::playlists::jobs::PLAYLISTS_QUEUE,
+                whio_playlists::jobs::PLAYLISTS_QUEUE,
             ]
         );
         assert!(queues.iter().all(|queue| !queue.kinds.is_empty()));

@@ -3,7 +3,6 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use sqlx::PgPool;
 
 use crate::features::discovery::DiscoveryService;
-use crate::features::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
 use whio_library::{
     artwork::{ArtworkCache, ArtworkService},
     availability::ProviderRegistry,
@@ -29,6 +28,7 @@ use whio_metadata::{
     MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
     selection::FieldOrder, storage::MetadataStore,
 };
+use whio_playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
 use whio_queue::{PostgresQueueStore, RestoreQueueService};
 
 pub struct LibraryWiring {

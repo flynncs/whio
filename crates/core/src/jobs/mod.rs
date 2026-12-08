@@ -30,8 +30,8 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
             kinds: &[whio_acquisition::jobs::handler::register],
         },
         QueueRegistration {
-            name: crate::features::playlists::jobs::PLAYLISTS_QUEUE,
-            kinds: &[crate::features::playlists::jobs::handler::register],
+            name: whio_playlists::jobs::PLAYLISTS_QUEUE,
+            kinds: &[whio_playlists::jobs::handler::register],
         },
     ]
 }

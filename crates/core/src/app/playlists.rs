@@ -6,21 +6,19 @@ use std::sync::Arc;
 use sqlx::PgPool;
 use whio_resolver_api::apis::configuration::Configuration;
 
-pub(crate) use crate::features::playlists::jobs::PlaylistJobs;
-use crate::{
-    features::playlists::{
-        curators::PersonalizedRefresher,
-        managed::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
-        taste::TasteProfileService,
-    },
-    integrations::ytm::{
-        catalogue::YtmCatalogue,
-        editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
-    },
+use crate::integrations::ytm::{
+    catalogue::YtmCatalogue,
+    editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
 };
 use whio_library::catalogue::{CatalogueMaterializer, CatalogueProvider};
 use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
+pub(crate) use whio_playlists::jobs::PlaylistJobs;
+use whio_playlists::{
+    curators::PersonalizedRefresher,
+    managed::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
+    taste::TasteProfileService,
+};
 
 pub(crate) fn taste_service(
     pool: PgPool,

@@ -6,7 +6,7 @@ rust-version = "1.97.1"
 default-run = "whio-api"
 
 [features]
-postgres-integration = ["whio-auth/postgres-integration", "whio-library/postgres-integration", "whio-metadata/postgres-integration", "whio-queue/postgres-integration", "whio-listens/postgres-integration", "whio-acquisition/postgres-integration"]
+postgres-integration = ["whio-auth/postgres-integration", "whio-library/postgres-integration", "whio-metadata/postgres-integration", "whio-queue/postgres-integration", "whio-listens/postgres-integration", "whio-acquisition/postgres-integration", "whio-playlists/postgres-integration"]
 
 [[bin]]
 name = "whio-api"
@@ -25,6 +25,7 @@ awa.workspace = true
 whio-llm.workspace = true
 whio-oidc.workspace = true
 whio-db.workspace = true
+whio-playlists.workspace = true
 whio-acquisition.workspace = true
 whio-listens.workspace = true
 whio-queue.workspace = true
@@ -70,6 +71,7 @@ openidconnect.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]
+whio-playlists = { workspace = true, features = ["test-support"] }
 whio-acquisition = { workspace = true, features = ["test-support"] }
 whio-listens = { workspace = true, features = ["test-support"] }
 whio-queue = { workspace = true, features = ["test-support"] }

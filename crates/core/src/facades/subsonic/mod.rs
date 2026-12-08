@@ -17,10 +17,7 @@ use axum::{
 };
 use whio_subsonic_api::models;
 
-use crate::features::{
-    playback::{DeliveryError, PlaybackError, StreamRequest},
-    playlists::PlaylistError,
-};
+use crate::features::playback::{DeliveryError, PlaybackError, StreamRequest};
 pub(crate) use auth::SubsonicAuth;
 use auth::SubsonicError;
 pub(crate) use envelope::{SubsonicFailure, failed_response};
@@ -51,6 +48,7 @@ use whio_library::{
     library::{ScanMode, ScanRequestError},
 };
 use whio_platform::{http::FetchError, raw_query::RawQuery, request::RequestContext};
+use whio_playlists::PlaylistError;
 
 fn payload_context(state: &SubsonicState, query: &RawQuery) -> PayloadContext {
     PayloadContext::new(state.source_tags(), query.get("c"), state.client_formats())

@@ -1,6 +1,5 @@
 use crate::support;
 use sqlx::PgPool;
-use whio_core::features::playlists::PlaylistStore;
 use whio_library::domain::{
     AlbumMetadata, AlbumTrack, ArtistCredit, ArtistListFilter, ArtistSort, ProviderId,
     ProviderKind, SourceIdentity, SourceScope, StateTarget, TrackId, TrackMetadata,
@@ -9,6 +8,7 @@ use whio_library::test_support::{
     CatalogueWrite, LibraryRead, PostgresTrackRepository, SourceFileFacts, StateStore,
 };
 use whio_listens::ListenService;
+use whio_playlists::PlaylistStore;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -28,12 +28,9 @@ use whio_auth::users::secrets::CredentialKey;
 use whio_core::{
     app::AppState,
     facades::SourceTags,
-    features::{
-        playback::{
-            ClientFormats, PlaybackActivityService, PlaybackProvider, PlaybackSource,
-            ResolvedPlayback, StreamingService, providers::ProviderError,
-        },
-        playlists::PlaylistService,
+    features::playback::{
+        ClientFormats, PlaybackActivityService, PlaybackProvider, PlaybackSource, ResolvedPlayback,
+        StreamingService, providers::ProviderError,
     },
     integrations::ytm::playback::YtmPlayback,
 };
@@ -42,6 +39,7 @@ use whio_library::{
     library_state::LibraryStateService,
 };
 use whio_platform::{clock::Clock, request::RequestContext};
+use whio_playlists::PlaylistService;
 use whio_queue::{RestoreQueueSave, RestoreQueueService};
 
 use support::credentials::credential_service_with_roles;
@@ -1145,13 +1143,13 @@ async fn opening_a_partial_provider_album_completes_it_over_the_facade(pool: PgP
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn subsonic_playlist_verbs_round_trip(pool: PgPool) {
-    use whio_core::features::playlists::PlaylistService;
-    use whio_core::features::playlists::PlaylistStore;
     use whio_library::{
         catalogue::{LibraryService, SearchService},
         domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
         test_support::CatalogueWrite,
     };
+    use whio_playlists::PlaylistService;
+    use whio_playlists::PlaylistStore;
 
     fn source(provider: &str, scope: SourceScope, external_id: &str) -> SourceIdentity {
         SourceIdentity::new(
@@ -1199,7 +1197,7 @@ async fn subsonic_playlist_verbs_round_trip(pool: PgPool) {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -1315,7 +1313,7 @@ async fn playlist_fixture(pool: PgPool) -> PlaylistFixture {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -2148,13 +2146,13 @@ async fn subsonic_edit_without_a_revision_is_last_write_wins(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn navidrome_playlist_surface_lists_its_songs(pool: PgPool) {
-    use whio_core::features::playlists::PlaylistService;
-    use whio_core::features::playlists::PlaylistStore;
     use whio_library::{
         catalogue::{LibraryService, SearchService},
         domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
         test_support::CatalogueWrite,
     };
+    use whio_playlists::PlaylistService;
+    use whio_playlists::PlaylistStore;
 
     let (service, secret) = support::credentials::database_credential_service(pool.clone()).await;
     let ports = StorePorts::new(pool.clone());
@@ -2185,7 +2183,7 @@ async fn navidrome_playlist_surface_lists_its_songs(pool: PgPool) {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -4256,7 +4254,7 @@ async fn payload_fixture(pool: PgPool, formats: ClientFormats) -> PayloadFixture
 
     let (search, library) = ports.bare_catalogue();
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_core::features::playlists::PostgresPlaylistStore::new(
+        Arc::new(whio_playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),

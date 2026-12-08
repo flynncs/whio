@@ -569,12 +569,12 @@ fn the_order_parameter_is_an_explicit_direction() {
 async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_local(
     pool: sqlx::PgPool,
 ) {
-    use crate::features::playlists::managed::editorial::{
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use whio_library::{catalogue::ProviderError, domain::YOUTUBE_MUSIC_PROVIDER_ID};
+    use whio_playlists::managed::editorial::{
         ChartCountry, Charts, EditorialPlaylistTracks, EditorialTrack, MoodParams, MoodSection,
         PlaylistSearch as EdSearch, PlaylistTrackLimit, WatchRadioLimit,
     };
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use whio_library::{catalogue::ProviderError, domain::YOUTUBE_MUSIC_PROVIDER_ID};
 
     struct StubEditorial {
         delay: Duration,
@@ -660,8 +660,7 @@ async fn playlist_list_falls_back_to_editorial_within_budget_and_short_circuits_
         Arc::clone(&store) as Arc<dyn StateStore>,
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(crate::features::playlists::playlists_over(&store))
-            as Arc<dyn crate::features::playlists::PlaylistStore>,
+        Arc::new(whio_playlists::playlists_over(&store)) as Arc<dyn whio_playlists::PlaylistStore>,
         library,
     ));
 

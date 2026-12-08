@@ -1,12 +1,8 @@
 use whio_subsonic_api::models;
 
-use crate::features::playlists::Playlist;
 use crate::{
     facades::PlaylistNaming,
-    features::{
-        playback::{ActivitySession, PlaybackState},
-        playlists::{PlaylistDetail, PlaylistEntry},
-    },
+    features::playback::{ActivitySession, PlaybackState},
 };
 use whio_library::{
     artwork::CoverArtTarget,
@@ -19,6 +15,8 @@ use whio_library::{
 };
 use whio_metadata::ArtistInformation;
 use whio_metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence};
+use whio_playlists::Playlist;
+use whio_playlists::{PlaylistDetail, PlaylistEntry};
 
 use super::payload::PayloadContext;
 use super::service::PlayQueueView;
@@ -777,7 +775,6 @@ fn no_queue_changed() -> chrono::DateTime<chrono::FixedOffset> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::playlists::PlaylistEntryId;
     use whio_library::domain::{
         Album, AlbumId, Artist, ArtistId, ProviderId, SourceIdentity, SourceRepresentationFacts,
         SourceScope, Track, TrackId, TrackMetadata,
@@ -788,6 +785,7 @@ mod tests {
         MetadataRecord,
     };
     use whio_metadata::licences::{LicenceTerms, licence_terms};
+    use whio_playlists::PlaylistEntryId;
     use whio_queue::MAX_RESTORE_QUEUE_ENTRIES;
 
     fn track(artists: &[&str]) -> Track {

@@ -19,11 +19,6 @@ use whio_resolver_api::{
 };
 
 use super::catalogue::{advertises, map_catalogue_transport_error, mapping};
-use crate::features::playlists::managed::editorial::{
-    ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
-    EditorialTrack, MoodCategory, MoodParams, MoodSection, PlaylistSearch, PlaylistSearchScope,
-    PlaylistTrackLimit, VideoType, WatchRadioLimit,
-};
 use whio_library::{
     catalogue::ProviderError,
     domain::{
@@ -32,6 +27,11 @@ use whio_library::{
     },
 };
 use whio_platform::request::RequestContext;
+use whio_playlists::managed::editorial::{
+    ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
+    EditorialTrack, MoodCategory, MoodParams, MoodSection, PlaylistSearch, PlaylistSearchScope,
+    PlaylistTrackLimit, VideoType, WatchRadioLimit,
+};
 
 /// Editorial calls in flight at once. Refreshes are background work, so a
 /// small budget keeps them from crowding the resolver.

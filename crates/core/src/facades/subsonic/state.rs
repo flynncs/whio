@@ -5,7 +5,6 @@ use crate::{
     features::{
         discovery::DiscoveryService,
         playback::{ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner},
-        playlists::PlaylistService,
     },
 };
 use whio_auth::{app_logins::FacadeCredentialService, users::service::UserDirectory};
@@ -15,6 +14,7 @@ use whio_library::{
     library::{LibraryRegistry, ScanService},
     library_state::LibraryStateService,
 };
+use whio_playlists::PlaylistService;
 use whio_queue::RestoreQueueService;
 
 /// Only public application operations needed by the Subsonic protocol.

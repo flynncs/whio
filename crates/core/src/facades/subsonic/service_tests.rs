@@ -3420,8 +3420,7 @@ async fn search_with_playlists_boosts_matching_playlist_tracks_without_synthetic
 
     let library = library_for_pool(pool.clone());
     let playlists = PlaylistService::new(
-        Arc::new(crate::features::playlists::playlists_over(&store))
-            as Arc<dyn crate::features::playlists::PlaylistStore>,
+        Arc::new(whio_playlists::playlists_over(&store)) as Arc<dyn whio_playlists::PlaylistStore>,
         Arc::clone(&library),
     );
     let created = playlists.create(user, "Gym Music", None).await.unwrap();

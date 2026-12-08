@@ -9,18 +9,11 @@ use axum::{
 };
 use serde::Deserialize;
 
-use crate::features::playlists::{
-    CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryId,
-    PlaylistMetadataPatch,
-};
-use crate::{
-    app::http::native::{
-        auth::{AuthenticatedPrincipal, NativeState},
-        errors::ApiError,
-        library::rejected,
-        playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
-    },
-    features::playlists::PlaylistService,
+use crate::app::http::native::{
+    auth::{AuthenticatedPrincipal, NativeState},
+    errors::ApiError,
+    library::rejected,
+    playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
 };
 use whio_auth::users::domain::Principal;
 use whio_library::{
@@ -28,6 +21,11 @@ use whio_library::{
     domain::{PlaylistId, TrackId},
 };
 use whio_platform::{http_response::error_response, request::RequestContext};
+use whio_playlists::PlaylistService;
+use whio_playlists::{
+    CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryId,
+    PlaylistMetadataPatch,
+};
 
 #[derive(Clone)]
 pub(crate) struct AdminState {
