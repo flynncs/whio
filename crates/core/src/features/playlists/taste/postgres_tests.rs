@@ -4,12 +4,12 @@ use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_library::{
     PostgresTrackRepository,
     domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
     storage::contracts::CatalogueWrite,
 };
+use whio_listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_platform::clock::Clock;
 
 use super::domain::TimeBucketKey;
@@ -54,13 +54,13 @@ async fn time_buckets_respect_user_timezone(pool: PgPool) {
 
     // 2026-09-07T21:00:00Z in Pacific/Auckland (+12h NZST) is Tue 2026-09-08 09:00 -> WeekdayMorning.
     // (In UTC it would be Mon 21:00 -> WeekdayEvening!)
-    crate::features::listens::listens_over(&repo)
+    whio_listens::listens_over(&repo)
         .submit_listen(&ListenSubmission::new(
             user_id,
             ListenOrigin::ReportPlayback,
             morning_track.id().clone(),
             ts("2026-09-07T21:00:00Z"),
-            Some(crate::features::listens::ListenSessionId::new("s-morn".to_owned()).unwrap()),
+            Some(whio_listens::ListenSessionId::new("s-morn".to_owned()).unwrap()),
             Some(ListenExtent::new(0, 180_000, true)),
         ))
         .await
@@ -68,13 +68,13 @@ async fn time_buckets_respect_user_timezone(pool: PgPool) {
 
     // 2026-09-05T02:00:00Z in Pacific/Auckland (+12h NZST) is Sat 2026-09-05 14:00 -> WeekendAfternoon.
     // (In UTC it would be Sat 02:00 -> WeekendLateNight!)
-    crate::features::listens::listens_over(&repo)
+    whio_listens::listens_over(&repo)
         .submit_listen(&ListenSubmission::new(
             user_id,
             ListenOrigin::ReportPlayback,
             weekend_track.id().clone(),
             ts("2026-09-05T02:00:00Z"),
-            Some(crate::features::listens::ListenSessionId::new("s-wknd".to_owned()).unwrap()),
+            Some(whio_listens::ListenSessionId::new("s-wknd".to_owned()).unwrap()),
             Some(ListenExtent::new(0, 180_000, true)),
         ))
         .await
@@ -84,8 +84,7 @@ async fn time_buckets_respect_user_timezone(pool: PgPool) {
     let store = Arc::new(PostgresTasteStore::new(pool.clone()));
     let service = TasteProfileService::new(
         store,
-        Arc::new(crate::features::listens::listens_over(&repo))
-            as Arc<dyn crate::features::listens::ListenStore>,
+        Arc::new(whio_listens::listens_over(&repo)) as Arc<dyn whio_listens::ListenStore>,
         Clock::from_fn(move || now),
     );
 
@@ -135,7 +134,7 @@ async fn recompute_persists_profile_cooldowns_suppression_and_preserves_clusters
 
     let now = ts("2026-10-15T12:00:00Z");
 
-    crate::features::listens::listens_over(&repo)
+    whio_listens::listens_over(&repo)
         .submit_listen(&ListenSubmission::new(
             user_id,
             ListenOrigin::Native,
@@ -148,15 +147,13 @@ async fn recompute_persists_profile_cooldowns_suppression_and_preserves_clusters
         .unwrap();
 
     for idx in 0..2 {
-        crate::features::listens::listens_over(&repo)
+        whio_listens::listens_over(&repo)
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::ReportPlayback,
                 skipped.id().clone(),
                 now - TimeDelta::days(idx + 1),
-                Some(
-                    crate::features::listens::ListenSessionId::new(format!("skip-{idx}")).unwrap(),
-                ),
+                Some(whio_listens::ListenSessionId::new(format!("skip-{idx}")).unwrap()),
                 Some(ListenExtent::new(0, 12_000, false)),
             ))
             .await
@@ -327,7 +324,7 @@ async fn weekly_clusters_populate_3_to_6_non_overlapping_artist_groups(pool: PgP
             &format!("Cluster Artist {i}"),
         )
         .await;
-        crate::features::listens::listens_over(&repo)
+        whio_listens::listens_over(&repo)
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,

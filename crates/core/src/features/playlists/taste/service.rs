@@ -5,10 +5,8 @@ use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::listens::{
-    ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission,
-};
 use whio_library::domain::TrackId;
+use whio_listens::{ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission};
 use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
 
@@ -40,8 +38,8 @@ impl TasteProfileService {
 
     pub fn from_pool(pool: PgPool, clock: Clock) -> Self {
         let store = Arc::new(PostgresTasteStore::new(pool.clone()));
-        let listens = Arc::new(crate::features::listens::PostgresListenStore::new(pool))
-            as Arc<dyn ListenStore>;
+        let listens =
+            Arc::new(whio_listens::PostgresListenStore::new(pool)) as Arc<dyn ListenStore>;
         Self {
             store,
             listens,

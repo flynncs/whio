@@ -1,8 +1,8 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::features::listens::ListenSessionId;
 use whio_library::domain::TrackId;
+use whio_listens::ListenSessionId;
 
 const MAX_CLIENT_LENGTH: usize = 128;
 

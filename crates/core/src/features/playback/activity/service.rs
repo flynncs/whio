@@ -7,14 +7,12 @@ use uuid::Uuid;
 
 use whio_platform::clock::Clock;
 
-use crate::features::listens::{ListenError, ListenService};
-use crate::features::listens::{
-    ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission,
-};
 use whio_library::{
     catalogue::{CatalogueError, LibraryService},
     domain::TrackId,
 };
+use whio_listens::{ListenError, ListenService};
+use whio_listens::{ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission};
 
 use crate::features::playback::domain::{
     ActivitySession, PlaybackClient, PlaybackReport, PlaybackState, ScrobbleMode,

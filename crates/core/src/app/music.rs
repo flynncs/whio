@@ -3,11 +3,6 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use sqlx::PgPool;
 
 use crate::features::discovery::DiscoveryService;
-use crate::features::listens::ListenService;
-use crate::features::listens::delivery::{
-    DeliveryDestinations, DeliveryService, ListenSender, ListenSource,
-};
-use crate::features::listens::{DeliveryStore, ListenStore, PostgresListenStore};
 use crate::features::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
 use whio_library::{
     artwork::{ArtworkCache, ArtworkService},
@@ -27,6 +22,9 @@ use whio_library::{
         postgres::{PostgresLibraryStore, PostgresTrackRepository},
     },
 };
+use whio_listens::ListenService;
+use whio_listens::delivery::{DeliveryDestinations, DeliveryService, ListenSender, ListenSource};
+use whio_listens::{DeliveryStore, ListenStore, PostgresListenStore};
 use whio_metadata::{
     MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
     selection::FieldOrder, storage::MetadataStore,

@@ -22,8 +22,8 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
             kinds: &[whio_metadata::jobs::handler::register],
         },
         QueueRegistration {
-            name: crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
-            kinds: &[crate::features::listens::jobs::handler::register],
+            name: whio_listens::jobs::LISTEN_DELIVERY_QUEUE,
+            kinds: &[whio_listens::jobs::handler::register],
         },
         QueueRegistration {
             name: crate::features::acquisition::jobs::ACQUISITION_QUEUE,

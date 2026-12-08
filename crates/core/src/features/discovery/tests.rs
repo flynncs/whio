@@ -9,8 +9,6 @@ use crate::features::discovery::{
     DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, FallbackReason, RelatedItem,
     RelatedRequest, SimilarTracksRequest, TopRequest,
 };
-use crate::features::listens::ListenStore;
-use crate::features::listens::{ListenQuery, ListenRecord, ListenWindow};
 use whio_library::domain::normalize_for_matching;
 use whio_library::domain::{
     Album, AlbumId, AlbumSummary, Artist, ArtistCredit, ArtistId, ArtworkRef, EnrichmentSubject,
@@ -18,6 +16,8 @@ use whio_library::domain::{
     TrackListFilter, TrackListScope, TrackMetadata, TrackOrder, TrackPage, TrackView,
 };
 use whio_library::test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError};
+use whio_listens::ListenStore;
+use whio_listens::{ListenQuery, ListenRecord, ListenWindow};
 use whio_metadata::capabilities::{CAPABILITY_TTL, CapabilitySnapshot, Snapshot};
 use whio_metadata::domain::{
     CandidateItem, FactSource, FieldId, FieldValue, MatchBasis, StoredFact,
@@ -570,16 +570,16 @@ struct FakeListens {
 impl ListenStore for FakeListens {
     async fn submit_listen(
         &self,
-        _submission: &crate::features::listens::ListenSubmission,
-    ) -> Result<crate::features::listens::ListenOutcome, TrackRepositoryError> {
-        Ok(crate::features::listens::ListenOutcome::Recorded)
+        _submission: &whio_listens::ListenSubmission,
+    ) -> Result<whio_listens::ListenOutcome, TrackRepositoryError> {
+        Ok(whio_listens::ListenOutcome::Recorded)
     }
 
     async fn listen_history(
         &self,
         principal: Uuid,
         query: &ListenQuery,
-    ) -> Result<crate::features::listens::ListenPage, TrackRepositoryError> {
+    ) -> Result<whio_listens::ListenPage, TrackRepositoryError> {
         let window = query.window();
         let mut entries = self
             .records
@@ -591,7 +591,7 @@ impl ListenStore for FakeListens {
             })
             .map(|(_, track_id, at)| {
                 ListenRecord::new(
-                    crate::features::listens::ListenOrigin::Native,
+                    whio_listens::ListenOrigin::Native,
                     track_id.clone(),
                     *at,
                     None,
@@ -602,9 +602,9 @@ impl ListenStore for FakeListens {
         entries.sort_by_key(|record| std::cmp::Reverse(record.listen_at()));
         entries.truncate(usize::try_from(query.limit().get()).unwrap_or(usize::MAX));
 
-        Ok(crate::features::listens::ListenPage::new(
+        Ok(whio_listens::ListenPage::new(
             entries,
-            crate::features::listens::ListenCoverage::new(self.marker),
+            whio_listens::ListenCoverage::new(self.marker),
         ))
     }
 
@@ -613,7 +613,7 @@ impl ListenStore for FakeListens {
         principal: Uuid,
         window: ListenWindow,
         track: Option<&TrackId>,
-    ) -> Result<crate::features::listens::ListenCount, TrackRepositoryError> {
+    ) -> Result<whio_listens::ListenCount, TrackRepositoryError> {
         if window.is_unbounded() {
             let count = match track {
                 Some(track_id) => u64::from(self.plays.get(track_id).copied().unwrap_or(0)),
@@ -626,9 +626,9 @@ impl ListenStore for FakeListens {
                 .unwrap_or(0),
             };
 
-            return Ok(crate::features::listens::ListenCount::new(
+            return Ok(whio_listens::ListenCount::new(
                 count,
-                crate::features::listens::ListenCoverage::new(self.marker),
+                whio_listens::ListenCoverage::new(self.marker),
             ));
         }
         let count = self
@@ -642,9 +642,9 @@ impl ListenStore for FakeListens {
             })
             .count();
 
-        Ok(crate::features::listens::ListenCount::new(
+        Ok(whio_listens::ListenCount::new(
             u64::try_from(count).unwrap_or(0),
-            crate::features::listens::ListenCoverage::new(self.marker),
+            whio_listens::ListenCoverage::new(self.marker),
         ))
     }
 }

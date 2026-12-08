@@ -27,11 +27,6 @@ use crate::app::http::native::auth::AuthenticatedPrincipal;
 use crate::features::discovery::{
     DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest,
 };
-use crate::features::listens::ListenStore;
-use crate::features::listens::{
-    ListenCount, ListenCoverage, ListenOutcome, ListenPage, ListenQuery, ListenSubmission,
-    ListenWindow,
-};
 use whio_auth::users::domain::{Principal, User, UserId, UserRole};
 use whio_auth::users::secrets::CredentialKey;
 use whio_auth::users::service::UserDirectory;
@@ -46,6 +41,11 @@ use whio_library::domain::{
 };
 use whio_library::storage::contracts::ArtworkStore;
 use whio_library::test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError};
+use whio_listens::ListenStore;
+use whio_listens::{
+    ListenCount, ListenCoverage, ListenOutcome, ListenPage, ListenQuery, ListenSubmission,
+    ListenWindow,
+};
 use whio_metadata::RefreshDemand;
 use whio_metadata::capabilities::{
     CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,

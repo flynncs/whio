@@ -11,8 +11,6 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::features::listens::ListenStore;
-use crate::features::listens::{ListenExtent, ListenOrder, ListenQuery, ListenWindow};
 use whio_library::domain::{
     Artist, ArtistCredit, ArtistId, ArtistSummary, EnrichmentSubject, IdSet, MatchRecord,
     MatchStatus, PageLimit, ProviderId, RecordingIndex, SourceIdentity, SourceScope, Track,
@@ -21,6 +19,8 @@ use whio_library::domain::{
 use whio_library::storage::contracts::{
     LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
+use whio_listens::ListenStore;
+use whio_listens::{ListenExtent, ListenOrder, ListenQuery, ListenWindow};
 use whio_metadata::domain::{
     AbsenceReason, CandidateItem, FieldId, FieldValue, Freshness, Presence,
 };

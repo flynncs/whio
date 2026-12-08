@@ -18,7 +18,6 @@ use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
         discovery::DiscoveryService,
-        listens::{ListenService, delivery::DeliveryService, destinations::DestinationService},
         playback::{StreamingService, activity::PlaybackActivityService},
         playlists::{
             PlaylistService,
@@ -33,6 +32,7 @@ use whio_library::{
     library::{LibraryRegistry, ScanService},
     library_state::LibraryStateService,
 };
+use whio_listens::{ListenService, delivery::DeliveryService, destinations::DestinationService};
 use whio_metadata::MetadataService;
 use whio_platform::client_ip::ClientIpPolicy;
 use whio_queue::RestoreQueueService;

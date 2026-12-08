@@ -6,9 +6,6 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::listens::{
-    ListenExtent, ListenOrigin, ListenSessionId, ListenStore, ListenSubmission,
-};
 use crate::{
     app::music::{LibraryWiring, W4Dependencies, construct},
     features::playlists::{
@@ -34,6 +31,7 @@ use whio_library::{
     },
     storage::contracts::CatalogueWrite,
 };
+use whio_listens::{ListenExtent, ListenOrigin, ListenSessionId, ListenStore, ListenSubmission};
 use whio_platform::{clock::Clock, request::RequestContext};
 
 use super::PersonalizedRefresher;
@@ -214,7 +212,7 @@ async fn on_repeat_produces_deterministic_ordered_output_without_network(pool: P
 
     // Track 0: 5 recent qualified plays (highest)
     for d in 0..5 {
-        crate::features::listens::listens_over(&repo)
+        whio_listens::listens_over(&repo)
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,
@@ -229,7 +227,7 @@ async fn on_repeat_produces_deterministic_ordered_output_without_network(pool: P
     // Tracks 1..5: 2 recent plays each; Track 5 gets rating 1 (suppressed); Track 6 gets cooldown.
     for (idx, track) in tracks.iter().enumerate().skip(1) {
         for h in 1..=2 {
-            crate::features::listens::listens_over(&repo)
+            whio_listens::listens_over(&repo)
                 .submit_listen(&ListenSubmission::new(
                     user_id,
                     ListenOrigin::Native,
@@ -251,7 +249,7 @@ async fn on_repeat_produces_deterministic_ordered_output_without_network(pool: P
 
     // Two skips -> Track 6 enters cooldown_track_ids via TasteProfileService.
     for idx in 0..2 {
-        crate::features::listens::listens_over(&repo)
+        whio_listens::listens_over(&repo)
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::ReportPlayback,
@@ -396,7 +394,7 @@ async fn discover_weekly_contains_zero_played_starred_or_cooldown_tracks(pool: P
     )
     .await;
 
-    crate::features::listens::listens_over(&repo)
+    whio_listens::listens_over(&repo)
         .submit_listen(&ListenSubmission::new(
             user_id,
             ListenOrigin::Native,
@@ -414,7 +412,7 @@ async fn discover_weekly_contains_zero_played_starred_or_cooldown_tracks(pool: P
         .await
         .unwrap();
     for idx in 0..2 {
-        crate::features::listens::listens_over(&repo)
+        whio_listens::listens_over(&repo)
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::ReportPlayback,
@@ -529,7 +527,7 @@ async fn algotorial_gym_retains_anchors_and_surfaces_user_affinities(pool: PgPoo
     )
     .await;
     for _ in 0..4 {
-        crate::features::listens::listens_over(&repo)
+        whio_listens::listens_over(&repo)
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,
@@ -668,7 +666,7 @@ async fn llm_timeout_and_500_record_degraded_fallback_and_refresh_via_determinis
         "Taste Artist",
     )
     .await;
-    crate::features::listens::listens_over(&repo)
+    whio_listens::listens_over(&repo)
         .submit_listen(&ListenSubmission::new(
             user_id,
             ListenOrigin::Native,
@@ -979,7 +977,7 @@ async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh
             &artist,
         )
         .await;
-        crate::features::listens::listens_over(&repo)
+        whio_listens::listens_over(&repo)
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,
@@ -1018,7 +1016,7 @@ async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh
             &artist,
         )
         .await;
-        crate::features::listens::listens_over(&repo)
+        whio_listens::listens_over(&repo)
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,
@@ -1267,7 +1265,7 @@ async fn daylist_updates_title_comment_and_artwork_in_place_across_simulated_hou
             &format!("Daylist Artist {i}"),
         )
         .await;
-        crate::features::listens::listens_over(&repo)
+        whio_listens::listens_over(&repo)
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,

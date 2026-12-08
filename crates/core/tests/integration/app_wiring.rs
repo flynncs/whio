@@ -9,11 +9,9 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
 };
-use whio_core::{
-    features::listens::{delivery::ListenSender, destinations::DestinationValidator},
-    integrations::listenbrainz::ListenBrainzAdapter,
-};
+use whio_core::integrations::listenbrainz::ListenBrainzAdapter;
 use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
+use whio_listens::{delivery::ListenSender, destinations::DestinationValidator};
 use whio_metadata::{
     CapabilityError, CapabilitySnapshot, CapabilitySource, DocumentError, DocumentProvider,
     DocumentProviders, MetadataDocuments, MetadataProfile, Snapshot,
@@ -506,35 +504,34 @@ mod postgres {
 
     use sqlx::PgPool;
     use whio_core::app::music::{LibraryWiring, W4Dependencies};
-    use whio_core::features::listens::DeliveryStore;
-    use whio_core::features::listens::delivery::{DeliveryService, ListenSource};
     use whio_library::catalogue::DedupMode;
+    use whio_listens::DeliveryStore;
+    use whio_listens::delivery::{DeliveryService, ListenSource};
 
     struct UnusedSender;
 
     #[async_trait]
-    impl whio_core::features::listens::delivery::ListenSender for UnusedSender {
+    impl whio_listens::delivery::ListenSender for UnusedSender {
         async fn submit(
             &self,
             _credential: &str,
-            _listen: &whio_core::features::listens::delivery::ScrobbleListen,
+            _listen: &whio_listens::delivery::ScrobbleListen,
         ) -> Result<
-            whio_core::features::listens::delivery::SubmissionOutcome,
-            whio_core::features::listens::delivery::SubmissionError,
+            whio_listens::delivery::SubmissionOutcome,
+            whio_listens::delivery::SubmissionError,
         > {
-            Err(whio_core::features::listens::delivery::SubmissionError::Unavailable)
+            Err(whio_listens::delivery::SubmissionError::Unavailable)
         }
     }
 
     struct UnusedDestinations;
 
     #[async_trait]
-    impl whio_core::features::listens::delivery::DeliveryDestinations for UnusedDestinations {
+    impl whio_listens::delivery::DeliveryDestinations for UnusedDestinations {
         async fn enabled_destinations(
             &self,
             _user_id: uuid::Uuid,
-        ) -> Result<Vec<(uuid::Uuid, String)>, whio_core::features::listens::delivery::DeliveryError>
-        {
+        ) -> Result<Vec<(uuid::Uuid, String)>, whio_listens::delivery::DeliveryError> {
             Ok(Vec::new())
         }
 
@@ -543,22 +540,20 @@ mod postgres {
             _user_id: uuid::Uuid,
             _provider_id: &str,
         ) -> Result<
-            Option<whio_core::features::listens::destinations::DestinationCredential>,
-            whio_core::features::listens::delivery::DeliveryError,
+            Option<whio_listens::destinations::DestinationCredential>,
+            whio_listens::delivery::DeliveryError,
         > {
             Ok(None)
         }
     }
 
     fn delivery_dependencies(pool: PgPool) -> W4Dependencies {
-        let store: Arc<dyn DeliveryStore> = Arc::new(
-            whio_core::features::listens::PostgresDeliveryStore::new(pool.clone()),
-        );
-        let source: Arc<dyn ListenSource> = Arc::new(
-            whio_core::features::listens::delivery::LibraryListenSource::new(Arc::new(
+        let store: Arc<dyn DeliveryStore> =
+            Arc::new(whio_listens::PostgresDeliveryStore::new(pool.clone()));
+        let source: Arc<dyn ListenSource> =
+            Arc::new(whio_listens::delivery::LibraryListenSource::new(Arc::new(
                 whio_library::PostgresTrackRepository::new(pool.clone()),
-            )),
-        );
+            )));
 
         W4Dependencies {
             metadata: None,

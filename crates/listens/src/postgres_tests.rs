@@ -1,6 +1,6 @@
-use crate::features::listens::ListenStore;
-use crate::features::listens::{ListenError, ListenService};
-use crate::features::listens::{
+use crate::ListenStore;
+use crate::{ListenError, ListenService};
+use crate::{
     ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenQuery, ListenSessionId,
     ListenSubmission, ListenWindow,
 };
@@ -600,12 +600,12 @@ async fn the_write_is_atomic(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn unqualified_skip_never_enqueues_external_delivery(pool: PgPool) {
-    use crate::features::listens::DeliveryStore;
-    use crate::features::listens::delivery::{
+    use crate::DeliveryStore;
+    use crate::delivery::{
         DeliveryDestinations, DeliveryError, DeliveryService, ListenSender, ListenSource,
         ScrobbleListen, SubmissionError, SubmissionOutcome,
     };
-    use crate::features::listens::destinations::{DestinationCredential, DestinationProvider};
+    use crate::destinations::{DestinationCredential, DestinationProvider};
 
     struct ConnectedDirectory(Uuid);
 

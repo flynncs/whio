@@ -123,7 +123,7 @@ async fn seeded_app(pool: PgPool) -> Seeded {
         ports.state(),
         ports.library(),
     ));
-    let listens = Arc::new(whio_core::features::listens::ListenService::new(
+    let listens = Arc::new(whio_listens::ListenService::new(
         ports.listens(),
         ports.library(),
     ));

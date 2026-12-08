@@ -19,7 +19,6 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_core::{
     app::database::Database,
     features::playlists::{
@@ -33,6 +32,7 @@ use whio_library::{
     domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
     test_support::CatalogueWrite,
 };
+use whio_listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_platform::clock::Clock;
 
 use crate::support::worker::Worker;
@@ -143,7 +143,7 @@ async fn worker_refreshes_daylist_in_place_and_records_llm_telemetry(pool: PgPoo
             )
             .await
             .unwrap();
-        whio_core::features::listens::PostgresListenStore::new(repo.pool().clone())
+        whio_listens::PostgresListenStore::new(repo.pool().clone())
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,

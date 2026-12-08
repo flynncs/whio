@@ -1,6 +1,5 @@
 use crate::support;
 use sqlx::PgPool;
-use whio_core::features::listens::ListenService;
 use whio_core::features::playlists::PlaylistStore;
 use whio_library::domain::{
     AlbumMetadata, AlbumTrack, ArtistCredit, ArtistListFilter, ArtistSort, ProviderId,
@@ -9,6 +8,7 @@ use whio_library::domain::{
 use whio_library::test_support::{
     CatalogueWrite, LibraryRead, PostgresTrackRepository, SourceFileFacts, StateStore,
 };
+use whio_listens::ListenService;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};

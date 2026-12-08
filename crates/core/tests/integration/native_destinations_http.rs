@@ -26,11 +26,11 @@ use whio_auth::users::{
 };
 use whio_core::{
     app::AppState,
-    features::listens::destinations::{
-        DestinationProvider, DestinationService, DestinationValidator, ValidatedDestination,
-        ValidationError,
-    },
     integrations::listenbrainz::{ListenBrainzAdapter, SUBMIT_PATH, VALIDATE_PATH},
+};
+use whio_listens::destinations::{
+    DestinationProvider, DestinationService, DestinationValidator, ValidatedDestination,
+    ValidationError,
 };
 use whio_platform::pacing::CallLimiter;
 
@@ -122,7 +122,7 @@ impl DestinationValidator for FakeValidator {
 }
 
 fn service(pool: &PgPool, validator: Arc<dyn DestinationValidator>) -> Arc<DestinationService> {
-    Arc::new(whio_core::features::listens::destinations::service(
+    Arc::new(whio_listens::destinations::service(
         pool.clone(),
         Some(credential_key()),
         validator,

@@ -1,7 +1,5 @@
 use crate::support;
-use whio_core::features::listens::{
-    PostgresDeliveryStore, PostgresListenStore, delivery::LibraryListenSource,
-};
+use whio_listens::{PostgresDeliveryStore, PostgresListenStore, delivery::LibraryListenSource};
 
 use std::{
     net::SocketAddr,
@@ -29,10 +27,14 @@ use whio_auth::users::{
     domain::{Principal, User, UserId, UserRole},
     secrets::CredentialKey,
 };
-use whio_core::features::listens::{
+use whio_library::{
+    domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
+    test_support::{CatalogueWrite, PostgresTrackRepository},
+};
+use whio_listens::{
     DeliveryStore, ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission,
 };
-use whio_core::features::listens::{
+use whio_listens::{
     delivery::{
         DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, ListenSender,
         ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
@@ -41,10 +43,6 @@ use whio_core::features::listens::{
         DestinationCredential, DestinationError, DestinationProvider, DestinationService,
         DestinationValidator, ValidatedDestination, ValidationError,
     },
-};
-use whio_library::{
-    domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
-    test_support::{CatalogueWrite, PostgresTrackRepository},
 };
 
 struct DestinationHost {
@@ -506,7 +504,7 @@ async fn the_controlled_host_receives_the_exact_contract_body(pool: PgPool) {
             "release_mbid": "release-1",
             "release_name": "Power, Corruption & Lies",
             "duration_ms": 240_000u64,
-            "client": whio_core::features::listens::delivery::SUBMISSION_CLIENT,
+            "client": whio_listens::delivery::SUBMISSION_CLIENT,
         })
     );
     assert!(!requests[0].0.to_string().contains("test-token"));
@@ -1058,7 +1056,7 @@ async fn a_credential_rejection_leaves_the_identity_destination_untouched(pool: 
     )
     .await;
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("a test key");
-    let destinations = Arc::new(whio_core::features::listens::destinations::service(
+    let destinations = Arc::new(whio_listens::destinations::service(
         pool.clone(),
         Some(key),
         Arc::new(AcceptingValidator),

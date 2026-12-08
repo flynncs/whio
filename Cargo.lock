@@ -4026,6 +4026,7 @@ dependencies = [
  "whio-auth",
  "whio-db",
  "whio-library",
+ "whio-listens",
  "whio-llm",
  "whio-metadata",
  "whio-oidc",
@@ -4071,6 +4072,27 @@ dependencies = [
  "uuid",
  "whio-auth",
  "whio-db",
+ "whio-platform",
+]
+
+[[package]]
+name = "whio-listens"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "awa",
+ "base64",
+ "chrono",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "uuid",
+ "whio-auth",
+ "whio-db",
+ "whio-library",
  "whio-platform",
 ]
 

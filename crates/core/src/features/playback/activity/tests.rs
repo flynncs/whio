@@ -5,11 +5,6 @@ use chrono::{DateTime, Duration, Utc};
 use parking_lot::Mutex;
 use uuid::Uuid;
 
-use crate::features::listens::ListenService;
-use crate::features::listens::{
-    ListenCount, ListenCoverage, ListenOrigin, ListenOutcome, ListenPage, ListenQuery, ListenStore,
-    ListenSubmission, ListenWindow,
-};
 use whio_library::{
     catalogue::LibraryService,
     domain::{
@@ -17,6 +12,11 @@ use whio_library::{
         TrackOrder, TrackPage, TrackView,
     },
     test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError},
+};
+use whio_listens::ListenService;
+use whio_listens::{
+    ListenCount, ListenCoverage, ListenOrigin, ListenOutcome, ListenPage, ListenQuery, ListenStore,
+    ListenSubmission, ListenWindow,
 };
 
 use super::{

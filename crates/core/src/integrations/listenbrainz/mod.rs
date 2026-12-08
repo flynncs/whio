@@ -4,10 +4,8 @@ use async_trait::async_trait;
 use reqwest::{StatusCode, Url, header};
 use serde::{Deserialize, Serialize};
 
-use crate::features::listens::delivery::{
-    ListenSender, ScrobbleListen, SubmissionError, SubmissionOutcome,
-};
-use crate::features::listens::destinations::{
+use whio_listens::delivery::{ListenSender, ScrobbleListen, SubmissionError, SubmissionOutcome};
+use whio_listens::destinations::{
     DestinationProvider, DestinationValidator, ValidatedDestination, ValidationError,
 };
 use whio_platform::{http::USER_AGENT, pacing::CallLimiter};

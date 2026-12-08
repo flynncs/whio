@@ -2,9 +2,7 @@ use async_trait::async_trait;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-use crate::features::listens::delivery::{
-    DeliveryFailure, DeliveryRow, DeliveryState, DeliveryStatus,
-};
+use crate::delivery::{DeliveryFailure, DeliveryRow, DeliveryState, DeliveryStatus};
 
 use whio_library::TrackRepositoryError;
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::features::listens::delivery::{
+use crate::delivery::{
     DeliveryError, DeliveryOutcome, DeliveryService, RATE_LIMIT_RETRY_AFTER, SNOOZE_DEADLINE,
 };
 use awa::{
@@ -73,7 +73,7 @@ impl Worker for ListeningDeliveryWorker {
     }
 }
 
-pub(crate) fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> ClientBuilder {
+pub fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> ClientBuilder {
     builder
         .queue_descriptor(
             LISTEN_DELIVERY_QUEUE,

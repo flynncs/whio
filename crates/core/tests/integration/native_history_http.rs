@@ -17,7 +17,7 @@ use uuid::Uuid;
 use whio_auth::users::{provision, secrets::CredentialKey};
 use whio_core::{
     app::{AppState, router},
-    features::{listens::ListenService, playback::PlaybackActivityService},
+    features::playback::PlaybackActivityService,
 };
 use whio_library::{
     availability::ProviderRegistry,
@@ -25,6 +25,7 @@ use whio_library::{
     domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
     test_support::LibraryRead,
 };
+use whio_listens::ListenService;
 use whio_queue::RestoreQueueService;
 
 use support::StorePorts;

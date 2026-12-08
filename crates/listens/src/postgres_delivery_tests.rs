@@ -8,16 +8,14 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::listens::delivery::{
+use crate::delivery::{
     DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, DeliveryState,
     ListenSender, ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
 };
-use crate::features::listens::destinations::{DestinationCredential, DestinationProvider};
-use crate::features::listens::jobs::LISTEN_DELIVERY_MAX_ATTEMPTS;
-use crate::features::listens::{DeliveryStore, ListenStore};
-use crate::features::listens::{
-    ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission,
-};
+use crate::destinations::{DestinationCredential, DestinationProvider};
+use crate::jobs::LISTEN_DELIVERY_MAX_ATTEMPTS;
+use crate::{DeliveryStore, ListenStore};
+use crate::{ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission};
 use whio_library::domain::{
     ProviderId, SourceIdentity, SourceScope, Track, TrackId, TrackMetadata,
 };
@@ -330,7 +328,7 @@ async fn an_accepted_listen_records_one_row_and_one_job_per_destination(pool: Pg
 
     assert_eq!(delivery_rows(&pool, principal).await, 2);
     assert_eq!(
-        delivery_jobs(&pool, crate::features::listens::jobs::LISTEN_DELIVERY_KIND).await,
+        delivery_jobs(&pool, crate::jobs::LISTEN_DELIVERY_KIND).await,
         2
     );
     assert_eq!(listen_rows(&pool, principal).await, 1);
@@ -373,7 +371,7 @@ async fn a_forced_enqueue_failure_rolls_back_the_listen(pool: PgPool) {
     assert_eq!(listen_rows(&pool, principal).await, 0);
     assert_eq!(delivery_rows(&pool, principal).await, 0);
     assert_eq!(
-        delivery_jobs(&pool, crate::features::listens::jobs::LISTEN_DELIVERY_KIND).await,
+        delivery_jobs(&pool, crate::jobs::LISTEN_DELIVERY_KIND).await,
         0
     );
 }
@@ -405,7 +403,7 @@ async fn a_duplicate_listen_records_no_delivery_and_no_job(pool: PgPool) {
     assert_eq!(listen_rows(&pool, principal).await, 1);
     assert_eq!(delivery_rows(&pool, principal).await, 1);
     assert_eq!(
-        delivery_jobs(&pool, crate::features::listens::jobs::LISTEN_DELIVERY_KIND).await,
+        delivery_jobs(&pool, crate::jobs::LISTEN_DELIVERY_KIND).await,
         1
     );
 }
@@ -430,7 +428,7 @@ async fn a_listen_without_an_enabled_destination_is_still_accepted(pool: PgPool)
     assert_eq!(listen_rows(&pool, principal).await, 1);
     assert_eq!(delivery_rows(&pool, principal).await, 0);
     assert_eq!(
-        delivery_jobs(&pool, crate::features::listens::jobs::LISTEN_DELIVERY_KIND).await,
+        delivery_jobs(&pool, crate::jobs::LISTEN_DELIVERY_KIND).await,
         0
     );
 }
@@ -967,19 +965,17 @@ async fn await_terminal_job(pool: &PgPool, delivery_id: Uuid, within: Duration) 
 
 async fn start_delivery_worker(pool: &PgPool, delivery: Arc<DeliveryService>) -> awa::Client {
     let builder = awa::Client::builder(pool.clone()).state(delivery).queue(
-        crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
+        crate::jobs::LISTEN_DELIVERY_QUEUE,
         awa::QueueConfig {
             max_workers: 1,
             poll_interval: Duration::from_millis(20),
             ..awa::QueueConfig::default()
         },
     );
-    let client = crate::features::listens::jobs::handler::register(
-        builder,
-        whio_platform::jobs::RetryPolicy::default(),
-    )
-    .build()
-    .expect("a listening delivery worker");
+    let client =
+        crate::jobs::handler::register(builder, whio_platform::jobs::RetryPolicy::default())
+            .build()
+            .expect("a listening delivery worker");
     client
         .start()
         .await

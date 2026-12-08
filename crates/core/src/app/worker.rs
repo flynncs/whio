@@ -240,9 +240,7 @@ fn queue_config(
 
 fn queue_deadline(name: &str, beets_deadline: Option<Duration>) -> Duration {
     match name {
-        crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE => {
-            crate::features::listens::jobs::LISTEN_DELIVERY_DEADLINE
-        }
+        whio_listens::jobs::LISTEN_DELIVERY_QUEUE => whio_listens::jobs::LISTEN_DELIVERY_DEADLINE,
         crate::features::acquisition::jobs::ACQUISITION_QUEUE => beets_deadline
             .map(|deadline| deadline + Duration::from_secs(120))
             .unwrap_or_else(|| awa::QueueConfig::default().deadline_duration),
@@ -455,7 +453,7 @@ mod tests {
             vec![
                 jobs::probe::PROBE_QUEUE,
                 whio_metadata::jobs::METADATA_REFRESH_QUEUE,
-                crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
+                whio_listens::jobs::LISTEN_DELIVERY_QUEUE,
                 crate::features::acquisition::jobs::ACQUISITION_QUEUE,
                 crate::features::playlists::jobs::PLAYLISTS_QUEUE,
             ]
@@ -582,16 +580,16 @@ mod tests {
             heartbeat_staleness: None,
             retry_policy: jobs::RetryPolicy::default(),
         };
-        let delivery = registry_queue(crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE);
+        let delivery = registry_queue(whio_listens::jobs::LISTEN_DELIVERY_QUEUE);
         let probe = registry_queue(jobs::probe::PROBE_QUEUE);
 
         let configured = queue_config(&worker, &delivery, None);
 
         assert_eq!(
             configured.deadline_duration,
-            crate::features::listens::jobs::LISTEN_DELIVERY_DEADLINE
+            whio_listens::jobs::LISTEN_DELIVERY_DEADLINE
         );
-        assert!(configured.deadline_duration < crate::features::listens::delivery::SNOOZE_DEADLINE);
+        assert!(configured.deadline_duration < whio_listens::delivery::SNOOZE_DEADLINE);
         assert_eq!(
             queue_config(&worker, &probe, None).deadline_duration,
             awa::QueueConfig::default().deadline_duration

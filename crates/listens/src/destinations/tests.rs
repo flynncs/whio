@@ -8,10 +8,8 @@ use base64::engine::general_purpose::STANDARD_NO_PAD;
 use chrono::Utc;
 use uuid::Uuid;
 
-use crate::features::listens::destinations::storage::{
-    DestinationAccount, DestinationStore, DestinationStoreError,
-};
-use crate::features::listens::destinations::{
+use crate::destinations::storage::{DestinationAccount, DestinationStore, DestinationStoreError};
+use crate::destinations::{
     DestinationError, DestinationProvider, DestinationService, DestinationValidator,
     ValidatedDestination, ValidationError,
 };

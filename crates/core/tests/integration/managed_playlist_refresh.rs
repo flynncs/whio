@@ -21,7 +21,6 @@ use chrono::Utc;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_core::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_core::{
     app::{
         database::Database,
@@ -44,6 +43,7 @@ use whio_library::{
     domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
     test_support::CatalogueWrite,
 };
+use whio_listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_platform::clock::Clock;
 use whio_resolver_api::apis::configuration::Configuration;
 
@@ -383,7 +383,7 @@ async fn the_worker_runs_a_queued_personalized_on_repeat_refresh(pool: PgPool) {
             )
             .await
             .unwrap();
-        whio_core::features::listens::PostgresListenStore::new(repo.pool().clone())
+        whio_listens::PostgresListenStore::new(repo.pool().clone())
             .submit_listen(&ListenSubmission::new(
                 user_id,
                 ListenOrigin::Native,

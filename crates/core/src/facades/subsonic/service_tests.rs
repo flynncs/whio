@@ -1,11 +1,10 @@
 use super::*;
-use crate::features::listens::ListenStore;
 use crate::{
     app::http::native::{
         artist_info::{ArtistInfoState, related, top},
         auth::AuthenticatedPrincipal,
     },
-    features::{listens::ListenService, playback::PlaybackActivityService},
+    features::playback::PlaybackActivityService,
 };
 use async_trait::async_trait;
 use axum::{
@@ -41,6 +40,8 @@ use whio_library::{
     library::ScanService,
     test_support::PostgresTrackRepository,
 };
+use whio_listens::ListenService;
+use whio_listens::ListenStore;
 use whio_metadata::{
     MetadataStore, PostgresMetadataStore,
     capabilities::{
@@ -1139,7 +1140,7 @@ fn discovery_over(repository: &Arc<PostgresTrackRepository>) -> DiscoveryService
         Arc::clone(repository) as Arc<dyn LibraryRead>,
         Arc::clone(repository) as Arc<dyn SourceLookup>,
         Arc::clone(repository) as Arc<dyn StateStore>,
-        Arc::new(crate::features::listens::listens_over(repository)) as Arc<dyn ListenStore>,
+        Arc::new(whio_listens::listens_over(repository)) as Arc<dyn ListenStore>,
     )
 }
 
@@ -1901,8 +1902,7 @@ async fn reporting_fixture(pool: sqlx::PgPool, duration_ms: Option<u64>) -> Repo
         Arc::clone(&repository) as Arc<dyn StateStore>,
     ));
     let listens = Arc::new(ListenService::new(
-        Arc::new(crate::features::listens::listens_over(&repository))
-            as Arc<dyn crate::features::listens::ListenStore>,
+        Arc::new(whio_listens::listens_over(&repository)) as Arc<dyn whio_listens::ListenStore>,
         Arc::clone(&repository) as Arc<dyn LibraryRead>,
     ));
     let activity = Arc::new(PlaybackActivityService::new(listens, Arc::clone(&library)));
@@ -3253,8 +3253,7 @@ async fn shared_composition_catalogue(
         Arc::clone(&counting) as Arc<dyn LibraryRead>,
         Arc::clone(&repository) as Arc<dyn SourceLookup>,
         Arc::clone(&repository) as Arc<dyn StateStore>,
-        Arc::new(crate::features::listens::listens_over(&repository))
-            as Arc<dyn crate::features::listens::ListenStore>,
+        Arc::new(whio_listens::listens_over(&repository)) as Arc<dyn whio_listens::ListenStore>,
     ));
 
     (library, discovery, counting, data)
