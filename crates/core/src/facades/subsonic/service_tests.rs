@@ -10,6 +10,7 @@ use crate::{
             domain::{Principal, UserId, UserRole},
             secrets::CredentialKey,
         },
+        discovery::artist_info_api::{ArtistInfoState, related, top},
         listens::ListenService,
         metadata::{
             MetadataStore, PostgresMetadataStore,
@@ -24,7 +25,6 @@ use crate::{
         },
         music_library::{
             EnrichmentGuard,
-            api::artist_info::{ArtistInfoState, related, top},
             catalogue::{
                 CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService,
                 ProviderError, SearchService,

@@ -1,3 +1,12 @@
+//! discovery: similar artists, top songs and the artist info page, built
+//! from the library, listen history and enrichment metadata.
+
+pub(crate) mod artist_info_api;
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 

@@ -23,12 +23,14 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use whio_core::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use whio_core::{
-    app::database::Database,
+    app::{
+        database::Database,
+        music::{LibraryWiring, W4Dependencies, construct},
+    },
     features::{
         music_library::{
-            LibraryWiring, PostgresTrackRepository, W4Dependencies,
+            PostgresTrackRepository,
             catalogue::{CatalogueProvider, DedupMode},
-            construct,
             domain::{LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
             test_support::CatalogueWrite,
         },

@@ -130,6 +130,7 @@ mod persistence {
     use tower::ServiceExt;
 
     use crate::{
+        app::music::{LibraryWiring, W4Dependencies, construct},
         facades::{
             SourceTags,
             navidrome::{
@@ -151,9 +152,7 @@ mod persistence {
                 },
             },
             music_library::{
-                LibraryWiring, W4Dependencies,
                 catalogue::DedupMode,
-                construct,
                 domain::{ProviderId, SourceIdentity, SourceScope, TrackMetadata},
                 test_support::{CatalogueWrite, PostgresTrackRepository},
             },

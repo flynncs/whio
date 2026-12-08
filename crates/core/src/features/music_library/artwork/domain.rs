@@ -2,7 +2,6 @@ use bytes::Bytes;
 use uuid::Uuid;
 
 use crate::features::music_library::domain::{AlbumId, ArtistId, PlaylistId, TrackId};
-use crate::features::playlists::Playlist;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CoverArtTarget {
@@ -32,10 +31,10 @@ impl CoverArtTarget {
 
     /// The playlist's cover at its current cover revision, so the id a
     /// client caches changes whenever the cover may have.
-    pub fn playlist(playlist: &Playlist) -> Self {
+    pub fn playlist(id: &PlaylistId, cover_revision: i64) -> Self {
         Self::Playlist {
-            id: playlist.id().clone(),
-            revision: Some(u64::try_from(playlist.cover_revision()).unwrap_or(0)),
+            id: id.clone(),
+            revision: Some(u64::try_from(cover_revision).unwrap_or(0)),
         }
     }
 

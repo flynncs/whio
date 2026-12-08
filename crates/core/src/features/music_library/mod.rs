@@ -1,10 +1,6 @@
 pub(crate) use storage::contracts::TrackRepositoryError;
 pub use storage::contracts::{ArtworkStore, EnrichmentGuard};
 pub use storage::postgres::PostgresTrackRepository;
-pub use storage::{
-    ArtworkCacheWiring, DeliveryWiring, LibraryWiring, MetadataWiring, MusicServices,
-    W4Dependencies, construct,
-};
 pub mod availability;
 
 pub mod domain;
@@ -22,7 +18,6 @@ pub mod test_support {
 pub(crate) mod api;
 pub mod artwork;
 pub mod catalogue;
-pub mod discovery;
 pub mod library;
 pub mod library_state;
 pub mod maintenance;
@@ -30,7 +25,3 @@ pub mod providers;
 
 pub(crate) use storage::maintenance;
 pub mod sources;
-
-#[cfg(test)]
-#[path = "discovery_tests.rs"]
-mod discovery_tests;

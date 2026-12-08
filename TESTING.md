@@ -4,7 +4,7 @@ run the affected module or integration target during development:
 
 ```sh
 just test features::music_library::domain
-just test-db features::music_library::storage::postgres::test_delivery
+just test-db features::listens::postgres_delivery_tests
 just test-it native_artist_info_http
 ```
 
@@ -81,6 +81,14 @@ uv run --with pytest --python 3.14 python -m pytest tests -q
 ```
 
 tool tests use temporary state, mocked subprocesses and temporary Git repositories.
+
+## feature dependencies
+
+```sh
+python3 tools/check-feature-deps.py
+```
+
+each folder in `crates/core/src/features` may only use the features listed for it in the script. it fails if a feature reaches into `app`, `facades`, `jobs`, or a feature above it.
 
 ## combined gates
 

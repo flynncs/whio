@@ -199,7 +199,7 @@ async fn cover_id(fixture: &Fixture, id: &PlaylistId) -> String {
     .unwrap()
     .unwrap();
 
-    CoverArtTarget::playlist(&playlist).encode()
+    CoverArtTarget::playlist(playlist.id(), playlist.cover_revision()).encode()
 }
 
 async fn cover_art(fixture: &Fixture, id: &str, query: &str, validator: Option<&str>) -> Response {

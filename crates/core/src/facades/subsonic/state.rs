@@ -4,10 +4,10 @@ use crate::{
     facades::{PlaylistNaming, SourceTags},
     features::{
         auth::{app_logins::FacadeCredentialService, users::service::UserDirectory},
+        discovery::DiscoveryService,
         music_library::{
             artwork::ArtworkService,
             catalogue::{CompletionService, LibraryService, SearchService},
-            discovery::DiscoveryService,
             library::{LibraryRegistry, ScanService},
             library_state::LibraryStateService,
         },

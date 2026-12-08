@@ -2,23 +2,7 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use sqlx::PgPool;
 
-use super::super::{
-    artwork::{ArtworkCache, ArtworkService},
-    availability::ProviderRegistry,
-    catalogue::{
-        CatalogueMaterializer, CatalogueProvider, CompletionService, DedupMode, LibraryService,
-        SearchService,
-    },
-    discovery::DiscoveryService,
-    library::{LibraryRegistry, ScanService},
-    library_state::LibraryStateService,
-    sources::SourceQueries,
-    storage::contracts::{
-        ArtworkStore, CatalogueWrite, LibraryRead, LibraryStore, PlaylistCovers, SourceLookup,
-        StateStore,
-    },
-    storage::postgres::{PostgresLibraryStore, PostgresTrackRepository},
-};
+use crate::features::discovery::DiscoveryService;
 use crate::features::listens::ListenService;
 use crate::features::listens::delivery::{
     DeliveryDestinations, DeliveryService, ListenSender, ListenSource,
@@ -27,6 +11,24 @@ use crate::features::listens::{DeliveryStore, ListenStore, PostgresListenStore};
 use crate::features::metadata::{
     MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
     selection::FieldOrder, storage::MetadataStore,
+};
+use crate::features::music_library::{
+    artwork::{ArtworkCache, ArtworkService},
+    availability::ProviderRegistry,
+    catalogue::{
+        CatalogueMaterializer, CatalogueProvider, CompletionService, DedupMode, LibraryService,
+        SearchService,
+    },
+    library::{LibraryRegistry, ScanService},
+    library_state::LibraryStateService,
+    sources::SourceQueries,
+    storage::{
+        contracts::{
+            ArtworkStore, CatalogueWrite, LibraryRead, LibraryStore, PlaylistCovers, SourceLookup,
+            StateStore,
+        },
+        postgres::{PostgresLibraryStore, PostgresTrackRepository},
+    },
 };
 use crate::features::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
 use crate::features::queue::{PostgresQueueStore, RestoreQueueService};
@@ -267,7 +269,7 @@ impl crate::features::metadata::SubjectSource for LibrarySubjects {
             .enrichment_subject(&crate::features::music_library::domain::ArtistId::from_uuid(id))
             .await
             .map_err(|error| match error {
-                super::super::catalogue::CatalogueError::Repository(_) => {
+                crate::features::music_library::catalogue::CatalogueError::Repository(_) => {
                     crate::features::metadata::MetadataError::Unavailable
                 }
                 _ => crate::features::metadata::MetadataError::InvalidData,

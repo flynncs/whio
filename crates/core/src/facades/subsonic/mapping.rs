@@ -369,7 +369,9 @@ pub(crate) fn playlist_from_domain(
         duration: (playlist.duration_ms() / 1000) as i32,
         created: playlist.created_at().fixed_offset(),
         changed: playlist.updated_at().fixed_offset(),
-        cover_art: Some(CoverArtTarget::playlist(playlist).encode()),
+        cover_art: Some(
+            CoverArtTarget::playlist(playlist.id(), playlist.cover_revision()).encode(),
+        ),
         allowed_user: None,
         readonly: playlist.is_readonly().then_some(true),
         valid_until: playlist

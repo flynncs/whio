@@ -10,11 +10,11 @@ use crate::features::listens::{
     ListenExtent, ListenOrigin, ListenSessionId, ListenStore, ListenSubmission,
 };
 use crate::{
+    app::music::{LibraryWiring, W4Dependencies, construct},
     features::{
         music_library::{
-            LibraryWiring, PostgresTrackRepository, W4Dependencies,
+            PostgresTrackRepository,
             catalogue::{CatalogueCandidate, DedupMode, ProviderError},
-            construct,
             domain::{
                 ArtistCredit, LOCAL_PROVIDER_ID, ProviderId, SourceIdentity, SourceScope, Track,
                 TrackMetadata, YOUTUBE_MUSIC_PROVIDER_ID,

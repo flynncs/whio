@@ -126,6 +126,9 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
 
+      - name: Check feature dependencies
+        run: python3 tools/check-feature-deps.py
+
       - name: Test ytm-resolver
         working-directory: apps/ytm-resolver
         run: uv run --with pytest --python 3.14 python -m pytest tests -q

@@ -509,7 +509,10 @@ mod postgres {
     use sqlx::PgPool;
     use whio_core::features::listens::DeliveryStore;
     use whio_core::features::listens::delivery::{DeliveryService, ListenSource};
-    use whio_core::features::music_library::{LibraryWiring, W4Dependencies, catalogue::DedupMode};
+    use whio_core::{
+        app::music::{LibraryWiring, W4Dependencies},
+        features::music_library::catalogue::DedupMode,
+    };
 
     struct UnusedSender;
 
@@ -564,7 +567,7 @@ mod postgres {
         W4Dependencies {
             metadata: None,
             artwork_cache: None,
-            delivery: Some(whio_core::features::music_library::DeliveryWiring {
+            delivery: Some(whio_core::app::music::DeliveryWiring {
                 store,
                 source,
                 sender: Arc::new(UnusedSender),
@@ -588,7 +591,7 @@ mod postgres {
 
     #[sqlx::test]
     async fn construction_without_any_w4_dependency_leaves_every_consumer_disabled(pool: PgPool) {
-        let music = whio_core::features::music_library::construct(wiring(
+        let music = whio_core::app::music::construct(wiring(
             pool,
             W4Dependencies {
                 metadata: None,
@@ -604,7 +607,7 @@ mod postgres {
     #[sqlx::test]
     async fn a_constructed_delivery_service_is_reachable_through_the_services(pool: PgPool) {
         let w4 = delivery_dependencies(pool.clone());
-        let music = whio_core::features::music_library::construct(wiring(pool, w4));
+        let music = whio_core::app::music::construct(wiring(pool, w4));
 
         let delivery: &Arc<DeliveryService> = music.delivery.as_ref().expect("a delivery service");
 
@@ -619,7 +622,7 @@ mod postgres {
     #[sqlx::test]
     async fn the_delivery_service_never_holds_the_store_that_holds_it(pool: PgPool) {
         let w4 = delivery_dependencies(pool.clone());
-        let music = whio_core::features::music_library::construct(wiring(pool, w4));
+        let music = whio_core::app::music::construct(wiring(pool, w4));
 
         let delivery = Arc::clone(music.delivery.as_ref().expect("a delivery service"));
         drop(music);
@@ -651,7 +654,7 @@ mod postgres {
                 33_554_432,
             ));
 
-        let music = whio_core::features::music_library::construct(LibraryWiring {
+        let music = whio_core::app::music::construct(LibraryWiring {
             pool,
             providers: Vec::new(),
             enabled_providers: Vec::new(),
@@ -660,7 +663,7 @@ mod postgres {
             media_roots: Vec::new(),
             artwork_host_suffixes: Vec::new(),
             w4: W4Dependencies {
-                metadata: Some(whio_core::features::music_library::MetadataWiring {
+                metadata: Some(whio_core::app::music::MetadataWiring {
                     store,
                     documents,
                     capabilities,

@@ -14,6 +14,10 @@ use uuid::Uuid;
 use crate::{
     features::{
         auth::users::api::native::{AuthenticatedPrincipal, NativeState},
+        discovery::{
+            DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
+            FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
+        },
         metadata::{
             MetadataProfile, RefreshOutcome, RefreshPhase,
             domain::{
@@ -29,10 +33,6 @@ use crate::{
             },
             artwork::ArtworkAssetDescriptor,
             catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
-            discovery::{
-                DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
-                FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
-            },
             domain::{ArtistId, ArtistInformation, RefreshDemand, RefreshStatus},
         },
     },
@@ -871,5 +871,5 @@ fn timestamp(at: chrono::DateTime<chrono::Utc>) -> String {
 }
 
 #[cfg(test)]
-#[path = "artist_info_tests.rs"]
+#[path = "artist_info_api_tests.rs"]
 mod tests;

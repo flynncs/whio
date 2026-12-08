@@ -199,6 +199,7 @@ mod subsonic_discovery {
 
     use async_trait::async_trait;
     use whio_core::app::AppState;
+    use whio_core::features::discovery::DiscoveryService;
     use whio_core::features::metadata::capabilities::{
         CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
     };
@@ -212,7 +213,6 @@ mod subsonic_discovery {
     use whio_core::features::metadata::{MetadataStore, PostgresMetadataStore};
     use whio_core::features::music_library::EnrichmentGuard;
     use whio_core::features::music_library::catalogue::LibraryService;
-    use whio_core::features::music_library::discovery::DiscoveryService;
     use whio_core::features::music_library::domain::{
         AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
         SourceScope, TrackId, TrackMetadata,
