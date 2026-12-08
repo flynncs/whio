@@ -15,11 +15,10 @@ use super::super::{
     library::{LibraryRegistry, ScanService},
     library_state::LibraryStateService,
     playlists::PlaylistService,
-    queue::RestoreQueueService,
     sources::SourceQueries,
     storage::contracts::{
         ArtworkStore, CatalogueWrite, DeliveryStore, LibraryRead, LibraryStore, ListenStore,
-        PlaylistCovers, PlaylistStore, RestoreQueueStore, SourceLookup, StateStore,
+        PlaylistCovers, PlaylistStore, SourceLookup, StateStore,
     },
     storage::postgres::{PostgresLibraryStore, PostgresTrackRepository},
 };
@@ -27,6 +26,7 @@ use crate::features::metadata::{
     MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
     selection::FieldOrder, storage::MetadataStore,
 };
+use crate::features::queue::{PostgresQueueStore, RestoreQueueService};
 
 pub struct LibraryWiring {
     pub pool: PgPool,
@@ -107,6 +107,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
             delivery.destinations,
         ))
     });
+    let queue_store = Arc::new(PostgresQueueStore::new(pool.clone()));
     let store = PostgresTrackRepository::new(pool.clone()).with_registry(registry.clone());
     let store = match delivery.as_ref() {
         Some(delivery) => store.with_delivery(Arc::clone(delivery)),
@@ -181,9 +182,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Arc::clone(&store) as Arc<dyn ListenStore>,
         Arc::clone(&library) as Arc<dyn LibraryRead>,
     ));
-    let queue = Arc::new(RestoreQueueService::new(
-        Arc::clone(&store) as Arc<dyn RestoreQueueStore>
-    ));
+    let queue = Arc::new(RestoreQueueService::new(queue_store));
     let materializer = Arc::new(CatalogueMaterializer::new(
         Arc::clone(&writes),
         Arc::clone(&sources),

@@ -14,7 +14,6 @@ mod history;
 mod libraries;
 mod library;
 mod playlists;
-mod queue;
 mod reports;
 pub(crate) mod schema;
 mod sources;
@@ -69,9 +68,6 @@ mod test_query_artists;
 #[path = "test_query_tracks.rs"]
 mod test_query_tracks;
 #[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_queue.rs"]
-mod test_queue;
-#[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_retention.rs"]
 mod test_retention;
 #[cfg(all(test, feature = "postgres-integration"))]
@@ -102,6 +98,11 @@ impl PostgresTrackRepository {
     pub fn with_delivery(mut self, delivery: Arc<DeliveryService>) -> Self {
         self.delivery = Some(delivery);
         self
+    }
+
+    #[cfg(all(test, feature = "postgres-integration"))]
+    pub(crate) fn pool(&self) -> &PgPool {
+        &self.pool
     }
 
     pub(crate) fn library_provider_ids(&self) -> Vec<String> {

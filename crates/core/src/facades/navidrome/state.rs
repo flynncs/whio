@@ -10,8 +10,8 @@ use crate::{
             catalogue::{CompletionService, LibraryService},
             library::LibraryRegistry,
             playlists::PlaylistService,
-            queue::RestoreQueueService,
         },
+        queue::RestoreQueueService,
     },
 };
 

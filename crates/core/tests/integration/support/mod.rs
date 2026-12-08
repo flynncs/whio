@@ -21,7 +21,6 @@ use whio_core::{
     },
     features::music_library::domain::ProviderKind,
     features::music_library::playlists::PlaylistService,
-    features::music_library::queue::RestoreQueueService,
     features::music_library::sources::SourceQueries,
     features::music_library::test_support::{
         CatalogueWrite, DuplicateReport, LibraryRead, PostgresTrackRepository, SourceLookup,
@@ -29,6 +28,7 @@ use whio_core::{
     },
     features::playback::providers::ProviderError,
     features::playback::{PlaybackProvider, PlaybackSource, ResolvedPlayback, StreamingService},
+    features::queue::RestoreQueueService,
     platform::request::RequestContext,
 };
 
@@ -348,4 +348,11 @@ impl tracing::Subscriber for SometimesInterested {
     fn enter(&self, _span: &tracing::span::Id) {}
 
     fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+/// the postgres restore queue store over a test pool
+pub fn queue_store(pool: &PgPool) -> Arc<dyn whio_core::features::queue::RestoreQueueStore> {
+    Arc::new(whio_core::features::queue::PostgresQueueStore::new(
+        pool.clone(),
+    ))
 }

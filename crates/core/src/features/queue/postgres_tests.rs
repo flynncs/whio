@@ -1,13 +1,16 @@
-use super::PostgresTrackRepository;
+use super::{
+    MAX_RESTORE_QUEUE_ENTRIES, PostgresQueueStore, RestoreQueueError, RestoreQueueSave,
+    RestoreQueueService, RestoreQueueSnapshot, RestoreQueueValidationError,
+};
 use crate::features::music_library::{
+    PostgresTrackRepository,
     domain::{
         AlbumListFilter, AlbumMetadata, AlbumOrder, AlbumTrack, ArtistListFilter, ArtistSort,
-        ProviderId, RestoreQueueSnapshot, RestoreQueueValidationError, SourceIdentity, SourceScope,
-        TrackId, TrackListFilter, TrackMetadata, TrackOrder,
+        ProviderId, SourceIdentity, SourceScope, TrackId, TrackListFilter, TrackMetadata,
+        TrackOrder,
     },
     library_state::test_support::seed_play,
-    queue::{MAX_RESTORE_QUEUE_ENTRIES, RestoreQueueError, RestoreQueueSave, RestoreQueueService},
-    storage::contracts::{CatalogueWrite, LibraryRead, RestoreQueueStore, Retention},
+    storage::contracts::{CatalogueWrite, LibraryRead, Retention},
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -123,7 +126,7 @@ async fn browsable_albums(store: &Arc<PostgresTrackRepository>, user: Uuid) -> V
 }
 
 fn service(store: &Arc<PostgresTrackRepository>) -> RestoreQueueService {
-    RestoreQueueService::new(Arc::clone(store) as Arc<dyn RestoreQueueStore>)
+    RestoreQueueService::new(Arc::new(PostgresQueueStore::new(store.pool().clone())))
 }
 
 fn save(entries: Vec<TrackId>, current_index: Option<u32>, position_ms: u64) -> RestoreQueueSave {
@@ -480,9 +483,8 @@ async fn the_snapshot_survives_a_restart(pool: PgPool) {
         .connect_with(options)
         .await
         .unwrap();
-    let restarted_service = RestoreQueueService::new(Arc::new(PostgresTrackRepository::new(
-        restarted.clone(),
-    )) as Arc<dyn RestoreQueueStore>);
+    let restarted_service =
+        RestoreQueueService::new(Arc::new(PostgresQueueStore::new(restarted.clone())));
 
     let read = restarted_service
         .read(user)

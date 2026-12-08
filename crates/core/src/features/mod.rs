@@ -6,3 +6,4 @@ pub mod metadata;
 pub mod music_library;
 pub mod native_auth;
 pub mod playback;
+pub mod queue;

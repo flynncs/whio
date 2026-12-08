@@ -13,7 +13,7 @@ use crate::{
     app::AppState,
     facades,
     features::identity,
-    features::{music_library, native_auth, playback},
+    features::{music_library, native_auth, playback, queue},
 };
 use axum::{Extension, middleware::from_fn};
 
@@ -119,9 +119,9 @@ pub(crate) fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/queue",
-            get(music_library::api::queue::read)
-                .put(music_library::api::queue::save)
-                .delete(music_library::api::queue::clear),
+            get(queue::api::read)
+                .put(queue::api::save)
+                .delete(queue::api::clear),
         )
         .route(
             "/playback/tracks/{track_id}/stream",

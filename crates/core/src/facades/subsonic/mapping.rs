@@ -778,7 +778,7 @@ mod tests {
         Album, AlbumId, Artist, ArtistId, PlaylistEntryId, ProviderId, RefreshStatus,
         SourceIdentity, SourceRepresentationFacts, SourceScope, Track, TrackId, TrackMetadata,
     };
-    use crate::features::music_library::queue::MAX_RESTORE_QUEUE_ENTRIES;
+    use crate::features::queue::MAX_RESTORE_QUEUE_ENTRIES;
 
     fn track(artists: &[&str]) -> Track {
         Track::new(

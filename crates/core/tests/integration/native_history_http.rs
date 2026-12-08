@@ -23,10 +23,10 @@ use whio_core::{
             catalogue::{LibraryService, SearchService},
             domain::{ProviderId, SourceIdentity, SourceScope, TrackId, TrackMetadata},
             history::ListenService,
-            queue::RestoreQueueService,
-            test_support::{LibraryRead, ListenStore, RestoreQueueStore},
+            test_support::{LibraryRead, ListenStore},
         },
         playback::PlaybackActivityService,
+        queue::RestoreQueueService,
     },
 };
 
@@ -104,9 +104,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         Arc::clone(&listen),
         Arc::clone(&library),
     ));
-    let queue = Arc::new(RestoreQueueService::new(
-        Arc::clone(&ports.store) as Arc<dyn RestoreQueueStore>
-    ));
+    let queue = Arc::new(RestoreQueueService::new(support::queue_store(&pool)));
     let playback = ports.streaming(Vec::new());
     let app = router(
         AppState::new(credential, search, library, playback)

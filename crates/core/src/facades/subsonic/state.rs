@@ -12,9 +12,9 @@ use crate::{
             library::{LibraryRegistry, ScanService},
             library_state::LibraryStateService,
             playlists::PlaylistService,
-            queue::RestoreQueueService,
         },
         playback::{ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner},
+        queue::RestoreQueueService,
     },
 };
 

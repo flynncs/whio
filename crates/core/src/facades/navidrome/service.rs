@@ -20,14 +20,16 @@ use crate::{
         AlbumId, AlbumListFilter, AlbumOrder, AlbumSummary, ArtistId, ArtistListFilter, ArtistSort,
         ArtistSummary, CommentPatch, GenreSummary, IdSet, MAX_PAGE_LIMIT, MoveTarget,
         OccurrenceSelector, PageLimit, Playlist as PlaylistRecord, PlaylistEntryChange, PlaylistId,
-        PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch, RestoreQueueSnapshot, SortDirection,
-        TrackId, TrackListFilter, TrackOrder, TrackView,
+        PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch, SortDirection, TrackId,
+        TrackListFilter, TrackOrder, TrackView,
     },
     features::music_library::library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
     features::music_library::playlists::{
         PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
     },
-    features::music_library::queue::{RestoreQueueError, RestoreQueueSave, RestoreQueueService},
+    features::queue::{
+        RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueSnapshot,
+    },
     platform::request::RequestContext,
 };
 

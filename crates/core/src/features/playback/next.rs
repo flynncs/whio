@@ -5,9 +5,9 @@ use uuid::Uuid;
 
 use crate::features::music_library::{
     catalogue::{LibraryService, MAX_PAGE_LIMIT, PageLimit, TrackListFilter, TrackOrder},
-    domain::{AlbumId, RestoreQueueSnapshot, TrackId},
-    queue::RestoreQueueService,
+    domain::{AlbumId, TrackId},
 };
+use crate::features::queue::{RestoreQueueService, RestoreQueueSnapshot};
 
 #[async_trait]
 pub trait NextTracks: Send + Sync {
@@ -180,14 +180,14 @@ pub(crate) mod fixtures {
     use crate::features::music_library::{
         catalogue::{LibraryService, TrackListFilter, TrackOrder},
         domain::{
-            Album, AlbumId, ArtworkRef, LibraryState, ProviderId, RestoreQueueEntry,
-            RestoreQueueEntryId, RestoreQueueSnapshot, RestoreQueueWrite, RestoreQueueWriteOutcome,
-            SourceIdentity, SourceScope, Track, TrackId, TrackMetadata, TrackPage, TrackView,
+            Album, AlbumId, ArtworkRef, LibraryState, ProviderId, SourceIdentity, SourceScope,
+            Track, TrackId, TrackMetadata, TrackPage, TrackView,
         },
-        queue::RestoreQueueService,
-        test_support::{
-            LibraryRead, RestoreQueueStore, SourceLookup, StateStore, TrackRepositoryError,
-        },
+        test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError},
+    };
+    use crate::features::queue::{
+        RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueService, RestoreQueueSnapshot,
+        RestoreQueueStore, RestoreQueueWrite, RestoreQueueWriteOutcome,
     };
 
     pub(crate) fn youtube(external_id: &str) -> SourceIdentity {

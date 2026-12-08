@@ -23,8 +23,8 @@ use crate::{
     features::music_library::domain::{
         AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, ArtistId, ArtistInformation,
         ArtistListFilter, ArtistSort, IdSet, Playlist, PlaylistId, PlaylistOrder, PlaylistSearch,
-        RandomSeed, Range, RefreshDemand, RestoreQueueValidationError, RoleSelector, RoleSet,
-        SelectorText, SortDirection, StateTarget, TrackId, TrackView, ValidationError,
+        RandomSeed, Range, RefreshDemand, RoleSelector, RoleSet, SelectorText, SortDirection,
+        StateTarget, TrackId, TrackView, ValidationError,
     },
     features::music_library::library::{
         LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService,
@@ -33,10 +33,12 @@ use crate::{
     features::music_library::playlists::{
         PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService,
     },
-    features::music_library::queue::{RestoreQueueError, RestoreQueueSave, RestoreQueueService},
     features::playback::{
         ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
         PlaybackState,
+    },
+    features::queue::{
+        RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
     },
     platform::raw_query::RawQuery,
     platform::request::RequestContext,
