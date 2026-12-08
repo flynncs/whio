@@ -107,7 +107,7 @@ const DEFAULT_WORKER_RETRY_MAX_DELAY_MILLISECONDS: u64 = 86_400_000;
 const DEFAULT_YOUTUBE_MEDIA_SUFFIX: &str = whio_playback::media::DEFAULT_YOUTUBE_MEDIA_SUFFIX;
 
 #[derive(Debug)]
-pub(crate) struct Config {
+pub struct Config {
     pub(crate) bind_address: SocketAddr,
     pub(crate) trusted_proxies: Vec<IpAddr>,
     pub(crate) auth_failure_throttle: whio_auth::users::LoginThrottleConfig,
@@ -174,7 +174,7 @@ impl Config {
         Self::from_map(&vars)
     }
 
-    pub(super) fn from_map(vars: &HashMap<String, String>) -> Result<Self, ConfigError> {
+    pub fn from_map(vars: &HashMap<String, String>) -> Result<Self, ConfigError> {
         let bind_raw = vars
             .get("WHIO_BIND_ADDRESS")
             .map(String::as_str)

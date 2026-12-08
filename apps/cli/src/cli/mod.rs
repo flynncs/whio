@@ -1,11 +1,11 @@
 use std::env;
 
-use crate::app::database::Database;
 use thiserror::Error;
 use whio_auth::{
     app_logins::{Facade, FacadeAccountId, provisioning::FacadeProvisioningError},
     users::{provisioning, secrets::CredentialKey},
 };
+use whio_core::app::database::Database;
 use whio_library::maintenance::MaintenanceError;
 
 mod app_logins;
@@ -33,7 +33,7 @@ pub enum CliError {
     CredentialKey(#[from] whio_auth::users::secrets::SecretError),
 
     #[error(transparent)]
-    Database(#[from] crate::app::database::DatabaseError),
+    Database(#[from] whio_core::app::database::DatabaseError),
 
     #[error(transparent)]
     Provisioning(#[from] provisioning::ProvisioningError),
@@ -359,7 +359,8 @@ pub async fn run() -> Result<(), CliError> {
             .await?
         }
         Operation::ProvisionStarter => {
-            playlists::provision_starter(&crate::app::playlists::service(database.pool())).await?
+            playlists::provision_starter(&whio_core::app::playlists::service(database.pool()))
+                .await?
         }
         Operation::PlaylistsSyncPersonalized { user } => {
             playlists::sync_personalized(&database.pool(), &user).await?
@@ -371,8 +372,8 @@ pub async fn run() -> Result<(), CliError> {
             if let Some(key) = credential_key_flag {
                 vars.insert("WHIO_CREDENTIAL_KEY".to_owned(), key);
             }
-            let config = crate::app::config::Config::from_map(&vars)?;
-            let jobs = crate::app::startup::worker_state(&config, database.pool())?
+            let config = whio_core::app::config::Config::from_map(&vars)?;
+            let jobs = whio_core::app::startup::worker_state(&config, database.pool())?
                 .playlists
                 .ok_or_else(|| {
                     CliError::Usage(
@@ -384,7 +385,7 @@ pub async fn run() -> Result<(), CliError> {
         }
         Operation::PlaylistRuns { playlist_id, limit } => {
             playlists::runs(
-                &crate::app::playlists::service(database.pool()),
+                &whio_core::app::playlists::service(database.pool()),
                 &playlist_id,
                 limit,
             )
@@ -447,8 +448,8 @@ async fn prune_protected_origins(
     if !whio_acquisition::config::AcquisitionConfig::enabled_from_vars(vars)? {
         return Ok(Vec::new());
     }
-    let config = crate::app::config::Config::from_map(vars)?;
-    let state = crate::app::startup::worker_state(&config, pool)?;
+    let config = whio_core::app::config::Config::from_map(vars)?;
+    let state = whio_core::app::startup::worker_state(&config, pool)?;
     let acquisition = state.acquisition.ok_or_else(|| {
         CliError::Usage("enabled acquisition could not be constructed".to_owned())
     })?;

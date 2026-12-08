@@ -6,7 +6,7 @@ use std::time::Duration;
 use chrono::{TimeDelta, Utc};
 use sqlx::PgPool;
 
-use crate::app::music::{LibraryWiring, W4Dependencies, construct};
+use whio_core::app::music::{LibraryWiring, W4Dependencies, construct};
 use whio_library::{catalogue::DedupMode, domain::PlaylistId};
 use whio_platform::clock::Clock;
 use whio_playlists::{

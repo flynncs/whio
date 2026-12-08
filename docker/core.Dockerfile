@@ -14,25 +14,30 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 WORKDIR /workspace
 
-CMD ["cargo", "watch", "--poll", "--why", "-w", "crates", "-w", "Cargo.toml", "-x", "run -p whio-core --bin whio-api"]
+CMD ["cargo", "watch", "--poll", "--why", "-w", "crates", "-w", "apps/api", "-w", "apps/worker", "-w", "apps/cli", "-w", "Cargo.toml", "-x", "run -p whio-api"]
 
 # every crate's manifest and nothing else, so dependency builds cache until a
 # Cargo.toml or the lockfile changes
 FROM rust-base AS manifests
 
 COPY crates ./crates
-RUN find crates -type f ! -name Cargo.toml ! -name Cargo.lock -delete \
-    && find crates -type d -empty -delete
+COPY apps/api ./apps/api
+COPY apps/worker ./apps/worker
+COPY apps/cli ./apps/cli
+RUN find crates apps -type f ! -name Cargo.toml ! -name Cargo.lock -delete \
+    && find crates apps -type d -empty -delete
 
 FROM rust-base AS deps
 
 COPY Cargo.toml Cargo.lock ./
 COPY --from=manifests /workspace/crates ./crates
+COPY --from=manifests /workspace/apps ./apps
 
 # stub every lib and bin target so cargo can build just the dependencies
-RUN for manifest in crates/*/Cargo.toml; do \
+RUN for manifest in crates/*/Cargo.toml apps/*/Cargo.toml; do \
         dir="$(dirname "$manifest")"; \
-        mkdir -p "$dir/src" && touch "$dir/src/lib.rs"; \
+        mkdir -p "$dir/src"; \
+        grep -q '^\[\[bin\]\]' "$manifest" || touch "$dir/src/lib.rs"; \
         sed -n 's/^path = "\(.*\.rs\)"$/\1/p' "$manifest" | while read -r bin; do \
             mkdir -p "$dir/$(dirname "$bin")" && printf 'fn main() {}\n' > "$dir/$bin"; \
         done; \
@@ -40,17 +45,20 @@ RUN for manifest in crates/*/Cargo.toml; do \
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo build --release --locked -p whio-core --bins
+    cargo build --release --locked -p whio-api -p whio-worker -p whio-cli
 
 FROM deps AS builder
 
 COPY crates ./crates
+COPY apps/api ./apps/api
+COPY apps/worker ./apps/worker
+COPY apps/cli ./apps/cli
 
-RUN find crates -type f -name '*.rs' -exec touch {} +
+RUN find crates apps -type f -name '*.rs' -exec touch {} +
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo build --release --locked -p whio-core --bins
+    cargo build --release --locked -p whio-api -p whio-worker -p whio-cli
 
 FROM debian:bookworm-slim AS runtime
 

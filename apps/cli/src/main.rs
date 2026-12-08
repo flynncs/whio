@@ -1,5 +1,7 @@
+mod cli;
+
 #[tokio::main]
-async fn main() -> Result<(), whio_core::app::cli::CliError> {
+async fn main() -> Result<(), crate::cli::CliError> {
     if let Ok(directive) = std::env::var("WHIO_LOG").or_else(|_| std::env::var("WHIO_LOG_LEVEL"))
         && !directive.trim().is_empty()
     {
@@ -8,5 +10,5 @@ async fn main() -> Result<(), whio_core::app::cli::CliError> {
             .with_writer(std::io::stderr)
             .try_init();
     }
-    whio_core::app::cli::run().await
+    crate::cli::run().await
 }

@@ -115,7 +115,7 @@ jobs:
           DATABASE_URL: postgres://whio:whio-test@localhost:5432/whio
         run: >-
           cargo test --locked --workspace
-          --features whio-core/postgres-integration
+          --all-features
 
   python:
     runs-on: ubuntu-latest

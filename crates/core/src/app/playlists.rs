@@ -55,7 +55,7 @@ pub(crate) fn personalized_refresher(
     Arc::new(refresher)
 }
 
-pub(crate) fn service(pool: PgPool) -> Arc<ManagedPlaylistService> {
+pub fn service(pool: PgPool) -> Arc<ManagedPlaylistService> {
     Arc::new(ManagedPlaylistService::from_pool(pool))
 }
 

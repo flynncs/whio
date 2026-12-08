@@ -4006,6 +4006,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "whio-cli"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.20",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "uuid",
+ "whio-acquisition",
+ "whio-auth",
+ "whio-core",
+ "whio-db",
+ "whio-library",
+ "whio-llm",
+ "whio-platform",
+ "whio-playback",
+ "whio-playlists",
+]
+
+[[package]]
 name = "whio-core"
 version = "0.1.0"
 dependencies = [

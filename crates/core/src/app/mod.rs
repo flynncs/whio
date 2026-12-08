@@ -1,8 +1,7 @@
 mod acquisition;
-pub mod cli;
-mod config;
-pub(crate) mod playlists;
-mod startup;
+pub mod config;
+pub mod playlists;
+pub mod startup;
 pub use startup::run;
 
 pub mod database;

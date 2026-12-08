@@ -359,7 +359,7 @@ def cargo_test(cargo_args, postgres, manifest='Cargo.toml'):
     else:
         command.append('--workspace')
         if postgres:
-            command.extend(('--features', 'whio-core/postgres-integration'))
+            command.append('--all-features')
     return command
 
 

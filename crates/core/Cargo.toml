@@ -13,10 +13,6 @@ name = "whio-api"
 path = "src/main.rs"
 
 [[bin]]
-name = "whio-cli"
-path = "src/bin/whio-cli.rs"
-
-[[bin]]
 name = "whio-worker"
 path = "src/bin/whio-worker.rs"
 

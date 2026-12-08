@@ -348,15 +348,15 @@ fn dunce_path(path: std::path::PathBuf) -> std::path::PathBuf {
     path
 }
 
-pub(crate) struct WorkerState {
-    pub(crate) metadata: Arc<whio_metadata::MetadataService>,
-    pub(crate) subjects: Option<Arc<dyn whio_metadata::SubjectSource>>,
-    pub(crate) delivery: Option<Arc<whio_listens::delivery::DeliveryService>>,
-    pub(crate) acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
-    pub(crate) playlists: Option<Arc<crate::app::playlists::PlaylistJobs>>,
+pub struct WorkerState {
+    pub metadata: Arc<whio_metadata::MetadataService>,
+    pub subjects: Option<Arc<dyn whio_metadata::SubjectSource>>,
+    pub delivery: Option<Arc<whio_listens::delivery::DeliveryService>>,
+    pub acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
+    pub playlists: Option<Arc<crate::app::playlists::PlaylistJobs>>,
 }
 
-pub(crate) fn worker_state(
+pub fn worker_state(
     config: &Config,
     pool: sqlx::PgPool,
 ) -> Result<WorkerState, ProviderError> {

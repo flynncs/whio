@@ -104,7 +104,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 [CI](.github/workflows/checks.yml) defines the authoritative commands, including
 worker-process tests, contract drift and resolver pytest. full native CI tests
 use `cargo test --locked --workspace`, adding
-`--features whio-core/postgres-integration` and a disposable `DATABASE_URL` for DB coverage.
+`--all-features` (every crate's `postgres-integration`) and a disposable `DATABASE_URL` for DB coverage.
 
 ## generated contracts
 
