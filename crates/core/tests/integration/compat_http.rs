@@ -34,7 +34,6 @@ use whio_core::{
             ResolvedPlayback, StreamingService, providers::ProviderError,
         },
         playlists::PlaylistService,
-        queue::{RestoreQueueSave, RestoreQueueService},
     },
     integrations::ytm::playback::YtmPlayback,
 };
@@ -43,6 +42,7 @@ use whio_library::{
     library_state::LibraryStateService,
 };
 use whio_platform::{clock::Clock, request::RequestContext};
+use whio_queue::{RestoreQueueSave, RestoreQueueService};
 
 use support::credentials::credential_service_with_roles;
 use support::{

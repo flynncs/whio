@@ -13,7 +13,7 @@ use crate::features::playlists::{
 };
 use crate::{
     facades::navidrome::state::{NavidromeQueueState, NavidromeState},
-    features::{playlists::PlaylistError, queue::RestoreQueueError},
+    features::playlists::PlaylistError,
 };
 use whio_library::{
     domain::{
@@ -24,6 +24,7 @@ use whio_library::{
     library::{LibraryId, LibraryRegistry},
 };
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_queue::RestoreQueueError;
 
 use super::{
     auth::NdToken,

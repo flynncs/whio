@@ -9,7 +9,6 @@ use crate::features::listens::delivery::{
 };
 use crate::features::listens::{DeliveryStore, ListenStore, PostgresListenStore};
 use crate::features::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
-use crate::features::queue::{PostgresQueueStore, RestoreQueueService};
 use whio_library::{
     artwork::{ArtworkCache, ArtworkService},
     availability::ProviderRegistry,
@@ -32,6 +31,7 @@ use whio_metadata::{
     MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
     selection::FieldOrder, storage::MetadataStore,
 };
+use whio_queue::{PostgresQueueStore, RestoreQueueService};
 
 pub struct LibraryWiring {
     pub pool: PgPool,

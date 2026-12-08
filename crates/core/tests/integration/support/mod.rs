@@ -20,7 +20,6 @@ use whio_core::{
             providers::ProviderError,
         },
         playlists::PlaylistService,
-        queue::RestoreQueueService,
     },
 };
 use whio_library::{
@@ -37,6 +36,7 @@ use whio_library::{
     },
 };
 use whio_platform::request::RequestContext;
+use whio_queue::RestoreQueueService;
 
 #[derive(Clone, Default)]
 pub struct Capture(pub Arc<Mutex<Vec<u8>>>);
@@ -363,8 +363,6 @@ impl tracing::Subscriber for SometimesInterested {
 }
 
 /// the postgres restore queue store over a test pool
-pub fn queue_store(pool: &PgPool) -> Arc<dyn whio_core::features::queue::RestoreQueueStore> {
-    Arc::new(whio_core::features::queue::PostgresQueueStore::new(
-        pool.clone(),
-    ))
+pub fn queue_store(pool: &PgPool) -> Arc<dyn whio_queue::RestoreQueueStore> {
+    Arc::new(whio_queue::PostgresQueueStore::new(pool.clone()))
 }

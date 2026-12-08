@@ -8,6 +8,7 @@ exclude = ["crates/resolver-client-generated", "crates/subsonic-types-generated"
 whio-llm = { path = "crates/llm" }
 whio-oidc = { path = "crates/oidc" }
 whio-db = { path = "crates/db" }
+whio-queue = { path = "crates/queue" }
 whio-metadata = { path = "crates/metadata" }
 whio-library = { path = "crates/library" }
 whio-auth = { path = "crates/auth" }

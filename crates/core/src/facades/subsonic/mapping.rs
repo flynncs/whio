@@ -778,7 +778,6 @@ fn no_queue_changed() -> chrono::DateTime<chrono::FixedOffset> {
 mod tests {
     use super::*;
     use crate::features::playlists::PlaylistEntryId;
-    use crate::features::queue::MAX_RESTORE_QUEUE_ENTRIES;
     use whio_library::domain::{
         Album, AlbumId, Artist, ArtistId, ProviderId, SourceIdentity, SourceRepresentationFacts,
         SourceScope, Track, TrackId, TrackMetadata,
@@ -789,6 +788,7 @@ mod tests {
         MetadataRecord,
     };
     use whio_metadata::licences::{LicenceTerms, licence_terms};
+    use whio_queue::MAX_RESTORE_QUEUE_ENTRIES;
 
     fn track(artists: &[&str]) -> Track {
         Track::new(

@@ -24,7 +24,6 @@ use crate::{
             PlaylistService,
             managed::{control::ManagedPlaylistControlService, editorial::EditorialCatalogue},
         },
-        queue::RestoreQueueService,
     },
 };
 use whio_auth::sessions::OidcLogin;
@@ -36,6 +35,7 @@ use whio_library::{
 };
 use whio_metadata::MetadataService;
 use whio_platform::client_ip::ClientIpPolicy;
+use whio_queue::RestoreQueueService;
 
 use whio_auth::Access;
 

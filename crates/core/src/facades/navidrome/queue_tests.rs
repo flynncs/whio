@@ -6,8 +6,8 @@ use super::{
     dto::{Queue, Song},
     service,
 };
-use crate::features::queue::{RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueSnapshot};
 use whio_library::domain::TrackId;
+use whio_queue::{RestoreQueueEntry, RestoreQueueEntryId, RestoreQueueSnapshot};
 
 fn song(id: &str, title: &str) -> Song {
     Song {

@@ -12,15 +12,12 @@ use crate::features::playlists::{
 };
 use crate::{
     facades::{PlaylistNaming, SourceTags},
-    features::{
-        playlists::{
-            PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
-            managed::editorial::{
-                EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
-                PlaylistSearchScope,
-            },
+    features::playlists::{
+        PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
+        managed::editorial::{
+            EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
+            PlaylistSearchScope,
         },
-        queue::{RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueSnapshot},
     },
 };
 use whio_auth::{app_logins::FacadeCredentialService, users::service::AuthError};
@@ -35,6 +32,7 @@ use whio_library::{
     library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
 };
 use whio_platform::request::RequestContext;
+use whio_queue::{RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueSnapshot};
 
 use super::{
     dto::{Album, AlbumTags, Artist, Genre, Playlist, PlaylistSong, Queue, QueueSaveBody, Song},

@@ -19,9 +19,6 @@ use crate::features::{
         PlaybackState,
     },
     playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService},
-    queue::{
-        RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
-    },
 };
 use whio_auth::users::{domain::Principal, service::UserDirectory};
 use whio_library::{
@@ -41,6 +38,9 @@ use whio_library::{
 use whio_metadata::{ArtistInformation, RefreshDemand};
 use whio_metadata::{MetadataProfile, MetadataService, artist_information};
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_queue::{
+    RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
+};
 
 use super::mapping;
 

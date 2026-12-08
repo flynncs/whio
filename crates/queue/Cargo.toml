@@ -1,0 +1,25 @@
+[package]
+name = "whio-queue"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "the restore queue: each user's saved play queue"
+# feature: queue
+
+[features]
+# fakes and helpers for other crates' tests
+test-support = []
+postgres-integration = ["test-support", "whio-library/postgres-integration"]
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+whio-library.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+whio-db.workspace = true
+whio-library = { workspace = true, features = ["test-support"] }
