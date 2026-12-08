@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::features::metadata::domain::{
+use crate::domain::{
     AttemptError, FieldId, FieldWrite, MetadataEntityKind, SubjectFacts, SubjectKey,
 };
 use whio_library::domain::EnrichmentSubject;

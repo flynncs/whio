@@ -9,7 +9,6 @@ use crate::{
     app::{AppState, database::Database},
     features::{
         listens::destinations::DestinationValidator,
-        metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore},
         playback::{
             CatalogueNextTracks, PlaybackProvider, StreamingService, TrackDurationError,
             TrackDurations,
@@ -36,6 +35,7 @@ use whio_library::{
     domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
     library::LibraryRegistrationError,
 };
+use whio_metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore};
 
 pub(crate) async fn shutdown_signal() {
     let ctrl_c = async {
@@ -357,8 +357,8 @@ fn dunce_path(path: std::path::PathBuf) -> std::path::PathBuf {
 }
 
 pub(crate) struct WorkerState {
-    pub(crate) metadata: Arc<crate::features::metadata::MetadataService>,
-    pub(crate) subjects: Option<Arc<dyn crate::features::metadata::SubjectSource>>,
+    pub(crate) metadata: Arc<whio_metadata::MetadataService>,
+    pub(crate) subjects: Option<Arc<dyn whio_metadata::SubjectSource>>,
     pub(crate) delivery: Option<Arc<crate::features::listens::delivery::DeliveryService>>,
     pub(crate) acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
     pub(crate) playlists: Option<Arc<crate::app::playlists::PlaylistJobs>>,
@@ -505,10 +505,9 @@ fn listen_sender(
     Arc::clone(adapter) as Arc<dyn crate::features::listens::delivery::ListenSender>
 }
 
-fn spawn_capability_warmer(capabilities: Arc<crate::features::metadata::CapabilitySnapshot>) {
+fn spawn_capability_warmer(capabilities: Arc<whio_metadata::CapabilitySnapshot>) {
     tokio::spawn(async move {
-        let mut ticker =
-            tokio::time::interval(crate::features::metadata::capabilities::CAPABILITY_TTL / 2);
+        let mut ticker = tokio::time::interval(whio_metadata::capabilities::CAPABILITY_TTL / 2);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
         loop {
@@ -529,11 +528,11 @@ fn build_w4(
     destinations: &Arc<crate::features::listens::destinations::DestinationService>,
     musicbrainz: Option<&Arc<MusicBrainzClient>>,
 ) -> Result<crate::app::music::W4Dependencies, ProviderError> {
-    let mut providers: Vec<Arc<dyn crate::features::metadata::DocumentProvider>> = Vec::new();
+    let mut providers: Vec<Arc<dyn whio_metadata::DocumentProvider>> = Vec::new();
     if let Some(transport) = youtube_transport {
         providers.push(Arc::new(
             crate::integrations::ytm::documents::ResolverDocuments::new(
-                crate::features::metadata::selection::YOUTUBE_MUSIC.to_owned(),
+                whio_metadata::selection::YOUTUBE_MUSIC.to_owned(),
                 Arc::clone(transport),
             ),
         ));
@@ -543,9 +542,9 @@ fn build_w4(
             Arc::clone(client),
         );
         for provider_id in [
-            crate::features::metadata::selection::MUSICBRAINZ,
-            crate::features::metadata::selection::WIKIPEDIA,
-            crate::features::metadata::selection::COMMONS,
+            whio_metadata::selection::MUSICBRAINZ,
+            whio_metadata::selection::WIKIPEDIA,
+            whio_metadata::selection::COMMONS,
         ] {
             providers.push(Arc::new(documents.for_provider(provider_id)));
         }
@@ -565,15 +564,13 @@ fn build_w4(
             .map_err(ProviderError::request)?,
         ));
     }
-    let documents = Arc::new(
-        crate::features::metadata::DocumentProviders::new(providers)
-            .map_err(ProviderError::request)?,
-    );
-    let capability_source: Arc<dyn crate::features::metadata::CapabilitySource> =
-        Arc::clone(&documents) as Arc<dyn crate::features::metadata::CapabilitySource>;
-    let capabilities = Arc::new(crate::features::metadata::CapabilitySnapshot::new(
+    let documents =
+        Arc::new(whio_metadata::DocumentProviders::new(providers).map_err(ProviderError::request)?);
+    let capability_source: Arc<dyn whio_metadata::CapabilitySource> =
+        Arc::clone(&documents) as Arc<dyn whio_metadata::CapabilitySource>;
+    let capabilities = Arc::new(whio_metadata::CapabilitySnapshot::new(
         capability_source,
-        crate::features::metadata::capabilities::CAPABILITY_TTL,
+        whio_metadata::capabilities::CAPABILITY_TTL,
     ));
     spawn_capability_warmer(Arc::clone(&capabilities));
 
@@ -591,7 +588,7 @@ fn build_w4(
             capabilities,
             order: config.metadata_source_order.clone(),
             adapter_version: METADATA_ADAPTER_VERSION.to_owned(),
-            jitter: Arc::new(crate::features::metadata::freshness::SystemJitter::new()),
+            jitter: Arc::new(whio_metadata::freshness::SystemJitter::new()),
         })
     };
 
@@ -701,9 +698,9 @@ async fn register_then_scan<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::metadata::{CapabilityError, CapabilitySource, Snapshot};
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use whio_library::test_support::TrackRepositoryError;
+    use whio_metadata::{CapabilityError, CapabilitySource, Snapshot};
 
     struct CountingCapabilities(Arc<AtomicUsize>);
 
@@ -719,9 +716,9 @@ mod tests {
     #[tokio::test]
     async fn the_capability_warmer_holds_an_advertisement_before_any_read() {
         let calls = Arc::new(AtomicUsize::new(0));
-        let snapshot = Arc::new(crate::features::metadata::CapabilitySnapshot::new(
+        let snapshot = Arc::new(whio_metadata::CapabilitySnapshot::new(
             Arc::new(CountingCapabilities(Arc::clone(&calls))),
-            crate::features::metadata::capabilities::CAPABILITY_TTL,
+            whio_metadata::capabilities::CAPABILITY_TTL,
         ));
 
         spawn_capability_warmer(Arc::clone(&snapshot));

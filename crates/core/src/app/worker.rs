@@ -194,7 +194,7 @@ fn check_queue_dependencies(
     acquisition_enabled: bool,
 ) -> Result<(), WorkerError> {
     for queue in queues {
-        if queue.name == crate::features::metadata::jobs::METADATA_REFRESH_QUEUE
+        if queue.name == whio_metadata::jobs::METADATA_REFRESH_QUEUE
             && !integrations.has_document_provider()
         {
             return Err(WorkerError::UnavailableDependency {
@@ -454,7 +454,7 @@ mod tests {
             names,
             vec![
                 jobs::probe::PROBE_QUEUE,
-                crate::features::metadata::jobs::METADATA_REFRESH_QUEUE,
+                whio_metadata::jobs::METADATA_REFRESH_QUEUE,
                 crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
                 crate::features::acquisition::jobs::ACQUISITION_QUEUE,
                 crate::features::playlists::jobs::PLAYLISTS_QUEUE,
@@ -489,7 +489,7 @@ mod tests {
 
     #[test]
     fn a_metadata_refresh_queue_without_the_resolver_is_refused_and_named() {
-        let queue = registry_queue(crate::features::metadata::jobs::METADATA_REFRESH_QUEUE);
+        let queue = registry_queue(whio_metadata::jobs::METADATA_REFRESH_QUEUE);
 
         let error = check_queue_dependencies(
             &[&queue],
@@ -509,7 +509,7 @@ mod tests {
         assert!(matches!(
             &error,
             WorkerError::UnavailableDependency { queue, dependency }
-                if queue == crate::features::metadata::jobs::METADATA_REFRESH_QUEUE
+                if queue == whio_metadata::jobs::METADATA_REFRESH_QUEUE
                     && *dependency == "a metadata document provider (WHIO_MUSICBRAINZ_ENABLED, WHIO_AUDIODB_ENABLED, WHIO_LISTENBRAINZ_METADATA_ENABLED or WHIO_YOUTUBE_ENABLED)"
         ));
         assert!(error.to_string().contains("WHIO_MUSICBRAINZ_ENABLED"));
@@ -517,7 +517,7 @@ mod tests {
 
     #[test]
     fn a_metadata_refresh_queue_with_the_resolver_and_a_probe_queue_are_accepted() {
-        let metadata = registry_queue(crate::features::metadata::jobs::METADATA_REFRESH_QUEUE);
+        let metadata = registry_queue(whio_metadata::jobs::METADATA_REFRESH_QUEUE);
         let probe = registry_queue(jobs::probe::PROBE_QUEUE);
 
         assert!(check_queue_dependencies(&[&metadata], &enabled_integrations(), false).is_ok());

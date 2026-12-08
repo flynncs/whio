@@ -19,7 +19,6 @@ use crate::{
     features::{
         discovery::DiscoveryService,
         listens::{ListenService, delivery::DeliveryService, destinations::DestinationService},
-        metadata::MetadataService,
         playback::{StreamingService, activity::PlaybackActivityService},
         playlists::{
             PlaylistService,
@@ -35,6 +34,7 @@ use whio_library::{
     library::{LibraryRegistry, ScanService},
     library_state::LibraryStateService,
 };
+use whio_metadata::MetadataService;
 use whio_platform::client_ip::ClientIpPolicy;
 
 use whio_auth::Access;
@@ -63,7 +63,7 @@ pub struct AppState {
     destinations: Option<Arc<DestinationService>>,
     delivery: Option<Arc<DeliveryService>>,
     metadata: Option<Arc<MetadataService>>,
-    metadata_profile: crate::features::metadata::MetadataProfile,
+    metadata_profile: whio_metadata::MetadataProfile,
     metadata_language: String,
     source_tags: SourceTags,
     playlist_naming: PlaylistNaming,
@@ -184,7 +184,7 @@ impl AppState {
 
     pub fn with_metadata_defaults(
         mut self,
-        profile: crate::features::metadata::MetadataProfile,
+        profile: whio_metadata::MetadataProfile,
         language: String,
     ) -> Self {
         self.metadata_profile = profile;
@@ -192,7 +192,7 @@ impl AppState {
         self
     }
 
-    pub fn metadata_profile(&self) -> &crate::features::metadata::MetadataProfile {
+    pub fn metadata_profile(&self) -> &whio_metadata::MetadataProfile {
         &self.metadata_profile
     }
 
@@ -306,7 +306,7 @@ impl AppState {
             destinations: None,
             delivery: None,
             metadata: None,
-            metadata_profile: crate::features::metadata::MetadataProfile::artist_display(),
+            metadata_profile: whio_metadata::MetadataProfile::artist_display(),
             metadata_language: "en".to_owned(),
             source_tags: SourceTags::Off,
             playlist_naming: PlaylistNaming::Flat,

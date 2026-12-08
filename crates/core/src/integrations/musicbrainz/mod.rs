@@ -8,15 +8,15 @@ pub mod wikipedia;
 #[path = "release_tests.rs"]
 mod release_tests;
 
-use crate::features::metadata::{
+use async_trait::async_trait;
+use whio_library::domain::SourceIdentity;
+use whio_metadata::{
     capabilities::CapabilityError,
     domain::FieldId,
     providers::DocumentProvider,
     refresh::{DocumentError, DocumentOutcome},
     service::MetadataProfile,
 };
-use async_trait::async_trait;
-use whio_library::domain::SourceIdentity;
 
 #[async_trait]
 impl DocumentProvider for artist::MusicBrainzDocuments {

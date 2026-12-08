@@ -13,14 +13,14 @@ use reqwest::Url;
 #[cfg(test)]
 use whio_platform::pacing::CallLimiter;
 
-use crate::features::metadata::{
+use whio_library::domain::SourceIdentity;
+use whio_metadata::{
     capabilities::CapabilityError,
     domain::FieldId,
     providers::DocumentProvider,
     refresh::{DocumentError, DocumentOutcome},
     service::MetadataProfile,
 };
-use whio_library::domain::SourceIdentity;
 
 pub struct AudioDbDocuments {
     client: client::AudioDbClient,

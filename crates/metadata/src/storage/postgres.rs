@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::features::metadata::{
+use crate::{
     domain::{
         AttemptError, Attribution, CandidateItem, FactSource, FieldId, FieldValue, FieldWrite,
         ImageFact, MatchBasis, MetadataEntityKind, MetricFact, StoredAttempt, StoredFact,

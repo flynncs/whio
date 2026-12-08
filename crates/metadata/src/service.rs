@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::metadata::jobs::MetadataRefreshV1;
-use crate::features::metadata::{
+use crate::jobs::MetadataRefreshV1;
+use crate::{
     capabilities::{CapabilitySnapshot, Snapshot},
     domain::{
         AbsenceReason, Disagreement, EntityKey, FactSource, FieldId, MatchBasis,
@@ -297,7 +297,7 @@ impl MetadataService {
 
         let payload = self.payload(subject, profile, language);
 
-        match crate::features::metadata::jobs::request(&self.pool, &payload).await {
+        match crate::jobs::request(&self.pool, &payload).await {
             Ok(Enqueued::Inserted { .. }) => Ok(RefreshOutcome::Inserted),
             Ok(Enqueued::Coalesced) => Ok(RefreshOutcome::Coalesced),
             Err(_) => Err(MetadataError::Unavailable),
@@ -326,7 +326,7 @@ impl MetadataService {
         }
 
         let operation_id = self.payload(subject, profile, language).operation_id;
-        let observed = crate::features::metadata::jobs::phase(&self.pool, operation_id)
+        let observed = crate::jobs::phase(&self.pool, operation_id)
             .await
             .map_err(|_| MetadataError::Unavailable)?;
 

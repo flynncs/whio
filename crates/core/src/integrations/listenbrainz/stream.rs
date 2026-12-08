@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::features::metadata::refresh::DocumentError;
+use whio_metadata::refresh::DocumentError;
 
 pub(crate) fn append_items(
     buffer: &mut Vec<u8>,

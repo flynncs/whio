@@ -200,23 +200,21 @@ mod subsonic_discovery {
     use async_trait::async_trait;
     use whio_core::app::AppState;
     use whio_core::features::discovery::DiscoveryService;
-    use whio_core::features::metadata::capabilities::{
-        CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
-    };
-    use whio_core::features::metadata::domain::FieldId;
-    use whio_core::features::metadata::freshness::NoJitter;
-    use whio_core::features::metadata::refresh::{
-        DocumentError, DocumentOutcome, MetadataDocuments,
-    };
-    use whio_core::features::metadata::selection::{FieldOrder, YOUTUBE_MUSIC};
-    use whio_core::features::metadata::service::{MetadataProfile, MetadataService};
-    use whio_core::features::metadata::{MetadataStore, PostgresMetadataStore};
     use whio_library::EnrichmentGuard;
     use whio_library::catalogue::LibraryService;
     use whio_library::domain::{
         AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
         SourceScope, TrackId, TrackMetadata,
     };
+    use whio_metadata::capabilities::{
+        CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
+    };
+    use whio_metadata::domain::FieldId;
+    use whio_metadata::freshness::NoJitter;
+    use whio_metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
+    use whio_metadata::selection::{FieldOrder, YOUTUBE_MUSIC};
+    use whio_metadata::service::{MetadataProfile, MetadataService};
+    use whio_metadata::{MetadataStore, PostgresMetadataStore};
 
     const SEED_MBID: &str = "mbid-http-seed";
     const PEER_MBID: &str = "mbid-http-peer";

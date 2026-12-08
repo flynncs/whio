@@ -4,7 +4,7 @@ use chrono::{Duration, Utc};
 use sqlx::PgPool;
 
 use super::{CommitOutcome, MetadataStore, PostgresMetadataStore};
-use crate::features::metadata::{
+use crate::{
     domain::{
         AbsenceReason, AttemptError, Attribution, BytesState, CandidateItem, FieldId, FieldValue,
         FieldWrite, Freshness, ImageFact, MatchBasis, MetadataEntityKind, MetricFact, Presence,

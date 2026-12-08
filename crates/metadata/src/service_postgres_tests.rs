@@ -5,10 +5,8 @@ use chrono::Utc;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::features::metadata::jobs::{
-    METADATA_REFRESH_KIND, METADATA_REFRESH_QUEUE, MetadataRefreshV1,
-};
-use crate::features::metadata::{
+use crate::jobs::{METADATA_REFRESH_KIND, METADATA_REFRESH_QUEUE, MetadataRefreshV1};
+use crate::{
     capabilities::{
         CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
     },
@@ -225,8 +223,8 @@ fn candidate(
     external_id: &str,
     value: FieldValue,
 ) -> DocumentCandidate {
-    let terms = crate::features::metadata::licences::licence_terms(provider_id, 1)
-        .expect("the registry carries the licence");
+    let terms =
+        crate::licences::licence_terms(provider_id, 1).expect("the registry carries the licence");
 
     DocumentCandidate {
         field,
@@ -238,7 +236,7 @@ fn candidate(
         },
         value,
         language: Some("en".to_owned()),
-        licence: crate::features::metadata::licences::LicenceAssertion {
+        licence: crate::licences::LicenceAssertion {
             id: terms.id,
             url: terms.url,
             attribution_required: terms.attribution_required,
@@ -440,8 +438,8 @@ async fn two_identical_payloads_hold_one_job_and_a_terminal_state_releases_it(po
     let payload = MetadataRefreshV1::for_artist(entity_id, "revision", "en", "artist-display.v1");
 
     let (first, second) = tokio::join!(
-        crate::features::metadata::jobs::request(&pool, &payload),
-        crate::features::metadata::jobs::request(&pool, &payload),
+        crate::jobs::request(&pool, &payload),
+        crate::jobs::request(&pool, &payload),
     );
     let inserted = [first, second]
         .into_iter()
@@ -462,7 +460,7 @@ async fn two_identical_payloads_hold_one_job_and_a_terminal_state_releases_it(po
     assert!(cancelled >= 1, "the non-terminal job is cancelled");
     assert_eq!(non_terminal_jobs(&pool, payload.operation_id).await, 0);
 
-    let third = crate::features::metadata::jobs::request(&pool, &payload)
+    let third = crate::jobs::request(&pool, &payload)
         .await
         .expect("a post-terminal request");
 
@@ -642,7 +640,7 @@ async fn an_over_cap_value_records_field_too_large_and_writes_no_fact(pool: PgPo
             FieldId::BiographyContent,
             WIKIPEDIA,
             &external_id,
-            FieldValue::Text("x".repeat(crate::features::metadata::refresh::MAX_TEXT_BYTES + 1)),
+            FieldValue::Text("x".repeat(crate::refresh::MAX_TEXT_BYTES + 1)),
         )],
         errors: Vec::new(),
     };
@@ -757,9 +755,7 @@ async fn a_candidate_list_over_fifty_is_truncated_locally_not_discarded(pool: Pg
     assert_eq!(stored.facts.len(), 1);
     assert_eq!(
         stored.facts[0].value,
-        FieldValue::Candidates(
-            items[..crate::features::metadata::refresh::MAX_CANDIDATES].to_vec()
-        )
+        FieldValue::Candidates(items[..crate::refresh::MAX_CANDIDATES].to_vec())
     );
 }
 

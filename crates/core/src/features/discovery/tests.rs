@@ -11,16 +11,6 @@ use crate::features::discovery::{
 };
 use crate::features::listens::ListenStore;
 use crate::features::listens::{ListenQuery, ListenRecord, ListenWindow};
-use crate::features::metadata::capabilities::{CAPABILITY_TTL, CapabilitySnapshot, Snapshot};
-use crate::features::metadata::domain::{
-    CandidateItem, FactSource, FieldId, FieldValue, MatchBasis, StoredFact,
-};
-use crate::features::metadata::freshness::NoJitter;
-use crate::features::metadata::licences::licence_terms;
-use crate::features::metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
-use crate::features::metadata::selection::{FieldOrder, YOUTUBE_MUSIC};
-use crate::features::metadata::service::{MetadataProfile, MetadataService};
-use crate::features::metadata::storage::{CommitOutcome, MetadataRepositoryError, MetadataStore};
 use whio_library::domain::normalize_for_matching;
 use whio_library::domain::{
     Album, AlbumId, AlbumSummary, Artist, ArtistCredit, ArtistId, ArtworkRef, EnrichmentSubject,
@@ -28,6 +18,16 @@ use whio_library::domain::{
     TrackListFilter, TrackListScope, TrackMetadata, TrackOrder, TrackPage, TrackView,
 };
 use whio_library::test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError};
+use whio_metadata::capabilities::{CAPABILITY_TTL, CapabilitySnapshot, Snapshot};
+use whio_metadata::domain::{
+    CandidateItem, FactSource, FieldId, FieldValue, MatchBasis, StoredFact,
+};
+use whio_metadata::freshness::NoJitter;
+use whio_metadata::licences::licence_terms;
+use whio_metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
+use whio_metadata::selection::{FieldOrder, YOUTUBE_MUSIC};
+use whio_metadata::service::{MetadataProfile, MetadataService};
+use whio_metadata::storage::{CommitOutcome, MetadataRepositoryError, MetadataStore};
 
 fn artist(name: &str, mbid: Option<&str>) -> Artist {
     Artist::new(
@@ -342,9 +342,9 @@ struct FakeStore {
 impl MetadataStore for FakeStore {
     async fn read_subject(
         &self,
-        key: &crate::features::metadata::domain::SubjectKey,
-    ) -> Result<crate::features::metadata::domain::SubjectFacts, MetadataRepositoryError> {
-        Ok(crate::features::metadata::domain::SubjectFacts::new(
+        key: &whio_metadata::domain::SubjectKey,
+    ) -> Result<whio_metadata::domain::SubjectFacts, MetadataRepositoryError> {
+        Ok(whio_metadata::domain::SubjectFacts::new(
             key.clone(),
             self.facts.lock().expect("the fake facts").clone(),
             Vec::new(),
@@ -354,7 +354,7 @@ impl MetadataStore for FakeStore {
     async fn commit_field(
         &self,
         _subject: &EnrichmentSubject,
-        _write: &crate::features::metadata::domain::FieldWrite,
+        _write: &whio_metadata::domain::FieldWrite,
     ) -> Result<CommitOutcome, MetadataRepositoryError> {
         Ok(CommitOutcome::Written)
     }
@@ -365,14 +365,14 @@ impl MetadataStore for FakeStore {
         _field: FieldId,
         _language: &str,
         _source_provider_id: &str,
-        _error: &crate::features::metadata::domain::AttemptError,
+        _error: &whio_metadata::domain::AttemptError,
     ) -> Result<(), MetadataRepositoryError> {
         Ok(())
     }
 
     async fn delete_subject_facts(
         &self,
-        _kind: crate::features::metadata::domain::MetadataEntityKind,
+        _kind: whio_metadata::domain::MetadataEntityKind,
         _ids: &[Uuid],
     ) -> Result<u64, MetadataRepositoryError> {
         Ok(0)
@@ -418,10 +418,8 @@ struct FixedCapabilities {
 }
 
 #[async_trait]
-impl crate::features::metadata::capabilities::CapabilitySource for FixedCapabilities {
-    async fn fetch(
-        &self,
-    ) -> Result<Snapshot, crate::features::metadata::capabilities::CapabilityError> {
+impl whio_metadata::capabilities::CapabilitySource for FixedCapabilities {
+    async fn fetch(&self) -> Result<Snapshot, whio_metadata::capabilities::CapabilityError> {
         Ok(Snapshot::new(self.providers.clone()))
     }
 }
@@ -1119,7 +1117,7 @@ async fn an_external_item_names_the_provider_that_served_it() {
         harness.now,
         "listenbrainz.similar-artists.v1",
     );
-    fact.licence = crate::features::metadata::licences::LicenceTerms {
+    fact.licence = whio_metadata::licences::LicenceTerms {
         redistribution_allowed: true,
         ..licence_terms("listenbrainz", 1).expect("the registry terms")
     };
@@ -1174,9 +1172,8 @@ async fn a_provider_fact_without_a_named_ranking_is_not_served() {
         vec![candidate("Known", "UC-known")],
         harness.now,
     );
-    fact.value = crate::features::metadata::domain::FieldValue::Candidates(vec![candidate(
-        "Known", "UC-known",
-    )]);
+    fact.value =
+        whio_metadata::domain::FieldValue::Candidates(vec![candidate("Known", "UC-known")]);
     harness.facts.push(fact);
 
     let result = harness
@@ -1841,27 +1838,27 @@ async fn each_fallback_cause_reports_its_own_reason() {
 async fn absence_reasons_map_to_their_own_causes() {
     let cases = [
         (
-            crate::features::metadata::domain::AbsenceReason::NotLicensed,
+            whio_metadata::domain::AbsenceReason::NotLicensed,
             FallbackReason::ProviderNotLicensed,
         ),
         (
-            crate::features::metadata::domain::AbsenceReason::CapabilityAbsent,
+            whio_metadata::domain::AbsenceReason::CapabilityAbsent,
             FallbackReason::ProviderCapabilityAbsent,
         ),
         (
-            crate::features::metadata::domain::AbsenceReason::IdentityUnestablished,
+            whio_metadata::domain::AbsenceReason::IdentityUnestablished,
             FallbackReason::ProviderIdentityUnestablished,
         ),
         (
-            crate::features::metadata::domain::AbsenceReason::CredentialMissing,
+            whio_metadata::domain::AbsenceReason::CredentialMissing,
             FallbackReason::ProviderCredentialMissing,
         ),
         (
-            crate::features::metadata::domain::AbsenceReason::StaleAbsent,
+            whio_metadata::domain::AbsenceReason::StaleAbsent,
             FallbackReason::ProviderStale,
         ),
         (
-            crate::features::metadata::domain::AbsenceReason::ProviderReportedNone,
+            whio_metadata::domain::AbsenceReason::ProviderReportedNone,
             FallbackReason::NoProviderFacts,
         ),
     ];

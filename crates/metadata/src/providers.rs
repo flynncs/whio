@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use async_trait::async_trait;
 
-use crate::features::metadata::{
+use crate::{
     capabilities::{CapabilityError, CapabilitySource, Snapshot},
     domain::FieldId,
     refresh::{DocumentError, DocumentOutcome, MetadataDocuments},

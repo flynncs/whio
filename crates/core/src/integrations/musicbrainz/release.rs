@@ -4,7 +4,7 @@ use serde_json::Value;
 use crate::features::acquisition::ports::{
     ExpectedTrack, LookupError, MbId, MbRecording, MbRelease, MusicBrainzLookup,
 };
-use crate::features::metadata::refresh::DocumentError;
+use whio_metadata::refresh::DocumentError;
 
 use super::client::MusicBrainzClient;
 

@@ -1,7 +1,7 @@
 //! the metadata refresh jobs this feature enqueues: queue, kinds and payloads.
 //! the worker that runs them lives in `crate::jobs`.
 
-use crate::features::metadata::{domain::MetadataEntityKind, service::RefreshPhase};
+use crate::{domain::MetadataEntityKind, service::RefreshPhase};
 use awa::JobArgs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

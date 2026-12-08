@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sqlx::{PgPool, postgres::PgPoolOptions};
 
-use crate::features::metadata::{
+use crate::{
     capabilities::{
         CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
     },
@@ -1459,8 +1459,5 @@ fn the_profile_names_the_frozen_field_set_in_order() {
     assert_eq!(profile.fields().len(), 16);
     assert_eq!(profile.fields()[0], FieldId::IdentityName);
     assert_eq!(profile.fields()[15], FieldId::MetricListener);
-    assert_eq!(
-        crate::features::metadata::service::METADATA_ADAPTER_VERSION,
-        "v1"
-    );
+    assert_eq!(crate::service::METADATA_ADAPTER_VERSION, "v1");
 }

@@ -1,5 +1,4 @@
 use super::*;
-use crate::features::metadata::refresh::DocumentFieldError;
 use axum::{
     Router,
     body::{Body, to_bytes},
@@ -16,6 +15,7 @@ use std::{
 };
 use tokio::net::TcpListener;
 use url::Url;
+use whio_metadata::refresh::DocumentFieldError;
 use whio_platform::pacing::CallLimiter;
 
 const MBID: &str = "cc197bad-dc9c-440d-a5b5-d52ba2e14234";

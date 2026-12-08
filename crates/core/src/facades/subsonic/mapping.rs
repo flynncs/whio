@@ -1,11 +1,9 @@
 use whio_subsonic_api::models;
 
-use crate::features::metadata::ArtistInformation;
 use crate::features::playlists::Playlist;
 use crate::{
     facades::PlaylistNaming,
     features::{
-        metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence},
         playback::{ActivitySession, PlaybackState},
         playlists::{PlaylistDetail, PlaylistEntry},
     },
@@ -19,6 +17,8 @@ use whio_library::{
     },
     library::Library,
 };
+use whio_metadata::ArtistInformation;
+use whio_metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence};
 
 use super::payload::PayloadContext;
 use super::service::PlayQueueView;
@@ -777,18 +777,18 @@ fn no_queue_changed() -> chrono::DateTime<chrono::FixedOffset> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::metadata::RefreshStatus;
-    use crate::features::metadata::domain::{
-        EntityKey, FactSource, FieldValue, Freshness, MatchBasis, MetadataEntityKind,
-        MetadataRecord,
-    };
-    use crate::features::metadata::licences::{LicenceTerms, licence_terms};
     use crate::features::playlists::PlaylistEntryId;
     use crate::features::queue::MAX_RESTORE_QUEUE_ENTRIES;
     use whio_library::domain::{
         Album, AlbumId, Artist, ArtistId, ProviderId, SourceIdentity, SourceRepresentationFacts,
         SourceScope, Track, TrackId, TrackMetadata,
     };
+    use whio_metadata::RefreshStatus;
+    use whio_metadata::domain::{
+        EntityKey, FactSource, FieldValue, Freshness, MatchBasis, MetadataEntityKind,
+        MetadataRecord,
+    };
+    use whio_metadata::licences::{LicenceTerms, licence_terms};
 
     fn track(artists: &[&str]) -> Track {
         Track::new(
@@ -1103,8 +1103,8 @@ mod tests {
             },
             portraits: Vec::new(),
             refresh: RefreshStatus {
-                state: crate::features::metadata::RefreshState {
-                    phase: crate::features::metadata::RefreshPhase::Idle,
+                state: whio_metadata::RefreshState {
+                    phase: whio_metadata::RefreshPhase::Idle,
                     identity_revision: "revision".to_owned(),
                     job_id: None,
                 },

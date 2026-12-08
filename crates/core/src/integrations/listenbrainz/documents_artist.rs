@@ -2,12 +2,12 @@ use chrono::Utc;
 use serde_json::Value;
 
 use super::documents::ListenBrainzClient;
-use crate::features::metadata::{
+use whio_library::domain::SourceIdentity;
+use whio_metadata::{
     domain::{Attribution, CandidateItem, FieldId, FieldValue, MatchBasis, MetricFact},
     licences::LicenceAssertion,
     refresh::{CandidateSource, DocumentCandidate, DocumentError, DocumentOutcome},
 };
-use whio_library::domain::SourceIdentity;
 use whio_platform::pacing::CallLimiter;
 
 const PROVIDER: &str = "listenbrainz";

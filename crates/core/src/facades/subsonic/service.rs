@@ -8,14 +8,12 @@ use super::payload::PayloadContext;
 
 use uuid::Uuid;
 
-use crate::features::metadata::{ArtistInformation, RefreshDemand};
 use crate::features::playlists::{Playlist, PlaylistOrder, PlaylistSearch};
 use crate::features::{
     discovery::{
         DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
         SimilarTracksRequest, TopItem, TopRequest,
     },
-    metadata::{MetadataProfile, MetadataService, artist_information},
     playback::{
         ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
         PlaybackState,
@@ -40,6 +38,8 @@ use whio_library::{
     library::{LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService},
     library_state::{LibraryStateError, LibraryStateService},
 };
+use whio_metadata::{ArtistInformation, RefreshDemand};
+use whio_metadata::{MetadataProfile, MetadataService, artist_information};
 use whio_platform::{raw_query::RawQuery, request::RequestContext};
 
 use super::mapping;

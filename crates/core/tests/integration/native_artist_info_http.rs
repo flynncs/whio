@@ -258,21 +258,19 @@ mod native_artist_info {
         use chrono::Utc;
         use whio_core::app::AppState;
         use whio_core::features::discovery::DiscoveryService;
-        use whio_core::features::metadata::capabilities::{
-            CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
-        };
-        use whio_core::features::metadata::domain::FieldId;
-        use whio_core::features::metadata::freshness::NoJitter;
-        use whio_core::features::metadata::jobs::METADATA_REFRESH_KIND;
-        use whio_core::features::metadata::refresh::{
-            DocumentError, DocumentOutcome, MetadataDocuments,
-        };
-        use whio_core::features::metadata::selection::FieldOrder;
-        use whio_core::features::metadata::service::{MetadataProfile, MetadataService};
-        use whio_core::features::metadata::{MetadataStore, PostgresMetadataStore};
         use whio_library::EnrichmentGuard;
         use whio_library::catalogue::LibraryService;
         use whio_library::domain::{ArtistId, ProviderId, SourceIdentity, SourceScope};
+        use whio_metadata::capabilities::{
+            CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
+        };
+        use whio_metadata::domain::FieldId;
+        use whio_metadata::freshness::NoJitter;
+        use whio_metadata::jobs::METADATA_REFRESH_KIND;
+        use whio_metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
+        use whio_metadata::selection::FieldOrder;
+        use whio_metadata::service::{MetadataProfile, MetadataService};
+        use whio_metadata::{MetadataStore, PostgresMetadataStore};
 
         const WIKIPEDIA: &str = "wikipedia";
         const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;

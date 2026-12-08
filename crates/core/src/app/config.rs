@@ -6,11 +6,11 @@ use std::{
 };
 
 use crate::facades::{PlaylistNaming, SourceTags};
-use crate::features::metadata::{
-    ARTIST_DISPLAY_PROFILE, MetadataProfile, domain::FieldId, selection::FieldOrder,
-};
 use reqwest::Url;
 use whio_auth::users::secrets;
+use whio_metadata::{
+    ARTIST_DISPLAY_PROFILE, MetadataProfile, domain::FieldId, selection::FieldOrder,
+};
 use whio_platform::config::{invalid, parse_timeout};
 
 const DEFAULT_BIND_ADDRESS: &str = "127.0.0.1:3000";
@@ -24,14 +24,14 @@ const MAX_METADATA_LANGUAGE_CHARS: usize = 35;
 const DEFAULT_ARTWORK_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 const KNOWN_METADATA_SOURCES: [&str; 8] = [
-    crate::features::metadata::selection::YOUTUBE_MUSIC,
-    crate::features::metadata::selection::THEAUDIODB,
-    crate::features::metadata::selection::MUSICBRAINZ,
-    crate::features::metadata::selection::WIKIPEDIA,
-    crate::features::metadata::selection::COMMONS,
-    crate::features::metadata::selection::LISTENBRAINZ,
-    crate::features::metadata::selection::LASTFM,
-    crate::features::metadata::selection::LOCAL,
+    whio_metadata::selection::YOUTUBE_MUSIC,
+    whio_metadata::selection::THEAUDIODB,
+    whio_metadata::selection::MUSICBRAINZ,
+    whio_metadata::selection::WIKIPEDIA,
+    whio_metadata::selection::COMMONS,
+    whio_metadata::selection::LISTENBRAINZ,
+    whio_metadata::selection::LASTFM,
+    whio_metadata::selection::LOCAL,
 ];
 
 const DATABASE_URL: &str = "WHIO_DATABASE_URL";

@@ -3,14 +3,14 @@ use std::collections::BTreeSet;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
 
-use crate::features::metadata::{
+use whio_library::domain::SourceIdentity;
+use whio_metadata::{
     domain::{Attribution, CandidateItem, FieldId, FieldValue, ImageFact, MatchBasis},
     licences::LicenceAssertion,
     refresh::{
         CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
     },
 };
-use whio_library::domain::SourceIdentity;
 
 use super::{
     client::MusicBrainzClient,

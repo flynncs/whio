@@ -5,13 +5,11 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio_stream::StreamExt;
 
-use crate::{
-    features::metadata::refresh::DocumentError,
-    integrations::{
-        document_http::{self, NotFoundIs},
-        listenbrainz::stream,
-    },
+use crate::integrations::{
+    document_http::{self, NotFoundIs},
+    listenbrainz::stream,
 };
+use whio_metadata::refresh::DocumentError;
 use whio_platform::pacing::CallLimiter;
 
 const API: &str = "https://api.listenbrainz.org/";
@@ -293,17 +291,14 @@ mod tests {
         )
         .unwrap();
         let document = documents
-            .fetch_document(
-                &source,
-                &[crate::features::metadata::domain::FieldId::TopTracks],
-            )
+            .fetch_document(&source, &[whio_metadata::domain::FieldId::TopTracks])
             .await
             .unwrap();
         assert_eq!(document.address, source);
         assert_eq!(document.candidates.len(), 1);
         assert_eq!(
             document.candidates[0].field,
-            crate::features::metadata::domain::FieldId::TopTracks
+            whio_metadata::domain::FieldId::TopTracks
         );
         assert_eq!(calls.lock().unwrap().len(), 1);
         let empty = documents.fetch_document(&source, &[]).await.unwrap();

@@ -2,7 +2,7 @@ use std::{str::FromStr, time::Duration};
 
 use chrono::{DateTime, Utc};
 
-use crate::features::metadata::domain::{
+use crate::domain::{
     AbsenceReason, DESCRIPTIVE_TTL, DISCOVERY_TTL, FieldId, Freshness, NEGATIVE_TTL,
     RELATIONSHIP_TTL, StoredAttempt, StoredFact,
 };

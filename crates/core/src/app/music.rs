@@ -8,10 +8,6 @@ use crate::features::listens::delivery::{
     DeliveryDestinations, DeliveryService, ListenSender, ListenSource,
 };
 use crate::features::listens::{DeliveryStore, ListenStore, PostgresListenStore};
-use crate::features::metadata::{
-    MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
-    selection::FieldOrder, storage::MetadataStore,
-};
 use crate::features::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
 use crate::features::queue::{PostgresQueueStore, RestoreQueueService};
 use whio_library::{
@@ -31,6 +27,10 @@ use whio_library::{
         },
         postgres::{PostgresLibraryStore, PostgresTrackRepository},
     },
+};
+use whio_metadata::{
+    MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
+    selection::FieldOrder, storage::MetadataStore,
 };
 
 pub struct LibraryWiring {
@@ -88,7 +88,7 @@ pub struct MusicServices {
     pub discovery: Arc<DiscoveryService>,
     pub delivery: Option<Arc<DeliveryService>>,
     pub metadata: Option<Arc<MetadataService>>,
-    pub subjects: Arc<dyn crate::features::metadata::SubjectSource>,
+    pub subjects: Arc<dyn whio_metadata::SubjectSource>,
 }
 
 pub fn construct(wiring: LibraryWiring) -> MusicServices {
@@ -214,7 +214,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Some(metadata) => discovery.with_metadata(Arc::clone(metadata)),
         None => discovery,
     };
-    let subjects: Arc<dyn crate::features::metadata::SubjectSource> =
+    let subjects: Arc<dyn whio_metadata::SubjectSource> =
         Arc::new(LibrarySubjects::new(Arc::clone(&library_service)));
 
     MusicServices {
@@ -248,16 +248,13 @@ impl LibrarySubjects {
 }
 
 #[async_trait::async_trait]
-impl crate::features::metadata::SubjectSource for LibrarySubjects {
+impl whio_metadata::SubjectSource for LibrarySubjects {
     async fn enrichment_subject(
         &self,
-        kind: crate::features::metadata::domain::MetadataEntityKind,
+        kind: whio_metadata::domain::MetadataEntityKind,
         id: uuid::Uuid,
-    ) -> Result<
-        Option<whio_library::domain::EnrichmentSubject>,
-        crate::features::metadata::MetadataError,
-    > {
-        if kind != crate::features::metadata::domain::MetadataEntityKind::Artist {
+    ) -> Result<Option<whio_library::domain::EnrichmentSubject>, whio_metadata::MetadataError> {
+        if kind != whio_metadata::domain::MetadataEntityKind::Artist {
             return Ok(None);
         }
 
@@ -266,9 +263,9 @@ impl crate::features::metadata::SubjectSource for LibrarySubjects {
             .await
             .map_err(|error| match error {
                 whio_library::catalogue::CatalogueError::Repository(_) => {
-                    crate::features::metadata::MetadataError::Unavailable
+                    whio_metadata::MetadataError::Unavailable
                 }
-                _ => crate::features::metadata::MetadataError::InvalidData,
+                _ => whio_metadata::MetadataError::InvalidData,
             })
     }
 }

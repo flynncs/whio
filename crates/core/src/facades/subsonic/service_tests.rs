@@ -5,21 +5,7 @@ use crate::{
         artist_info::{ArtistInfoState, related, top},
         auth::AuthenticatedPrincipal,
     },
-    features::{
-        listens::ListenService,
-        metadata::{
-            MetadataStore, PostgresMetadataStore,
-            capabilities::{
-                CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
-            },
-            domain::{CandidateItem, FieldId, FieldValue, FieldWrite, MatchBasis},
-            freshness::NoJitter,
-            refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
-            selection::{FieldOrder, YOUTUBE_MUSIC},
-            service::{MetadataProfile, MetadataService},
-        },
-        playback::PlaybackActivityService,
-    },
+    features::{listens::ListenService, playback::PlaybackActivityService},
 };
 use async_trait::async_trait;
 use axum::{
@@ -54,6 +40,17 @@ use whio_library::{
     },
     library::ScanService,
     test_support::PostgresTrackRepository,
+};
+use whio_metadata::{
+    MetadataStore, PostgresMetadataStore,
+    capabilities::{
+        CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
+    },
+    domain::{CandidateItem, FieldId, FieldValue, FieldWrite, MatchBasis},
+    freshness::NoJitter,
+    refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
+    selection::{FieldOrder, YOUTUBE_MUSIC},
+    service::{MetadataProfile, MetadataService},
 };
 use whio_platform::{
     raw_query::RawQuery,

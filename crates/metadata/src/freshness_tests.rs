@@ -2,15 +2,15 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 
-use crate::features::metadata::domain::{
+use crate::domain::{
     AbsenceReason, AttemptError, DESCRIPTIVE_TTL, DISCOVERY_TTL, FactSource, FieldId, FieldValue,
     Freshness, MatchBasis, NEGATIVE_TTL, RELATIONSHIP_TTL, StoredAttempt, StoredFact,
 };
-use crate::features::metadata::freshness::{
+use crate::freshness::{
     FAILURE_FLOOR, FixedJitter, JITTER_PERCENT, NoJitter, absence, freshness, is_due, jittered,
     ttl_for,
 };
-use crate::features::metadata::licences::licence_terms;
+use crate::licences::licence_terms;
 
 fn at(seconds: i64) -> DateTime<Utc> {
     DateTime::from_timestamp(1_800_000_000 + seconds, 0).expect("a valid instant")

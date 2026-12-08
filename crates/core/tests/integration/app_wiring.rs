@@ -10,17 +10,15 @@ use tokio::{
     net::TcpListener,
 };
 use whio_core::{
-    features::{
-        listens::{delivery::ListenSender, destinations::DestinationValidator},
-        metadata::{
-            CapabilityError, CapabilitySnapshot, CapabilitySource, DocumentError, DocumentProvider,
-            DocumentProviders, MetadataDocuments, MetadataProfile, Snapshot,
-            selection::{MUSICBRAINZ, THEAUDIODB, YOUTUBE_MUSIC},
-        },
-    },
+    features::listens::{delivery::ListenSender, destinations::DestinationValidator},
     integrations::listenbrainz::ListenBrainzAdapter,
 };
 use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
+use whio_metadata::{
+    CapabilityError, CapabilitySnapshot, CapabilitySource, DocumentError, DocumentProvider,
+    DocumentProviders, MetadataDocuments, MetadataProfile, Snapshot,
+    selection::{MUSICBRAINZ, THEAUDIODB, YOUTUBE_MUSIC},
+};
 use whio_resolver_api::apis::configuration::Configuration;
 
 fn identity(provider_id: &str, external_id: &str) -> SourceIdentity {
@@ -643,8 +641,8 @@ mod postgres {
             }),
             Duration::from_secs(300),
         ));
-        let store: Arc<dyn whio_core::features::metadata::MetadataStore> =
-            Arc::new(whio_core::features::metadata::PostgresMetadataStore::new(
+        let store: Arc<dyn whio_metadata::MetadataStore> =
+            Arc::new(whio_metadata::PostgresMetadataStore::new(
                 pool.clone(),
                 Arc::new(whio_library::PostgresTrackRepository::new(pool.clone())),
                 33_554_432,
@@ -663,9 +661,9 @@ mod postgres {
                     store,
                     documents,
                     capabilities,
-                    order: whio_core::features::metadata::selection::FieldOrder::defaults(),
+                    order: whio_metadata::selection::FieldOrder::defaults(),
                     adapter_version: "v1".to_owned(),
-                    jitter: Arc::new(whio_core::features::metadata::NoJitter),
+                    jitter: Arc::new(whio_metadata::NoJitter),
                 }),
                 artwork_cache: None,
                 delivery: None,

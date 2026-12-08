@@ -18,8 +18,8 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
             kinds: &[probe::register],
         },
         QueueRegistration {
-            name: crate::features::metadata::jobs::METADATA_REFRESH_QUEUE,
-            kinds: &[crate::features::metadata::jobs::handler::register],
+            name: whio_metadata::jobs::METADATA_REFRESH_QUEUE,
+            kinds: &[whio_metadata::jobs::handler::register],
         },
         QueueRegistration {
             name: crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,

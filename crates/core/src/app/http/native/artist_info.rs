@@ -11,34 +11,32 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::features::metadata::{
-    ArtistInformation, MetadataService, RefreshDemand, RefreshStatus, artist_information,
-};
 use crate::{
     app::http::native::{
         auth::{AuthenticatedPrincipal, NativeState},
         errors::ApiError,
         library::{page_limit, reject_unknown},
     },
-    features::{
-        discovery::{
-            DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
-            FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
-        },
-        metadata::{
-            MetadataProfile, RefreshOutcome, RefreshPhase,
-            domain::{
-                AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
-                FieldValue, Freshness, Presence, StoredFact,
-            },
-            licences::LicenceTerms,
-        },
+    features::discovery::{
+        DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
+        FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
     },
 };
 use whio_library::{
     artwork::ArtworkAssetDescriptor,
     catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
     domain::ArtistId,
+};
+use whio_metadata::{
+    ArtistInformation, MetadataService, RefreshDemand, RefreshStatus, artist_information,
+};
+use whio_metadata::{
+    MetadataProfile, RefreshOutcome, RefreshPhase,
+    domain::{
+        AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
+        FieldValue, Freshness, Presence, StoredFact,
+    },
+    licences::LicenceTerms,
 };
 use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 

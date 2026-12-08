@@ -3,7 +3,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 
-use crate::features::metadata::{
+use crate::{
     capabilities::Snapshot,
     domain::{
         AbsenceReason, AttemptError, Attribution, FieldId, FieldValue, FieldWrite, ImageFact,
@@ -149,7 +149,7 @@ impl MetadataService {
     pub async fn refresh(&self, request: &RefreshRequest) -> Result<RefreshReport, MetadataError> {
         let subject = &request.subject;
 
-        if !crate::features::metadata::service::established(subject) {
+        if !crate::service::established(subject) {
             return Ok(RefreshReport::IdentityUnestablished);
         }
 

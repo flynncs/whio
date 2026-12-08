@@ -1,5 +1,5 @@
 use super::*;
-use crate::features::metadata::{
+use crate::{
     domain::MetadataEntityKind,
     refresh::{RefreshReport, RefreshRequest},
     service::{MetadataError, MetadataProfile, MetadataService, SubjectSource},
@@ -83,7 +83,7 @@ fn job_error(error: &MetadataError) -> JobError {
     }
 }
 
-pub(crate) fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> ClientBuilder {
+pub fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> ClientBuilder {
     builder
         .queue_descriptor(
             METADATA_REFRESH_QUEUE,

@@ -13,10 +13,6 @@ use uuid::Uuid;
 
 use crate::features::listens::ListenStore;
 use crate::features::listens::{ListenExtent, ListenOrder, ListenQuery, ListenWindow};
-use crate::features::metadata::domain::{
-    AbsenceReason, CandidateItem, FieldId, FieldValue, Freshness, Presence,
-};
-use crate::features::metadata::{MetadataError, MetadataProfile, MetadataService};
 use whio_library::domain::{
     Artist, ArtistCredit, ArtistId, ArtistSummary, EnrichmentSubject, IdSet, MatchRecord,
     MatchStatus, PageLimit, ProviderId, RecordingIndex, SourceIdentity, SourceScope, Track,
@@ -25,6 +21,10 @@ use whio_library::domain::{
 use whio_library::storage::contracts::{
     LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
+use whio_metadata::domain::{
+    AbsenceReason, CandidateItem, FieldId, FieldValue, Freshness, Presence,
+};
+use whio_metadata::{MetadataError, MetadataProfile, MetadataService};
 
 const MUSICBRAINZ_PROVIDER: &str = "musicbrainz";
 const LISTENBRAINZ_PROVIDER: &str = "listenbrainz";

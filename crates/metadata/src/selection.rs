@@ -1,4 +1,4 @@
-use crate::features::metadata::domain::{FieldId, StoredFact};
+use crate::domain::{FieldId, StoredFact};
 
 pub const YOUTUBE_MUSIC: &str = "youtube_music";
 pub const THEAUDIODB: &str = "theaudiodb";

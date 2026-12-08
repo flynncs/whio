@@ -9,7 +9,7 @@ use super::{
     CapabilityError, CapabilitySource, DocumentError, DocumentProvider, DocumentProviders,
     MetadataProfile, Snapshot,
 };
-use crate::features::metadata::{DocumentOutcome, MetadataDocuments, domain::FieldId};
+use crate::{DocumentOutcome, MetadataDocuments, domain::FieldId};
 use whio_library::domain::SourceIdentity;
 
 struct Stub {

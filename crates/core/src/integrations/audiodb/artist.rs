@@ -1,14 +1,14 @@
 use chrono::Utc;
 use serde_json::Value;
 
-use crate::features::metadata::{
+use whio_library::domain::SourceIdentity;
+use whio_metadata::{
     domain::{Attribution, FieldId, FieldValue, ImageFact, MatchBasis},
     licences::LicenceAssertion,
     refresh::{
         CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
     },
 };
-use whio_library::domain::SourceIdentity;
 
 const PROVIDER: &str = "theaudiodb";
 const TERMS: &str = "https://www.theaudiodb.com/docs_terms_of_use.php";

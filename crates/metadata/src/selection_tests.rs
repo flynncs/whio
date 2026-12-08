@@ -1,8 +1,8 @@
-use crate::features::metadata::domain::{
+use crate::domain::{
     Attribution, BytesState, FactSource, FieldId, FieldValue, MatchBasis, StoredFact,
 };
-use crate::features::metadata::licences::{LicenceTerms, licence_terms};
-use crate::features::metadata::selection::{
+use crate::licences::{LicenceTerms, licence_terms};
+use crate::selection::{
     COMMONS, FieldOrder, LASTFM, LISTENBRAINZ, LOCAL, MUSICBRAINZ, Selection, THEAUDIODB,
     WIKIPEDIA, YOUTUBE_MUSIC, select,
 };

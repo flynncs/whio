@@ -32,23 +32,6 @@ use crate::features::listens::{
     ListenCount, ListenCoverage, ListenOutcome, ListenPage, ListenQuery, ListenSubmission,
     ListenWindow,
 };
-use crate::features::metadata::RefreshDemand;
-use crate::features::metadata::capabilities::{
-    CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
-};
-use crate::features::metadata::domain::{
-    AttemptError, Attribution, CandidateItem, FieldId, FieldValue, FieldWrite, MatchBasis,
-    MetadataEntityKind, MetricFact, StoredAttempt, StoredFact, SubjectFacts, SubjectKey,
-    bytes_state,
-};
-use crate::features::metadata::freshness::NoJitter;
-use crate::features::metadata::licences::licence_terms;
-use crate::features::metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
-use crate::features::metadata::selection::{
-    FieldOrder, LASTFM, MUSICBRAINZ, THEAUDIODB, WIKIPEDIA, YOUTUBE_MUSIC,
-};
-use crate::features::metadata::service::{MetadataProfile, MetadataService, RefreshOutcome};
-use crate::features::metadata::storage::{CommitOutcome, MetadataRepositoryError, MetadataStore};
 use whio_auth::users::domain::{Principal, User, UserId, UserRole};
 use whio_auth::users::secrets::CredentialKey;
 use whio_auth::users::service::UserDirectory;
@@ -63,6 +46,23 @@ use whio_library::domain::{
 };
 use whio_library::storage::contracts::ArtworkStore;
 use whio_library::test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError};
+use whio_metadata::RefreshDemand;
+use whio_metadata::capabilities::{
+    CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
+};
+use whio_metadata::domain::{
+    AttemptError, Attribution, CandidateItem, FieldId, FieldValue, FieldWrite, MatchBasis,
+    MetadataEntityKind, MetricFact, StoredAttempt, StoredFact, SubjectFacts, SubjectKey,
+    bytes_state,
+};
+use whio_metadata::freshness::NoJitter;
+use whio_metadata::licences::licence_terms;
+use whio_metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
+use whio_metadata::selection::{
+    FieldOrder, LASTFM, MUSICBRAINZ, THEAUDIODB, WIKIPEDIA, YOUTUBE_MUSIC,
+};
+use whio_metadata::service::{MetadataProfile, MetadataService, RefreshOutcome};
+use whio_metadata::storage::{CommitOutcome, MetadataRepositoryError, MetadataStore};
 use whio_platform::raw_query::RawQuery;
 use whio_platform::request::{RequestContext, RequestId};
 
@@ -679,7 +679,7 @@ fn fact(
 
     StoredFact {
         field,
-        source: crate::features::metadata::domain::FactSource {
+        source: whio_metadata::domain::FactSource {
             provider_id: provider_id.to_owned(),
             external_id: format!("{provider_id}-{field:?}"),
             url: None,
@@ -1156,7 +1156,7 @@ async fn the_composition_maps_each_demand_onto_the_metadata_operation() {
     let id = fixture.id();
     let profile = MetadataProfile::artist_display();
 
-    let read_only = crate::features::metadata::artist_information(
+    let read_only = whio_metadata::artist_information(
         &fixture.library,
         fixture.state.metadata.as_deref(),
         &id,
@@ -1174,7 +1174,7 @@ async fn the_composition_maps_each_demand_onto_the_metadata_operation() {
     assert_eq!(read_only.metadata.fields.len(), 16);
 
     for refresh in [RefreshDemand::RequestIfDue, RefreshDemand::Force] {
-        let demanded = crate::features::metadata::artist_information(
+        let demanded = whio_metadata::artist_information(
             &fixture.library,
             fixture.state.metadata.as_deref(),
             &id,
@@ -1197,7 +1197,7 @@ async fn the_composition_maps_each_demand_onto_the_metadata_operation() {
 #[tokio::test]
 async fn the_composition_is_absent_for_an_unknown_artist() {
     let fixture = Harness::new().unfound().build();
-    let absent = crate::features::metadata::artist_information(
+    let absent = whio_metadata::artist_information(
         &fixture.library,
         fixture.state.metadata.as_deref(),
         &ArtistId::new(),

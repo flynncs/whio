@@ -3,7 +3,7 @@ use std::{str::FromStr, time::Duration};
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::features::metadata::licences::LicenceTerms;
+use crate::licences::LicenceTerms;
 
 pub const DESCRIPTIVE_TTL: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 pub const RELATIONSHIP_TTL: Duration = Duration::from_secs(90 * 24 * 60 * 60);
@@ -558,7 +558,7 @@ impl SubjectFacts {
     }
 }
 
-pub(crate) fn bytes_state(field: FieldId, licence: &LicenceTerms) -> Option<BytesState> {
+pub fn bytes_state(field: FieldId, licence: &LicenceTerms) -> Option<BytesState> {
     match field {
         FieldId::ImagePortrait | FieldId::ImageWide => Some(if licence.redistribution_allowed {
             BytesState::Servable
