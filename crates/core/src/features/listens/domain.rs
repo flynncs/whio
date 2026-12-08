@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use super::{PageLimit, TrackId, ValidationError};
+use crate::features::music_library::domain::{PageLimit, TrackId, ValidationError};
 
 const MAX_SESSION_ID: usize = 128;
 

@@ -207,6 +207,12 @@ impl StorePorts {
         }
     }
 
+    pub fn listens(&self) -> Arc<dyn whio_core::features::listens::ListenStore> {
+        Arc::new(whio_core::features::listens::PostgresListenStore::new(
+            self.store.pool().clone(),
+        ))
+    }
+
     pub fn library(&self) -> Arc<dyn LibraryRead> {
         Arc::clone(&self.store) as Arc<dyn LibraryRead>
     }

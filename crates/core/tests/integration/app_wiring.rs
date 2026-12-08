@@ -11,12 +11,12 @@ use tokio::{
 };
 use whio_core::{
     features::identity::destinations::DestinationValidator,
+    features::listens::delivery::ListenSender,
     features::metadata::{
         CapabilityError, CapabilitySnapshot, CapabilitySource, DocumentError, DocumentProvider,
         DocumentProviders, MetadataDocuments, MetadataProfile, Snapshot,
         selection::{MUSICBRAINZ, THEAUDIODB, YOUTUBE_MUSIC},
     },
-    features::music_library::delivery::ListenSender,
     features::music_library::domain::{ProviderId, SourceIdentity, SourceScope},
     integrations::listenbrainz::ListenBrainzAdapter,
 };
@@ -506,39 +506,35 @@ mod postgres {
     use super::*;
 
     use sqlx::PgPool;
-    use whio_core::features::music_library::{
-        DeliveryStore, LibraryWiring, W4Dependencies,
-        catalogue::DedupMode,
-        delivery::{DeliveryService, ListenSource},
-    };
+    use whio_core::features::listens::DeliveryStore;
+    use whio_core::features::listens::delivery::{DeliveryService, ListenSource};
+    use whio_core::features::music_library::{LibraryWiring, W4Dependencies, catalogue::DedupMode};
 
     struct UnusedSender;
 
     #[async_trait]
-    impl whio_core::features::music_library::delivery::ListenSender for UnusedSender {
+    impl whio_core::features::listens::delivery::ListenSender for UnusedSender {
         async fn submit(
             &self,
             _credential: &str,
-            _listen: &whio_core::features::music_library::delivery::ScrobbleListen,
+            _listen: &whio_core::features::listens::delivery::ScrobbleListen,
         ) -> Result<
-            whio_core::features::music_library::delivery::SubmissionOutcome,
-            whio_core::features::music_library::delivery::SubmissionError,
+            whio_core::features::listens::delivery::SubmissionOutcome,
+            whio_core::features::listens::delivery::SubmissionError,
         > {
-            Err(whio_core::features::music_library::delivery::SubmissionError::Unavailable)
+            Err(whio_core::features::listens::delivery::SubmissionError::Unavailable)
         }
     }
 
     struct UnusedDestinations;
 
     #[async_trait]
-    impl whio_core::features::music_library::delivery::DeliveryDestinations for UnusedDestinations {
+    impl whio_core::features::listens::delivery::DeliveryDestinations for UnusedDestinations {
         async fn enabled_destinations(
             &self,
             _user_id: uuid::Uuid,
-        ) -> Result<
-            Vec<(uuid::Uuid, String)>,
-            whio_core::features::music_library::delivery::DeliveryError,
-        > {
+        ) -> Result<Vec<(uuid::Uuid, String)>, whio_core::features::listens::delivery::DeliveryError>
+        {
             Ok(Vec::new())
         }
 
@@ -548,7 +544,7 @@ mod postgres {
             _provider_id: &str,
         ) -> Result<
             Option<whio_core::features::identity::destinations::DestinationCredential>,
-            whio_core::features::music_library::delivery::DeliveryError,
+            whio_core::features::listens::delivery::DeliveryError,
         > {
             Ok(None)
         }
@@ -556,10 +552,12 @@ mod postgres {
 
     fn delivery_dependencies(pool: PgPool) -> W4Dependencies {
         let store: Arc<dyn DeliveryStore> = Arc::new(
-            whio_core::features::music_library::PostgresTrackRepository::new(pool.clone()),
+            whio_core::features::listens::PostgresDeliveryStore::new(pool.clone()),
         );
         let source: Arc<dyn ListenSource> = Arc::new(
-            whio_core::features::music_library::PostgresTrackRepository::new(pool.clone()),
+            whio_core::features::listens::delivery::LibraryListenSource::new(Arc::new(
+                whio_core::features::music_library::PostgresTrackRepository::new(pool.clone()),
+            )),
         );
 
         W4Dependencies {

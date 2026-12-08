@@ -5,6 +5,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
+use crate::features::listens::ListenStore;
+use crate::features::listens::{ListenQuery, ListenRecord, ListenWindow};
 use crate::features::metadata::capabilities::{CAPABILITY_TTL, CapabilitySnapshot, Snapshot};
 use crate::features::metadata::domain::{
     CandidateItem, FactSource, FieldId, FieldValue, MatchBasis, StoredFact,
@@ -22,12 +24,11 @@ use crate::features::music_library::discovery::{
 use crate::features::music_library::domain::normalize_for_matching;
 use crate::features::music_library::domain::{
     Album, AlbumId, AlbumSummary, Artist, ArtistCredit, ArtistId, ArtworkRef, EnrichmentSubject,
-    LibraryState, ListenQuery, ListenRecord, ListenWindow, PageLimit, ProviderId, SourceIdentity,
-    SourceScope, Track, TrackHit, TrackId, TrackListFilter, TrackListScope, TrackMetadata,
-    TrackOrder, TrackPage, TrackView,
+    LibraryState, PageLimit, ProviderId, SourceIdentity, SourceScope, Track, TrackHit, TrackId,
+    TrackListFilter, TrackListScope, TrackMetadata, TrackOrder, TrackPage, TrackView,
 };
 use crate::features::music_library::test_support::{
-    LibraryRead, ListenStore, SourceLookup, StateStore, TrackRepositoryError,
+    LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
 
 fn artist(name: &str, mbid: Option<&str>) -> Artist {
@@ -573,16 +574,16 @@ struct FakeListens {
 impl ListenStore for FakeListens {
     async fn submit_listen(
         &self,
-        _submission: &crate::features::music_library::domain::ListenSubmission,
-    ) -> Result<crate::features::music_library::domain::ListenOutcome, TrackRepositoryError> {
-        Ok(crate::features::music_library::domain::ListenOutcome::Recorded)
+        _submission: &crate::features::listens::ListenSubmission,
+    ) -> Result<crate::features::listens::ListenOutcome, TrackRepositoryError> {
+        Ok(crate::features::listens::ListenOutcome::Recorded)
     }
 
     async fn listen_history(
         &self,
         principal: Uuid,
         query: &ListenQuery,
-    ) -> Result<crate::features::music_library::domain::ListenPage, TrackRepositoryError> {
+    ) -> Result<crate::features::listens::ListenPage, TrackRepositoryError> {
         let window = query.window();
         let mut entries = self
             .records
@@ -594,7 +595,7 @@ impl ListenStore for FakeListens {
             })
             .map(|(_, track_id, at)| {
                 ListenRecord::new(
-                    crate::features::music_library::domain::ListenOrigin::Native,
+                    crate::features::listens::ListenOrigin::Native,
                     track_id.clone(),
                     *at,
                     None,
@@ -605,9 +606,9 @@ impl ListenStore for FakeListens {
         entries.sort_by_key(|record| std::cmp::Reverse(record.listen_at()));
         entries.truncate(usize::try_from(query.limit().get()).unwrap_or(usize::MAX));
 
-        Ok(crate::features::music_library::domain::ListenPage::new(
+        Ok(crate::features::listens::ListenPage::new(
             entries,
-            crate::features::music_library::domain::ListenCoverage::new(self.marker),
+            crate::features::listens::ListenCoverage::new(self.marker),
         ))
     }
 
@@ -616,7 +617,7 @@ impl ListenStore for FakeListens {
         principal: Uuid,
         window: ListenWindow,
         track: Option<&TrackId>,
-    ) -> Result<crate::features::music_library::domain::ListenCount, TrackRepositoryError> {
+    ) -> Result<crate::features::listens::ListenCount, TrackRepositoryError> {
         if window.is_unbounded() {
             let count = match track {
                 Some(track_id) => u64::from(self.plays.get(track_id).copied().unwrap_or(0)),
@@ -629,9 +630,9 @@ impl ListenStore for FakeListens {
                 .unwrap_or(0),
             };
 
-            return Ok(crate::features::music_library::domain::ListenCount::new(
+            return Ok(crate::features::listens::ListenCount::new(
                 count,
-                crate::features::music_library::domain::ListenCoverage::new(self.marker),
+                crate::features::listens::ListenCoverage::new(self.marker),
             ));
         }
         let count = self
@@ -645,9 +646,9 @@ impl ListenStore for FakeListens {
             })
             .count();
 
-        Ok(crate::features::music_library::domain::ListenCount::new(
+        Ok(crate::features::listens::ListenCount::new(
             u64::try_from(count).unwrap_or(0),
-            crate::features::music_library::domain::ListenCoverage::new(self.marker),
+            crate::features::listens::ListenCoverage::new(self.marker),
         ))
     }
 }

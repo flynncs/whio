@@ -1,4 +1,7 @@
 use crate::support;
+use whio_core::features::listens::{
+    PostgresDeliveryStore, PostgresListenStore, delivery::LibraryListenSource,
+};
 
 use std::{
     net::SocketAddr,
@@ -22,6 +25,9 @@ use tokio::{
 };
 use tower::ServiceExt;
 use uuid::Uuid;
+use whio_core::features::listens::{
+    DeliveryStore, ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission,
+};
 use whio_core::features::{
     identity::{
         destinations::{
@@ -31,16 +37,13 @@ use whio_core::features::{
         domain::{Principal, User, UserId, UserRole},
         secrets::CredentialKey,
     },
+    listens::delivery::{
+        DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, ListenSender,
+        ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
+    },
     music_library::{
-        delivery::{
-            DeliveryDestinations, DeliveryError, DeliveryOutcome, DeliveryService, ListenSender,
-            ListenSource, ScrobbleListen, SubmissionError, SubmissionOutcome,
-        },
-        domain::{
-            ListenExtent, ListenOrigin, ListenOutcome, ListenSubmission, ProviderId,
-            SourceIdentity, SourceScope, Track, TrackMetadata,
-        },
-        test_support::{CatalogueWrite, DeliveryStore, ListenStore, PostgresTrackRepository},
+        domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
+        test_support::{CatalogueWrite, PostgresTrackRepository},
     },
 };
 
@@ -293,11 +296,12 @@ fn service(
     host: &DestinationHost,
     destination_id: Uuid,
     enabled: bool,
-) -> (Arc<PostgresTrackRepository>, Arc<DeliveryService>) {
-    let reader = Arc::new(PostgresTrackRepository::new(pool.clone()));
+) -> (Arc<PostgresListenStore>, Arc<DeliveryService>) {
     let delivery = Arc::new(DeliveryService::new(
-        Arc::clone(&reader) as Arc<dyn DeliveryStore>,
-        Arc::clone(&reader) as Arc<dyn ListenSource>,
+        Arc::new(PostgresDeliveryStore::new(pool.clone())) as Arc<dyn DeliveryStore>,
+        Arc::new(LibraryListenSource::new(Arc::new(
+            PostgresTrackRepository::new(pool.clone()),
+        ))) as Arc<dyn ListenSource>,
         Arc::new(HttpSender::new(host.address)),
         Arc::new(Directory {
             destination_id,
@@ -305,7 +309,7 @@ fn service(
         }),
     ));
     let store =
-        Arc::new(PostgresTrackRepository::new(pool.clone()).with_delivery(Arc::clone(&delivery)));
+        Arc::new(PostgresListenStore::new(pool.clone()).with_delivery(Arc::clone(&delivery)));
 
     (store, delivery)
 }
@@ -502,7 +506,7 @@ async fn the_controlled_host_receives_the_exact_contract_body(pool: PgPool) {
             "release_mbid": "release-1",
             "release_name": "Power, Corruption & Lies",
             "duration_ms": 240_000u64,
-            "client": whio_core::features::music_library::delivery::SUBMISSION_CLIENT,
+            "client": whio_core::features::listens::delivery::SUBMISSION_CLIENT,
         })
     );
     assert!(!requests[0].0.to_string().contains("test-token"));
@@ -1070,10 +1074,11 @@ async fn a_credential_rejection_leaves_the_identity_destination_untouched(pool: 
         .expect("the destination connects");
     let destination_id = destinations.enabled_destinations(principal).await.unwrap()[0].0;
 
-    let reader = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let delivery = Arc::new(DeliveryService::new(
-        Arc::clone(&reader) as Arc<dyn DeliveryStore>,
-        Arc::clone(&reader) as Arc<dyn ListenSource>,
+        Arc::new(PostgresDeliveryStore::new(pool.clone())) as Arc<dyn DeliveryStore>,
+        Arc::new(LibraryListenSource::new(Arc::new(
+            PostgresTrackRepository::new(pool.clone()),
+        ))) as Arc<dyn ListenSource>,
         Arc::new(HttpSender::new(host.address)),
         Arc::new(IdentityDestinations {
             destinations: Arc::clone(&destinations),
@@ -1081,7 +1086,7 @@ async fn a_credential_rejection_leaves_the_identity_destination_untouched(pool: 
         }),
     ));
     let store =
-        Arc::new(PostgresTrackRepository::new(pool.clone()).with_delivery(Arc::clone(&delivery)));
+        Arc::new(PostgresListenStore::new(pool.clone()).with_delivery(Arc::clone(&delivery)));
 
     store
         .submit_listen(&submission(principal, &track, chrono::Utc::now()))

@@ -125,13 +125,10 @@ async fn seeded_app(pool: PgPool) -> Seeded {
             ports.library(),
         ),
     );
-    let listens = Arc::new(
-        whio_core::features::music_library::history::ListenService::new(
-            Arc::clone(&ports.store)
-                as Arc<dyn whio_core::features::music_library::test_support::ListenStore>,
-            ports.library(),
-        ),
-    );
+    let listens = Arc::new(whio_core::features::listens::ListenService::new(
+        ports.listens(),
+        ports.library(),
+    ));
     let play_activity = Arc::new(whio_core::features::playback::PlaybackActivityService::new(
         listens,
         Arc::clone(&library),

@@ -3,14 +3,11 @@ use std::sync::Arc;
 use sqlx::PgPool;
 
 use crate::features::music_library::availability::ProviderRegistry;
-use crate::features::music_library::delivery::DeliveryService;
 
 mod artwork;
 mod catalogue;
 pub(crate) mod decode;
-mod delivery;
 mod enrichment;
-mod history;
 mod libraries;
 mod library;
 mod playlists;
@@ -35,17 +32,11 @@ mod test_catalogue_keys;
 #[path = "test_contracts.rs"]
 mod test_contracts;
 #[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_delivery.rs"]
-mod test_delivery;
-#[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_discovery.rs"]
 mod test_discovery;
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_enrichment.rs"]
 mod test_enrichment;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_history.rs"]
-mod test_history;
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_libraries.rs"]
 mod test_libraries;
@@ -77,7 +68,6 @@ mod test_track_repository;
 pub struct PostgresTrackRepository {
     pool: PgPool,
     providers: Arc<ProviderRegistry>,
-    delivery: Option<Arc<DeliveryService>>,
 }
 
 pub(crate) type PgStore = PostgresTrackRepository;
@@ -87,7 +77,6 @@ impl PostgresTrackRepository {
         Self {
             pool,
             providers: Arc::new(ProviderRegistry::builtin()),
-            delivery: None,
         }
     }
     pub(crate) fn with_registry(mut self, registry: ProviderRegistry) -> Self {
@@ -95,13 +84,7 @@ impl PostgresTrackRepository {
         self
     }
 
-    pub fn with_delivery(mut self, delivery: Arc<DeliveryService>) -> Self {
-        self.delivery = Some(delivery);
-        self
-    }
-
-    #[cfg(all(test, feature = "postgres-integration"))]
-    pub(crate) fn pool(&self) -> &PgPool {
+    pub fn pool(&self) -> &PgPool {
         &self.pool
     }
 

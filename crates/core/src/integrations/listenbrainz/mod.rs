@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use reqwest::{StatusCode, Url, header};
 use serde::{Deserialize, Serialize};
 
-use crate::features::music_library::delivery::{
+use crate::features::listens::delivery::{
     ListenSender, ScrobbleListen, SubmissionError, SubmissionOutcome,
 };
 use crate::{

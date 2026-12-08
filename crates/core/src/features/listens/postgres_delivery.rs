@@ -2,17 +2,27 @@ use async_trait::async_trait;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
+use sqlx::PgPool;
+
 use crate::features::music_library::{
-    delivery::{
-        DeliveryError, DeliveryFailure, DeliveryRow, DeliveryState, DeliveryStatus, ListenPayload,
-        ListenSource,
-    },
-    domain::TrackId,
-    storage::contracts::{DeliveryStore, LibraryRead, TrackRepositoryError},
+    TrackRepositoryError, storage::postgres::decode::repository_error,
 };
 
-use super::PgStore;
-use super::decode::repository_error;
+use super::{
+    DeliveryStore,
+    delivery::{DeliveryFailure, DeliveryRow, DeliveryState, DeliveryStatus},
+};
+
+/// the delivery ledger in postgres.
+pub struct PostgresDeliveryStore {
+    pool: PgPool,
+}
+
+impl PostgresDeliveryStore {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
 
 type DeliveryRowColumns = (
     Uuid,
@@ -85,7 +95,7 @@ fn decode_status(row: DeliveryStatusRow) -> Result<DeliveryStatus, TrackReposito
 }
 
 #[async_trait]
-impl DeliveryStore for PgStore {
+impl DeliveryStore for PostgresDeliveryStore {
     async fn insert_pending(
         &self,
         tx: &mut PgConnection,
@@ -183,23 +193,5 @@ impl DeliveryStore for PgStore {
         .map_err(repository_error)?;
 
         rows.into_iter().map(decode_status).collect()
-    }
-}
-
-#[async_trait]
-impl ListenSource for PgStore {
-    async fn listen_payload(&self, track_id: Uuid) -> Result<Option<ListenPayload>, DeliveryError> {
-        let track_id = TrackId::from_uuid(track_id);
-        let Some(track) = LibraryRead::find_track(self, &track_id)
-            .await
-            .map_err(DeliveryError::Repository)?
-        else {
-            return Ok(None);
-        };
-        let album = LibraryRead::find_album_for_track(self, &track_id)
-            .await
-            .map_err(DeliveryError::Repository)?;
-
-        ListenPayload::from_track(&track, album.as_ref()).map(Some)
     }
 }

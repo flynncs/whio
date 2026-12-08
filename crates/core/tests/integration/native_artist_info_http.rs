@@ -22,7 +22,6 @@ mod native_artist_info {
         catalogue::MAX_PAGE_LIMIT,
         discovery::DiscoveryService,
         domain::{ArtistCredit, ArtistId},
-        test_support::ListenStore,
     };
 
     async fn send(app: &Router, method: &str, uri: &str) -> Response {
@@ -81,7 +80,7 @@ mod native_artist_info {
             ports.library(),
             ports.sources(),
             ports.state(),
-            Arc::clone(&ports.store) as Arc<dyn ListenStore>,
+            ports.listens(),
         ));
 
         whio_core::app::router(
@@ -276,7 +275,6 @@ mod native_artist_info {
         use whio_core::features::music_library::domain::{
             ArtistId, ProviderId, SourceIdentity, SourceScope,
         };
-        use whio_core::features::music_library::test_support::ListenStore;
 
         const WIKIPEDIA: &str = "wikipedia";
         const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;
@@ -367,7 +365,7 @@ mod native_artist_info {
                 ports.library(),
                 ports.sources(),
                 ports.state(),
-                Arc::clone(&ports.store) as Arc<dyn ListenStore>,
+                ports.listens(),
             ));
             let state = AppState::new(credential_service(), search, library, playback)
                 .with_discovery(discovery)

@@ -4,13 +4,14 @@ use async_trait::async_trait;
 use tokio::net::TcpListener;
 
 use super::config::Config;
+use crate::features::listens::DeliveryStore;
 use crate::{
     app::AppState,
     app::database::Database,
     features::identity::{self, destinations::DestinationValidator},
     features::metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore},
     features::music_library::{
-        self, ArtworkStore, DeliveryStore, EnrichmentGuard, PostgresTrackRepository,
+        self, ArtworkStore, EnrichmentGuard, PostgresTrackRepository,
         catalogue::{CatalogueProvider, LibraryService},
         domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
         library::LibraryRegistrationError,
@@ -354,7 +355,7 @@ fn dunce_path(path: std::path::PathBuf) -> std::path::PathBuf {
 pub(crate) struct WorkerState {
     pub(crate) metadata: Arc<crate::features::metadata::MetadataService>,
     pub(crate) subjects: Option<Arc<dyn crate::features::metadata::SubjectSource>>,
-    pub(crate) delivery: Option<Arc<crate::features::music_library::delivery::DeliveryService>>,
+    pub(crate) delivery: Option<Arc<crate::features::listens::delivery::DeliveryService>>,
     pub(crate) acquisition: Option<Arc<crate::features::acquisition::service::AcquisitionService>>,
     pub(crate) playlists: Option<Arc<crate::app::playlists::PlaylistJobs>>,
 }
@@ -500,8 +501,8 @@ fn destination_validator(adapter: &Arc<ListenBrainzAdapter>) -> Arc<dyn Destinat
 
 fn listen_sender(
     adapter: &Arc<ListenBrainzAdapter>,
-) -> Arc<dyn crate::features::music_library::delivery::ListenSender> {
-    Arc::clone(adapter) as Arc<dyn crate::features::music_library::delivery::ListenSender>
+) -> Arc<dyn crate::features::listens::delivery::ListenSender> {
+    Arc::clone(adapter) as Arc<dyn crate::features::listens::delivery::ListenSender>
 }
 
 fn spawn_capability_warmer(capabilities: Arc<crate::features::metadata::CapabilitySnapshot>) {
@@ -602,15 +603,18 @@ fn build_w4(
         budget_bytes: config.artwork_cache_bytes,
     });
 
-    let delivery_store = Arc::new(PostgresTrackRepository::new(pool.clone()));
-    let delivery_store: Arc<dyn DeliveryStore> = Arc::clone(&delivery_store) as Arc<_>;
-    let delivery_source: Arc<dyn crate::features::music_library::delivery::ListenSource> =
-        Arc::new(PostgresTrackRepository::new(pool.clone()));
-    let sender: Arc<dyn crate::features::music_library::delivery::ListenSender> =
+    let delivery_store: Arc<dyn DeliveryStore> = Arc::new(
+        crate::features::listens::PostgresDeliveryStore::new(pool.clone()),
+    );
+    let delivery_source: Arc<dyn crate::features::listens::delivery::ListenSource> = Arc::new(
+        crate::features::listens::delivery::LibraryListenSource::new(Arc::new(
+            PostgresTrackRepository::new(pool.clone()),
+        )),
+    );
+    let sender: Arc<dyn crate::features::listens::delivery::ListenSender> =
         listen_sender(listenbrainz);
-    let delivery_destinations: Arc<
-        dyn crate::features::music_library::delivery::DeliveryDestinations,
-    > = Arc::new(IdentityDestinations::new(Arc::clone(destinations)));
+    let delivery_destinations: Arc<dyn crate::features::listens::delivery::DeliveryDestinations> =
+        Arc::new(IdentityDestinations::new(Arc::clone(destinations)));
 
     Ok(music_library::W4Dependencies {
         metadata,
@@ -635,12 +639,11 @@ impl IdentityDestinations {
 }
 
 #[async_trait::async_trait]
-impl crate::features::music_library::delivery::DeliveryDestinations for IdentityDestinations {
+impl crate::features::listens::delivery::DeliveryDestinations for IdentityDestinations {
     async fn enabled_destinations(
         &self,
         user_id: uuid::Uuid,
-    ) -> Result<Vec<(uuid::Uuid, String)>, crate::features::music_library::delivery::DeliveryError>
-    {
+    ) -> Result<Vec<(uuid::Uuid, String)>, crate::features::listens::delivery::DeliveryError> {
         self.destinations
             .enabled_destinations(user_id)
             .await
@@ -653,7 +656,7 @@ impl crate::features::music_library::delivery::DeliveryDestinations for Identity
         provider_id: &str,
     ) -> Result<
         Option<identity::destinations::DestinationCredential>,
-        crate::features::music_library::delivery::DeliveryError,
+        crate::features::listens::delivery::DeliveryError,
     > {
         self.destinations
             .enabled_credential(user_id, provider_id)
@@ -664,8 +667,8 @@ impl crate::features::music_library::delivery::DeliveryDestinations for Identity
 
 fn destination_failure(
     error: identity::destinations::DestinationError,
-) -> crate::features::music_library::delivery::DeliveryError {
-    use crate::features::music_library::delivery::DeliveryError;
+) -> crate::features::listens::delivery::DeliveryError {
+    use crate::features::listens::delivery::DeliveryError;
 
     match error {
         identity::destinations::DestinationError::Disabled => DeliveryError::Unavailable,

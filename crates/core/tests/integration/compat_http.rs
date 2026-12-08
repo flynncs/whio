@@ -1,13 +1,13 @@
 use crate::support;
 use sqlx::PgPool;
+use whio_core::features::listens::ListenService;
 use whio_core::features::music_library::domain::{
     AlbumMetadata, AlbumTrack, ArtistCredit, ArtistListFilter, ArtistSort, ProviderId,
     ProviderKind, SourceIdentity, SourceScope, StateTarget, TrackId, TrackMetadata,
 };
-use whio_core::features::music_library::history::ListenService;
 use whio_core::features::music_library::test_support::{
-    CatalogueWrite, LibraryRead, ListenStore, PlaylistStore, PostgresTrackRepository,
-    SourceFileFacts, StateStore,
+    CatalogueWrite, LibraryRead, PlaylistStore, PostgresTrackRepository, SourceFileFacts,
+    StateStore,
 };
 
 use std::sync::Arc;
@@ -3736,7 +3736,7 @@ async fn reporting_fixture_with_clock(pool: PgPool, clock: Clock) -> ReportingFi
         Arc::new(YtmPlayback::disabled()) as Arc<dyn PlaybackProvider>
     ]);
     let listens = Arc::new(ListenService::new(
-        Arc::clone(&ports.store) as Arc<dyn ListenStore>,
+        ports.listens(),
         Arc::clone(&ports.store) as Arc<dyn LibraryRead>,
     ));
     let activity =
@@ -4281,7 +4281,7 @@ async fn payload_fixture(pool: PgPool, formats: ClientFormats) -> PayloadFixture
     ));
     let queue = Arc::new(RestoreQueueService::new(support::queue_store(&pool)));
     let listens = Arc::new(ListenService::new(
-        Arc::clone(&ports.store) as Arc<dyn ListenStore>,
+        ports.listens(),
         Arc::clone(&ports.store) as Arc<dyn LibraryRead>,
     ));
     let activity = Arc::new(PlaybackActivityService::new(listens, Arc::clone(&library)));

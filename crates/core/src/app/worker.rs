@@ -240,8 +240,8 @@ fn queue_config(
 
 fn queue_deadline(name: &str, beets_deadline: Option<Duration>) -> Duration {
     match name {
-        crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE => {
-            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_DEADLINE
+        crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE => {
+            crate::features::listens::jobs::LISTEN_DELIVERY_DEADLINE
         }
         crate::features::acquisition::jobs::ACQUISITION_QUEUE => beets_deadline
             .map(|deadline| deadline + Duration::from_secs(120))
@@ -455,7 +455,7 @@ mod tests {
             vec![
                 jobs::probe::PROBE_QUEUE,
                 crate::features::metadata::jobs::METADATA_REFRESH_QUEUE,
-                crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE,
+                crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE,
                 crate::features::acquisition::jobs::ACQUISITION_QUEUE,
                 crate::features::music_library::playlists::jobs::PLAYLISTS_QUEUE,
             ]
@@ -582,20 +582,16 @@ mod tests {
             heartbeat_staleness: None,
             retry_policy: jobs::RetryPolicy::default(),
         };
-        let delivery =
-            registry_queue(crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_QUEUE);
+        let delivery = registry_queue(crate::features::listens::jobs::LISTEN_DELIVERY_QUEUE);
         let probe = registry_queue(jobs::probe::PROBE_QUEUE);
 
         let configured = queue_config(&worker, &delivery, None);
 
         assert_eq!(
             configured.deadline_duration,
-            crate::features::music_library::delivery_jobs::LISTEN_DELIVERY_DEADLINE
+            crate::features::listens::jobs::LISTEN_DELIVERY_DEADLINE
         );
-        assert!(
-            configured.deadline_duration
-                < crate::features::music_library::delivery::SNOOZE_DEADLINE
-        );
+        assert!(configured.deadline_duration < crate::features::listens::delivery::SNOOZE_DEADLINE);
         assert_eq!(
             queue_config(&worker, &probe, None).deadline_duration,
             awa::QueueConfig::default().deadline_duration

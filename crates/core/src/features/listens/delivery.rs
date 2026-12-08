@@ -8,12 +8,14 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::features::identity::destinations::DestinationCredential;
-use crate::features::music_library::delivery_jobs::{
+use crate::features::listens::jobs::{
     LISTEN_DELIVERY_MAX_ATTEMPTS, LISTEN_DELIVERY_PRIORITY, LISTEN_DELIVERY_QUEUE,
     ListeningDeliveryV1,
 };
-use crate::features::music_library::domain::{Album, ArtistCredit, ListenSubmission, Track};
-use crate::features::music_library::storage::contracts::{DeliveryStore, TrackRepositoryError};
+use crate::features::music_library::domain::{Album, ArtistCredit, Track, TrackId};
+use crate::features::music_library::storage::contracts::{LibraryRead, TrackRepositoryError};
+
+use super::{DeliveryStore, ListenSubmission};
 use crate::platform::jobs::{JobsError, PendingJob, enqueue};
 
 pub const LISTEN_MINIMUM_TS: i64 = 1_033_430_400;
@@ -606,4 +608,37 @@ impl DeliveryService {
 
 fn timestamp<S: Serializer>(value: &DateTime<Utc>, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(&value.to_rfc3339())
+}
+
+/// reads the track and album a delivery describes from the library.
+pub struct LibraryListenSource {
+    library: Arc<dyn LibraryRead>,
+}
+
+impl LibraryListenSource {
+    pub fn new(library: Arc<dyn LibraryRead>) -> Self {
+        Self { library }
+    }
+}
+
+#[async_trait]
+impl ListenSource for LibraryListenSource {
+    async fn listen_payload(&self, track_id: Uuid) -> Result<Option<ListenPayload>, DeliveryError> {
+        let track_id = TrackId::from_uuid(track_id);
+        let Some(track) = self
+            .library
+            .find_track(&track_id)
+            .await
+            .map_err(DeliveryError::Repository)?
+        else {
+            return Ok(None);
+        };
+        let album = self
+            .library
+            .find_album_for_track(&track_id)
+            .await
+            .map_err(DeliveryError::Repository)?;
+
+        ListenPayload::from_track(&track, album.as_ref()).map(Some)
+    }
 }

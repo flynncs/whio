@@ -2,17 +2,39 @@ use async_trait::async_trait;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use std::sync::Arc;
+
 use crate::features::music_library::{
-    delivery::{DeliveryError, ListenIdentity},
-    domain::{
-        ListenCount, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenPage,
-        ListenQuery, ListenRecord, ListenSessionId, ListenSubmission, ListenWindow, TrackId,
-    },
-    storage::contracts::{ListenStore, TrackRepositoryError},
+    TrackRepositoryError, domain::TrackId, storage::postgres::decode::repository_error,
 };
 
-use super::PgStore;
-use super::decode::repository_error;
+use super::{
+    ListenCount, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenPage, ListenQuery,
+    ListenRecord, ListenSessionId, ListenStore, ListenSubmission, ListenWindow,
+    delivery::{DeliveryError, DeliveryService, ListenIdentity},
+};
+
+/// listens in postgres. with a delivery service, a listen that counts as a
+/// play also queues a delivery to each enabled destination, in the same
+/// transaction.
+pub struct PostgresListenStore {
+    pool: PgPool,
+    delivery: Option<Arc<DeliveryService>>,
+}
+
+impl PostgresListenStore {
+    pub fn new(pool: PgPool) -> Self {
+        Self {
+            pool,
+            delivery: None,
+        }
+    }
+
+    pub fn with_delivery(mut self, delivery: Arc<DeliveryService>) -> Self {
+        self.delivery = Some(delivery);
+        self
+    }
+}
 
 fn delivery_error(_: DeliveryError) -> TrackRepositoryError {
     TrackRepositoryError::Unavailable
@@ -98,7 +120,7 @@ async fn all_time_plays(
 }
 
 #[async_trait]
-impl ListenStore for PgStore {
+impl ListenStore for PostgresListenStore {
     async fn submit_listen(
         &self,
         submission: &ListenSubmission,

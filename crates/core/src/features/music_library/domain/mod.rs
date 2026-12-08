@@ -6,7 +6,6 @@ mod dedup;
 mod duplicate_report;
 mod enrichment;
 mod error;
-mod history;
 mod metadata;
 mod page;
 mod playlist;
@@ -39,10 +38,6 @@ pub use duplicate_report::{
 };
 pub use enrichment::{EnrichmentSubject, identity_revision};
 pub use error::ValidationError;
-pub use history::{
-    ListenCount, ListenCoverage, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome,
-    ListenPage, ListenQuery, ListenRecord, ListenSessionId, ListenSubmission, ListenWindow,
-};
 pub use metadata::TrackMetadata;
 pub use page::{MAX_PAGE_LIMIT, PageLimit, TrackListFilter, TrackListScope, TrackOrder, TrackPage};
 pub use playlist::{

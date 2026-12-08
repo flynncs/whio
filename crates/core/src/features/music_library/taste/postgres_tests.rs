@@ -4,13 +4,11 @@ use chrono::{DateTime, TimeDelta, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::features::listens::{ListenExtent, ListenOrigin, ListenStore, ListenSubmission};
 use crate::features::music_library::{
     PostgresTrackRepository,
-    domain::{
-        ListenExtent, ListenOrigin, ListenSubmission, ProviderId, SourceIdentity, SourceScope,
-        Track, TrackMetadata,
-    },
-    storage::contracts::{CatalogueWrite, ListenStore},
+    domain::{ProviderId, SourceIdentity, SourceScope, Track, TrackMetadata},
+    storage::contracts::CatalogueWrite,
 };
 use crate::platform::clock::Clock;
 
@@ -56,41 +54,38 @@ async fn time_buckets_respect_user_timezone(pool: PgPool) {
 
     // 2026-09-07T21:00:00Z in Pacific/Auckland (+12h NZST) is Tue 2026-09-08 09:00 -> WeekdayMorning.
     // (In UTC it would be Mon 21:00 -> WeekdayEvening!)
-    repo.submit_listen(&ListenSubmission::new(
-        user_id,
-        ListenOrigin::ReportPlayback,
-        morning_track.id().clone(),
-        ts("2026-09-07T21:00:00Z"),
-        Some(
-            crate::features::music_library::domain::ListenSessionId::new("s-morn".to_owned())
-                .unwrap(),
-        ),
-        Some(ListenExtent::new(0, 180_000, true)),
-    ))
-    .await
-    .unwrap();
+    crate::features::listens::listens_over(&repo)
+        .submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::ReportPlayback,
+            morning_track.id().clone(),
+            ts("2026-09-07T21:00:00Z"),
+            Some(crate::features::listens::ListenSessionId::new("s-morn".to_owned()).unwrap()),
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
 
     // 2026-09-05T02:00:00Z in Pacific/Auckland (+12h NZST) is Sat 2026-09-05 14:00 -> WeekendAfternoon.
     // (In UTC it would be Sat 02:00 -> WeekendLateNight!)
-    repo.submit_listen(&ListenSubmission::new(
-        user_id,
-        ListenOrigin::ReportPlayback,
-        weekend_track.id().clone(),
-        ts("2026-09-05T02:00:00Z"),
-        Some(
-            crate::features::music_library::domain::ListenSessionId::new("s-wknd".to_owned())
-                .unwrap(),
-        ),
-        Some(ListenExtent::new(0, 180_000, true)),
-    ))
-    .await
-    .unwrap();
+    crate::features::listens::listens_over(&repo)
+        .submit_listen(&ListenSubmission::new(
+            user_id,
+            ListenOrigin::ReportPlayback,
+            weekend_track.id().clone(),
+            ts("2026-09-05T02:00:00Z"),
+            Some(crate::features::listens::ListenSessionId::new("s-wknd".to_owned()).unwrap()),
+            Some(ListenExtent::new(0, 180_000, true)),
+        ))
+        .await
+        .unwrap();
 
     let now = ts("2026-09-08T00:00:00Z");
     let store = Arc::new(PostgresTasteStore::new(pool.clone()));
     let service = TasteProfileService::new(
         store,
-        Arc::clone(&repo) as Arc<dyn ListenStore>,
+        Arc::new(crate::features::listens::listens_over(&repo))
+            as Arc<dyn crate::features::listens::ListenStore>,
         Clock::from_fn(move || now),
     );
 
@@ -140,31 +135,32 @@ async fn recompute_persists_profile_cooldowns_suppression_and_preserves_clusters
 
     let now = ts("2026-10-15T12:00:00Z");
 
-    repo.submit_listen(&ListenSubmission::new(
-        user_id,
-        ListenOrigin::Native,
-        good.id().clone(),
-        now - TimeDelta::hours(2),
-        None,
-        Some(ListenExtent::new(0, 180_000, true)),
-    ))
-    .await
-    .unwrap();
-
-    for idx in 0..2 {
-        repo.submit_listen(&ListenSubmission::new(
+    crate::features::listens::listens_over(&repo)
+        .submit_listen(&ListenSubmission::new(
             user_id,
-            ListenOrigin::ReportPlayback,
-            skipped.id().clone(),
-            now - TimeDelta::days(idx + 1),
-            Some(
-                crate::features::music_library::domain::ListenSessionId::new(format!("skip-{idx}"))
-                    .unwrap(),
-            ),
-            Some(ListenExtent::new(0, 12_000, false)),
+            ListenOrigin::Native,
+            good.id().clone(),
+            now - TimeDelta::hours(2),
+            None,
+            Some(ListenExtent::new(0, 180_000, true)),
         ))
         .await
         .unwrap();
+
+    for idx in 0..2 {
+        crate::features::listens::listens_over(&repo)
+            .submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::ReportPlayback,
+                skipped.id().clone(),
+                now - TimeDelta::days(idx + 1),
+                Some(
+                    crate::features::listens::ListenSessionId::new(format!("skip-{idx}")).unwrap(),
+                ),
+                Some(ListenExtent::new(0, 12_000, false)),
+            ))
+            .await
+            .unwrap();
     }
 
     sqlx::query("INSERT INTO track_ratings (user_id, track_id, rating) VALUES ($1, $2, 1)")
@@ -331,16 +327,17 @@ async fn weekly_clusters_populate_3_to_6_non_overlapping_artist_groups(pool: PgP
             &format!("Cluster Artist {i}"),
         )
         .await;
-        repo.submit_listen(&ListenSubmission::new(
-            user_id,
-            ListenOrigin::Native,
-            track.id().clone(),
-            now - TimeDelta::hours(i as i64),
-            None,
-            Some(ListenExtent::new(0, 180_000, true)),
-        ))
-        .await
-        .unwrap();
+        crate::features::listens::listens_over(&repo)
+            .submit_listen(&ListenSubmission::new(
+                user_id,
+                ListenOrigin::Native,
+                track.id().clone(),
+                now - TimeDelta::hours(i as i64),
+                None,
+                Some(ListenExtent::new(0, 180_000, true)),
+            ))
+            .await
+            .unwrap();
     }
 
     // 1. Deterministic cluster synthesis on initial recompute

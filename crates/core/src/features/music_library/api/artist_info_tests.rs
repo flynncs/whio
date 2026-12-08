@@ -25,6 +25,11 @@ use crate::features::identity::domain::{Principal, User, UserId, UserRole};
 use crate::features::identity::secrets::CredentialKey;
 use crate::features::identity::service::UserDirectory;
 use crate::features::identity::test_support::{CredentialRepository, CredentialStoreError};
+use crate::features::listens::ListenStore;
+use crate::features::listens::{
+    ListenCount, ListenCoverage, ListenOutcome, ListenPage, ListenQuery, ListenSubmission,
+    ListenWindow,
+};
 use crate::features::metadata::capabilities::{
     CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
 };
@@ -54,13 +59,12 @@ use crate::features::music_library::discovery::{
     DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest,
 };
 use crate::features::music_library::domain::{
-    AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, ListenCount, ListenCoverage,
-    ListenOutcome, ListenPage, ListenQuery, ListenSubmission, ListenWindow, PageLimit, ProviderId,
-    RefreshDemand, SourceIdentity, SourceScope, Track, TrackId, TrackView,
+    AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, PageLimit, ProviderId, RefreshDemand,
+    SourceIdentity, SourceScope, Track, TrackId, TrackView,
 };
 use crate::features::music_library::storage::contracts::ArtworkStore;
 use crate::features::music_library::test_support::{
-    LibraryRead, ListenStore, SourceLookup, StateStore, TrackRepositoryError,
+    LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
 use crate::platform::raw_query::RawQuery;
 use crate::platform::request::{RequestContext, RequestId};

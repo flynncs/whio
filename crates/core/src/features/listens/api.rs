@@ -11,18 +11,21 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::features::listens::{
+    ListenCoverage, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenQuery,
+    ListenRecord, ListenSessionId, ListenSubmission, ListenWindow,
+};
 use crate::{
     features::identity::api::native::{AuthenticatedPrincipal, NativeState},
+    features::listens::{
+        ListenError, ListenService,
+        delivery::{DeliveryError, DeliveryService, DeliveryState},
+    },
     features::music_library::{
         api::errors::ApiError,
         api::native::{offset, page_limit, page_response, reject_unknown},
         catalogue::{CatalogueError, ValidationError},
-        delivery::{DeliveryError, DeliveryService, DeliveryState},
-        domain::{
-            ListenCoverage, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenQuery,
-            ListenRecord, ListenSessionId, ListenSubmission, ListenWindow, TrackId,
-        },
-        history::{ListenError, ListenService},
+        domain::TrackId,
     },
     features::playback::{
         ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,

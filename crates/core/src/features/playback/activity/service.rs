@@ -7,12 +7,13 @@ use uuid::Uuid;
 
 use crate::platform::clock::Clock;
 
+use crate::features::listens::{ListenError, ListenService};
+use crate::features::listens::{
+    ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission,
+};
 use crate::features::music_library::{
     catalogue::{CatalogueError, LibraryService},
-    domain::{
-        ListenExtent, ListenOrigin, ListenOutcome, ListenSessionId, ListenSubmission, TrackId,
-    },
-    history::{ListenError, ListenService},
+    domain::TrackId,
 };
 
 use crate::features::playback::domain::{
