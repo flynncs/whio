@@ -10,11 +10,11 @@ just test-it native_artist_info_http
 
 | location | coverage | runner |
 | --- | --- | --- |
-| `apps/core/src/` test modules | Rust domain/service/storage behaviour | unit or Postgres, depending on feature |
-| `apps/core/tests/integration/` | HTTP, playback, wiring and spawned-worker integration | the `integration` target, filtered by module |
-| `apps/core/tests/integration/support/` | shared credentials, media and worker fixtures | imported by integration tests |
+| `crates/core/src/` test modules | Rust domain/service/storage behaviour | unit or Postgres, depending on feature |
+| `crates/core/tests/integration/` | HTTP, playback, wiring and spawned-worker integration | the `integration` target, filtered by module |
+| `crates/core/tests/integration/support/` | shared credentials, media and worker fixtures | imported by integration tests |
 | `apps/ytm-resolver/tests/` | resolver/provider contracts and controlled responses | pytest |
-| `apps/core/src/integrations/*/fixtures/` | native-provider response fixtures, including malformed/absent fields | consumed by provider tests |
+| `crates/core/src/integrations/*/fixtures/` | native-provider response fixtures, including malformed/absent fields | consumed by provider tests |
 | `tools/tests/` | dev lifecycle, watching, Docker ownership, worktrees and check admission | unittest |
 
 Rust unit checks need no database. Postgres checks enable `postgres-integration`
@@ -28,12 +28,12 @@ directly in ~1–2 seconds without starting Docker or Postgres (add `--offline`
 when dependencies are already fetched in Cargo's cache):
 
 ```sh
-cargo test --locked --manifest-path apps/core/Cargo.toml --lib features::playback::transcode
-cargo test --locked --manifest-path apps/core/Cargo.toml --lib features::playback::delivery
-cargo test --locked --manifest-path apps/core/Cargo.toml --lib features::playback::delivery::hls
-cargo test --locked --manifest-path apps/core/Cargo.toml --lib features::playback::media::ffmpeg
-cargo test --locked --manifest-path apps/core/Cargo.toml --lib facades::subsonic
-cargo test --locked --manifest-path apps/core/Cargo.toml --test integration --no-run
+cargo test --locked --manifest-path crates/core/Cargo.toml --lib features::playback::transcode
+cargo test --locked --manifest-path crates/core/Cargo.toml --lib features::playback::delivery
+cargo test --locked --manifest-path crates/core/Cargo.toml --lib features::playback::delivery::hls
+cargo test --locked --manifest-path crates/core/Cargo.toml --lib features::playback::media::ffmpeg
+cargo test --locked --manifest-path crates/core/Cargo.toml --lib facades::subsonic
+cargo test --locked --manifest-path crates/core/Cargo.toml --test integration --no-run
 ```
 
 Run a single Postgres integration test module when needed via:
@@ -89,13 +89,13 @@ full suites: CI or the combined integration gate.
 ```sh
 python3 tools/test-core.py --docker --full
 python3 tools/test-postgres.py --docker --full
-cargo fmt --manifest-path apps/core/Cargo.toml --all -- --check
-cargo clippy --locked --manifest-path apps/core/Cargo.toml --all-targets -- -D warnings
+cargo fmt --manifest-path crates/core/Cargo.toml --all -- --check
+cargo clippy --locked --manifest-path crates/core/Cargo.toml --all-targets -- -D warnings
 ```
 
 [CI](.github/workflows/checks.yml) defines the authoritative commands, including
 worker-process tests, contract drift and resolver pytest. full native CI tests
-use `cargo test --locked --manifest-path apps/core/Cargo.toml`, adding
+use `cargo test --locked --manifest-path crates/core/Cargo.toml`, adding
 `--features postgres-integration` and a disposable `DATABASE_URL` for DB coverage.
 
 ## generated contracts
@@ -110,7 +110,7 @@ jar, plus Java, uv and Cargo. generate changes through the source contract:
 ./tools/generate-subsonic-types.sh --check
 ```
 
-do not edit `apps/resolver-client-generated/`,
+do not edit `crates/resolver-client-generated/`,
 `apps/ytm-resolver/app/generated/resolver_v1.py` or Subsonic generated types by hand.
 
 the web api goes the other way: `contracts/whio-api-v1.openapi.json` is

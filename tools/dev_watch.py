@@ -27,7 +27,7 @@ def components(root=None):
     root = dev.source_root(root)
     files = dev.source_files(root)
     python = root / 'apps/ytm-resolver'
-    migrations = root / 'apps/core/migrations'
+    migrations = root / 'crates/core/migrations'
     extra = [root / 'docker/local.Dockerfile', root / 'docker/ytm-resolver.Dockerfile']
     return {'rust': fingerprint([path for path in files if not path.is_relative_to(python)], root),
             'python': fingerprint([path for path in files if path.is_relative_to(python)], root),
@@ -148,9 +148,9 @@ def watch_command(profile, token):
                '--workdir', str(dev.REPO), '--debounce', '500ms', '--on-busy-update', 'queue',
                '--stop-timeout', '15s', '--no-follow-symlinks']
     for directory in ('core', 'resolver-client-generated', 'subsonic-types-generated'):
-        base = dev.REPO / 'apps' / directory
+        base = dev.REPO / 'crates' / directory
         command.extend(('--watch', str(base / 'src'), '--watch-non-recursive', str(base)))
-    command.extend(('--watch', str(dev.REPO / 'apps/core/migrations'),
+    command.extend(('--watch', str(dev.REPO / 'crates/core/migrations'),
                     '--watch', str(dev.REPO / 'apps/ytm-resolver/app'),
                     '--watch-non-recursive', str(dev.REPO / 'apps/ytm-resolver'),
                     '--watch-non-recursive', str(dev.REPO)))
@@ -208,7 +208,7 @@ def migration_status(path, profile, display=True, root=None):
     if result.returncode and probe.stdout.strip() == 't':
         raise RuntimeError('cannot read SQLx migration state; inspect database readiness')
     applied = {int(item['version']): item for item in json.loads(result.stdout)} if probe.stdout.strip() == 't' else {}
-    paths = sorted((root / 'apps/core/migrations').glob('*.sql'))
+    paths = sorted((root / 'crates/core/migrations').glob('*.sql'))
     blocked = False
     for file in paths:
         match = re.fullmatch(r'(\d+)_(.+)\.sql', file.name)

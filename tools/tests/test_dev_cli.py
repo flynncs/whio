@@ -21,8 +21,8 @@ def unlocked():
 
 def commit_fixture(root, name, branch=None):
     repo = root / name
-    (repo / 'apps/core/src').mkdir(parents=True)
-    (repo / 'apps/core/src/main.rs').write_text('fn main() {}')
+    (repo / 'crates/core/src').mkdir(parents=True)
+    (repo / 'crates/core/src/main.rs').write_text('fn main() {}')
     (repo / 'rust-toolchain.toml').write_text('channel = "stable"\n')
     git = ['git', '-c', 'user.email=dev@example.invalid', '-c', 'user.name=dev']
     subprocess.run([*git, 'init', '-q', str(repo)], check=True)
@@ -169,7 +169,7 @@ class CommandSurfaceTests(unittest.TestCase):
         with patch.object(dev, 'REPO', repo):
             exported = dev.source_identity(export)
             self.assertEqual(dev.source_identity(), exported)
-            (repo / 'apps/core/src/main.rs').write_text('fn main() { /* uncommitted */ }')
+            (repo / 'crates/core/src/main.rs').write_text('fn main() { /* uncommitted */ }')
             self.assertNotEqual(dev.source_identity(), exported)
 
     def test_deploy_without_a_main_branch_fails_before_building(self):
@@ -188,12 +188,12 @@ class CommandSurfaceTests(unittest.TestCase):
 
     def test_deploy_builds_from_the_main_commit_not_the_working_tree(self):
         repo, revision = commit_fixture(self.root, 'deploy-repo', branch='main')
-        (repo / 'apps/core/src/main.rs').write_text('fn main() { /* uncommitted */ }')
+        (repo / 'crates/core/src/main.rs').write_text('fn main() { /* uncommitted */ }')
         profile = {'name': 'personal', 'runtime': 'docker', 'build': 'a' * 64, 'full': True,
                    'ports': {'api': 3000}}
         upgraded = []
         def record(path, profile, root=None, commit=None):
-            upgraded.append((root, commit, (root / 'apps/core/src/main.rs').read_text()))
+            upgraded.append((root, commit, (root / 'crates/core/src/main.rs').read_text()))
         output = io.StringIO()
         with patch.object(sys, 'argv', ['dev.py', 'deploy', 'personal']), \
              patch.object(dev, 'state_lock', unlocked), \

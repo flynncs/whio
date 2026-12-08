@@ -21,7 +21,7 @@ case "$mode" in
 esac
 
 if [[ "$mode" == "generate" ]]; then
-  WHIO_UPDATE_CONTRACT=1 cargo test --quiet --manifest-path "$repo_root/apps/core/Cargo.toml" \
+  WHIO_UPDATE_CONTRACT=1 cargo test --quiet --manifest-path "$repo_root/crates/core/Cargo.toml" \
     --lib app::http::openapi
 fi
 

@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# generated code: built as path dependencies, but not linted as our own
+exclude = ["crates/resolver-client-generated", "crates/subsonic-types-generated"]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+strip = true
+lto = "thin"
+panic = "abort"

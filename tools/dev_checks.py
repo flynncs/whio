@@ -361,7 +361,7 @@ def main(postgres_default=False):
         import dev_docker
         return dev_docker.check(args, cargo_args, test_args)
     repo = Path(__file__).resolve().parent.parent
-    command = ['cargo', 'test', '--locked', '--color', 'never', '--manifest-path', str(repo / 'apps/core/Cargo.toml')]
+    command = ['cargo', 'test', '--locked', '--color', 'never', '--manifest-path', str(repo / 'crates/core/Cargo.toml')]
     if args.postgres:
         command.extend(['--features', 'postgres-integration'])
     command.extend([*cargo_args, '--', f'--test-threads={args.threads}', *test_args])

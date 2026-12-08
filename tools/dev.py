@@ -140,8 +140,9 @@ def source_root(root=None):
 def source_files(root=None):
     root = source_root(root)
     files = []
-    for directory in ('core', 'resolver-client-generated', 'subsonic-types-generated', 'ytm-resolver'):
-        base = root / 'apps' / directory
+    for directory in ('crates/core', 'crates/resolver-client-generated', 'crates/subsonic-types-generated',
+                      'apps/ytm-resolver'):
+        base = root / directory
         for parent, directories, names in os.walk(base):
             directories[:] = [name for name in directories if name not in
                               ('target', '.venv', '__pycache__', '.pytest_cache', '.ruff_cache')]
@@ -149,12 +150,13 @@ def source_files(root=None):
                 path = Path(parent) / name
                 if (path.suffix in ('.rs', '.sql', '.py', '.toml', '.lock') or name == 'README.md' or
                         path.is_relative_to(base / 'tests/fixtures') or
-                        (directory == 'core' and path.is_relative_to(base / 'src/integrations') and
+                        (directory == 'crates/core' and path.is_relative_to(base / 'src/integrations') and
                          'fixtures' in path.parts and path.suffix == '.json')):
                     if path.is_symlink():
                         raise RuntimeError('build source must not be a symlink')
                     files.append(path)
-    for path in (root / 'rust-toolchain.toml', root / '.cargo/config.toml', root / '.cargo/config'):
+    for path in (root / 'Cargo.toml', root / 'Cargo.lock', root / 'rust-toolchain.toml',
+                 root / '.cargo/config.toml', root / '.cargo/config'):
         if path.exists():
             if path.is_symlink():
                 raise RuntimeError('build source must not be a symlink')
