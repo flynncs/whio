@@ -1,4 +1,3 @@
-pub mod cli;
 pub mod control;
 pub mod domain;
 pub mod editorial;

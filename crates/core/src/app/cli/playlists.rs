@@ -24,7 +24,7 @@ use crate::{
 };
 use whio_platform::clock::Clock;
 
-use super::{
+use crate::features::playlists::managed::{
     EditorialRefresher, ManagedPlaylistError, ManagedPlaylistKind, ManagedPlaylistService,
     ManagedPlaylistValidationError, RefreshError, RefreshOutcome, refresh::is_editorial,
 };

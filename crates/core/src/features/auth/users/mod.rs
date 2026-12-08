@@ -1,6 +1,5 @@
 //! principals and client credentials; storage design in ADR-002
 
-pub(crate) mod api;
 pub mod domain;
 pub mod provisioning;
 pub mod secrets;

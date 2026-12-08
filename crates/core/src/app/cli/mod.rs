@@ -4,18 +4,20 @@ use crate::{
     app::database::Database,
     features::{
         auth::{
-            app_logins::{
-                Facade, FacadeAccountId, api::cli as facade_cli,
-                provisioning::FacadeProvisioningError,
-            },
-            sessions::cli as native_auth_cli,
-            users::{api::cli as identity_cli, provisioning, secrets::CredentialKey},
+            app_logins::{Facade, FacadeAccountId, provisioning::FacadeProvisioningError},
+            users::{provisioning, secrets::CredentialKey},
         },
-        music_library::{api::cli as music_cli, maintenance::MaintenanceError},
-        playlists::{managed::cli as playlists_cli, taste as taste_cli},
+        music_library::maintenance::MaintenanceError,
     },
 };
 use thiserror::Error;
+
+mod app_logins;
+mod library;
+mod playlists;
+mod sessions;
+mod taste;
+mod users;
 use uuid::Uuid;
 
 const DEFAULT_DUPLICATE_LIMIT: u32 = 50;
@@ -65,10 +67,10 @@ pub enum CliError {
     PlaylistRefresh(#[from] crate::features::playlists::managed::RefreshError),
 
     #[error(transparent)]
-    PlaylistControl(#[from] playlists_cli::PlaylistControlCliError),
+    PlaylistControl(#[from] playlists::PlaylistControlCliError),
 
     #[error(transparent)]
-    Taste(#[from] taste_cli::TasteError),
+    Taste(#[from] crate::features::playlists::taste::TasteError),
 }
 
 impl From<whio_platform::config::ConfigError> for CliError {
@@ -255,7 +257,7 @@ pub async fn run() -> Result<(), CliError> {
             username,
             display_name,
         } => {
-            identity_cli::create_user(
+            users::create_user(
                 &crate::features::auth::users::provision(database.pool()),
                 &username,
                 &display_name,
@@ -270,7 +272,7 @@ pub async fn run() -> Result<(), CliError> {
         } => {
             let raw_key = resolve_config(&dotenv, credential_key_flag, "WHIO_CREDENTIAL_KEY")?;
             let key = CredentialKey::from_base64(&raw_key)?;
-            facade_cli::create_account(
+            app_logins::create_account(
                 &crate::features::auth::app_logins::provision(database.pool()),
                 &key,
                 &owner,
@@ -283,7 +285,7 @@ pub async fn run() -> Result<(), CliError> {
         Operation::AddFacadePassword { account, label } => {
             let raw_key = resolve_config(&dotenv, credential_key_flag, "WHIO_CREDENTIAL_KEY")?;
             let key = CredentialKey::from_base64(&raw_key)?;
-            facade_cli::add_password(
+            app_logins::add_password(
                 &crate::features::auth::app_logins::provision(database.pool()),
                 &key,
                 account,
@@ -292,14 +294,14 @@ pub async fn run() -> Result<(), CliError> {
             .await?;
         }
         Operation::ListFacadeAccounts { owner } => {
-            facade_cli::list_accounts(
+            app_logins::list_accounts(
                 &crate::features::auth::app_logins::provision(database.pool()),
                 &owner,
             )
             .await?;
         }
         Operation::Revoke { id } => {
-            if !facade_cli::revoke(
+            if !app_logins::revoke(
                 &crate::features::auth::app_logins::provision(database.pool()),
                 id,
             )
@@ -315,7 +317,7 @@ pub async fn run() -> Result<(), CliError> {
             issuer,
             subject,
         } => {
-            native_auth_cli::link_identity(
+            sessions::link_identity(
                 &crate::features::auth::sessions::service(database.pool()),
                 &username,
                 &issuer,
@@ -324,7 +326,7 @@ pub async fn run() -> Result<(), CliError> {
             .await?;
         }
         Operation::UnlinkIdentity { issuer, subject } => {
-            if !native_auth_cli::unlink_identity(
+            if !sessions::unlink_identity(
                 &crate::features::auth::sessions::service(database.pool()),
                 &issuer,
                 &subject,
@@ -337,35 +339,35 @@ pub async fn run() -> Result<(), CliError> {
             }
         }
         Operation::ListIdentities { username } => {
-            native_auth_cli::list_identities(
+            sessions::list_identities(
                 &crate::features::auth::sessions::service(database.pool()),
                 &username,
             )
             .await?;
         }
         Operation::EndSessions { username } => {
-            native_auth_cli::end_sessions(
+            sessions::end_sessions(
                 &crate::features::auth::sessions::service(database.pool()),
                 &username,
             )
             .await?;
         }
         Operation::AssignAdmin { username } => {
-            identity_cli::assign_admin(
+            users::assign_admin(
                 &crate::features::auth::users::provision(database.pool()),
                 &username,
             )
             .await?;
         }
         Operation::Duplicates { limit } => {
-            music_cli::duplicates(
+            library::duplicates(
                 &crate::features::music_library::maintenance(database.pool()),
                 limit,
             )
             .await?
         }
         Operation::Retention { evict } => {
-            music_cli::retention(
+            library::retention(
                 &crate::features::music_library::maintenance(database.pool()),
                 evict,
             )
@@ -379,7 +381,7 @@ pub async fn run() -> Result<(), CliError> {
                 vars.insert("WHIO_CREDENTIAL_KEY".to_owned(), key);
             }
             let protected = prune_protected_origins(&vars, database.pool()).await?;
-            music_cli::prune_provider_duplicates(
+            library::prune_provider_duplicates(
                 &crate::features::music_library::maintenance(database.pool()),
                 apply,
                 &protected,
@@ -387,11 +389,10 @@ pub async fn run() -> Result<(), CliError> {
             .await?
         }
         Operation::ProvisionStarter => {
-            playlists_cli::provision_starter(&crate::app::playlists::service(database.pool()))
-                .await?
+            playlists::provision_starter(&crate::app::playlists::service(database.pool())).await?
         }
         Operation::PlaylistsSyncPersonalized { user } => {
-            playlists_cli::sync_personalized(&database.pool(), &user).await?
+            playlists::sync_personalized(&database.pool(), &user).await?
         }
         Operation::RefreshPlaylists { target } => {
             let mut vars: whio_platform::config::Vars = dotenv.into_iter().collect();
@@ -409,10 +410,10 @@ pub async fn run() -> Result<(), CliError> {
                             .to_owned(),
                     )
                 })?;
-            playlists_cli::refresh(&jobs.refresher, Some(&jobs.personalized), target).await?
+            playlists::refresh(&jobs.refresher, Some(&jobs.personalized), target).await?
         }
         Operation::PlaylistRuns { playlist_id, limit } => {
-            playlists_cli::runs(
+            playlists::runs(
                 &crate::app::playlists::service(database.pool()),
                 &playlist_id,
                 limit,
@@ -425,7 +426,7 @@ pub async fn run() -> Result<(), CliError> {
             name,
             cadence_seconds,
         } => {
-            playlists_cli::generate(
+            playlists::generate(
                 &database.pool(),
                 &user,
                 &prompt,
@@ -438,15 +439,15 @@ pub async fn run() -> Result<(), CliError> {
             user,
             playlist_id,
             name,
-        } => playlists_cli::fork(&database.pool(), &user, &playlist_id, name.as_deref()).await?,
+        } => playlists::fork(&database.pool(), &user, &playlist_id, name.as_deref()).await?,
         Operation::PlaylistsDiscover { user, query } => {
-            playlists_cli::discover(&database.pool(), &user, query.as_deref()).await?
+            playlists::discover(&database.pool(), &user, query.as_deref()).await?
         }
         Operation::PlaylistsSubscribe {
             user,
             playlist_id,
             subscribed,
-        } => playlists_cli::subscribe(&database.pool(), &user, &playlist_id, subscribed).await?,
+        } => playlists::subscribe(&database.pool(), &user, &playlist_id, subscribed).await?,
         Operation::TasteRecompute { user } => {
             let mut vars: whio_platform::config::Vars = dotenv.into_iter().collect();
             vars.extend(env::vars());
@@ -458,11 +459,11 @@ pub async fn run() -> Result<(), CliError> {
                     as std::sync::Arc<dyn whio_llm::client::LlmChatClient>),
                 None => None,
             };
-            taste_cli::recompute(&database.pool(), &user, llm).await?
+            taste::recompute(&database.pool(), &user, llm).await?
         }
-        Operation::TasteShow { user } => taste_cli::show(&database.pool(), &user).await?,
+        Operation::TasteShow { user } => taste::show(&database.pool(), &user).await?,
         Operation::TasteImportHistory { user, file } => {
-            taste_cli::import_history(&database.pool(), &user, &file).await?
+            taste::import_history(&database.pool(), &user, &file).await?
         }
     }
 
@@ -537,7 +538,7 @@ enum Operation {
         user: String,
     },
     RefreshPlaylists {
-        target: playlists_cli::RefreshTarget,
+        target: playlists::RefreshTarget,
     },
     PlaylistRuns {
         playlist_id: crate::features::music_library::domain::PlaylistId,
@@ -623,7 +624,7 @@ fn parse_playlists(args: &mut impl Iterator<Item = String>) -> Result<Operation,
         }
         "refresh" => {
             let raw = required_arg(args, "playlists refresh requires a playlist id or `all`")?;
-            let target = playlists_cli::RefreshTarget::parse(&raw)
+            let target = playlists::RefreshTarget::parse(&raw)
                 .ok_or_else(|| CliError::Usage(format!("`{raw}` is not a playlist id or `all`")))?;
             Operation::RefreshPlaylists { target }
         }
@@ -636,7 +637,7 @@ fn parse_playlists(args: &mut impl Iterator<Item = String>) -> Result<Operation,
                 Some(raw) => raw
                     .parse()
                     .map_err(|_| CliError::Usage(format!("runs limit `{raw}` is not a number")))?,
-                None => playlists_cli::DEFAULT_RUNS,
+                None => playlists::DEFAULT_RUNS,
             };
             Operation::PlaylistRuns { playlist_id, limit }
         }
@@ -850,5 +851,4 @@ fn print_help() {
 }
 
 #[cfg(test)]
-#[path = "cli_tests.rs"]
 mod tests;

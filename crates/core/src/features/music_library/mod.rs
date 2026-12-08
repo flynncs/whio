@@ -15,7 +15,6 @@ pub mod test_support {
     pub use super::storage::postgres::{PostgresLibraryStore, PostgresTrackRepository};
 }
 
-pub(crate) mod api;
 pub mod artwork;
 pub mod catalogue;
 pub mod library;

@@ -10,7 +10,7 @@ use crate::features::playlists::{
 use whio_llm::client::LlmChatClient;
 use whio_platform::clock::Clock;
 
-use super::{TasteError, TasteProfileService};
+use crate::features::playlists::taste::{TasteError, TasteProfileService};
 
 pub async fn recompute(
     pool: &PgPool,

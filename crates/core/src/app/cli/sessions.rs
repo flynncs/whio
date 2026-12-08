@@ -1,4 +1,4 @@
-use super::{NativeAuthService, NativeAuthStoreError};
+use crate::features::auth::sessions::{NativeAuthService, NativeAuthStoreError};
 
 pub(crate) async fn link_identity(
     service: &NativeAuthService,

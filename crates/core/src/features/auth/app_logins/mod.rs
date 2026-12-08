@@ -1,7 +1,6 @@
 //! facade accounts: per-app logins owned by a native user and bound to one
 //! compatibility facade. nothing here authenticates native routes.
 
-pub(crate) mod api;
 pub mod domain;
 pub mod provisioning;
 pub mod service;

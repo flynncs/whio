@@ -35,10 +35,7 @@ ALLOWED: dict[str, set[str]] = {
 NEVER = {"app", "facades", "jobs"}
 
 # single files allowed one extra edge, until they move out of the feature.
-# cli commands go to apps/cli in phase 3.
-EXCEPTIONS: set[tuple[str, str]] = {
-    ("playlists/managed/cli.rs", "app"),  # builds the whole library to sync
-}
+EXCEPTIONS: set[tuple[str, str]] = set()
 
 USE = re.compile(r"(?ms)^\s*(?:pub(?:\([a-z]+\))?\s+)?use\s+([^;]*?);")
 TOKEN = re.compile(r"::|[{},*]|\bas\b|[A-Za-z_][A-Za-z0-9_]*")
