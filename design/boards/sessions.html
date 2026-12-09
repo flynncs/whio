@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>whio · sessions</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d1014;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit}
+.w{--bg0:#0a0d13;--bg:#0d1014;--s1:#111419;--s2:#1a1d23;--s3:#22262d;--line:#26292f;--line2:#3a3d44;--fg3:#5f636a;--fg2:#888c94;--fg1:#b3b8bf;--fg:#e0e5ed;--fg0:#f1f5fe;--brand:#74a7e8;--acc:#74a7e8;--wash:#0f1621;--love:#d35d37;--ok:#88b18f;--warn:#d9b26a;--r:0px;
+ background:var(--bg);color:var(--fg1);font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px;line-height:20px}
+.m{font-family:'IBM Plex Mono',ui-monospace,monospace}
+.cap{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3)}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.t0{color:var(--fg0)}.t1{color:var(--fg)}.t2{color:var(--fg1)}.t3{color:var(--fg2)}.t4{color:var(--fg3)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.h1{font-size:40px;line-height:44px;font-weight:600;letter-spacing:-.025em;color:var(--fg0);margin:0}
+.h2{font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.02em;color:var(--fg0);margin:0}
+.h3{font-size:16px;line-height:22px;font-weight:600;color:var(--fg0);margin:0}
+.pane{position:relative;border:1px solid var(--line);min-width:0;min-height:0;border-radius:var(--r)}
+.pane>.lbl,.lbl{position:absolute;top:-9px;left:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3);display:flex;gap:14px;white-space:nowrap}
+.lbl .on{color:var(--acc)}
+.pane>.act{position:absolute;top:-9px;right:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--acc);white-space:nowrap}
+.ico{width:16px;height:16px;flex:none;display:block}
+.btn{flex:none;height:32px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:transparent;color:var(--fg);cursor:pointer;white-space:nowrap;font-size:14px;border-radius:var(--r)}
+.btn.sm{height:26px;padding:0 10px;font-size:13px;gap:6px}
+.btn.lg{height:40px;padding:0 18px;font-size:15px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#0a0d13;font-weight:600}
+.btn.ghost{border-color:transparent;color:var(--fg1)}
+.btn.danger{color:var(--love);border-color:#5a2c1f}
+.btn.ico-only{width:32px;padding:0;justify-content:center}
+.btn.sm.ico-only{width:26px}
+.btn:disabled,.btn.dis{opacity:.4;cursor:default}
+.kbd{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;padding:0 5px;border:1px solid var(--line2);color:var(--fg2)}
+.input{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line2);background:var(--bg0);color:var(--fg);border-radius:var(--r)}
+.input .ph{color:var(--fg3)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>.cap{color:var(--fg2)}
+.nav{height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;color:var(--fg1)}
+.nav.on{background:var(--s2);color:var(--fg0);box-shadow:inset 2px 0 0 var(--brand)}
+.nav .cap{margin-left:auto}
+.th{height:28px;display:grid;align-items:center;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--line);padding:0 12px}
+.tr{height:36px;display:grid;align-items:center;border-bottom:1px solid var(--s2);padding:0 12px}
+.tr.on{background:color-mix(in oklab,var(--acc) 9%,transparent)}
+.tr.on .t1,.tr.on .num{color:var(--acc)}
+.tr.hov{background:var(--s1)}
+.tr.sel{background:color-mix(in oklab,var(--brand) 14%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.dot{width:6px;height:6px;flex:none;display:inline-block}
+.badge{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:18px;padding:0 6px;border:1px solid var(--line2);color:var(--fg2);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.badge.ok{color:var(--ok);border-color:#34473a}.badge.bad{color:var(--love);border-color:#5a2c1f}.badge.acc{color:var(--acc);border-color:color-mix(in oklab,var(--acc) 40%,transparent)}
+.bar{height:2px;background:var(--line);position:relative}
+.bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--acc)}
+.cover{display:block;object-fit:cover;flex:none;background:var(--s2)}
+.sw{width:100%;height:56px}
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--line)}
+.tab{white-space:nowrap;height:34px;padding:0 14px;display:flex;align-items:center;gap:8px;color:var(--fg2);box-shadow:inset 0 -1px 0 transparent}
+.tab.on{color:var(--fg0);box-shadow:inset 0 -2px 0 var(--brand)}
+.chk{width:16px;height:16px;border:1px solid var(--line2);display:grid;place-items:center;flex:none;background:var(--bg0)}
+.chk.on{background:var(--brand);border-color:var(--brand);color:#0a0d13}
+.sw2{width:30px;height:16px;border:1px solid var(--line2);position:relative;flex:none;background:var(--bg0)}
+.sw2>i{position:absolute;top:2px;left:2px;width:10px;height:10px;background:var(--fg3)}
+.sw2.on{border-color:var(--brand)}.sw2.on>i{left:16px;background:var(--brand)}
+.menu{border:1px solid var(--line2);background:var(--s1);padding:4px;min-width:200px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.mi{height:30px;display:flex;align-items:center;gap:10px;padding:0 8px;color:var(--fg)}
+.mi.on{background:var(--s3)}
+.mi .cap{margin-left:auto}
+.sep{height:1px;background:var(--line);margin:4px 0}
+.chip{height:26px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);color:var(--fg1);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;white-space:nowrap;flex:none;border-radius:var(--r)}
+.chip .n{color:var(--fg3)}
+.chip.on{border-color:var(--brand);color:var(--fg0);background:color-mix(in oklab,var(--brand) 14%,transparent)}
+.chip.on .n{color:var(--brand)}
+.chips{display:flex;gap:6px;align-items:center}
+.selbar{height:44px;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;background:color-mix(in oklab,var(--brand) 10%,var(--bg));border:1px solid color-mix(in oklab,var(--brand) 40%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.selbar .cnt{color:var(--fg0);font-weight:500;margin-right:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status{height:28px;flex:none;display:flex;align-items:center;gap:20px;padding:0 20px;border-top:1px solid var(--s2);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);white-space:nowrap;overflow:hidden}
+.status b{font-weight:400;color:var(--fg1)}
+</style>
+</head><body>
+<div class="w" style="height:900px;display:flex;flex-direction:column">
+<div style="flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr);gap:12px;padding:20px 12px 12px">
+<div style="display:flex;flex-direction:column;gap:20px;min-width:0;min-height:0">
+<div style="height:28px;display:flex;align-items:center;gap:8px;padding:0 4px 0 8px"><span style="width:10px;height:10px;background:var(--brand);flex:none"></span><span style="color:var(--fg0);font-weight:600;font-size:15px;letter-spacing:-.01em">whio</span></div>
+<div class="input" style="height:34px"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></g></svg><span class="ph" style="flex:1">Search</span><span class="kbd">/</span></div>
+<nav aria-label="You" class="pane" style="padding:14px 6px 6px"><span class="lbl">you</span><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><circle cx="5.5" cy="10.5" r="2.7"/><path d="M7.4 8.6 13 3M10.8 5.2l1.7 1.7"/></g></svg><span>Facade accounts</span></a><a href="#" class="nav on"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><rect x="1.5" y="3" width="9" height="7"/><path d="M4.5 13h3"/><rect x="12" y="6" width="2.5" height="7"/></g></svg><span>Sessions</span></a><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2 5h7M12 5h2M2 11h2M7 11h7"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="5.5" cy="11" r="1.5"/></g></svg><span>Settings</span></a></nav>
+<nav aria-label="Listen" class="pane" style="padding:14px 6px 6px"><span class="lbl">listen</span><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2.5 7.5 8 3l5.5 4.5V13h-3.5V9.5h-4V13H2.5z"/></g></svg><span>Home</span></a><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M3 2.5v11M6.5 2.5v11M9.3 3.2l3.4 10"/></g></svg><span>Library</span></a></nav>
+<div style="margin-top:auto"></div><div class="pane" style="--acc:#aac994;padding:10px 12px;display:flex;gap:10px;align-items:center">
+<span class="lbl" style="color:var(--acc)">playing</span>
+<img class="cover" src="img/c3.jpg" alt="" style="width:40px;height:40px">
+<div style="min-width:0;flex:1"><div class="ell t0" style="font-size:13px">Kererū</div><div class="cap">Pōkeka · 01:12</div></div>
+<button class="btn sm ico-only" aria-label="Pause" style="border-color:var(--acc);color:var(--acc)"><svg class="ico" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><path d="M3.5 2h3.2v12H3.5zM9.3 2h3.2v12H9.3z"/></g></svg></button>
+</div><div style="display:flex;align-items:center;gap:10px;padding:0 4px 0 8px">
+<span style="width:28px;height:28px;background:var(--s3);display:grid;place-items:center;color:var(--fg1);font-size:12px;font-weight:600">F</span>
+<span style="flex:1">flynn</span><span class="cap"></span><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="color:var(--fg3)"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2 5h7M12 5h2M2 11h2M7 11h7"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="5.5" cy="11" r="1.5"/></g></svg>
+</div></div>
+<main class="pane" style="padding:24px;display:flex;flex-direction:column;gap:20px">
+<span class="lbl">you / sessions</span>
+<div style="display:flex;align-items:flex-start;gap:16px"><div style="flex:1"><h1 class="h2">Sessions</h1><p class="note" style="margin:6px 0 0;font-size:13px">Everywhere you're signed in to whio itself. Facade apps are listed under facade accounts.</p></div><button class="btn danger">Sign out everywhere else</button></div>
+<div><div class="th" style="grid-template-columns:28px minmax(0,1fr) 150px 140px 90px"><span></span><span>device</span><span>ip</span><span>last active</span><span></span></div><div class="tr" style="grid-template-columns:28px minmax(0,1fr) 150px 140px 90px;height:52px"><span style="color:var(--fg2)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><rect x="1.5" y="3" width="9" height="7"/><path d="M4.5 13h3"/><rect x="12" y="6" width="2.5" height="7"/></g></svg></span><span class="t1">Firefox · this mac <span class="cap" style="display:block">web · signed in with pocket id</span></span><span class="num">10.0.4.15</span><span class="num">now</span><span style="text-align:right"><span class="badge acc">this one</span></span></div><div class="tr" style="grid-template-columns:28px minmax(0,1fr) 150px 140px 90px;height:52px"><span style="color:var(--fg2)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><rect x="1.5" y="3" width="9" height="7"/><path d="M4.5 13h3"/><rect x="12" y="6" width="2.5" height="7"/></g></svg></span><span class="t1">whio for macOS <span class="cap" style="display:block">desktop · signed in with pocket id</span></span><span class="num">10.0.4.15</span><span class="num">2h ago</span><span style="text-align:right"><button class="btn sm danger">Sign out</button></span></div><div class="tr" style="grid-template-columns:28px minmax(0,1fr) 150px 140px 90px;height:52px"><span style="color:var(--fg2)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><rect x="4" y="1.5" width="8" height="13"/><circle cx="8" cy="9.5" r="2.2"/><circle cx="8" cy="4.5" r=".6" fill="currentColor"/></g></svg></span><span class="t1">Safari · iphone <span class="cap" style="display:block">web · signed in with pocket id</span></span><span class="num">102.3.66.1</span><span class="num">yesterday</span><span style="text-align:right"><button class="btn sm danger">Sign out</button></span></div><div class="tr" style="grid-template-columns:28px minmax(0,1fr) 150px 140px 90px;height:52px"><span style="color:var(--fg2)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><rect x="1.5" y="3" width="9" height="7"/><path d="M4.5 13h3"/><rect x="12" y="6" width="2.5" height="7"/></g></svg></span><span class="t1">Chrome · work laptop <span class="cap" style="display:block">web · signed in with pocket id</span></span><span class="num">203.86.2.9</span><span class="num">12 days ago</span><span style="text-align:right"><button class="btn sm danger">Sign out</button></span></div></div>
+</main>
+
+</div>
+<div class="status"><span>2,931 tracks · 214 albums · <span style="color:var(--ok)">● synced</span></span><span style="margin-left:auto"></span><span><b>space</b> play</span><span><b>/</b> search</span><span><b>?</b> all keys</span></div>
+</div></body></html>

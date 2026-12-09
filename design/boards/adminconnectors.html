@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>whio · connectors</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d1014;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit}
+.w{--bg0:#0a0d13;--bg:#0d1014;--s1:#111419;--s2:#1a1d23;--s3:#22262d;--line:#26292f;--line2:#3a3d44;--fg3:#5f636a;--fg2:#888c94;--fg1:#b3b8bf;--fg:#e0e5ed;--fg0:#f1f5fe;--brand:#74a7e8;--acc:#74a7e8;--wash:#0f1621;--love:#d35d37;--ok:#88b18f;--warn:#d9b26a;--r:0px;
+ background:var(--bg);color:var(--fg1);font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px;line-height:20px}
+.m{font-family:'IBM Plex Mono',ui-monospace,monospace}
+.cap{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3)}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.t0{color:var(--fg0)}.t1{color:var(--fg)}.t2{color:var(--fg1)}.t3{color:var(--fg2)}.t4{color:var(--fg3)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.h1{font-size:40px;line-height:44px;font-weight:600;letter-spacing:-.025em;color:var(--fg0);margin:0}
+.h2{font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.02em;color:var(--fg0);margin:0}
+.h3{font-size:16px;line-height:22px;font-weight:600;color:var(--fg0);margin:0}
+.pane{position:relative;border:1px solid var(--line);min-width:0;min-height:0;border-radius:var(--r)}
+.pane>.lbl,.lbl{position:absolute;top:-9px;left:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3);display:flex;gap:14px;white-space:nowrap}
+.lbl .on{color:var(--acc)}
+.pane>.act{position:absolute;top:-9px;right:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--acc);white-space:nowrap}
+.ico{width:16px;height:16px;flex:none;display:block}
+.btn{flex:none;height:32px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:transparent;color:var(--fg);cursor:pointer;white-space:nowrap;font-size:14px;border-radius:var(--r)}
+.btn.sm{height:26px;padding:0 10px;font-size:13px;gap:6px}
+.btn.lg{height:40px;padding:0 18px;font-size:15px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#0a0d13;font-weight:600}
+.btn.ghost{border-color:transparent;color:var(--fg1)}
+.btn.danger{color:var(--love);border-color:#5a2c1f}
+.btn.ico-only{width:32px;padding:0;justify-content:center}
+.btn.sm.ico-only{width:26px}
+.btn:disabled,.btn.dis{opacity:.4;cursor:default}
+.kbd{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;padding:0 5px;border:1px solid var(--line2);color:var(--fg2)}
+.input{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line2);background:var(--bg0);color:var(--fg);border-radius:var(--r)}
+.input .ph{color:var(--fg3)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>.cap{color:var(--fg2)}
+.nav{height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;color:var(--fg1)}
+.nav.on{background:var(--s2);color:var(--fg0);box-shadow:inset 2px 0 0 var(--brand)}
+.nav .cap{margin-left:auto}
+.th{height:28px;display:grid;align-items:center;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--line);padding:0 12px}
+.tr{height:36px;display:grid;align-items:center;border-bottom:1px solid var(--s2);padding:0 12px}
+.tr.on{background:color-mix(in oklab,var(--acc) 9%,transparent)}
+.tr.on .t1,.tr.on .num{color:var(--acc)}
+.tr.hov{background:var(--s1)}
+.tr.sel{background:color-mix(in oklab,var(--brand) 14%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.dot{width:6px;height:6px;flex:none;display:inline-block}
+.badge{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:18px;padding:0 6px;border:1px solid var(--line2);color:var(--fg2);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.badge.ok{color:var(--ok);border-color:#34473a}.badge.bad{color:var(--love);border-color:#5a2c1f}.badge.acc{color:var(--acc);border-color:color-mix(in oklab,var(--acc) 40%,transparent)}
+.bar{height:2px;background:var(--line);position:relative}
+.bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--acc)}
+.cover{display:block;object-fit:cover;flex:none;background:var(--s2)}
+.sw{width:100%;height:56px}
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--line)}
+.tab{white-space:nowrap;height:34px;padding:0 14px;display:flex;align-items:center;gap:8px;color:var(--fg2);box-shadow:inset 0 -1px 0 transparent}
+.tab.on{color:var(--fg0);box-shadow:inset 0 -2px 0 var(--brand)}
+.chk{width:16px;height:16px;border:1px solid var(--line2);display:grid;place-items:center;flex:none;background:var(--bg0)}
+.chk.on{background:var(--brand);border-color:var(--brand);color:#0a0d13}
+.sw2{width:30px;height:16px;border:1px solid var(--line2);position:relative;flex:none;background:var(--bg0)}
+.sw2>i{position:absolute;top:2px;left:2px;width:10px;height:10px;background:var(--fg3)}
+.sw2.on{border-color:var(--brand)}.sw2.on>i{left:16px;background:var(--brand)}
+.menu{border:1px solid var(--line2);background:var(--s1);padding:4px;min-width:200px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.mi{height:30px;display:flex;align-items:center;gap:10px;padding:0 8px;color:var(--fg)}
+.mi.on{background:var(--s3)}
+.mi .cap{margin-left:auto}
+.sep{height:1px;background:var(--line);margin:4px 0}
+.chip{height:26px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);color:var(--fg1);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;white-space:nowrap;flex:none;border-radius:var(--r)}
+.chip .n{color:var(--fg3)}
+.chip.on{border-color:var(--brand);color:var(--fg0);background:color-mix(in oklab,var(--brand) 14%,transparent)}
+.chip.on .n{color:var(--brand)}
+.chips{display:flex;gap:6px;align-items:center}
+.selbar{height:44px;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;background:color-mix(in oklab,var(--brand) 10%,var(--bg));border:1px solid color-mix(in oklab,var(--brand) 40%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.selbar .cnt{color:var(--fg0);font-weight:500;margin-right:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status{height:28px;flex:none;display:flex;align-items:center;gap:20px;padding:0 20px;border-top:1px solid var(--s2);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);white-space:nowrap;overflow:hidden}
+.status b{font-weight:400;color:var(--fg1)}
+</style>
+</head><body>
+<div class="w" style="height:900px;display:flex;flex-direction:column">
+<div style="flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr) 360px;gap:12px;padding:20px 12px 12px">
+<div style="display:flex;flex-direction:column;gap:20px;min-width:0;min-height:0">
+<div style="height:28px;display:flex;align-items:center;gap:8px;padding:0 4px 0 8px"><span style="width:10px;height:10px;background:var(--brand);flex:none"></span><span style="color:var(--fg0);font-weight:600;font-size:15px;letter-spacing:-.01em">whio</span></div>
+<div class="input" style="height:34px"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></g></svg><span class="ph" style="flex:1">Search</span><span class="kbd">/</span></div>
+<nav aria-label="You" class="pane" style="padding:14px 6px 6px"><span class="lbl">you</span><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><circle cx="5.5" cy="10.5" r="2.7"/><path d="M7.4 8.6 13 3M10.8 5.2l1.7 1.7"/></g></svg><span>Facade accounts</span></a><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><rect x="1.5" y="3" width="9" height="7"/><path d="M4.5 13h3"/><rect x="12" y="6" width="2.5" height="7"/></g></svg><span>Sessions</span></a><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2 5h7M12 5h2M2 11h2M7 11h7"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="5.5" cy="11" r="1.5"/></g></svg><span>Settings</span></a></nav>
+<nav aria-label="Admin" class="pane" style="padding:14px 6px 6px"><span class="lbl">admin</span><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/></g></svg><span>Overview</span></a><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.5 13.5c0-2.7 2-4 4.5-4s4.5 1.3 4.5 4"/><path d="M10.5 3.4a2.3 2.3 0 0 1 0 4.3M12 9.7c1.5.5 2.5 1.7 2.5 3.8"/></g></svg><span>Users</span></a><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></g></svg><span>Downloads</span><span class="cap" style="color:var(--brand)">3</span></a><a href="#" class="nav on"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0zM8 11v3"/></g></svg><span>Connectors</span><span class="cap" style="color:var(--love)">1</span></a><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><rect x="2" y="3" width="12" height="10"/><path d="M4.5 6.5 6.5 8l-2 1.5M8 9.5h3"/></g></svg><span>Logs</span></a></nav>
+<nav aria-label="Listen" class="pane" style="padding:14px 6px 6px"><span class="lbl">listen</span><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2.5 7.5 8 3l5.5 4.5V13h-3.5V9.5h-4V13H2.5z"/></g></svg><span>Home</span></a><a href="#" class="nav"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M3 2.5v11M6.5 2.5v11M9.3 3.2l3.4 10"/></g></svg><span>Library</span></a></nav>
+<div style="margin-top:auto;display:flex;align-items:center;gap:10px;padding:0 4px 0 8px">
+<span style="width:28px;height:28px;background:var(--s3);display:grid;place-items:center;color:var(--fg1);font-size:12px;font-weight:600">F</span>
+<span style="flex:1">flynn</span><span class="cap">admin</span><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style="color:var(--fg3)"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2 5h7M12 5h2M2 11h2M7 11h7"/><circle cx="10.5" cy="5" r="1.5"/><circle cx="5.5" cy="11" r="1.5"/></g></svg>
+</div></div>
+<main class="pane" style="padding:24px;display:flex;flex-direction:column;gap:20px"><span class="lbl">admin / connectors</span>
+<div style="display:flex;align-items:flex-start;gap:12px"><div style="flex:1"><h1 class="h2">Connectors</h1><p class="note" style="margin:6px 0 0;font-size:13px">Everything whio talks to: sign-in, sources, scrobblers and the facades your apps connect through.</p></div><button class="btn pri"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M8 3v10M3 8h10"/></g></svg>Add connector</button></div>
+<div><div class="th" style="grid-template-columns:16px minmax(0,1fr) 110px minmax(0,1fr) 110px;gap:12px"><span></span><span>connector</span><span>kind</span><span>status</span><span></span></div><div class="tr" style="grid-template-columns:16px minmax(0,1fr) 110px minmax(0,1fr) 110px;gap:12px;height:52px"><span class="dot" style="background:var(--ok)"></span><span class="t1">Pocket ID</span><span class="cap">sign-in</span><span class="cap" style="color:var(--fg3)">oidc · 4 users</span><span style="text-align:right"><button class="btn sm">Settings</button></span></div><div class="tr" style="grid-template-columns:16px minmax(0,1fr) 110px minmax(0,1fr) 110px;gap:12px;height:52px"><span class="dot" style="background:var(--ok)"></span><span class="t1">YouTube Music resolver</span><span class="cap">source</span><span class="cap" style="color:var(--fg3)">214 lookups today</span><span style="text-align:right"><button class="btn sm">Settings</button></span></div><div class="tr" style="grid-template-columns:16px minmax(0,1fr) 110px minmax(0,1fr) 110px;gap:12px;height:52px"><span class="dot" style="background:var(--ok)"></span><span class="t1">Subsonic facade</span><span class="cap">facade</span><span class="cap" style="color:var(--fg3)">6 accounts · 38 req/min</span><span style="text-align:right"><button class="btn sm">Settings</button></span></div><div class="tr sel" style="grid-template-columns:16px minmax(0,1fr) 110px minmax(0,1fr) 110px;gap:12px;height:52px"><span class="dot" style="background:var(--love)"></span><span class="t1">Last.fm</span><span class="cap">scrobbling</span><span class="cap" style="color:var(--love)">token expired · 3 queued</span><span style="text-align:right"><button class="btn sm pri">Reconnect</button></span></div><div class="tr" style="grid-template-columns:16px minmax(0,1fr) 110px minmax(0,1fr) 110px;gap:12px;height:52px"><span class="dot" style="background:var(--fg3)"></span><span class="t1">ListenBrainz</span><span class="cap">scrobbling</span><span class="cap" style="color:var(--fg3)">not set up</span><span style="text-align:right"><button class="btn sm">Set up</button></span></div><div class="tr" style="grid-template-columns:16px minmax(0,1fr) 110px minmax(0,1fr) 110px;gap:12px;height:52px"><span class="dot" style="background:var(--ok)"></span><span class="t1">Lidarr</span><span class="cap">import</span><span class="cap" style="color:var(--fg3)">watching /imports</span><span style="text-align:right"><button class="btn sm">Settings</button></span></div><div class="tr" style="grid-template-columns:16px minmax(0,1fr) 110px minmax(0,1fr) 110px;gap:12px;height:52px"><span class="dot" style="background:var(--fg3)"></span><span class="t1">Jellyfin facade</span><span class="cap">facade</span><span class="cap" style="color:var(--fg3)">beta</span><span style="text-align:right"><button class="btn sm">Enable</button></span></div></div></main>
+<aside class="pane" style="padding:20px;display:flex;flex-direction:column;gap:16px"><span class="lbl" style="color:var(--brand)">last.fm</span>
+<div class="pane" style="padding:12px 14px;display:flex;gap:10px;align-items:flex-start;border-color:#5a2c1f"><span style="color:var(--love)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M8 2 14.5 13.5h-13z"/><path d="M8 6.5v3.5"/><circle cx="8" cy="11.8" r=".6" fill="currentColor"/></g></svg></span><div style="flex:1"><div class="t1">Sign-in expired</div><div class="note">Last.fm returned 401 at 22:29. Plays are queued and will send once you reconnect.</div></div></div>
+<div class="field"><span class="cap">api key</span><div class="input m" style="font-size:13px"><span style="flex:1">••••••••••••3f9a</span><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></g></svg></div></div>
+<div class="field"><span class="cap">scrobble for</span><div class="input"><span style="flex:1">flynn, mere</span><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="m4 6 4 4 4-4"/></g></svg></div></div>
+<label class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>Send now playing</span><span class="sw2 on"><i></i></span></label>
+<label class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>Import loved tracks</span><span class="sw2"><i></i></span></label>
+<div style="margin-top:auto;display:flex;gap:8px"><button class="btn ghost">Disable</button><button class="btn pri" style="margin-left:auto"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M7 9a2.5 2.5 0 0 0 3.5 0l2.3-2.3a2.5 2.5 0 0 0-3.5-3.5L8.5 4M9 7a2.5 2.5 0 0 0-3.5 0L3.2 9.3a2.5 2.5 0 0 0 3.5 3.5l.8-.8"/></g></svg>Reconnect</button></div></aside>
+</div>
+<div class="status"><span>api 1.4.2 · worker 1.4.2 · db ok · <span style="color:var(--ok)">● healthy</span></span><span style="margin-left:auto"></span><span><b>g o</b> overview</span><span><b>g d</b> downloads</span><span><b>g l</b> logs</span><span><b>?</b> all keys</span></div>
+</div></body></html>
