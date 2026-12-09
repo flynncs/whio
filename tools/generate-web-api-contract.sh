@@ -2,7 +2,7 @@
 # regenerates the web api contract and the typescript types the web app uses.
 #   tools/generate-web-api-contract.sh          rewrite both
 #   tools/generate-web-api-contract.sh --check  fail if the types are stale
-# the contract itself is checked by a unit test (app::http::openapi).
+# the contract itself is checked by a unit test (http::openapi in whio-api).
 
 set -euo pipefail
 
@@ -21,8 +21,8 @@ case "$mode" in
 esac
 
 if [[ "$mode" == "generate" ]]; then
-  WHIO_UPDATE_CONTRACT=1 cargo test --quiet --manifest-path "$repo_root/crates/core/Cargo.toml" \
-    --lib app::http::openapi
+  WHIO_UPDATE_CONTRACT=1 cargo test --quiet --manifest-path "$repo_root/Cargo.toml" \
+    -p whio-api --lib http::openapi
 fi
 
 staging="$(mktemp "${TMPDIR:-/tmp}/whio-web-api.XXXXXX.d.ts")"

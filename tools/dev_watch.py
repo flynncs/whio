@@ -147,8 +147,9 @@ def watch_command(profile, token):
     command = [binary, '--shell=none', '--project-origin', str(dev.REPO),
                '--workdir', str(dev.REPO), '--debounce', '500ms', '--on-busy-update', 'queue',
                '--stop-timeout', '15s', '--no-follow-symlinks']
-    for directory in ('core', 'resolver-client-generated', 'subsonic-types-generated'):
-        base = dev.REPO / 'crates' / directory
+    rust = sorted(path for path in (dev.REPO / 'crates').iterdir() if (path / 'Cargo.toml').exists())
+    rust += [dev.REPO / 'apps' / name for name in dev.RUST_APPS]
+    for base in rust:
         command.extend(('--watch', str(base / 'src'), '--watch-non-recursive', str(base)))
     command.extend(('--watch', str(dev.REPO / 'crates/db/migrations'),
                     '--watch', str(dev.REPO / 'apps/ytm-resolver/app'),

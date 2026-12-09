@@ -1,0 +1,42 @@
+[package]
+name = "whio-worker"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "whio-worker: runs the background job queues"
+
+[features]
+postgres-integration = ["whio-core/postgres-integration"]
+
+[[bin]]
+name = "whio-worker"
+path = "src/main.rs"
+
+[dependencies]
+async-trait.workspace = true
+awa.workspace = true
+axum.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+whio-acquisition.workspace = true
+whio-core.workspace = true
+whio-integrations.workspace = true
+whio-listens.workspace = true
+whio-metadata.workspace = true
+whio-platform.workspace = true
+whio-playback.workspace = true
+whio-playlists.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+whio-resolver-api.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+whio-db.workspace = true
+whio-library = { workspace = true, features = ["test-support"] }
+whio-platform = { workspace = true, features = ["test-support"] }

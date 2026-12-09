@@ -11,10 +11,11 @@ just test-it native_artist_info_http
 | location | coverage | runner |
 | --- | --- | --- |
 | `crates/*/src/` test modules | Rust domain/service/storage behaviour, next to the code in each crate | unit or Postgres, depending on feature |
-| `crates/core/tests/integration/` | HTTP, playback, wiring and spawned-worker integration | the `integration` target, filtered by module |
-| `crates/core/tests/integration/support/` | shared credentials, media and worker fixtures | imported by integration tests |
+| `apps/api/tests/integration/` | HTTP, playback and wiring integration | whio-api's `integration` target, filtered by module |
+| `apps/api/tests/integration/support/` | shared credentials and media fixtures | imported by integration tests |
+| `apps/worker/tests/integration/` | the worker binary run as a real process | whio-worker's `integration` target |
 | `apps/ytm-resolver/tests/` | resolver/provider contracts and controlled responses | pytest |
-| `crates/core/src/integrations/*/fixtures/` | native-provider response fixtures, including malformed/absent fields | consumed by provider tests |
+| `crates/integrations/src/*/fixtures/` | native-provider response fixtures, including malformed/absent fields | consumed by provider tests |
 | `tools/tests/` | dev lifecycle, watching, Docker ownership, worktrees and check admission | unittest |
 
 Rust unit checks need no database. Postgres checks enable `postgres-integration`
@@ -32,8 +33,8 @@ cargo test --locked -p whio-playback --lib transcode
 cargo test --locked -p whio-playback --lib delivery
 cargo test --locked -p whio-playback --lib delivery::hls
 cargo test --locked -p whio-playback --lib media::ffmpeg
-cargo test --locked -p whio-core --lib facades::subsonic
-cargo test --locked -p whio-core --test integration --no-run
+cargo test --locked -p whio-api --lib facades::subsonic
+cargo test --locked -p whio-api --test integration --no-run
 ```
 
 Run a single Postgres integration test module when needed via:
@@ -104,7 +105,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 [CI](.github/workflows/checks.yml) defines the authoritative commands, including
 worker-process tests, contract drift and resolver pytest. full native CI tests
 use `cargo test --locked --workspace`, adding
-`--features whio-core/postgres-integration` and a disposable `DATABASE_URL` for DB coverage.
+`--all-features` (every crate's `postgres-integration`) and a disposable `DATABASE_URL` for DB coverage.
 
 ## generated contracts
 

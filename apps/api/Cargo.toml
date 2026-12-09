@@ -1,0 +1,72 @@
+[package]
+name = "whio-api"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97.1"
+description = "whio-api: the http server, native api plus subsonic and navidrome"
+
+[features]
+postgres-integration = ["whio-core/postgres-integration"]
+
+[[bin]]
+name = "whio-api"
+path = "src/main.rs"
+
+[dependencies]
+awa.workspace = true
+whio-llm.workspace = true
+whio-oidc.workspace = true
+whio-db.workspace = true
+whio-core.workspace = true
+whio-integrations.workspace = true
+whio-playback.workspace = true
+whio-discovery.workspace = true
+whio-playlists.workspace = true
+whio-acquisition.workspace = true
+whio-listens.workspace = true
+whio-queue.workspace = true
+whio-metadata.workspace = true
+whio-library.workspace = true
+whio-auth.workspace = true
+whio-platform.workspace = true
+axum.workspace = true
+lofty.workspace = true
+bytes.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+reqwest.workspace = true
+sqlx.workspace = true
+async-trait.workspace = true
+aws-lc-rs.workspace = true
+base64.workspace = true
+form_urlencoded.workspace = true
+hex.workspace = true
+md-5.workspace = true
+sha2.workspace = true
+whio-resolver-api.workspace = true
+whio-subsonic-api.workspace = true
+chrono.workspace = true
+url.workspace = true
+serde_json.workspace = true
+parking_lot.workspace = true
+image.workspace = true
+openidconnect.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+whio-playback = { workspace = true, features = ["test-support"] }
+whio-playlists = { workspace = true, features = ["test-support"] }
+whio-acquisition = { workspace = true, features = ["test-support"] }
+whio-listens = { workspace = true, features = ["test-support"] }
+whio-queue = { workspace = true, features = ["test-support"] }
+whio-metadata = { workspace = true, features = ["test-support"] }
+whio-library = { workspace = true, features = ["test-support"] }
+whio-auth = { workspace = true, features = ["test-support"] }
+whio-platform = { workspace = true, features = ["test-support"] }
+tower = { version = "0.5.3", features = ["util"] }
+tokio = { workspace = true, features = ["test-util"] }
