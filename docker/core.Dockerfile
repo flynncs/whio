@@ -37,8 +37,8 @@ COPY --from=manifests /workspace/apps ./apps
 RUN for manifest in crates/*/Cargo.toml apps/*/Cargo.toml; do \
         dir="$(dirname "$manifest")"; \
         mkdir -p "$dir/src"; \
-        grep -q '^\[\[bin\]\]' "$manifest" || touch "$dir/src/lib.rs"; \
-        sed -n 's/^path = "\(.*\.rs\)"$/\1/p' "$manifest" | while read -r bin; do \
+        tr -d '\r' < "$manifest" | grep -q '^\[\[bin\]\]' || touch "$dir/src/lib.rs"; \
+        tr -d '\r' < "$manifest" | sed -n 's/^path = "\(.*\.rs\)"$/\1/p' | while read -r bin; do \
             mkdir -p "$dir/$(dirname "$bin")" && printf 'fn main() {}\n' > "$dir/$bin"; \
         done; \
     done
