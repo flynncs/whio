@@ -15,6 +15,9 @@ use uuid::Uuid;
 
 use crate::CommentPatch;
 use crate::{
+    community_discovery::{
+        CommunityDiscoveryConfig, CommunityDiscoveryRequest, discover_from_community_playlists,
+    },
     curator::{CuratedCandidateRef, CurationMetrics, CurationRequest, PlaylistCuratorPort},
     curators::llm::LlmPlaylistCurator,
     managed::{
@@ -673,7 +676,14 @@ impl PersonalizedRefresher {
         context: &RequestContext,
     ) -> Result<BuiltPlaylist, RefreshError> {
         let user_id = playlist.owner_id;
-        let target_tracks = spec_max_tracks(&playlist.source_spec);
+        let prefs = ManagedPlaylistControlService::new(self.pool.clone(), self.clock.clone())
+            .get_curation_preferences(user_id)
+            .await
+            .unwrap_or_default();
+        let target_tracks = spec_max_tracks_with_default(
+            &playlist.source_spec,
+            prefs.default_playlist_size as usize,
+        );
         let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
 
         let profile = match self.taste.get_profile(user_id).await {
@@ -681,11 +691,6 @@ impl PersonalizedRefresher {
             Ok(None) => self.taste.recompute_for_user(user_id).await.ok(),
             Err(_) => None,
         };
-
-        let prefs = ManagedPlaylistControlService::new(self.pool.clone(), self.clock.clone())
-            .get_curation_preferences(user_id)
-            .await
-            .unwrap_or_default();
 
         let mut excluded_ids = HashSet::new();
         let mut initial_crate = Vec::new();
@@ -696,6 +701,17 @@ impl PersonalizedRefresher {
         } else {
             None
         };
+        let effective_obscurity = parsed_mix
+            .as_ref()
+            .and_then(|mix| mix.obscurity_level)
+            .or_else(|| {
+                playlist
+                    .source_spec
+                    .get("obscurity_level")
+                    .and_then(|v| v.as_f64())
+            })
+            .unwrap_or(prefs.obscurity_level);
+        let known_artists = known_artists_from_profile(profile.as_ref());
         let mut prompt = parsed_mix
             .as_ref()
             .and_then(|mix| mix.prompt.clone())
@@ -713,48 +729,79 @@ impl PersonalizedRefresher {
                 && let Ok((ex_ids, ex_ta)) = self.load_discover_exclusions(user_id, p).await
             {
                 excluded_ids = ex_ids;
-                if let Some(editorial) = &self.editorial
-                    && let Ok(seeds) = self.load_radio_seeds(user_id, p).await
-                    && !seeds.is_empty()
-                {
+                if let Some(editorial) = &self.editorial {
                     let mut radio_ex = RadioExclusions::default();
                     for (t, a) in ex_ta {
                         radio_ex.normalized_title_artists.insert((t, a));
                     }
-                    let exp = expand_watch_radio(
-                        editorial.as_ref(),
-                        self.songs.as_deref(),
-                        &seeds,
-                        &radio_ex,
-                        RadioConfig::default(),
-                        context,
-                    )
-                    .await;
-                    for item in exp.candidates.into_iter().take(25) {
-                        let cand = item.track.candidate;
-                        let ext = cand.source().external_id().to_owned();
-                        let title = cand.title().to_owned();
-                        let primary_artist = cand
-                            .artists()
-                            .first()
-                            .map(|a| a.name().to_owned())
-                            .unwrap_or_default();
-                        provider_lookup.insert(ext.clone(), cand);
-                        initial_crate.push(CuratedCandidateRef {
-                            handle: String::new(),
-                            track_id: None,
-                            external_id: Some(ext),
-                            title,
-                            primary_artist,
-                            familiar: false,
-                        });
+                    let (seed_artists, vibe_tags) = profile_community_seeds(p);
+                    if !seed_artists.is_empty() || !vibe_tags.is_empty() {
+                        let community = discover_from_community_playlists(
+                            editorial.as_ref(),
+                            &CommunityDiscoveryRequest {
+                                seed_artists,
+                                vibe_tags,
+                                era: None,
+                                obscurity_level: effective_obscurity,
+                                known_artists: known_artists.clone(),
+                                exclusions: radio_ex.clone(),
+                            },
+                            CommunityDiscoveryConfig::default(),
+                            context,
+                        )
+                        .await;
+                        for item in community.candidates.into_iter().take(20) {
+                            push_provider_ref(
+                                item.track.candidate,
+                                false,
+                                &mut provider_lookup,
+                                &mut initial_crate,
+                            );
+                        }
+                    }
+
+                    let top_known_artists = top_known_artists_from_profile(p, 15);
+                    if let Ok(seeds) = self.load_radio_seeds(user_id, p).await
+                        && !seeds.is_empty()
+                    {
+                        let exp = expand_watch_radio(
+                            editorial.as_ref(),
+                            self.songs.as_deref(),
+                            &seeds,
+                            &radio_ex,
+                            RadioConfig::default(),
+                            context,
+                        )
+                        .await;
+                        for item in exp
+                            .candidates
+                            .into_iter()
+                            .filter(|item| {
+                                effective_obscurity < 0.60
+                                    || item
+                                        .track
+                                        .candidate
+                                        .artists()
+                                        .first()
+                                        .map(|a| normalize_name(a.name()))
+                                        .is_none_or(|name| !top_known_artists.contains(&name))
+                            })
+                            .take(15)
+                        {
+                            push_provider_ref(
+                                item.track.candidate,
+                                false,
+                                &mut provider_lookup,
+                                &mut initial_crate,
+                            );
+                        }
                     }
                 }
                 if let Ok(local_cands) = self
                     .load_unplayed_library_candidates(user_id, p, &excluded_ids)
                     .await
                 {
-                    for c in local_cands.into_iter().take(25) {
+                    for c in local_cands.into_iter().take(15) {
                         initial_crate.push(CuratedCandidateRef {
                             handle: String::new(),
                             track_id: c.track_id,
@@ -782,23 +829,12 @@ impl PersonalizedRefresher {
                         .artwork
                         .map(|art| art.reference().to_owned());
                     for t in fetched.tracks.into_iter().take(25) {
-                        let cand = t.candidate;
-                        let ext = cand.source().external_id().to_owned();
-                        let title = cand.title().to_owned();
-                        let primary_artist = cand
-                            .artists()
-                            .first()
-                            .map(|a| a.name().to_owned())
-                            .unwrap_or_default();
-                        provider_lookup.insert(ext.clone(), cand);
-                        initial_crate.push(CuratedCandidateRef {
-                            handle: String::new(),
-                            track_id: None,
-                            external_id: Some(ext),
-                            title,
-                            primary_artist,
-                            familiar: false,
-                        });
+                        push_provider_ref(
+                            t.candidate,
+                            false,
+                            &mut provider_lookup,
+                            &mut initial_crate,
+                        );
                     }
                 }
             }
@@ -821,7 +857,14 @@ impl PersonalizedRefresher {
             if let Some(ref p) = profile
                 && let Ok(cluster) = self.resolve_cluster(user_id, p, playlist).await
                 && let Ok((fam, fresh)) = self
-                    .load_daily_mix_pools(user_id, p, &cluster, context)
+                    .load_daily_mix_pools(
+                        user_id,
+                        p,
+                        &cluster,
+                        effective_obscurity,
+                        &known_artists,
+                        context,
+                    )
                     .await
             {
                 prompt.get_or_insert_with(|| {
@@ -902,11 +945,63 @@ impl PersonalizedRefresher {
             } else {
                 prompt.clone().unwrap_or_else(|| playlist.name.clone())
             };
+            if let Some(editorial) = &self.editorial {
+                let (seed_artists, vibe_tags, era) = match parsed_mix {
+                    Some(ref mix) if !mix.seed_artists.is_empty() || !mix.vibe_tags.is_empty() => (
+                        mix.seed_artists.clone(),
+                        mix.vibe_tags.clone(),
+                        mix.era.clone(),
+                    ),
+                    _ => {
+                        let keywords = prompt_text
+                            .split(|c: char| !c.is_alphanumeric())
+                            .map(str::trim)
+                            .filter(|w| w.len() >= 3)
+                            .take(4)
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        let vibes = if keywords.is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![keywords]
+                        };
+                        (
+                            Vec::new(),
+                            vibes,
+                            parsed_mix.as_ref().and_then(|mix| mix.era.clone()),
+                        )
+                    }
+                };
+                if !seed_artists.is_empty() || !vibe_tags.is_empty() || era.is_some() {
+                    let community = discover_from_community_playlists(
+                        editorial.as_ref(),
+                        &CommunityDiscoveryRequest {
+                            seed_artists,
+                            vibe_tags,
+                            era,
+                            obscurity_level: effective_obscurity,
+                            known_artists: known_artists.clone(),
+                            exclusions: RadioExclusions::default(),
+                        },
+                        CommunityDiscoveryConfig::default(),
+                        context,
+                    )
+                    .await;
+                    for item in community.candidates.into_iter().take(25) {
+                        push_provider_ref(
+                            item.track.candidate,
+                            false,
+                            &mut provider_lookup,
+                            &mut initial_crate,
+                        );
+                    }
+                }
+            }
             if let Ok(pool) = self
                 .load_prompt_pool(user_id, &prompt_text, profile.as_ref(), context)
                 .await
             {
-                for c in pool.into_iter().take(55) {
+                for c in pool.into_iter().take(30) {
                     if let CuratedSlot::Provider(cand) = &c.slot
                         && let Some(ext) = &c.external_id
                     {
@@ -923,17 +1018,6 @@ impl PersonalizedRefresher {
                 }
             }
         }
-
-        let effective_obscurity = parsed_mix
-            .as_ref()
-            .and_then(|mix| mix.obscurity_level)
-            .or_else(|| {
-                playlist
-                    .source_spec
-                    .get("obscurity_level")
-                    .and_then(|v| v.as_f64())
-            })
-            .unwrap_or(prefs.obscurity_level);
 
         let mut extra_guidance = Vec::new();
         if let Some(ref mix) = parsed_mix {
@@ -986,6 +1070,12 @@ impl PersonalizedRefresher {
             prompt,
             target_tracks,
             min_tracks,
+            familiarity_ratio: effective_familiarity_ratio(
+                playlist.kind,
+                parsed_mix.as_ref(),
+                &prefs,
+            ),
+            obscurity_level: effective_obscurity,
             taste_profile: profile,
             initial_crate,
         };
@@ -1164,6 +1254,8 @@ impl PersonalizedRefresher {
         user_id: Uuid,
         profile: &UserTasteProfile,
         cluster: &TasteCluster,
+        obscurity_level: f64,
+        known_artists: &HashSet<String>,
         context: &RequestContext,
     ) -> Result<(Vec<DailyMixCandidate>, Vec<DailyMixCandidate>), RefreshError> {
         let excluded: HashSet<Uuid> = profile
@@ -1261,6 +1353,41 @@ impl PersonalizedRefresher {
         }
 
         if let Some(editorial) = &self.editorial {
+            let community = discover_from_community_playlists(
+                editorial.as_ref(),
+                &CommunityDiscoveryRequest {
+                    seed_artists: cluster.artists.iter().take(4).cloned().collect(),
+                    vibe_tags: cluster.vibe_tags.iter().take(3).cloned().collect(),
+                    era: None,
+                    obscurity_level,
+                    known_artists: known_artists.clone(),
+                    exclusions: radio_ex.clone(),
+                },
+                CommunityDiscoveryConfig::default(),
+                context,
+            )
+            .await;
+            for item in community.candidates {
+                let ext = item.track.candidate.source().external_id().to_owned();
+                let title = item.track.candidate.title().to_owned();
+                let primary_artist = item
+                    .track
+                    .candidate
+                    .artists()
+                    .first()
+                    .map(|a| a.name().to_owned())
+                    .unwrap_or_default();
+                fresh_pool.push(DailyMixCandidate {
+                    slot: CuratedSlot::Provider(Box::new(item.track.candidate)),
+                    track_id: None,
+                    external_id: Some(ext),
+                    title,
+                    primary_artist,
+                    familiar: false,
+                    score: 3.5 + item.score * 10.0,
+                });
+            }
+
             let mut seeds = self
                 .load_radio_seeds_for_ids(&cluster.seed_track_ids)
                 .await?;
@@ -1326,6 +1453,8 @@ impl PersonalizedRefresher {
                 }
             }
         }
+
+        fresh_pool.sort_by(|a, b| b.score.total_cmp(&a.score));
 
         Ok((familiar_pool, fresh_pool))
     }
@@ -1426,8 +1555,20 @@ impl PersonalizedRefresher {
         };
 
         let cluster = self.resolve_cluster(user_id, &profile, playlist).await?;
+        let prefs = ManagedPlaylistControlService::new(self.pool.clone(), self.clock.clone())
+            .get_curation_preferences(user_id)
+            .await
+            .unwrap_or_default();
+        let known_artists = known_artists_from_profile(Some(&profile));
         let (familiar_pool, fresh_pool) = self
-            .load_daily_mix_pools(user_id, &profile, &cluster, context)
+            .load_daily_mix_pools(
+                user_id,
+                &profile,
+                &cluster,
+                prefs.obscurity_level,
+                &known_artists,
+                context,
+            )
             .await?;
 
         let cfg = QualityGateConfig {
@@ -2049,17 +2190,61 @@ impl PersonalizedRefresher {
 
         let mut candidates: Vec<DiscoverCandidate> = Vec::new();
 
-        // 1. Multi-seed Watch Radio expansion when editorial catalogue is configured.
+        // 1. Multi-seed Watch Radio + community playlist expansion when editorial catalogue is configured.
         let mut radio_seeds_used = 0_usize;
         if let Some(editorial) = &self.editorial {
+            let prefs = ManagedPlaylistControlService::new(self.pool.clone(), self.clock.clone())
+                .get_curation_preferences(user_id)
+                .await
+                .unwrap_or_default();
+            let known_artists = known_artists_from_profile(Some(&profile));
+            let mut radio_exclusions = RadioExclusions::default();
+            for (title, artist) in &excluded_title_artists {
+                radio_exclusions
+                    .normalized_title_artists
+                    .insert((title.clone(), artist.clone()));
+            }
+            let (seed_artists, vibe_tags) = profile_community_seeds(&profile);
+            if !seed_artists.is_empty() || !vibe_tags.is_empty() {
+                let community = discover_from_community_playlists(
+                    editorial.as_ref(),
+                    &CommunityDiscoveryRequest {
+                        seed_artists,
+                        vibe_tags,
+                        era: None,
+                        obscurity_level: prefs.obscurity_level,
+                        known_artists,
+                        exclusions: radio_exclusions.clone(),
+                    },
+                    CommunityDiscoveryConfig::default(),
+                    context,
+                )
+                .await;
+                for item in community.candidates {
+                    let ext_id = item.track.candidate.source().external_id().to_owned();
+                    let title = item.track.candidate.title().to_owned();
+                    let primary_artist = item
+                        .track
+                        .candidate
+                        .artists()
+                        .first()
+                        .map(|a| a.name().to_owned())
+                        .unwrap_or_default();
+                    candidates.push(DiscoverCandidate {
+                        slot: CuratedSlot::Provider(Box::new(item.track.candidate)),
+                        track_id: None,
+                        external_id: Some(ext_id),
+                        title,
+                        primary_artist,
+                        play_count: 0,
+                        starred: false,
+                        score: 4.0 + item.score * 10.0,
+                    });
+                }
+            }
+
             let seeds = self.load_radio_seeds(user_id, &profile).await?;
             if !seeds.is_empty() {
-                let mut radio_exclusions = RadioExclusions::default();
-                for (title, artist) in &excluded_title_artists {
-                    radio_exclusions
-                        .normalized_title_artists
-                        .insert((title.clone(), artist.clone()));
-                }
                 let expansion = expand_watch_radio(
                     editorial.as_ref(),
                     self.songs.as_deref(),
@@ -2593,12 +2778,141 @@ impl PersonalizedRefresher {
     }
 }
 
-fn spec_max_tracks(spec: &serde_json::Value) -> usize {
+fn spec_max_tracks_with_default(spec: &serde_json::Value, default_tracks: usize) -> usize {
     spec.get("max_tracks")
         .and_then(|v| v.as_u64())
         .and_then(|v| usize::try_from(v).ok())
         .filter(|v| *v > 0 && *v <= 500)
-        .unwrap_or(DEFAULT_PLAYLIST_TRACKS)
+        .unwrap_or_else(|| default_tracks.clamp(15, 500))
+}
+
+fn spec_max_tracks(spec: &serde_json::Value) -> usize {
+    spec_max_tracks_with_default(spec, DEFAULT_PLAYLIST_TRACKS)
+}
+
+fn known_artists_from_profile(profile: Option<&UserTasteProfile>) -> HashSet<String> {
+    let Some(profile) = profile else {
+        return HashSet::new();
+    };
+    profile
+        .short_term
+        .top_artists
+        .iter()
+        .chain(profile.long_term.top_artists.iter())
+        .map(|a| normalize_name(&a.artist_name))
+        .filter(|name| !name.is_empty())
+        .collect()
+}
+
+fn top_known_artists_from_profile(profile: &UserTasteProfile, limit: usize) -> HashSet<String> {
+    let mut seen = HashSet::new();
+    for artist in profile
+        .short_term
+        .top_artists
+        .iter()
+        .chain(profile.long_term.top_artists.iter())
+    {
+        let norm = normalize_name(&artist.artist_name);
+        if norm.is_empty() {
+            continue;
+        }
+        seen.insert(norm);
+        if seen.len() >= limit {
+            break;
+        }
+    }
+    seen
+}
+
+fn profile_community_seeds(profile: &UserTasteProfile) -> (Vec<String>, Vec<String>) {
+    let mut seen_artists = HashSet::new();
+    let mut seed_artists = Vec::new();
+    for a in profile
+        .short_term
+        .top_artists
+        .iter()
+        .chain(profile.long_term.top_artists.iter())
+    {
+        let trimmed = a.artist_name.trim();
+        let norm = normalize_name(trimmed);
+        if norm.is_empty() || !seen_artists.insert(norm) {
+            continue;
+        }
+        seed_artists.push(trimmed.to_owned());
+        if seed_artists.len() >= 4 {
+            break;
+        }
+    }
+
+    let mut seen_genres = HashSet::new();
+    let mut vibe_tags = Vec::new();
+    for g in profile
+        .short_term
+        .top_genres
+        .iter()
+        .chain(profile.long_term.top_genres.iter())
+    {
+        let trimmed = g.genre.trim();
+        let norm = trimmed.to_ascii_lowercase();
+        if norm.is_empty() || !seen_genres.insert(norm) {
+            continue;
+        }
+        vibe_tags.push(trimmed.to_owned());
+        if vibe_tags.len() >= 3 {
+            break;
+        }
+    }
+
+    (seed_artists, vibe_tags)
+}
+
+fn push_provider_ref(
+    cand: CatalogueCandidate,
+    familiar: bool,
+    provider_lookup: &mut HashMap<String, CatalogueCandidate>,
+    initial_crate: &mut Vec<CuratedCandidateRef>,
+) {
+    let ext = cand.source().external_id().to_owned();
+    let title = cand.title().to_owned();
+    let primary_artist = cand
+        .artists()
+        .first()
+        .map(|a| a.name().to_owned())
+        .unwrap_or_default();
+    provider_lookup.insert(ext.clone(), cand);
+    initial_crate.push(CuratedCandidateRef {
+        handle: String::new(),
+        track_id: None,
+        external_id: Some(ext),
+        title,
+        primary_artist,
+        familiar,
+    });
+}
+
+fn effective_familiarity_ratio(
+    kind: ManagedPlaylistKind,
+    mix: Option<&MixSpec>,
+    prefs: &UserCurationPreferences,
+) -> Option<(f64, f64)> {
+    match kind {
+        ManagedPlaylistKind::DiscoverWeekly => Some((0.0, 0.0)),
+        ManagedPlaylistKind::Algotorial => None,
+        ManagedPlaylistKind::Prompt
+            if mix.is_some_and(|m| {
+                m.familiar_ratio_min.is_some() || m.familiar_ratio_max.is_some()
+            }) =>
+        {
+            let mix = mix.expect("checked is_some_and");
+            let min = mix.familiar_ratio_min.unwrap_or(0.0).clamp(0.0, 1.0);
+            let max = mix.familiar_ratio_max.unwrap_or(1.0).clamp(min, 1.0);
+            Some((min, max))
+        }
+        _ => {
+            let fam = (1.0 - prefs.discovery_ratio).clamp(0.0, 1.0);
+            Some(((fam - 0.15).max(0.0), (fam + 0.15).min(1.0)))
+        }
+    }
 }
 
 fn spec_min_tracks(spec: &serde_json::Value, target: usize) -> usize {
@@ -2887,5 +3201,49 @@ mod tests {
         let fresh_count = out.len() - fam_count;
         assert_eq!(fam_count, 7);
         assert_eq!(fresh_count, 3);
+    }
+
+    #[test]
+    fn spec_max_tracks_respects_user_default_when_unspecified() {
+        let prefs_default = 50;
+        assert_eq!(spec_max_tracks_with_default(&json!({}), prefs_default), 50);
+        assert_eq!(spec_max_tracks_with_default(&json!({}), 10), 15);
+        assert_eq!(
+            spec_max_tracks_with_default(&json!({ "max_tracks": 32 }), prefs_default),
+            32
+        );
+    }
+
+    #[test]
+    fn effective_familiarity_ratio_respects_kind_mix_spec_and_prefs() {
+        let prefs = UserCurationPreferences {
+            discovery_ratio: 0.60,
+            ..Default::default()
+        };
+
+        assert_eq!(
+            effective_familiarity_ratio(ManagedPlaylistKind::DiscoverWeekly, None, &prefs),
+            Some((0.0, 0.0))
+        );
+        assert_eq!(
+            effective_familiarity_ratio(ManagedPlaylistKind::Algotorial, None, &prefs),
+            None
+        );
+
+        let dw_daily =
+            effective_familiarity_ratio(ManagedPlaylistKind::DailyMix, None, &prefs).unwrap();
+        assert!((dw_daily.0 - 0.25).abs() < 1e-9);
+        assert!((dw_daily.1 - 0.55).abs() < 1e-9);
+
+        let mix = MixSpec::parse(&json!({
+            "vibe_tags": ["indie"],
+            "familiar_ratio_min": 0.10,
+            "familiar_ratio_max": 0.30
+        }))
+        .unwrap();
+        assert_eq!(
+            effective_familiarity_ratio(ManagedPlaylistKind::Prompt, Some(&mix), &prefs),
+            Some((0.10, 0.30))
+        );
     }
 }

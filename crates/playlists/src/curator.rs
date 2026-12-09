@@ -29,6 +29,8 @@ pub struct CurationRequest {
     pub prompt: Option<String>,
     pub target_tracks: usize,
     pub min_tracks: usize,
+    pub familiarity_ratio: Option<(f64, f64)>,
+    pub obscurity_level: f64,
     pub taste_profile: Option<UserTasteProfile>,
     pub initial_crate: Vec<CuratedCandidateRef>,
 }

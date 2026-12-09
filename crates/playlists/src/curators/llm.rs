@@ -79,6 +79,8 @@ impl LlmPlaylistCurator {
         cfg.min_tracks = request.min_tracks.min(cfg.target_tracks);
         if request.kind == ManagedPlaylistKind::DiscoverWeekly {
             cfg.familiarity_ratio = Some((0.0, 0.0));
+        } else if let Some(ratio) = request.familiarity_ratio {
+            cfg.familiarity_ratio = Some(ratio);
         }
         cfg
     }
@@ -399,11 +401,17 @@ fn build_system_prompt(request: &CurationRequest, gate: &QualityGateConfig) -> S
     } else {
         ""
     };
+    let obscurity_rule = if request.obscurity_level >= 0.60 {
+        "Obscurity preference is high: prioritize genuinely unfamiliar artists NOT in the user's short_term_artists or long_term_artists lists. Prefer `ytm_search_playlists` with `scope: \"community\"` (queries like 'underrated <vibe>' or 'if you like <artist>') plus `ytm_fetch_playlist_tracks` over Watch Radio, which leans mainstream. "
+    } else {
+        ""
+    };
     format!(
         "You are Whio's music curator for a `{}` playlist. Aim for the full target of {} tracks (minimum {}) from this session's candidate crate or live read-only tools — do not stop early on a small initial_crate. \
          {novelty_rule}\
+         {obscurity_rule}\
          Track entries in initial_crate and tool results use compact `handle|title|artist|F|N` strings (`F`=familiar, `N`=new discovery). \
-         Use initial_crate first, and proactively batch read-tool calls (`ytm_search_tracks`, `ytm_watch_radio`) in parallel across 1-2 turns to bring in fresh tracks (`N`) from adjacent artists and varied eras outside the user's existing library, then call finalize_playlist promptly. \
+         Use initial_crate first, and proactively batch read-tool calls (`ytm_search_playlists` with `scope: \"community\"` + `ytm_fetch_playlist_tracks`, `ytm_search_tracks`, `ytm_watch_radio`) in parallel across 1-2 turns to bring in fresh tracks (`N`) from adjacent artists and varied eras outside the user's existing library, then call finalize_playlist promptly. \
          Keep any `description` short and plain (5-12 words, e.g. 'Radiohead, The Strokes, Jeff Buckley and more.' or 'Soft acoustic and mellow indie for winding down.'). Never write poetic prose, metaphors, or em-dashes. \
          CRITICAL: You MUST commit ONLY via `finalize_playlist` passing opaque candidate handles (`c_01`, `c_02`, ...). \
          Never invent handles or pass raw track titles. Limit to at most {} tracks per artist and avoid consecutive tracks by the same artist.",
@@ -503,6 +511,8 @@ mod tests {
             prompt: None,
             target_tracks: 5,
             min_tracks: 3,
+            familiarity_ratio: None,
+            obscurity_level: 0.5,
             taste_profile: None,
             initial_crate: (1..=count)
                 .map(|i| candidate(i as u128, &format!("Artist {i}"), false))
@@ -655,5 +665,34 @@ mod tests {
 
         let err_payload = json!({ "error": "boom" });
         assert_eq!(compact_tool_output(&err_payload), err_payload.to_string());
+    }
+
+    #[test]
+    fn effective_quality_gates_applies_request_familiarity_and_discover_override() {
+        let llm = Arc::new(SequenceLlm::new(1, Vec::new()));
+        let curator = LlmPlaylistCurator::new(llm);
+
+        let mut daily_req = sample_request(5);
+        daily_req.kind = ManagedPlaylistKind::DailyMix;
+        daily_req.familiarity_ratio = Some((0.25, 0.55));
+        let daily_gates = curator.effective_quality_gates(&daily_req);
+        assert_eq!(daily_gates.familiarity_ratio, Some((0.25, 0.55)));
+
+        let mut dw_req = sample_request(5);
+        dw_req.kind = ManagedPlaylistKind::DiscoverWeekly;
+        dw_req.familiarity_ratio = Some((0.25, 0.55));
+        let dw_gates = curator.effective_quality_gates(&dw_req);
+        assert_eq!(dw_gates.familiarity_ratio, Some((0.0, 0.0)));
+    }
+
+    #[test]
+    fn system_prompt_adds_community_mining_guidance_at_high_obscurity() {
+        let mut req = sample_request(5);
+        req.obscurity_level = 0.65;
+        let gate = QualityGateConfig::default();
+        let prompt = build_system_prompt(&req, &gate);
+        assert!(prompt.contains("Obscurity preference is high"));
+        assert!(prompt.contains("scope: \"community\""));
+        assert!(prompt.contains("ytm_fetch_playlist_tracks"));
     }
 }

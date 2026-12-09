@@ -2,6 +2,7 @@
 //! personalized, prompt), the taste profiles that feed them, and how
 //! facades name them.
 
+pub mod community_discovery;
 pub mod curator;
 pub mod curators;
 pub mod domain;

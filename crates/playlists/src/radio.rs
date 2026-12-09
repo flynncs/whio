@@ -65,7 +65,7 @@ impl RadioExclusions {
         }
     }
 
-    fn contains_track(&self, track: &EditorialTrack) -> bool {
+    pub(crate) fn contains_track(&self, track: &EditorialTrack) -> bool {
         if self
             .external_ids
             .contains(track.candidate.source().external_id())

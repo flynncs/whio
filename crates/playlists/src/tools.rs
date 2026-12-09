@@ -740,7 +740,7 @@ impl PlaylistToolSession {
             },
             ToolDefinition {
                 name: "ytm_search_playlists".to_owned(),
-                description: "Search YouTube Music featured or community playlists by text query.".to_owned(),
+                description: "Search YouTube Music playlists by text query. Use scope='community' for human-made niche/indie playlists (e.g. 'underrated ...', 'if you like ...') or 'featured' for official editorial playlists.".to_owned(),
                 parameters: json!({
                     "type": "object",
                     "properties": {
