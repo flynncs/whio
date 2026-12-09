@@ -5,6 +5,20 @@ rules for any agent (or person) changing the web app. the design spec is
 [`design/tokens.json`](../../design/tokens.json); screen references are in
 [`design/boards/`](../../design/boards/index.html).
 
+## storybook is the source of truth
+
+the live storybook is at https://flynncs.github.io/whio/ (rebuilt on every push
+to main). run it locally with `npm run storybook` in this folder.
+
+- **Foundations** tokens, type, icons, the control height rule.
+- **Primitives / Composites** every component, with a docs page that says when
+  to use it and what not to do, and stories for every variant at desktop and
+  touch density.
+- **Screens** full screens with mock data at 1440×900 and 390×844. copy their
+  composition when building the real feature.
+
+before building any ui, read the docs page of each component you'll use.
+
 ## build ui only from `src/ui`
 
 - import components from `src/ui`. don't write raw markup for something the
@@ -19,7 +33,9 @@ rules for any agent (or person) changing the web app. the design spec is
 
 ## structure
 
-- `src/ui/` primitives (react aria + tokens) and composites.
+- `src/ui/` primitives (react aria + tokens) and composites. import via `@ui`.
+- `src/stories/` storybook: foundations, component stories, screen stories.
+- `src/mocks/` fixture data for stories only.
 - `src/features/<name>/` one folder per feature, public api through `index.ts`
   only. no imports between features.
 - `src/api/schema.d.ts` is generated from the openapi contract
@@ -30,4 +46,8 @@ rules for any agent (or person) changing the web app. the design spec is
 - stories for new or changed `src/ui` components, desktop and touch density.
 - a screen story with mock data at 1440×900 and 390×844 for new screens.
 - keyboard path works, icon-only buttons have labels, status isn't colour-only.
-- type check, lint and story build pass.
+- `npm run typecheck`, `npm run lint` and `npm run build-storybook` pass (ci runs
+  them, plus the token drift check).
+- lint enforces the feature rules: no hex, px, inline styles or raw controls in
+  `src/features`, no imports of `@ui` internals or react aria, no cross-feature
+  imports.

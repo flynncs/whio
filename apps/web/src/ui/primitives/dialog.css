@@ -1,0 +1,17 @@
+.w-overlay { position: fixed; inset: 0; background: rgba(4,6,9,.62); display: grid; place-items: center; z-index: 50; }
+.w-overlay[data-entering] { animation: w-fade 150ms; }
+.w-modal { width: 420px; max-width: calc(100vw - 32px); background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r); box-shadow: 0 24px 60px rgba(0,0,0,.5); outline: none; }
+.w-dialog { outline: none; display: flex; flex-direction: column; }
+.w-dialog > header { padding: 18px 20px 0; display: flex; align-items: center; gap: 8px; }
+.w-dialog > header h2 { font: var(--type-h3); color: var(--fg0); margin: 0; flex: 1; }
+.w-dialog > .body { padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.w-dialog > footer { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; }
+/* touch: a bottom sheet */
+.w-overlay[data-sheet] { place-items: end stretch; }
+.w-modal[data-sheet] { width: 100%; max-width: none; border-width: 1px 0 0; box-shadow: 0 -20px 60px rgba(0,0,0,.6); padding-bottom: env(safe-area-inset-bottom, 0); max-height: calc(100dvh - 48px); overflow: auto; }
+.w-modal[data-sheet][data-entering] { animation: w-up 200ms ease-out; }
+@keyframes w-up { from { transform: translateY(40px); opacity: 0; } }
+.w-modal[data-sheet] .w-dialog > header { padding-top: 6px; flex-wrap: wrap; }
+.w-modal[data-sheet] .w-dialog > header::before { content: ''; width: 36px; height: 4px; background: var(--line2); flex-basis: 100%; max-width: 36px; margin: 2px auto 8px; }
+.w-modal[data-sheet] .w-dialog > footer { flex-direction: column-reverse; padding-bottom: 20px; }
+.w-modal[data-sheet] .w-dialog > footer .w-btn { width: 100%; }

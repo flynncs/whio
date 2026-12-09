@@ -8,6 +8,7 @@ player, duck blue for everything else.
 | `tokens.json` | colours, type, spacing, sizes, radii. w3c design tokens format. the only place values live |
 | `boards/` | static snapshots of every screen, desktop + mobile. open `boards/index.html`. reference, not spec |
 | `../apps/web/src/ui/` | the component library. every component has storybook stories |
+| [storybook](https://flynncs.github.io/whio/) | the live library: component docs, every variant, full screens desktop + phone. `npm run storybook` in `apps/web` |
 | `../apps/web/AGENTS.md` | rules for any agent touching the web app |
 
 when a board and the storybook disagree, the storybook wins. when the storybook

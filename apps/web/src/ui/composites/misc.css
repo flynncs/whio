@@ -1,0 +1,51 @@
+.w-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; color: var(--fg1); outline: none; }
+.w-card .art { position: relative; }
+.w-card .art .w-btn { position: absolute; right: 8px; bottom: 8px; opacity: 0; }
+.w-card:hover .art .w-btn, .w-card:focus-within .art .w-btn { opacity: 1; }
+[data-density='touch'] .w-card .art .w-btn { display: none; }
+.w-card .t { color: var(--fg); display: block; }
+.w-card[data-focus-visible] .w-art { box-shadow: var(--focus); }
+.w-cards { display: grid; grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); gap: 16px; }
+[data-density='touch'] .w-cards { display: flex; overflow-x: auto; gap: 12px; padding: 0 16px; scrollbar-width: none; }
+[data-density='touch'] .w-cards > * { width: var(--touch-w, 132px); flex: none; }
+.w-stats { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); }
+.w-stat { padding: 14px 18px 12px; display: flex; flex-direction: column; gap: 2px; border-left: 1px solid var(--line); min-width: 0; }
+.w-stat:first-child { border-left: 0; }
+.w-stat .v { font: 500 24px/32px var(--font-sans); letter-spacing: -0.02em; color: var(--fg0); }
+.w-stat .d[data-tone='ok'] { color: var(--ok); }
+.w-stat .d[data-tone='bad'] { color: var(--love); }
+[data-density='touch'] .w-stats { grid-template-columns: 1fr 1fr; }
+[data-density='touch'] .w-stat { padding: 12px 16px; border-left: 0; border-bottom: 1px solid var(--line); }
+[data-density='touch'] .w-stat:nth-child(odd) { border-right: 1px solid var(--line); }
+.w-selbar { height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; background: color-mix(in oklab, var(--brand) 10%, var(--bg)); border: 1px solid color-mix(in oklab, var(--brand) 40%, transparent); box-shadow: inset 2px 0 0 var(--brand); border-radius: var(--r); }
+.w-selbar .cnt { color: var(--fg0); font-weight: 500; margin-right: 6px; }
+.w-selbar .hint { margin-left: auto; }
+.w-actbar { height: 64px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-top: 1px solid var(--line2); background: var(--s1); padding-bottom: env(safe-area-inset-bottom, 0); }
+.w-actbar button { all: unset; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: var(--type-cap); color: var(--fg1); }
+.w-actbar button[data-tone='danger'] { color: var(--love); }
+.w-actbar button:focus-visible { box-shadow: inset var(--focus); }
+.w-secret { display: flex; flex-direction: column; gap: 12px; }
+.w-secret .note { font: var(--type-small); color: var(--fg2); margin: 0; }
+.w-logs { font: var(--type-num); line-height: 24px; overflow: auto; min-height: 0; }
+.w-logs .ln { display: flex; gap: 8px; padding: 0 16px; white-space: nowrap; }
+.w-logs .ln > .ts { color: var(--line2); }
+.w-logs .ln > .lv { width: 36px; color: var(--fg3); }
+.w-logs .ln > .src { width: 76px; color: var(--fg1); }
+.w-logs .ln > .msg { color: var(--fg2); overflow: hidden; text-overflow: ellipsis; }
+.w-logs .ln[data-level='warn'] > .lv { color: var(--warn); }
+.w-logs .ln[data-level='err'] > .lv { color: var(--love); }
+.w-logs .ln[data-level='ok'] > .lv { color: var(--ok); }
+.w-logs .ln[data-selected] { background: color-mix(in oklab, var(--brand) 12%, transparent); box-shadow: inset 2px 0 0 var(--brand); }
+[data-density='touch'] .w-logs .ln { flex-wrap: wrap; white-space: normal; padding: 7px 16px; line-height: 18px; border-bottom: 1px solid var(--s2); gap: 0 8px; }
+[data-density='touch'] .w-logs .ln > .msg { flex-basis: 100%; }
+.w-empty { padding: 36px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.w-empty > .w-icon { color: var(--fg3); }
+.w-empty p { margin: 0; font: var(--type-small); color: var(--fg2); max-width: 300px; }
+.w-statusbar { height: var(--size-shell-status); flex: none; display: flex; align-items: center; gap: 20px; padding: 0 20px; border-top: 1px solid var(--s2); font: var(--type-cap); color: var(--fg3); white-space: nowrap; overflow: hidden; }
+.w-statusbar b { font-weight: 400; color: var(--fg1); }
+.w-statusbar .keys { margin-left: auto; display: flex; gap: 20px; }
+[data-density='touch'] .w-statusbar { display: none; }
+.w-facts { margin: 0; display: grid; grid-template-columns: auto auto; gap: 4px 16px; font: var(--type-cap); line-height: 18px; }
+.w-facts dt { color: var(--fg3); }
+.w-facts dd { margin: 0; color: var(--fg1); }
+.w-selbar .push { margin-left: auto; }

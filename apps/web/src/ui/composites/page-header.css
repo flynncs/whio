@@ -1,0 +1,8 @@
+.w-ph { display: flex; align-items: flex-start; gap: 8px; }
+.w-ph > .txt { flex: 1; min-width: 0; }
+.w-ph > .txt p { margin: 6px 0 0; font: var(--type-small); color: var(--fg2); max-width: 600px; }
+.w-ph > .acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+[data-density='touch'] .w-ph { flex-direction: column; }
+[data-density='touch'] .w-ph > .txt .w-h2 { display: none; }
+[data-density='touch'] .w-ph > .acts { width: 100%; justify-content: stretch; }
+[data-density='touch'] .w-ph > .acts > * { flex: 1; }
