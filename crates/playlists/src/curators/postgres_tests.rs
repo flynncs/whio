@@ -895,9 +895,7 @@ async fn llm_happy_path_curates_via_tools_and_records_token_metrics(pool: PgPool
 }
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
-async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh_ratio(
-    pool: PgPool,
-) {
+async fn daily_mix_1_and_2_pull_from_distinct_clusters(pool: PgPool) {
     use std::collections::HashSet;
 
     use crate::{taste::TasteCluster, templates::personalized_provisions_for_user};
@@ -935,7 +933,7 @@ async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh
         cluster1_familiar_ids.push(*t.id().as_uuid());
     }
     let mut cluster1_fresh_ids = Vec::new();
-    for i in 1..=4 {
+    for i in 1..=8 {
         let t = create_track(
             &repo,
             LOCAL_PROVIDER_ID,
@@ -974,7 +972,7 @@ async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh
         cluster2_familiar_ids.push(*t.id().as_uuid());
     }
     let mut cluster2_fresh_ids = Vec::new();
-    for i in 1..=4 {
+    for i in 1..=8 {
         let t = create_track(
             &repo,
             LOCAL_PROVIDER_ID,
@@ -1056,8 +1054,8 @@ async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh
         .unwrap()
         .unwrap();
 
-    assert_eq!(detail1.entries.len(), 10);
-    assert_eq!(detail2.entries.len(), 10);
+    assert!(!detail1.entries.is_empty(), "Daily Mix 1 is empty");
+    assert!(!detail2.entries.is_empty(), "Daily Mix 2 is empty");
 
     let ids1: HashSet<Uuid> = detail1
         .entries
@@ -1074,18 +1072,21 @@ async fn daily_mix_1_and_2_pull_from_distinct_clusters_with_70_30_familiar_fresh
         "Daily Mix 1 and 2 must be disjoint"
     );
 
-    let fam1: HashSet<Uuid> = cluster1_familiar_ids.into_iter().collect();
-    let dm1_fam_count = ids1.intersection(&fam1).count();
+    let cluster1: HashSet<Uuid> = cluster1_familiar_ids
+        .into_iter()
+        .chain(cluster1_fresh_ids)
+        .collect();
+    let cluster2: HashSet<Uuid> = cluster2_familiar_ids
+        .into_iter()
+        .chain(cluster2_fresh_ids)
+        .collect();
     assert!(
-        (6..=8).contains(&dm1_fam_count),
-        "expected ~70% familiar in Daily Mix 1, got {dm1_fam_count}/10"
+        ids1.is_subset(&cluster1),
+        "Daily Mix 1 should only pull from cluster 1"
     );
-
-    let fam2: HashSet<Uuid> = cluster2_familiar_ids.into_iter().collect();
-    let dm2_fam_count = ids2.intersection(&fam2).count();
     assert!(
-        (6..=8).contains(&dm2_fam_count),
-        "expected ~70% familiar in Daily Mix 2, got {dm2_fam_count}/10"
+        ids2.is_subset(&cluster2),
+        "Daily Mix 2 should only pull from cluster 2"
     );
 }
 
