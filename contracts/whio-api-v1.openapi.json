@@ -6,6 +6,322 @@
     "version": "1"
   },
   "paths": {
+    "/api/v1/managed-playlists": {
+      "get": {
+        "tags": [
+          "managed playlists"
+        ],
+        "operationId": "listManagedPlaylists",
+        "responses": {
+          "200": {
+            "description": "managed playlists visible to you (including disabled ones)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManagedPlaylistDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "managed playlists unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "managed playlists"
+        ],
+        "operationId": "createManagedPlaylist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateManagedPlaylistDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "created and queued for first refresh",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedPlaylistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid request or source spec",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "managed playlists unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/managed-playlists/{id}": {
+      "get": {
+        "tags": [
+          "managed playlists"
+        ],
+        "operationId": "getManagedPlaylist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "managed playlist id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "managed playlist configuration and latest run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedPlaylistDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "managed playlists unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "managed playlists"
+        ],
+        "operationId": "deleteManagedPlaylist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "managed playlist id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "deleted"
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "not allowed to delete this playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "managed playlists unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "managed playlists"
+        ],
+        "operationId": "updateManagedPlaylist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "managed playlist id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateManagedPlaylistDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "updated configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedPlaylistDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid field or source spec",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "not allowed to modify this playlist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "managed playlists unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -25,6 +341,104 @@
           },
           "401": {
             "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/curation-preferences": {
+      "get": {
+        "tags": [
+          "curation preferences"
+        ],
+        "operationId": "getCurationPreferences",
+        "responses": {
+          "200": {
+            "description": "per-user curation preferences and sliders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationPreferencesDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "managed playlists unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "curation preferences"
+        ],
+        "operationId": "updateCurationPreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCurationPreferencesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "updated curation preferences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurationPreferencesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid preference value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "managed playlists unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -333,6 +747,327 @@
         }
       }
     },
+    "/api/v1/providers/ytm/charts": {
+      "get": {
+        "tags": [
+          "ytm catalogue"
+        ],
+        "operationId": "browseYtmCharts",
+        "parameters": [
+          {
+            "name": "country",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "YouTube Music charts for a country (defaults to user region pref)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YtmChartsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid country code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "upstream provider error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "YouTube Music editorial provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/providers/ytm/moods": {
+      "get": {
+        "tags": [
+          "ytm catalogue"
+        ],
+        "operationId": "browseYtmMoods",
+        "responses": {
+          "200": {
+            "description": "YouTube Music mood and genre sections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/YtmMoodSectionDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "upstream provider error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "YouTube Music editorial provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/providers/ytm/playlists/search": {
+      "get": {
+        "tags": [
+          "ytm catalogue"
+        ],
+        "operationId": "searchYtmPlaylists",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/YtmSearchScopeDto"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "matching featured or community YTM playlists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/YtmPlaylistDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid query or limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "upstream provider error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "YouTube Music editorial provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/providers/ytm/playlists/{playlist_id}/tracks": {
+      "get": {
+        "tags": [
+          "ytm catalogue"
+        ],
+        "operationId": "previewYtmPlaylist",
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "description": "YouTube Music playlist external id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "playlist metadata and track preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YtmPlaylistPreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid playlist_id or limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "playlist not found upstream",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "upstream provider error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "YouTube Music editorial provider unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/login": {
       "get": {
         "tags": [
@@ -394,6 +1129,91 @@
   },
   "components": {
     "schemas": {
+      "CreateManagedPlaylistDto": {
+        "type": "object",
+        "required": [
+          "name",
+          "source"
+        ],
+        "properties": {
+          "cadence_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "naming_group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/CreateManagedSourceDto"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateManagedSourceDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "spec",
+              "source_type"
+            ],
+            "properties": {
+              "source_type": {
+                "type": "string",
+                "enum": [
+                  "editorial"
+                ]
+              },
+              "spec": {
+                "$ref": "#/components/schemas/EditorialSourceDto"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "spec",
+              "source_type"
+            ],
+            "properties": {
+              "source_type": {
+                "type": "string",
+                "enum": [
+                  "mix"
+                ]
+              },
+              "spec": {
+                "$ref": "#/components/schemas/MixSpecDto"
+              }
+            }
+          }
+        ]
+      },
       "CreatedFacadeAccount": {
         "type": "object",
         "description": "A new account and its password. The password is shown only this once.",
@@ -409,6 +1229,132 @@
             "type": "string"
           }
         }
+      },
+      "CurationModeDto": {
+        "type": "string",
+        "description": "Which curation engine maintains a managed playlist.",
+        "enum": [
+          "llm",
+          "ytm_editorial",
+          "local_stats"
+        ]
+      },
+      "CurationPreferencesDto": {
+        "type": "object",
+        "required": [
+          "region",
+          "default_playlist_size",
+          "discovery_ratio",
+          "obscurity_level",
+          "rotating_mix_slots"
+        ],
+        "properties": {
+          "default_playlist_size": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "discovery_ratio": {
+            "type": "number",
+            "format": "double"
+          },
+          "obscurity_level": {
+            "type": "number",
+            "format": "double"
+          },
+          "region": {
+            "type": "string"
+          },
+          "rotating_mix_slots": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "taste_notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EditorialOriginKindDto": {
+        "type": "string",
+        "enum": [
+          "chart",
+          "chart_genre",
+          "mood",
+          "search",
+          "playlist"
+        ]
+      },
+      "EditorialSourceDto": {
+        "type": "object",
+        "required": [
+          "origin"
+        ],
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "genre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "max_tracks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "origin": {
+            "$ref": "#/components/schemas/EditorialOriginKindDto"
+          },
+          "playlist_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/YtmSearchScopeDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "Ended": {
         "type": "object",
@@ -490,6 +1436,179 @@
           "navidrome"
         ]
       },
+      "LatestRefreshRunDto": {
+        "type": "object",
+        "required": [
+          "status",
+          "strategy"
+        ],
+        "properties": {
+          "error_message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "llm_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "llm_tokens_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "llm_tokens_out": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string"
+          },
+          "strategy": {
+            "type": "string"
+          },
+          "tracks_written": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ManagedPlaylistDto": {
+        "type": "object",
+        "description": "A configurable managed playlist (editorial YTM source, scheduled mix, or custom prompt).",
+        "required": [
+          "id",
+          "owner_id",
+          "owner_username",
+          "name",
+          "kind",
+          "curation_mode",
+          "template_key",
+          "tags",
+          "source_spec",
+          "cadence_seconds",
+          "public",
+          "readonly",
+          "enabled",
+          "entry_count",
+          "subscribed",
+          "next_refresh_at"
+        ],
+        "properties": {
+          "cadence_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "curation_mode": {
+            "$ref": "#/components/schemas/CurationModeDto"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "entry_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "latest_run": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LatestRefreshRunDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "naming_group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_refresh_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "owner_username": {
+            "type": "string"
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "readonly": {
+            "type": "boolean"
+          },
+          "source_spec": {},
+          "subscribed": {
+            "type": "boolean"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "template_key": {
+            "type": "string"
+          }
+        }
+      },
       "Me": {
         "type": "object",
         "description": "The signed-in user.",
@@ -514,6 +1633,73 @@
             "type": "string"
           }
         }
+      },
+      "MixSpecDto": {
+        "type": "object",
+        "properties": {
+          "era": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "familiar_ratio_max": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "familiar_ratio_min": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "max_tracks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "min_tracks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "obscurity_level": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seed_artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "vibe_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "NewFacadeAccount": {
         "type": "object",
@@ -588,6 +1774,249 @@
           "last_seen_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "UpdateCurationPreferencesDto": {
+        "type": "object",
+        "required": [
+          "region",
+          "default_playlist_size",
+          "discovery_ratio",
+          "obscurity_level",
+          "rotating_mix_slots"
+        ],
+        "properties": {
+          "default_playlist_size": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "discovery_ratio": {
+            "type": "number",
+            "format": "double"
+          },
+          "obscurity_level": {
+            "type": "number",
+            "format": "double"
+          },
+          "region": {
+            "type": "string"
+          },
+          "rotating_mix_slots": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "taste_notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateManagedPlaylistDto": {
+        "type": "object",
+        "properties": {
+          "cadence_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_spec": {},
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "YtmChartsDto": {
+        "type": "object",
+        "required": [
+          "country",
+          "playlists",
+          "genres",
+          "artists"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "country": {
+            "type": "string"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YtmPlaylistDto"
+            }
+          },
+          "playlists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YtmPlaylistDto"
+            }
+          }
+        }
+      },
+      "YtmMoodCategoryDto": {
+        "type": "object",
+        "required": [
+          "title",
+          "params"
+        ],
+        "properties": {
+          "params": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "YtmMoodSectionDto": {
+        "type": "object",
+        "required": [
+          "title",
+          "categories"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YtmMoodCategoryDto"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "YtmPlaylistDto": {
+        "type": "object",
+        "required": [
+          "playlist_id",
+          "title"
+        ],
+        "properties": {
+          "artwork_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "playlist_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "YtmPlaylistPreviewDto": {
+        "type": "object",
+        "required": [
+          "playlist",
+          "tracks"
+        ],
+        "properties": {
+          "playlist": {
+            "$ref": "#/components/schemas/YtmPlaylistDto"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/YtmTrackPreviewDto"
+            }
+          }
+        }
+      },
+      "YtmSearchScopeDto": {
+        "type": "string",
+        "enum": [
+          "featured",
+          "community"
+        ]
+      },
+      "YtmTrackPreviewDto": {
+        "type": "object",
+        "required": [
+          "external_id",
+          "title",
+          "artists"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "video_type": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

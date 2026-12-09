@@ -20,8 +20,10 @@ use crate::{
     managed::{
         ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistService, RefreshError, RefreshOutcome,
         RefreshRunFinish, RefreshRunStatus, RefreshStrategy, SkipReason, TrackMaterializer,
-        control::{InPlaceRefreshUpdate, apply_in_place_refresh},
+        control::{InPlaceRefreshUpdate, ManagedPlaylistControlService, apply_in_place_refresh},
         editorial::{EditorialCatalogue, VideoType},
+        mix_spec::MixSpec,
+        preferences::UserCurationPreferences,
         refresh::fetch_editorial_tracks,
         source_spec::EditorialSourceSpec,
         studio_match::{normalize_name, normalize_title},
@@ -680,15 +682,30 @@ impl PersonalizedRefresher {
             Err(_) => None,
         };
 
+        let prefs = ManagedPlaylistControlService::new(self.pool.clone(), self.clock.clone())
+            .get_curation_preferences(user_id)
+            .await
+            .unwrap_or_default();
+
         let mut excluded_ids = HashSet::new();
         let mut initial_crate = Vec::new();
         let mut provider_lookup: HashMap<String, CatalogueCandidate> = HashMap::new();
         let mut artwork_url = None;
-        let mut prompt = playlist
-            .source_spec
-            .get("prompt")
-            .and_then(|v| v.as_str())
-            .map(str::to_owned);
+        let parsed_mix = if playlist.kind == ManagedPlaylistKind::Prompt {
+            MixSpec::parse(&playlist.source_spec).ok()
+        } else {
+            None
+        };
+        let mut prompt = parsed_mix
+            .as_ref()
+            .and_then(|mix| mix.prompt.clone())
+            .or_else(|| {
+                playlist
+                    .source_spec
+                    .get("prompt")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned)
+            });
         let mut fallback_daylist_copy: Option<(String, String, DaylistContext)> = None;
 
         if playlist.kind == ManagedPlaylistKind::DiscoverWeekly {
@@ -866,7 +883,25 @@ impl PersonalizedRefresher {
                 });
             }
         } else if playlist.kind == ManagedPlaylistKind::Prompt {
-            let prompt_text = prompt.clone().unwrap_or_else(|| playlist.name.clone());
+            let prompt_text = if let Some(ref mix) = parsed_mix {
+                let mut parts = Vec::new();
+                if !mix.seed_artists.is_empty() {
+                    parts.push(mix.seed_artists.join(" "));
+                }
+                if !mix.vibe_tags.is_empty() {
+                    parts.push(mix.vibe_tags.join(" "));
+                }
+                if let Some(ref p) = prompt {
+                    parts.push(p.clone());
+                }
+                if parts.is_empty() {
+                    playlist.name.clone()
+                } else {
+                    parts.join(" ")
+                }
+            } else {
+                prompt.clone().unwrap_or_else(|| playlist.name.clone())
+            };
             if let Ok(pool) = self
                 .load_prompt_pool(user_id, &prompt_text, profile.as_ref(), context)
                 .await
@@ -887,6 +922,52 @@ impl PersonalizedRefresher {
                     });
                 }
             }
+        }
+
+        let effective_obscurity = parsed_mix
+            .as_ref()
+            .and_then(|mix| mix.obscurity_level)
+            .or_else(|| {
+                playlist
+                    .source_spec
+                    .get("obscurity_level")
+                    .and_then(|v| v.as_f64())
+            })
+            .unwrap_or(prefs.obscurity_level);
+
+        let mut extra_guidance = Vec::new();
+        if let Some(ref mix) = parsed_mix {
+            if !mix.seed_artists.is_empty() {
+                extra_guidance.push(format!("Seed artists: {}.", mix.seed_artists.join(", ")));
+            }
+            if !mix.vibe_tags.is_empty() {
+                extra_guidance.push(format!("Vibe tags: {}.", mix.vibe_tags.join(", ")));
+            }
+            if let Some(ref era) = mix.era {
+                extra_guidance.push(format!("Target era: {era}."));
+            }
+        }
+        if effective_obscurity >= 0.65 {
+            extra_guidance.push(
+                "Obscurity preference is high: prioritize lesser-known, mid-tier, and indie/deep-cut artists over mega-mainstream hits.".to_owned(),
+            );
+        } else if effective_obscurity <= 0.30 {
+            extra_guidance.push(
+                "Obscurity preference is low: prioritize well-known standout tracks and popular favorites.".to_owned(),
+            );
+        }
+        if prefs.region != UserCurationPreferences::default().region {
+            extra_guidance.push(format!("Preferred region: {}.", prefs.region));
+        }
+        if let Some(ref notes) = prefs.taste_notes {
+            extra_guidance.push(format!("User taste notes: {notes}"));
+        }
+        if !extra_guidance.is_empty() {
+            let joined = extra_guidance.join(" ");
+            prompt = Some(match prompt {
+                Some(existing) if !existing.trim().is_empty() => format!("{existing} {joined}"),
+                _ => joined,
+            });
         }
 
         let backend = Arc::new(PostgresPlaylistToolBackend::new(self.pool.clone()));

@@ -106,6 +106,38 @@ pub(crate) fn router(state: AppState) -> Router {
             "/api/v1/playlists/{id}/entries/{entry_id}/move",
             post(crate::http::native::playlists::move_entry),
         )
+        .route(
+            "/api/v1/managed-playlists",
+            get(native::managed_playlists::list_managed_playlists)
+                .post(native::managed_playlists::create_managed_playlist),
+        )
+        .route(
+            "/api/v1/managed-playlists/{id}",
+            get(native::managed_playlists::get_managed_playlist)
+                .patch(native::managed_playlists::update_managed_playlist)
+                .delete(native::managed_playlists::delete_managed_playlist),
+        )
+        .route(
+            "/api/v1/me/curation-preferences",
+            get(native::managed_playlists::get_curation_preferences)
+                .put(native::managed_playlists::update_curation_preferences),
+        )
+        .route(
+            "/api/v1/providers/ytm/charts",
+            get(native::managed_playlists::browse_ytm_charts),
+        )
+        .route(
+            "/api/v1/providers/ytm/moods",
+            get(native::managed_playlists::browse_ytm_moods),
+        )
+        .route(
+            "/api/v1/providers/ytm/playlists/search",
+            get(native::managed_playlists::search_ytm_playlists),
+        )
+        .route(
+            "/api/v1/providers/ytm/playlists/{playlist_id}/tracks",
+            get(native::managed_playlists::preview_ytm_playlist),
+        )
         .route("/api/v1/listens", post(native::listens::submit))
         .route("/api/v1/history", get(native::listens::read))
         .route(

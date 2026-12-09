@@ -7,7 +7,7 @@ use utoipa::{
     openapi::security::{ApiKey, ApiKeyValue, SecurityScheme},
 };
 
-use crate::http::native::{app_logins as facade_accounts, sessions as auth};
+use crate::http::native::{app_logins as facade_accounts, managed_playlists, sessions as auth};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -29,6 +29,17 @@ use crate::http::native::{app_logins as facade_accounts, sessions as auth};
         facade_accounts::create,
         facade_accounts::rotate_password,
         facade_accounts::revoke,
+        managed_playlists::list_managed_playlists,
+        managed_playlists::create_managed_playlist,
+        managed_playlists::get_managed_playlist,
+        managed_playlists::update_managed_playlist,
+        managed_playlists::delete_managed_playlist,
+        managed_playlists::get_curation_preferences,
+        managed_playlists::update_curation_preferences,
+        managed_playlists::browse_ytm_charts,
+        managed_playlists::browse_ytm_moods,
+        managed_playlists::search_ytm_playlists,
+        managed_playlists::preview_ytm_playlist,
     ),
     modifiers(&SessionCookie),
     security(("session" = [])),

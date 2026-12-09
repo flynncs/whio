@@ -4,6 +4,38 @@
  */
 
 export interface paths {
+    "/api/v1/managed-playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listManagedPlaylists"];
+        put?: never;
+        post: operations["createManagedPlaylist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/managed-playlists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getManagedPlaylist"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteManagedPlaylist"];
+        options?: never;
+        head?: never;
+        patch: operations["updateManagedPlaylist"];
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -13,6 +45,22 @@ export interface paths {
         };
         get: operations["getMe"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/curation-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCurationPreferences"];
+        put: operations["updateCurationPreferences"];
         post?: never;
         delete?: never;
         options?: never;
@@ -103,6 +151,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/providers/ytm/charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["browseYtmCharts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/ytm/moods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["browseYtmMoods"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/ytm/playlists/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["searchYtmPlaylists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/providers/ytm/playlists/{playlist_id}/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewYtmPlaylist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -140,10 +252,61 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CreateManagedPlaylistDto: {
+            /** Format: int64 */
+            cadence_seconds?: number | null;
+            comment?: string | null;
+            name: string;
+            naming_group?: string | null;
+            public?: boolean;
+            source: components["schemas"]["CreateManagedSourceDto"];
+            tags?: string[];
+        };
+        CreateManagedSourceDto: {
+            /** @enum {string} */
+            source_type: "editorial";
+            spec: components["schemas"]["EditorialSourceDto"];
+        } | {
+            /** @enum {string} */
+            source_type: "mix";
+            spec: components["schemas"]["MixSpecDto"];
+        };
         /** @description A new account and its password. The password is shown only this once. */
         CreatedFacadeAccount: {
             account: components["schemas"]["FacadeAccount"];
             password: string;
+        };
+        /**
+         * @description Which curation engine maintains a managed playlist.
+         * @enum {string}
+         */
+        CurationModeDto: "llm" | "ytm_editorial" | "local_stats";
+        CurationPreferencesDto: {
+            /** Format: int32 */
+            default_playlist_size: number;
+            /** Format: double */
+            discovery_ratio: number;
+            /** Format: double */
+            obscurity_level: number;
+            region: string;
+            /** Format: int32 */
+            rotating_mix_slots: number;
+            taste_notes?: string | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+        };
+        /** @enum {string} */
+        EditorialOriginKindDto: "chart" | "chart_genre" | "mood" | "search" | "playlist";
+        EditorialSourceDto: {
+            category?: string | null;
+            country?: string | null;
+            genre?: string | null;
+            /** Format: int32 */
+            max_tracks?: number | null;
+            origin: components["schemas"]["EditorialOriginKindDto"];
+            playlist_id?: string | null;
+            query?: string | null;
+            scope?: components["schemas"]["YtmSearchScopeDto"] | null;
         };
         /** @description How many sessions were ended. */
         Ended: {
@@ -179,6 +342,50 @@ export interface components {
          * @enum {string}
          */
         FacadeKind: "subsonic" | "navidrome";
+        LatestRefreshRunDto: {
+            error_message?: string | null;
+            /** Format: date-time */
+            finished_at?: string | null;
+            llm_model?: string | null;
+            /** Format: int32 */
+            llm_tokens_in?: number | null;
+            /** Format: int32 */
+            llm_tokens_out?: number | null;
+            status: string;
+            strategy: string;
+            /** Format: int32 */
+            tracks_written?: number | null;
+        };
+        /** @description A configurable managed playlist (editorial YTM source, scheduled mix, or custom prompt). */
+        ManagedPlaylistDto: {
+            /** Format: int64 */
+            cadence_seconds: number;
+            comment?: string | null;
+            curation_mode: components["schemas"]["CurationModeDto"];
+            enabled: boolean;
+            /** Format: int32 */
+            entry_count: number;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            last_error?: string | null;
+            /** Format: date-time */
+            last_refreshed_at?: string | null;
+            latest_run?: components["schemas"]["LatestRefreshRunDto"] | null;
+            name: string;
+            naming_group?: string | null;
+            /** Format: date-time */
+            next_refresh_at: string;
+            /** Format: uuid */
+            owner_id: string;
+            owner_username: string;
+            public: boolean;
+            readonly: boolean;
+            source_spec: unknown;
+            subscribed: boolean;
+            tags: string[];
+            template_key: string;
+        };
         /** @description The signed-in user. */
         Me: {
             display_name: string;
@@ -186,6 +393,22 @@ export interface components {
             id: string;
             role: components["schemas"]["Role"];
             username: string;
+        };
+        MixSpecDto: {
+            era?: string | null;
+            /** Format: double */
+            familiar_ratio_max?: number | null;
+            /** Format: double */
+            familiar_ratio_min?: number | null;
+            /** Format: int32 */
+            max_tracks?: number | null;
+            /** Format: int32 */
+            min_tracks?: number | null;
+            /** Format: double */
+            obscurity_level?: number | null;
+            prompt?: string | null;
+            seed_artists?: string[];
+            vibe_tags?: string[];
         };
         NewFacadeAccount: {
             facade: components["schemas"]["FacadeKind"];
@@ -216,6 +439,63 @@ export interface components {
             /** Format: date-time */
             last_seen_at: string;
         };
+        UpdateCurationPreferencesDto: {
+            /** Format: int32 */
+            default_playlist_size: number;
+            /** Format: double */
+            discovery_ratio: number;
+            /** Format: double */
+            obscurity_level: number;
+            region: string;
+            /** Format: int32 */
+            rotating_mix_slots: number;
+            taste_notes?: string | null;
+        };
+        UpdateManagedPlaylistDto: {
+            /** Format: int64 */
+            cadence_seconds?: number | null;
+            comment?: string | null;
+            enabled?: boolean | null;
+            name?: string | null;
+            source_spec?: unknown;
+            tags?: string[] | null;
+        };
+        YtmChartsDto: {
+            artists: string[];
+            country: string;
+            genres: components["schemas"]["YtmPlaylistDto"][];
+            playlists: components["schemas"]["YtmPlaylistDto"][];
+        };
+        YtmMoodCategoryDto: {
+            params: string;
+            title: string;
+        };
+        YtmMoodSectionDto: {
+            categories: components["schemas"]["YtmMoodCategoryDto"][];
+            title: string;
+        };
+        YtmPlaylistDto: {
+            artwork_url?: string | null;
+            author?: string | null;
+            /** Format: int32 */
+            item_count?: number | null;
+            playlist_id: string;
+            title: string;
+        };
+        YtmPlaylistPreviewDto: {
+            playlist: components["schemas"]["YtmPlaylistDto"];
+            tracks: components["schemas"]["YtmTrackPreviewDto"][];
+        };
+        /** @enum {string} */
+        YtmSearchScopeDto: "featured" | "community";
+        YtmTrackPreviewDto: {
+            artists: string[];
+            /** Format: int64 */
+            duration_ms?: number | null;
+            external_id: string;
+            title: string;
+            video_type?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -225,6 +505,274 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listManagedPlaylists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description managed playlists visible to you (including disabled ones) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedPlaylistDto"][];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description managed playlists unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    createManagedPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateManagedPlaylistDto"];
+            };
+        };
+        responses: {
+            /** @description created and queued for first refresh */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedPlaylistDto"];
+                };
+            };
+            /** @description invalid request or source spec */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description managed playlists unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getManagedPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description managed playlist id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description managed playlist configuration and latest run */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedPlaylistDto"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description managed playlists unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    deleteManagedPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description managed playlist id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not allowed to delete this playlist */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description managed playlists unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateManagedPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description managed playlist id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateManagedPlaylistDto"];
+            };
+        };
+        responses: {
+            /** @description updated configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedPlaylistDto"];
+                };
+            };
+            /** @description invalid field or source spec */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not allowed to modify this playlist */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description managed playlists unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -245,6 +793,95 @@ export interface operations {
             };
             /** @description not signed in */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getCurationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description per-user curation preferences and sliders */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurationPreferencesDto"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description managed playlists unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    updateCurationPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCurationPreferencesDto"];
+            };
+        };
+        responses: {
+            /** @description updated curation preferences */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurationPreferencesDto"];
+                };
+            };
+            /** @description invalid preference value */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description managed playlists unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -502,6 +1139,240 @@ export interface operations {
             };
             /** @description no such live session of yours */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    browseYtmCharts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                country: string | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description YouTube Music charts for a country (defaults to user region pref) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YtmChartsDto"];
+                };
+            };
+            /** @description invalid country code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description YouTube Music editorial provider unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    browseYtmMoods: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description YouTube Music mood and genre sections */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YtmMoodSectionDto"][];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description YouTube Music editorial provider unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    searchYtmPlaylists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                q: string;
+                scope: components["schemas"]["YtmSearchScopeDto"] | null;
+                limit: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description matching featured or community YTM playlists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YtmPlaylistDto"][];
+                };
+            };
+            /** @description invalid query or limit */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description YouTube Music editorial provider unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    previewYtmPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description YouTube Music playlist external id */
+                playlist_id: string;
+                limit: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description playlist metadata and track preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YtmPlaylistPreviewDto"];
+                };
+            };
+            /** @description invalid playlist_id or limit */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description playlist not found upstream */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description upstream provider error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description YouTube Music editorial provider unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

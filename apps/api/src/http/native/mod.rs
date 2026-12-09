@@ -11,6 +11,7 @@ pub(crate) mod errors;
 pub(crate) mod hls;
 pub(crate) mod library;
 pub(crate) mod listens;
+pub(crate) mod managed_playlists;
 pub(crate) mod playback;
 pub(crate) mod playback_errors;
 pub(crate) mod playlist_admin;

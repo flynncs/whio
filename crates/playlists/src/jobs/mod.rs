@@ -100,6 +100,14 @@ pub async fn enqueue_refresh(
     jobs::enqueue_coalesced(pool, refresh_job(&RefreshEditorialV1 { playlist_id })).await
 }
 
+/// Enqueues a refresh of one playlist within an open transaction.
+pub async fn enqueue_refresh_in_tx(
+    tx: &mut sqlx::PgConnection,
+    playlist_id: Uuid,
+) -> Result<jobs::Enqueued, jobs::JobsError> {
+    jobs::enqueue(tx, refresh_job(&RefreshEditorialV1 { playlist_id })).await
+}
+
 /// A coalesced refresh job for one playlist.
 pub(crate) fn refresh_job(payload: &RefreshEditorialV1) -> PendingJob<'_, RefreshEditorialV1> {
     PendingJob {

@@ -1,7 +1,9 @@
 pub mod control;
 pub mod domain;
 pub mod editorial;
+pub mod mix_spec;
 pub mod ports;
+pub mod preferences;
 mod recordings;
 pub mod refresh;
 pub mod service;
