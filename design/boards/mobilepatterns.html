@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>whio · mobile patterns</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d1014;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit}
+.w{--bg0:#0a0d13;--bg:#0d1014;--s1:#111419;--s2:#1a1d23;--s3:#22262d;--line:#26292f;--line2:#3a3d44;--fg3:#5f636a;--fg2:#888c94;--fg1:#b3b8bf;--fg:#e0e5ed;--fg0:#f1f5fe;--brand:#74a7e8;--acc:#74a7e8;--wash:#0f1621;--love:#d35d37;--ok:#88b18f;--warn:#d9b26a;--r:0px;
+ background:var(--bg);color:var(--fg1);font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px;line-height:20px}
+.m{font-family:'IBM Plex Mono',ui-monospace,monospace}
+.cap{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3)}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.t0{color:var(--fg0)}.t1{color:var(--fg)}.t2{color:var(--fg1)}.t3{color:var(--fg2)}.t4{color:var(--fg3)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.h1{font-size:40px;line-height:44px;font-weight:600;letter-spacing:-.025em;color:var(--fg0);margin:0}
+.h2{font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.02em;color:var(--fg0);margin:0}
+.h3{font-size:16px;line-height:22px;font-weight:600;color:var(--fg0);margin:0}
+.pane{position:relative;border:1px solid var(--line);min-width:0;min-height:0;border-radius:var(--r)}
+.pane>.lbl,.lbl{position:absolute;top:-9px;left:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3);display:flex;gap:14px;white-space:nowrap}
+.lbl .on{color:var(--acc)}
+.pane>.act{position:absolute;top:-9px;right:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--acc);white-space:nowrap}
+.ico{width:16px;height:16px;flex:none;display:block}
+.btn{flex:none;height:32px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:transparent;color:var(--fg);cursor:pointer;white-space:nowrap;font-size:14px;border-radius:var(--r)}
+.btn.sm{height:26px;padding:0 10px;font-size:13px;gap:6px}
+.btn.lg{height:40px;padding:0 18px;font-size:15px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#0a0d13;font-weight:600}
+.btn.ghost{border-color:transparent;color:var(--fg1)}
+.btn.danger{color:var(--love);border-color:#5a2c1f}
+.btn.ico-only{width:32px;padding:0;justify-content:center}
+.btn.sm.ico-only{width:26px}
+.btn:disabled,.btn.dis{opacity:.4;cursor:default}
+.kbd{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;padding:0 5px;border:1px solid var(--line2);color:var(--fg2)}
+.input{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line2);background:var(--bg0);color:var(--fg);border-radius:var(--r)}
+.input .ph{color:var(--fg3)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>.cap{color:var(--fg2)}
+.nav{height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;color:var(--fg1)}
+.nav.on{background:var(--s2);color:var(--fg0);box-shadow:inset 2px 0 0 var(--brand)}
+.nav .cap{margin-left:auto}
+.th{height:28px;display:grid;align-items:center;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--line);padding:0 12px}
+.tr{height:36px;display:grid;align-items:center;border-bottom:1px solid var(--s2);padding:0 12px}
+.tr.on{background:color-mix(in oklab,var(--acc) 9%,transparent)}
+.tr.on .t1,.tr.on .num{color:var(--acc)}
+.tr.hov{background:var(--s1)}
+.tr.sel{background:color-mix(in oklab,var(--brand) 14%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.dot{width:6px;height:6px;flex:none;display:inline-block}
+.badge{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:18px;padding:0 6px;border:1px solid var(--line2);color:var(--fg2);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.badge.ok{color:var(--ok);border-color:#34473a}.badge.bad{color:var(--love);border-color:#5a2c1f}.badge.acc{color:var(--acc);border-color:color-mix(in oklab,var(--acc) 40%,transparent)}
+.bar{height:2px;background:var(--line);position:relative}
+.bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--acc)}
+.cover{display:block;object-fit:cover;flex:none;background:var(--s2)}
+.sw{width:100%;height:56px}
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--line)}
+.tab{white-space:nowrap;height:34px;padding:0 14px;display:flex;align-items:center;gap:8px;color:var(--fg2);box-shadow:inset 0 -1px 0 transparent}
+.tab.on{color:var(--fg0);box-shadow:inset 0 -2px 0 var(--brand)}
+.chk{width:16px;height:16px;border:1px solid var(--line2);display:grid;place-items:center;flex:none;background:var(--bg0)}
+.chk.on{background:var(--brand);border-color:var(--brand);color:#0a0d13}
+.sw2{width:30px;height:16px;border:1px solid var(--line2);position:relative;flex:none;background:var(--bg0)}
+.sw2>i{position:absolute;top:2px;left:2px;width:10px;height:10px;background:var(--fg3)}
+.sw2.on{border-color:var(--brand)}.sw2.on>i{left:16px;background:var(--brand)}
+.menu{border:1px solid var(--line2);background:var(--s1);padding:4px;min-width:200px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.mi{height:30px;display:flex;align-items:center;gap:10px;padding:0 8px;color:var(--fg)}
+.mi.on{background:var(--s3)}
+.mi .cap{margin-left:auto}
+.sep{height:1px;background:var(--line);margin:4px 0}
+.chip{height:26px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);color:var(--fg1);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;white-space:nowrap;flex:none;border-radius:var(--r)}
+.chip .n{color:var(--fg3)}
+.chip.on{border-color:var(--brand);color:var(--fg0);background:color-mix(in oklab,var(--brand) 14%,transparent)}
+.chip.on .n{color:var(--brand)}
+.chips{display:flex;gap:6px;align-items:center}
+.selbar{height:44px;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;background:color-mix(in oklab,var(--brand) 10%,var(--bg));border:1px solid color-mix(in oklab,var(--brand) 40%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.selbar .cnt{color:var(--fg0);font-weight:500;margin-right:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status{height:28px;flex:none;display:flex;align-items:center;gap:20px;padding:0 20px;border-top:1px solid var(--s2);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);white-space:nowrap;overflow:hidden}
+.status b{font-weight:400;color:var(--fg1)}
+
+.story{position:relative;border:1px solid var(--line);padding:22px 20px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.story>.nm{position:absolute;top:-9px;left:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',monospace;font-size:11px;line-height:16px;color:var(--fg0)}
+.story>.pt{position:absolute;top:-9px;right:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',monospace;font-size:11px;line-height:16px;color:var(--fg3)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.note{font-size:12px;line-height:18px;color:var(--fg2)}
+.sg{display:grid;gap:28px 16px;padding:0 40px}
+.bh{padding:40px 40px 28px;display:flex;align-items:baseline;gap:16px}
+</style>
+</head><body>
+<div class="w" style="min-height:980px"><div class="bh"><span style="display:flex;align-items:center;gap:10px"><span style="width:10px;height:10px;background:var(--brand);flex:none"></span><span class="h2">Mobile patterns</span></span><span class="cap" style="font-size:12px">same components, one prop: density="touch" · no separate mobile library</span></div><div class="sg" style="grid-template-columns:1fr">
+<section class="story" style="grid-column:span 1"><span class="nm">desktop → phone</span><span class="pt">how each part adapts</span><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px" class="cap"><span>component</span><span>desktop</span><span>phone</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Shell</span><span class="t2" style="font-size:13px">sidebar · main · right pane · status bar</span><span class="t1" style="font-size:13px">bottom tabs (home, library, search, you) · full-screen stack · mini player above tabs</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Pane</span><span class="t2" style="font-size:13px">1px box, label on the top line</span><span class="t1" style="font-size:13px">section with a top hairline only, label on the line, full bleed</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Right pane</span><span class="t2" style="font-size:13px">details, add tracks, now playing</span><span class="t1" style="font-size:13px">bottom sheet with a grab handle, or a full screen push</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">TrackTable</span><span class="t2" style="font-size:13px">columns: #, title, plays, heart, time</span><span class="t1" style="font-size:13px">MediaRow: art, two lines, time, ⋯ · columns collapse into the second line</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Hover actions</span><span class="t2" style="font-size:13px">play and ⋯ appear on hover</span><span class="t1" style="font-size:13px">always-visible ⋯ · long-press opens the same menu</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">ContextMenu</span><span class="t2" style="font-size:13px">floating menu</span><span class="t1" style="font-size:13px">action sheet with the item header</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">SelectionBar</span><span class="t2" style="font-size:13px">bar above the table</span><span class="t1" style="font-size:13px">bottom action bar with icon + label buttons</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Dialog</span><span class="t2" style="font-size:13px">centred, 420px</span><span class="t1" style="font-size:13px">bottom sheet, primary action full width</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Tabs / Chips</span><span class="t2" style="font-size:13px">page tabs, chips 26</span><span class="t1" style="font-size:13px">scrolling chip row, chips 32</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Controls</span><span class="t2" style="font-size:13px">sm 26 · md 32</span><span class="t1" style="font-size:13px">44 minimum touch target, inputs 44</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Keyboard hints</span><span class="t2" style="font-size:13px">status bar</span><span class="t1" style="font-size:13px">dropped · swipe and long-press instead</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Now playing</span><span class="t2" style="font-size:13px">right pane with tabs</span><span class="t1" style="font-size:13px">mini player → full-screen player → lyrics and queue as their own screens</span></div><div style="display:grid;grid-template-columns:160px 1fr 1.3fr;gap:20px;padding:12px 0;border-bottom:1px solid var(--s2)"><span class="m t0" style="font-size:12px">Album theme</span><span class="t2" style="font-size:13px">header + player wash</span><span class="t1" style="font-size:13px">whole screen wash behind album, player and lyrics</span></div><div class="note">Primitives are shared. Composites take a density prop (or read a breakpoint) and switch layout. Every screen keeps all of its functions on the phone; only where they live changes.</div></section>
+</div></div></body></html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>whio · live lyrics</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d1014;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit}
+.w{--bg0:#0a0d13;--bg:#0d1014;--s1:#111419;--s2:#1a1d23;--s3:#22262d;--line:#26292f;--line2:#3a3d44;--fg3:#5f636a;--fg2:#888c94;--fg1:#b3b8bf;--fg:#e0e5ed;--fg0:#f1f5fe;--brand:#74a7e8;--acc:#74a7e8;--wash:#0f1621;--love:#d35d37;--ok:#88b18f;--warn:#d9b26a;--r:0px;
+ background:var(--bg);color:var(--fg1);font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px;line-height:20px}
+.m{font-family:'IBM Plex Mono',ui-monospace,monospace}
+.cap{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3)}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.t0{color:var(--fg0)}.t1{color:var(--fg)}.t2{color:var(--fg1)}.t3{color:var(--fg2)}.t4{color:var(--fg3)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.h1{font-size:40px;line-height:44px;font-weight:600;letter-spacing:-.025em;color:var(--fg0);margin:0}
+.h2{font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.02em;color:var(--fg0);margin:0}
+.h3{font-size:16px;line-height:22px;font-weight:600;color:var(--fg0);margin:0}
+.pane{position:relative;border:1px solid var(--line);min-width:0;min-height:0;border-radius:var(--r)}
+.pane>.lbl,.lbl{position:absolute;top:-9px;left:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3);display:flex;gap:14px;white-space:nowrap}
+.lbl .on{color:var(--acc)}
+.pane>.act{position:absolute;top:-9px;right:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--acc);white-space:nowrap}
+.ico{width:16px;height:16px;flex:none;display:block}
+.btn{flex:none;height:32px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:transparent;color:var(--fg);cursor:pointer;white-space:nowrap;font-size:14px;border-radius:var(--r)}
+.btn.sm{height:26px;padding:0 10px;font-size:13px;gap:6px}
+.btn.lg{height:40px;padding:0 18px;font-size:15px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#0a0d13;font-weight:600}
+.btn.ghost{border-color:transparent;color:var(--fg1)}
+.btn.danger{color:var(--love);border-color:#5a2c1f}
+.btn.ico-only{width:32px;padding:0;justify-content:center}
+.btn.sm.ico-only{width:26px}
+.btn:disabled,.btn.dis{opacity:.4;cursor:default}
+.kbd{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;padding:0 5px;border:1px solid var(--line2);color:var(--fg2)}
+.input{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line2);background:var(--bg0);color:var(--fg);border-radius:var(--r)}
+.input .ph{color:var(--fg3)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>.cap{color:var(--fg2)}
+.nav{height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;color:var(--fg1)}
+.nav.on{background:var(--s2);color:var(--fg0);box-shadow:inset 2px 0 0 var(--brand)}
+.nav .cap{margin-left:auto}
+.th{height:28px;display:grid;align-items:center;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--line);padding:0 12px}
+.tr{height:36px;display:grid;align-items:center;border-bottom:1px solid var(--s2);padding:0 12px}
+.tr.on{background:color-mix(in oklab,var(--acc) 9%,transparent)}
+.tr.on .t1,.tr.on .num{color:var(--acc)}
+.tr.hov{background:var(--s1)}
+.tr.sel{background:color-mix(in oklab,var(--brand) 14%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.dot{width:6px;height:6px;flex:none;display:inline-block}
+.badge{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:18px;padding:0 6px;border:1px solid var(--line2);color:var(--fg2);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.badge.ok{color:var(--ok);border-color:#34473a}.badge.bad{color:var(--love);border-color:#5a2c1f}.badge.acc{color:var(--acc);border-color:color-mix(in oklab,var(--acc) 40%,transparent)}
+.bar{height:2px;background:var(--line);position:relative}
+.bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--acc)}
+.cover{display:block;object-fit:cover;flex:none;background:var(--s2)}
+.sw{width:100%;height:56px}
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--line)}
+.tab{white-space:nowrap;height:34px;padding:0 14px;display:flex;align-items:center;gap:8px;color:var(--fg2);box-shadow:inset 0 -1px 0 transparent}
+.tab.on{color:var(--fg0);box-shadow:inset 0 -2px 0 var(--brand)}
+.chk{width:16px;height:16px;border:1px solid var(--line2);display:grid;place-items:center;flex:none;background:var(--bg0)}
+.chk.on{background:var(--brand);border-color:var(--brand);color:#0a0d13}
+.sw2{width:30px;height:16px;border:1px solid var(--line2);position:relative;flex:none;background:var(--bg0)}
+.sw2>i{position:absolute;top:2px;left:2px;width:10px;height:10px;background:var(--fg3)}
+.sw2.on{border-color:var(--brand)}.sw2.on>i{left:16px;background:var(--brand)}
+.menu{border:1px solid var(--line2);background:var(--s1);padding:4px;min-width:200px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.mi{height:30px;display:flex;align-items:center;gap:10px;padding:0 8px;color:var(--fg)}
+.mi.on{background:var(--s3)}
+.mi .cap{margin-left:auto}
+.sep{height:1px;background:var(--line);margin:4px 0}
+.chip{height:26px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);color:var(--fg1);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;white-space:nowrap;flex:none;border-radius:var(--r)}
+.chip .n{color:var(--fg3)}
+.chip.on{border-color:var(--brand);color:var(--fg0);background:color-mix(in oklab,var(--brand) 14%,transparent)}
+.chip.on .n{color:var(--brand)}
+.chips{display:flex;gap:6px;align-items:center}
+.selbar{height:44px;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;background:color-mix(in oklab,var(--brand) 10%,var(--bg));border:1px solid color-mix(in oklab,var(--brand) 40%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.selbar .cnt{color:var(--fg0);font-weight:500;margin-right:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status{height:28px;flex:none;display:flex;align-items:center;gap:20px;padding:0 20px;border-top:1px solid var(--s2);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);white-space:nowrap;overflow:hidden}
+.status b{font-weight:400;color:var(--fg1)}
+</style>
+</head><body>
+<div class="w" style="--acc:#aac994;height:900px;display:flex;flex-direction:column;background:radial-gradient(120% 80% at 20% 0%,#12190d 0,var(--bg) 70%)">
+<div style="height:56px;flex:none;display:flex;align-items:center;gap:16px;padding:0 24px;border-bottom:1px solid var(--s2)">
+<button class="btn sm ghost"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="m4 6 4 4 4-4"/></g></svg>Close</button>
+<span class="cap" style="margin-left:8px">playing from · mossbank</span>
+<div style="margin:0 auto;display:flex;gap:0" class="tabs"><a class="tab on" href="#" style="box-shadow:inset 0 -2px 0 var(--acc)">Lyrics</a><a class="tab" href="#">Up next</a><a class="tab" href="#">Credits</a></div>
+<span class="badge acc"><svg class="ico" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M3 8.5 6.5 12 13 4.5"/></g></svg>synced · lrclib</span>
+<button class="btn sm ico-only ghost" aria-label="More"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><g fill="currentColor" stroke="none"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></g></g></svg></button>
+</div>
+<div style="flex:1;min-height:0;display:grid;grid-template-columns:520px minmax(0,1fr);gap:72px;padding:40px 72px 0 72px">
+<div style="display:flex;flex-direction:column;gap:20px;min-width:0">
+<img class="cover" src="img/c3.jpg" alt="Cover of Mossbank" style="width:100%;aspect-ratio:1;box-shadow:0 30px 70px rgba(0,0,0,.5)">
+<div style="display:flex;align-items:flex-start;gap:12px"><div style="flex:1;min-width:0"><div class="h2" style="font-size:28px;line-height:34px">Kererū</div><div class="t3" style="font-size:16px;margin-top:2px">Pōkeka · Mossbank</div></div><button class="btn ico-only ghost" style="color:var(--love)" aria-label="Loved"><svg class="ico" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><path d="M8 13.6 2.2 8A3.4 3.4 0 0 1 8 3.5 3.4 3.4 0 0 1 13.8 8z"/></g></svg></button></div>
+<div><div class="bar"><i style="width:30%"></i><span style="position:absolute;left:30%;top:-3px;width:2px;height:8px;background:var(--fg0)"></span></div><div class="m" style="display:flex;justify-content:space-between;font-size:11px;color:var(--fg3);margin-top:6px"><span>01:12</span><span>flac 24/96</span><span>−02:46</span></div></div>
+<div style="display:flex;align-items:center;justify-content:space-between">
+<button class="btn ghost ico-only" style="color:var(--acc)" aria-label="Shuffle"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M1 4h3l7 8h4M1 12h3l7-8h4"/></g></svg></button><button class="btn ghost ico-only" style="color:var(--fg)" aria-label="Previous"><svg class="ico" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><path d="M2.5 2h2v12h-2zM14 2v12L5.5 8z"/></g></svg></button>
+<button class="btn" style="width:60px;height:60px;padding:0;justify-content:center;background:var(--acc);border-color:var(--acc);color:#0a0d13" aria-label="Pause"><svg class="ico" width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><path d="M3.5 2h3.2v12H3.5zM9.3 2h3.2v12H9.3z"/></g></svg></button>
+<button class="btn ghost ico-only" style="color:var(--fg)" aria-label="Next"><svg class="ico" width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><path d="M11.5 2h2v12h-2zM2 2v12l8.5-6z"/></g></svg></button><button class="btn ghost ico-only" style="color:var(--fg3)" aria-label="Repeat"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2 7V5h10M10 2.5 12.5 5 10 7.5M14 9v2H4M6 8.5 3.5 11 6 13.5"/></g></svg></button></div>
+</div>
+<div style="position:relative;min-width:0;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 18%,#000 72%,transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 18%,#000 72%,transparent 100%)">
+<div style="display:flex;flex-direction:column;gap:14px;padding-top:40px"><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg3);opacity:0.35">Heavy wings above the paddock</div><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg3);opacity:0.35">Sound like someone shaking out a sheet</div><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg3);opacity:0.4">You said that one has been here longer</div><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg3);opacity:0.55">Than the fence or the road or me</div><div style="height:21px;display:flex;align-items:center;gap:6px;color:var(--fg3)"><span style="width:6px;height:6px;background:currentColor"></span><span style="width:6px;height:6px;background:currentColor"></span><span style="width:6px;height:6px;background:currentColor"></span></div><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg3);opacity:0.85">Kererū, kererū</div><div style="font-size:30px;line-height:42px;font-weight:600;letter-spacing:-.015em;color:var(--fg0)"><span style="color:var(--acc)">Fat on the</span> miro, slow to move</div><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg2);opacity:1.0">Kererū, kererū</div><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg2);opacity:0.85">I would wait all winter too</div><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg2);opacity:0.7">Moss on the gate where your hand used to be</div><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg2);opacity:0.55">Rain in the gutter, the creek in the tree</div><div style="font-size:24px;line-height:42px;font-weight:500;letter-spacing:-.015em;color:var(--fg2);opacity:0.4">Heavy wings and the light going green</div></div>
+</div>
+</div>
+<div class="status"><span>lyrics follow the song · scroll to look ahead, they snap back after 3s</span><span style="margin-left:auto"></span><span><b>esc</b> close</span><span><b>click a line</b> seek there</span><span><b>t</b> show translation</span><span><b>[ ]</b> nudge timing</span></div>
+</div></body></html>

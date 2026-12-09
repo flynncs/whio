@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>whio · primitives</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0d1014;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit}
+.w{--bg0:#0a0d13;--bg:#0d1014;--s1:#111419;--s2:#1a1d23;--s3:#22262d;--line:#26292f;--line2:#3a3d44;--fg3:#5f636a;--fg2:#888c94;--fg1:#b3b8bf;--fg:#e0e5ed;--fg0:#f1f5fe;--brand:#74a7e8;--acc:#74a7e8;--wash:#0f1621;--love:#d35d37;--ok:#88b18f;--warn:#d9b26a;--r:0px;
+ background:var(--bg);color:var(--fg1);font-family:'IBM Plex Sans',system-ui,sans-serif;font-size:14px;line-height:20px}
+.m{font-family:'IBM Plex Mono',ui-monospace,monospace}
+.cap{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3)}
+.num{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;color:var(--fg3);font-variant-numeric:tabular-nums}
+.t0{color:var(--fg0)}.t1{color:var(--fg)}.t2{color:var(--fg1)}.t3{color:var(--fg2)}.t4{color:var(--fg3)}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.h1{font-size:40px;line-height:44px;font-weight:600;letter-spacing:-.025em;color:var(--fg0);margin:0}
+.h2{font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.02em;color:var(--fg0);margin:0}
+.h3{font-size:16px;line-height:22px;font-weight:600;color:var(--fg0);margin:0}
+.pane{position:relative;border:1px solid var(--line);min-width:0;min-height:0;border-radius:var(--r)}
+.pane>.lbl,.lbl{position:absolute;top:-9px;left:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--fg3);display:flex;gap:14px;white-space:nowrap}
+.lbl .on{color:var(--acc)}
+.pane>.act{position:absolute;top:-9px;right:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;color:var(--acc);white-space:nowrap}
+.ico{width:16px;height:16px;flex:none;display:block}
+.btn{flex:none;height:32px;padding:0 14px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line2);background:transparent;color:var(--fg);cursor:pointer;white-space:nowrap;font-size:14px;border-radius:var(--r)}
+.btn.sm{height:26px;padding:0 10px;font-size:13px;gap:6px}
+.btn.lg{height:40px;padding:0 18px;font-size:15px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#0a0d13;font-weight:600}
+.btn.ghost{border-color:transparent;color:var(--fg1)}
+.btn.danger{color:var(--love);border-color:#5a2c1f}
+.btn.ico-only{width:32px;padding:0;justify-content:center}
+.btn.sm.ico-only{width:26px}
+.btn:disabled,.btn.dis{opacity:.4;cursor:default}
+.kbd{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:16px;padding:0 5px;border:1px solid var(--line2);color:var(--fg2)}
+.input{height:32px;display:flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line2);background:var(--bg0);color:var(--fg);border-radius:var(--r)}
+.input .ph{color:var(--fg3)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field>.cap{color:var(--fg2)}
+.nav{height:32px;display:flex;align-items:center;gap:10px;padding:0 10px;color:var(--fg1)}
+.nav.on{background:var(--s2);color:var(--fg0);box-shadow:inset 2px 0 0 var(--brand)}
+.nav .cap{margin-left:auto}
+.th{height:28px;display:grid;align-items:center;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);border-bottom:1px solid var(--line);padding:0 12px}
+.tr{height:36px;display:grid;align-items:center;border-bottom:1px solid var(--s2);padding:0 12px}
+.tr.on{background:color-mix(in oklab,var(--acc) 9%,transparent)}
+.tr.on .t1,.tr.on .num{color:var(--acc)}
+.tr.hov{background:var(--s1)}
+.tr.sel{background:color-mix(in oklab,var(--brand) 14%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.dot{width:6px;height:6px;flex:none;display:inline-block}
+.badge{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;line-height:18px;padding:0 6px;border:1px solid var(--line2);color:var(--fg2);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.badge.ok{color:var(--ok);border-color:#34473a}.badge.bad{color:var(--love);border-color:#5a2c1f}.badge.acc{color:var(--acc);border-color:color-mix(in oklab,var(--acc) 40%,transparent)}
+.bar{height:2px;background:var(--line);position:relative}
+.bar>i{position:absolute;left:0;top:0;bottom:0;background:var(--acc)}
+.cover{display:block;object-fit:cover;flex:none;background:var(--s2)}
+.sw{width:100%;height:56px}
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--line)}
+.tab{white-space:nowrap;height:34px;padding:0 14px;display:flex;align-items:center;gap:8px;color:var(--fg2);box-shadow:inset 0 -1px 0 transparent}
+.tab.on{color:var(--fg0);box-shadow:inset 0 -2px 0 var(--brand)}
+.chk{width:16px;height:16px;border:1px solid var(--line2);display:grid;place-items:center;flex:none;background:var(--bg0)}
+.chk.on{background:var(--brand);border-color:var(--brand);color:#0a0d13}
+.sw2{width:30px;height:16px;border:1px solid var(--line2);position:relative;flex:none;background:var(--bg0)}
+.sw2>i{position:absolute;top:2px;left:2px;width:10px;height:10px;background:var(--fg3)}
+.sw2.on{border-color:var(--brand)}.sw2.on>i{left:16px;background:var(--brand)}
+.menu{border:1px solid var(--line2);background:var(--s1);padding:4px;min-width:200px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.mi{height:30px;display:flex;align-items:center;gap:10px;padding:0 8px;color:var(--fg)}
+.mi.on{background:var(--s3)}
+.mi .cap{margin-left:auto}
+.sep{height:1px;background:var(--line);margin:4px 0}
+.chip{height:26px;padding:0 10px;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);color:var(--fg1);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;white-space:nowrap;flex:none;border-radius:var(--r)}
+.chip .n{color:var(--fg3)}
+.chip.on{border-color:var(--brand);color:var(--fg0);background:color-mix(in oklab,var(--brand) 14%,transparent)}
+.chip.on .n{color:var(--brand)}
+.chips{display:flex;gap:6px;align-items:center}
+.selbar{height:44px;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;background:color-mix(in oklab,var(--brand) 10%,var(--bg));border:1px solid color-mix(in oklab,var(--brand) 40%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.selbar .cnt{color:var(--fg0);font-weight:500;margin-right:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status{height:28px;flex:none;display:flex;align-items:center;gap:20px;padding:0 20px;border-top:1px solid var(--s2);font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:11px;color:var(--fg3);white-space:nowrap;overflow:hidden}
+.status b{font-weight:400;color:var(--fg1)}
+
+.story{position:relative;border:1px solid var(--line);padding:22px 20px 20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.story>.nm{position:absolute;top:-9px;left:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',monospace;font-size:11px;line-height:16px;color:var(--fg0)}
+.story>.pt{position:absolute;top:-9px;right:14px;padding:0 6px;background:var(--bg);font-family:'IBM Plex Mono',monospace;font-size:11px;line-height:16px;color:var(--fg3)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.note{font-size:12px;line-height:18px;color:var(--fg2)}
+.sg{display:grid;gap:28px 16px;padding:0 40px}
+.bh{padding:40px 40px 28px;display:flex;align-items:baseline;gap:16px}
+</style>
+</head><body>
+<div class="w" style="min-height:1600px"><div class="bh"><span style="display:flex;align-items:center;gap:10px"><span style="width:10px;height:10px;background:var(--brand);flex:none"></span><span class="h2">Primitives</span></span><span class="cap" style="font-size:12px">src/ui/* · headless parts from React Aria, styled only with tokens</span></div><div class="sg" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+<section class="story" style="grid-column:span 1"><span class="nm">Button</span><span class="pt">ui/button</span><div class="row"><button class="btn pri"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><path d="M3.5 2v12l10-6z"/></g></svg>Play</button><button class="btn">Shuffle</button><button class="btn ghost">Cancel</button><button class="btn danger"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4"/></g></svg>Revoke</button><button class="btn dis">Disabled</button></div>
+<div class="row"><button class="btn lg pri">Large</button><button class="btn">Default</button><button class="btn sm">Small</button><button class="btn ico-only" aria-label="More"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><g fill="currentColor" stroke="none"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></g></g></svg></button><button class="btn sm ico-only" aria-label="More"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><g fill="currentColor" stroke="none"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></g></g></svg></button><button class="btn" style="box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--brand)">Focused</button></div><div class="note">Variants: primary, default, ghost, danger. Sizes sm 26 · md 32 · lg 40. One primary per view. Icon-only buttons always have an aria-label and a tooltip.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">TextField</span><span class="pt">ui/text-field</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+<div class="field"><span class="cap">name</span><div class="input"><span>Symfonium · phone</span></div></div>
+<div class="field"><span class="cap">search</span><div class="input"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></g></svg><span class="ph" style="flex:1">Artists, albums, tracks</span><span class="kbd">/</span></div></div>
+<div class="field"><span class="cap">focused</span><div class="input" style="border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)"><span>Late drives</span><span style="width:1px;height:16px;background:var(--fg0)"></span></div></div>
+<div class="field"><span class="cap" style="color:var(--love)">name · required</span><div class="input" style="border-color:var(--love)"><span class="ph">Give it a name</span></div><span class="cap" style="color:var(--love)">a name is required</span></div>
+</div><div class="note">Label above in mono. Errors replace the hint, never shift layout. Focus is a duck-blue ring.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">Select / Menu</span><span class="pt">ui/select, ui/menu</span><div style="display:flex;gap:16px;align-items:flex-start"><div class="field" style="width:200px"><span class="cap">protocol</span><div class="input"><span style="flex:1">subsonic</span><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="m4 6 4 4 4-4"/></g></svg></div></div>
+<div class="menu" style="width:220px"><div class="mi"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="color:var(--brand)"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M3 8.5 6.5 12 13 4.5"/></g></svg>subsonic<span class="cap">1.16</span></div><div class="mi on"><span style="width:14px"></span>jellyfin<span class="cap">beta</span></div><div class="mi" style="color:var(--fg3)"><span style="width:14px"></span>mpd<span class="cap">soon</span></div></div></div><div class="note">Menus are the only floating surface, with a shadow. Shortcut hints go on the right in mono.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">Checkbox / Switch / Radio</span><span class="pt">ui/checkbox, ui/switch, ui/radio</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 24px">
+<label class="row"><span class="chk on"><svg class="ico" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M3 8.5 6.5 12 13 4.5"/></g></svg></span>Include in daily mixes</label>
+<label class="row"><span class="chk"></span>Allow explicit</label>
+<label class="row"><span class="sw2 on"><i></i></span>Scrobble to Last.fm</label>
+<label class="row"><span class="sw2"><i></i></span>Show lyrics</label>
+<label class="row"><span class="chk" style="border-radius:50%;border-color:var(--brand);display:grid;place-items:center"><span style="width:8px;height:8px;border-radius:50%;background:var(--brand)"></span></span>Original quality</label>
+<label class="row"><span class="chk" style="border-radius:50%"></span>320 kbps</label></div><div class="note">Square, like everything else. Switch for settings that apply instantly, checkbox inside forms.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">Tabs</span><span class="pt">ui/tabs</span><div class="tabs"><a class="tab on" href="#">Albums<span class="cap">214</span></a><a class="tab" href="#">Artists<span class="cap">88</span></a><a class="tab" href="#">Tracks<span class="cap">2,931</span></a></div>
+<div class="pane" style="height:40px"><span class="lbl"><span class="on">now playing</span><span>lyrics</span><span>credits</span></span></div><div class="note">Two forms: page tabs with counts, and pane tabs that sit on the pane line.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">Badge / Status / Kbd</span><span class="pt">ui/badge, ui/kbd</span><div class="row"><span class="badge">flac 24/96</span><span class="badge acc">new</span><span class="badge ok"><span class="dot" style="background:var(--ok)"></span>connected</span><span class="badge bad"><span class="dot" style="background:var(--love)"></span>token expired</span><span class="badge"><span class="dot" style="background:var(--fg3)"></span>off</span><span class="kbd">⌘K</span><span class="kbd">space</span></div><div class="note">Status is always a square dot plus a word, never colour alone.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">Progress / Slider</span><span class="pt">ui/progress, ui/slider</span><div style="display:flex;flex-direction:column;gap:18px"><div><div class="bar"><i style="width:30%"></i><span style="position:absolute;left:30%;top:-3px;width:2px;height:8px;background:var(--fg0)"></span></div><div class="m" style="display:flex;justify-content:space-between;font-size:11px;color:var(--fg3);margin-top:6px"><span>01:12</span><span>−02:46</span></div></div>
+<div style="display:flex;align-items:center;gap:10px;color:var(--fg2)"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2.5 6h2.5L8.5 3v10L5 10H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5"/></g></svg><div class="bar" style="flex:1;--acc:var(--fg1)"><i style="width:70%"></i></div><span class="num">70</span></div>
+<div style="display:flex;align-items:center;gap:10px"><div class="bar" style="flex:1"><i style="width:72%"></i></div><span class="num">72%</span></div></div><div class="note">2px track, square thumb tick. Seek, volume and download progress all share it.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">ContextMenu</span><span class="pt">ui/menu</span><div class="menu" style="width:240px"><div class="mi"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><path d="M3.5 2v12l10-6z"/></g></svg>Play next<span class="cap">⇧↵</span></div><div class="mi on"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2 3.5h12M2 7.5h12M2 11.5h7"/><path d="M11 10v4l3-2z" fill="currentColor" stroke="none"/></g></svg>Add to queue<span class="cap">q</span></div><div class="mi"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2 3.5h9M2 7.5h9M2 11.5h5"/><circle cx="11.5" cy="12" r="1.6"/><path d="M13.1 12V5.5"/></g></svg>Add to playlist<span class="cap"><svg class="ico" width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" style="display:inline"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="m6 4 4 4-4 4"/></g></svg></span></div><div class="sep"></div><div class="mi"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="1.5"/></g></svg>Go to album</div><div class="mi"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c0-3 2.2-4.5 5-4.5s5 1.5 5 4.5"/></g></svg>Go to artist</div><div class="sep"></div><div class="mi" style="color:var(--love)"><svg class="ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><g fill="currentColor"><path d="M8 13.6 2.2 8A3.4 3.4 0 0 1 8 3.5 3.4 3.4 0 0 1 13.8 8z"/></g></svg>Loved<span class="cap">l</span></div></div><div class="note">Same component as Menu, opened on right click or the ⋯ button.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">Tooltip</span><span class="pt">ui/tooltip</span><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><span style="background:var(--s3);border:1px solid var(--line2);padding:4px 8px;font-size:12px;color:var(--fg)">Add to queue <span class="kbd" style="margin-left:6px">q</span></span><button class="btn ico-only" aria-label="Add to queue"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><path d="M2 3.5h12M2 7.5h12M2 11.5h7"/><path d="M11 10v4l3-2z" fill="currentColor" stroke="none"/></g></svg></button></div><div class="note">Name plus shortcut. 400ms delay.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">Chip</span><span class="pt">ui/chip</span><div class="chips"><span class="chip on">all <span class="n">26</span></span><span class="chip">running <span class="n">3</span></span><span class="chip">failed <span class="n">1</span></span><span class="chip">done <span class="n">7</span></span></div><div class="chips"><span class="chip on" style="height:32px;padding:0 12px">results</span><span class="chip" style="height:32px;padding:0 12px">suggested</span><span class="cap">mobile · 32</span></div><div class="note">Filters and toggles you pick from. Same height as a small button (26), 32 on mobile. Badges are not chips: badges only label things and are never clickable.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">Control heights</span><span class="pt">rule</span><div style="display:flex;flex-direction:column;gap:10px"><div class="row"><span class="cap" style="width:70px">sm · 26</span><button class="btn sm">Retry</button><span class="chip">warn</span><button class="btn sm ico-only" aria-label="More"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><g fill="currentColor" stroke="none"><circle cx="3.5" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="12.5" cy="8" r="1.2"/></g></g></svg></button></div><div class="row"><span class="cap" style="width:70px">md · 32</span><div class="input" style="width:180px"><svg class="ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></g></svg><span class="ph">Filter</span></div><button class="btn">Pause all</button><button class="btn pri">Add</button></div><div class="row"><span class="cap" style="width:70px">touch · 44</span><button class="btn" style="height:44px;font-size:15px">Play</button><div class="input" style="height:44px;width:160px"><span class="ph">Search</span></div></div></div><div class="note">Everything in one row shares one height. Dense rows and table cells use sm, page toolbars use md, touch uses 44. Badges (18) sit inline with text, never among controls.</div></section>
+<section class="story" style="grid-column:span 1"><span class="nm">Artwork</span><span class="pt">ui/artwork</span><div class="row" style="align-items:flex-end;gap:16px"><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img class="cover" src="img/c2.jpg" alt="" style="width:24px;height:24px"><span class="cap">24</span></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img class="cover" src="img/c2.jpg" alt="" style="width:32px;height:32px"><span class="cap">32</span></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img class="cover" src="img/c2.jpg" alt="" style="width:44px;height:44px"><span class="cap">44</span></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img class="cover" src="img/c2.jpg" alt="" style="width:64px;height:64px"><span class="cap">64</span></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img class="cover" src="img/c2.jpg" alt="" style="width:120px;height:120px"><span class="cap">120</span></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><img class="cover" src="img/c2.jpg" alt="" style="width:44px;height:44px;border-radius:50%"><span class="cap">44 · artist</span></div></div><div class="note">Square, no radius on web. Fixed sizes only: 24, 32, 44, 64, 120, 200, fill. Artists are round.</div></section>
+</div><div style="height:40px"></div></div></body></html>
