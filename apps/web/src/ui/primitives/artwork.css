@@ -1,0 +1,6 @@
+.w-art { display: block; object-fit: cover; flex: none; background: var(--s2); border-radius: var(--r); }
+.w-art[data-round] { border-radius: 50%; }
+.w-art[data-lift] { box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+.w-art[data-size='fill'] { width: 100%; height: auto; aspect-ratio: 1; }
+.w-mosaic { display: grid; grid-template-columns: 1fr 1fr; flex: none; overflow: hidden; border-radius: var(--r); }
+.w-mosaic > img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }

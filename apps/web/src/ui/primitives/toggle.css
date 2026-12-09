@@ -1,0 +1,19 @@
+.w-check, .w-switch, .w-radio { display: inline-flex; align-items: center; gap: 10px; color: var(--fg1); cursor: default; min-height: 24px; }
+[data-density='touch'] :is(.w-check, .w-switch, .w-radio) { min-height: 44px; }
+.w-check .box { width: 16px; height: 16px; border: 1px solid var(--line2); background: var(--bg0); display: grid; place-items: center; flex: none; color: var(--bg0); border-radius: var(--r); }
+[data-density='touch'] .w-check .box { width: 20px; height: 20px; }
+.w-check[data-selected] .box { background: var(--brand); border-color: var(--brand); }
+.w-check[data-focus-visible] .box, .w-switch[data-focus-visible] .track, .w-radio[data-focus-visible] .ring { box-shadow: var(--focus); }
+.w-switch { justify-content: space-between; }
+.w-switch .track { width: 30px; height: 16px; border: 1px solid var(--line2); background: var(--bg0); position: relative; flex: none; border-radius: var(--r); }
+[data-density='touch'] .w-switch .track { width: 40px; height: 22px; }
+.w-switch .track > i { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; background: var(--fg3); transition: left 120ms; border-radius: var(--r); }
+[data-density='touch'] .w-switch .track > i { width: 16px; height: 16px; }
+.w-switch[data-selected] .track { border-color: var(--brand); }
+.w-switch[data-selected] .track > i { left: 16px; background: var(--brand); }
+[data-density='touch'] .w-switch[data-selected] .track > i { left: 20px; }
+.w-switch .txt { display: flex; flex-direction: column; }
+.w-radio-group { display: flex; flex-direction: column; gap: 4px; }
+.w-radio .ring { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--line2); display: grid; place-items: center; background: var(--bg0); }
+.w-radio[data-selected] .ring { border-color: var(--brand); }
+.w-radio[data-selected] .ring::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); }

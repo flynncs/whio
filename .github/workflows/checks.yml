@@ -52,6 +52,40 @@ jobs:
       - name: Check web api types drift
         run: ./tools/generate-web-api-contract.sh --check
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Check tokens match design/tokens.json
+        run: node ../../tools/generate-web-tokens.mjs --check
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build app
+        run: npx vite build
+
+      - name: Build storybook
+        run: npm run build-storybook
+
   postgres:
     runs-on: ubuntu-latest
     services:

@@ -1,0 +1,12 @@
+.w-badge { font: var(--type-cap); line-height: 18px; padding: 0 6px; border: 1px solid var(--line2); border-radius: var(--r); color: var(--fg2); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.w-badge[data-tone='ok'] { color: var(--ok); border-color: color-mix(in oklab, var(--ok) 35%, transparent); }
+.w-badge[data-tone='bad'] { color: var(--love); border-color: color-mix(in oklab, var(--love) 40%, transparent); }
+.w-badge[data-tone='warn'] { color: var(--warn); border-color: color-mix(in oklab, var(--warn) 40%, transparent); }
+.w-badge[data-tone='accent'] { color: var(--acc); border-color: color-mix(in oklab, var(--acc) 40%, transparent); }
+.w-dot { width: 6px; height: 6px; flex: none; display: inline-block; background: var(--fg3); }
+.w-dot[data-tone='ok'] { background: var(--ok); }
+.w-dot[data-tone='bad'] { background: var(--love); }
+.w-dot[data-tone='warn'] { background: var(--warn); }
+.w-dot[data-tone='accent'] { background: var(--brand); }
+.w-status { display: inline-flex; align-items: center; gap: 8px; font: var(--type-cap); color: var(--fg3); }
+.w-status[data-tone='bad'] { color: var(--love); }

@@ -1,0 +1,9 @@
+.w-chips { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.w-chips[data-scroll] { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.w-chip { height: var(--h-chip); padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line2); border-radius: var(--r); background: transparent; color: var(--fg1); font: var(--type-num); white-space: nowrap; flex: none; cursor: default; }
+[data-density='touch'] .w-chip { padding: 0 12px; }
+.w-chip .n { color: var(--fg3); }
+.w-chip[data-hovered] { background: var(--s2); }
+.w-chip[data-selected] { border-color: var(--brand); color: var(--fg0); background: color-mix(in oklab, var(--brand) 14%, transparent); }
+.w-chip[data-selected] .n { color: var(--brand); }
+.w-chip[data-focus-visible] { box-shadow: var(--focus); }
