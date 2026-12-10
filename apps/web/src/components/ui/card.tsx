@@ -17,11 +17,11 @@ import { Button, type ButtonProps } from './button'
  * </CardGrid>
  */
 export function Card({ className, ...props }: ComponentProps<'div'>) {
-  return <div data-slot="card" className={cn('group/card flex min-w-0 flex-col gap-2 text-fg1', className)} {...props} />
+  return <div data-slot="card" className={cn('group/card flex min-w-0 flex-col text-fg1', className)} {...props} />
 }
 
 export function CardMedia({ className, ...props }: ComponentProps<'div'>) {
-  return <div data-slot="card-media" className={cn('relative mb-0.5 [&_a]:block [&_a]:rounded-ui', className)} {...props} />
+  return <div data-slot="card-media" className={cn('relative mb-2 [&_a]:block [&_a]:rounded-ui', className)} {...props} />
 }
 
 /** the play button over the art. hidden until hover or focus; never on touch. */
