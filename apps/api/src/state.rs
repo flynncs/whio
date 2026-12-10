@@ -365,6 +365,7 @@ impl FromRef<AppState> for crate::http::native::listens::HistoryState {
         Self {
             listen: Arc::clone(&state.listen),
             playback_activity: Arc::clone(&state.playback_activity),
+            library: Arc::clone(&state.library),
         }
     }
 }

@@ -326,7 +326,14 @@ async fn a_submission_records_its_extent(pool: PgPool) {
 
     assert_eq!(read.status(), StatusCode::OK);
     assert_eq!(read.headers()["x-total-count"], "1");
-    let read = json_body(read).await;
+    let mut read = json_body(read).await;
+    let listened = read["items"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("track")
+        .expect("history carries the track");
+    assert_eq!(listened["id"], json!(track.to_string()));
+    assert_eq!(listened["title"], json!("extent.flac"));
     assert_eq!(read["items"], json!([recorded["item"].clone()]));
     assert_eq!(read["total"], json!(1));
     assert_eq!(read["total_kind"], json!("all_time_plays"));

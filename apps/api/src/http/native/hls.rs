@@ -14,7 +14,9 @@ use crate::http::native::{
 };
 use whio_library::domain::TrackId;
 use whio_platform::{
-    http_response::invalid_request_response, raw_query::RawQuery, request::RequestContext,
+    http_response::{ErrorBody, invalid_request_response},
+    raw_query::RawQuery,
+    request::RequestContext,
 };
 use whio_playback::{
     AudioCodec, Container, TranscodeSpec,
@@ -25,6 +27,24 @@ use whio_playback::{
     transcode::MAX_ENCODE_BITRATE_KBPS,
 };
 
+#[utoipa::path(
+    get,
+    path = "/playback/tracks/{track_id}/hls/playlist.m3u8",
+    operation_id = "hlsPlaylist",
+    tag = "playback",
+    description = "an HLS playlist of fragmented mp4 segments. the segment and init urls carry the same query",
+    params(
+        ("track_id" = String, Path),
+        ("codec" = Option<String>, Query, description = "aac (default) or alac"),
+        ("maxBitRate" = Option<u32>, Query, description = "aac kbps, default 256"),
+    ),
+    responses(
+        (status = 200, description = "the playlist", content_type = "application/vnd.apple.mpegurl"),
+        (status = 400, description = "invalid_request", body = ErrorBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 404, description = "no such track", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn playlist(
     State(state): State<NativeState>,
     Extension(context): Extension<RequestContext>,
@@ -68,6 +88,21 @@ pub(crate) async fn playlist(
     ))
 }
 
+#[utoipa::path(
+    get,
+    path = "/playback/tracks/{track_id}/hls/init.mp4",
+    operation_id = "hlsInit",
+    tag = "playback",
+    params(
+        ("track_id" = String, Path),
+        ("codec" = Option<String>, Query, description = "aac (default) or alac"),
+        ("maxBitRate" = Option<u32>, Query, description = "aac kbps, default 256"),
+    ),
+    responses(
+        (status = 200, description = "the init segment", content_type = "video/mp4"),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn init(
     State(state): State<NativeState>,
     Extension(context): Extension<RequestContext>,
@@ -102,6 +137,22 @@ pub(crate) async fn init(
     ))
 }
 
+#[utoipa::path(
+    get,
+    path = "/playback/tracks/{track_id}/hls/segment/{index}",
+    operation_id = "hlsSegment",
+    tag = "playback",
+    params(
+        ("track_id" = String, Path),
+        ("index" = String, Path, description = "segment number, with or without .m4s"),
+        ("codec" = Option<String>, Query, description = "aac (default) or alac"),
+        ("maxBitRate" = Option<u32>, Query, description = "aac kbps, default 256"),
+    ),
+    responses(
+        (status = 200, description = "a media segment", content_type = "video/mp4"),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn segment(
     State(state): State<NativeState>,
     Extension(context): Extension<RequestContext>,

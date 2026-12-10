@@ -9,7 +9,7 @@ use axum::{
 
 use crate::http::native::{auth::AuthenticatedPrincipal, playback_errors::ApiError};
 use whio_library::domain::TrackId;
-use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_platform::{http_response::ErrorBody, raw_query::RawQuery, request::RequestContext};
 use whio_playback::{PlaybackError, StreamRequest};
 
 #[derive(Clone)]
@@ -63,6 +63,25 @@ pub(crate) async fn stream_response(
         .map_err(StreamFailure::Stream)
 }
 
+#[utoipa::path(
+    get,
+    path = "/playback/tracks/{track_id}/stream",
+    operation_id = "streamTrack",
+    tag = "playback",
+    description = "the track's audio, as stored or transcoded. honours range requests",
+    params(
+        ("track_id" = String, Path),
+        ("format" = Option<String>, Query, description = "e.g. mp3, opus, raw"),
+        ("maxBitRate" = Option<u32>, Query, description = "kbps"),
+        ("timeOffset" = Option<u32>, Query, description = "seconds to skip"),
+    ),
+    responses(
+        (status = 200, description = "audio", content_type = "audio/*"),
+        (status = 206, description = "a range of the audio", content_type = "audio/*"),
+        (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 404, description = "no such track", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn stream(
     State(state): State<NativeState>,
     Extension(context): Extension<RequestContext>,
