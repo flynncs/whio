@@ -7,7 +7,10 @@ use utoipa::{
     openapi::security::{ApiKey, ApiKeyValue, SecurityScheme},
 };
 
-use crate::http::native::{app_logins as facade_accounts, managed_playlists, sessions as auth};
+use crate::http::native::{
+    app_logins as facade_accounts, hls, library, listens as history, managed_playlists, playback,
+    queue, sessions as auth,
+};
 
 #[derive(OpenApi)]
 #[openapi(
@@ -40,7 +43,33 @@ use crate::http::native::{app_logins as facade_accounts, managed_playlists, sess
         managed_playlists::browse_ytm_moods,
         managed_playlists::search_ytm_playlists,
         managed_playlists::preview_ytm_playlist,
+        library::search,
+        library::library_tracks,
+        library::library_albums,
+        library::album,
+        library::library_artists,
+        library::artist,
+        history::read,
+        history::submit,
+        history::activity,
+        history::report,
+        queue::read,
+        queue::save,
+        queue::clear,
+        playback::stream,
+        hls::playlist,
+        hls::init,
+        hls::segment,
+        library::artwork,
     ),
+    // utoipa collects body schemas by itself, but not the ones in query params
+    components(schemas(
+        library::TrackOrderParam,
+        library::AlbumOrderParam,
+        library::ArtistOrderParam,
+        library::DirectionParam,
+        library::ScopeParam,
+    )),
     modifiers(&SessionCookie),
     security(("session" = [])),
 )]

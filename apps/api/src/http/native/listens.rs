@@ -9,16 +9,18 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::http::native::{
     auth::{AuthenticatedPrincipal, NativeState},
     errors::ApiError,
-    library::{offset, page_limit, page_response, reject_unknown},
+    library::{PageResponse, TrackPageItem, offset, page_limit, page_response, reject_unknown},
 };
 use whio_library::{
-    catalogue::{CatalogueError, ValidationError},
-    domain::TrackId,
+    catalogue::{CatalogueError, LibraryService, ValidationError},
+    domain::{TrackId, TrackView},
 };
 use whio_listens::{
     ListenCoverage, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenQuery,
@@ -28,7 +30,11 @@ use whio_listens::{
     ListenError, ListenService,
     delivery::{DeliveryError, DeliveryService, DeliveryState},
 };
-use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
+use whio_platform::{
+    http_response::{ErrorBody, error_response},
+    raw_query::RawQuery,
+    request::RequestContext,
+};
 use whio_playback::{
     ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
     PlaybackReport, PlaybackState,
@@ -38,6 +44,7 @@ use whio_playback::{
 pub(crate) struct HistoryState {
     pub(crate) listen: Arc<ListenService>,
     pub(crate) playback_activity: Arc<PlaybackActivityService>,
+    pub(crate) library: Arc<LibraryService>,
 }
 
 const SUBMISSION_PARAMETERS: &[&str] = &[];
@@ -121,7 +128,7 @@ fn activity_failure(context: &RequestContext, error: ActivityError) -> HistoryAp
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct ExtentBody {
     start_position_ms: u64,
     listened_ms: u64,
@@ -138,15 +145,40 @@ impl ExtentBody {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct ListenBody {
     track_id: String,
+    #[schema(value_type = ListenOriginParam)]
     origin: &'static str,
     listen_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     session_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     extent: Option<ExtentBody>,
+    /// the track, in history; missing if it has left the library
+    #[serde(skip_serializing_if = "Option::is_none")]
+    track: Option<TrackPageItem>,
+}
+
+/// Where a listen came from.
+#[derive(ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub(crate) enum ListenOriginParam {
+    SubsonicScrobble,
+    Native,
+    ReportPlayback,
+}
+
+/// What a player is doing.
+#[derive(ToSchema)]
+#[schema(rename_all = "lowercase")]
+#[allow(dead_code)]
+pub(crate) enum PlaybackStateParam {
+    Starting,
+    Playing,
+    Paused,
+    Stopped,
 }
 
 impl ListenBody {
@@ -159,6 +191,7 @@ impl ListenBody {
             extent: submission
                 .extent()
                 .map(|extent| ExtentBody::from_extent(&extent)),
+            track: None,
         }
     }
 
@@ -171,12 +204,14 @@ impl ListenBody {
             extent: record
                 .extent()
                 .map(|extent| ExtentBody::from_extent(&extent)),
+            track: None,
         }
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct CoverageBody {
+    /// history before this was not kept
     since: Option<String>,
 }
 
@@ -188,25 +223,28 @@ impl CoverageBody {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct HistoryResponse {
     items: Vec<ListenBody>,
     total: u32,
+    /// `all_time_plays`, or `windowed_plays` with since or until
     total_kind: &'static str,
     coverage: CoverageBody,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct SubmissionResponse {
+    /// `recorded` or `duplicate`
     outcome: &'static str,
     item: ListenBody,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct ActivityBody {
     client: String,
     session_id: String,
     track_id: String,
+    #[schema(value_type = PlaybackStateParam)]
     state: &'static str,
     position_ms: u64,
     playback_rate: f64,
@@ -308,7 +346,7 @@ fn total_kind(window: ListenWindow) -> &'static str {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ExtentRequest {
     start_position_ms: u64,
@@ -316,11 +354,13 @@ pub(crate) struct ExtentRequest {
     qualified: bool,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SubmissionRequest {
     track_id: String,
+    #[schema(value_type = ListenOriginParam)]
     origin: String,
+    /// when the listen started, RFC 3339
     at: String,
     #[serde(default)]
     session_id: Option<String>,
@@ -362,13 +402,16 @@ impl SubmissionRequest {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReportRequest {
+    /// names the player, e.g. `whio-web`
     client: String,
     track_id: String,
+    #[schema(value_type = PlaybackStateParam)]
     state: String,
     position_ms: u64,
+    /// RFC 3339
     at: String,
     #[serde(default)]
     playback_rate: Option<f64>,
@@ -407,6 +450,18 @@ impl ReportRequest {
     }
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/listens",
+    operation_id = "submitListen",
+    tag = "history",
+    request_body = SubmissionRequest,
+    responses(
+        (status = 200, description = "recorded, or a duplicate of one already kept", body = SubmissionResponse),
+        (status = 400, description = "invalid_request", body = ErrorBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn submit(
     State(state): State<HistoryState>,
     Extension(context): Extension<RequestContext>,
@@ -429,6 +484,24 @@ pub(crate) async fn submit(
     }))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/history",
+    operation_id = "getHistory",
+    tag = "history",
+    params(
+        ("offset" = Option<u32>, Query, description = "default 0"),
+        ("limit" = Option<u32>, Query, description = "1 to 500, default 50"),
+        ("order" = Option<String>, Query, description = "newest (default) or oldest"),
+        ("since" = Option<String>, Query, description = "RFC 3339"),
+        ("until" = Option<String>, Query, description = "RFC 3339"),
+    ),
+    responses(
+        (status = 200, description = "your listens", body = HistoryResponse),
+        (status = 400, description = "invalid_request", body = ErrorBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn read(
     State(state): State<HistoryState>,
     Extension(context): Extension<RequestContext>,
@@ -449,10 +522,21 @@ pub(crate) async fn read(
         .await
         .map_err(|error| listen_failure(&context, error))?;
     let total = u32::try_from(count.count()).unwrap_or(u32::MAX);
+    let ids = page
+        .entries()
+        .iter()
+        .map(|record| record.track_id().clone())
+        .collect::<Vec<_>>();
+    let tracks = tracks(&state.library, &ids, &user).await;
     let items = page
         .entries()
         .iter()
-        .map(ListenBody::from_record)
+        .map(|record| ListenBody {
+            track: tracks.get(record.track_id()).map(|view| {
+                TrackPageItem::from_view(view, state.library.availability(view.sources()))
+            }),
+            ..ListenBody::from_record(record)
+        })
         .collect::<Vec<_>>();
 
     let mut response = Json(HistoryResponse {
@@ -468,6 +552,27 @@ pub(crate) async fn read(
     );
 
     Ok(response)
+}
+
+/// The tracks behind some listens. History still reads if they can't be found.
+async fn tracks(
+    library: &LibraryService,
+    ids: &[TrackId],
+    user: &Uuid,
+) -> HashMap<TrackId, TrackView> {
+    let mut unique = ids.to_vec();
+    unique.sort_unstable_by_key(ToString::to_string);
+    unique.dedup();
+    match library.track_views(&unique, Some(user)).await {
+        Ok(views) => views
+            .into_iter()
+            .map(|view| (view.track().id().clone(), view))
+            .collect(),
+        Err(error) => {
+            tracing::warn!(error = %error, "history tracks could not be read");
+            HashMap::new()
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -536,6 +641,16 @@ pub(crate) async fn delivery_status(
     Ok(page_response(rows, total, None))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/activity",
+    operation_id = "getActivity",
+    tag = "history",
+    responses(
+        (status = 200, description = "what your players are playing now", body = PageResponse<ActivityBody>),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn activity(
     State(state): State<HistoryState>,
     Extension(context): Extension<RequestContext>,
@@ -555,6 +670,19 @@ pub(crate) async fn activity(
     Ok(page_response(items, total, None))
 }
 
+#[utoipa::path(
+    post,
+    path = "/api/v1/activity",
+    operation_id = "reportPlayback",
+    tag = "history",
+    description = "a player reports what it is doing. once enough is heard, the listen is recorded",
+    request_body = ReportRequest,
+    responses(
+        (status = 200, description = "the session as it stands", body = ActivityBody),
+        (status = 400, description = "invalid_request", body = ErrorBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn report(
     State(state): State<HistoryState>,
     Extension(context): Extension<RequestContext>,

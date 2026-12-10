@@ -6,6 +6,777 @@
     "version": "1"
   },
   "paths": {
+    "/api/v1/activity": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "operationId": "getActivity",
+        "responses": {
+          "200": {
+            "description": "what your players are playing now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponse_ActivityBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "history"
+        ],
+        "description": "a player reports what it is doing. once enough is heard, the listen is recorded",
+        "operationId": "reportPlayback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "the session as it stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/history": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "operationId": "getHistory",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "default 0",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 500, default 50",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "newest (default) or oldest",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "RFC 3339",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "RFC 3339",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "your listens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/albums": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "listAlbums",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "default 0",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 500, default 50",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DirectionParam"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "default name",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AlbumOrderParam"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "description": "repeats a random order",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ScopeParam"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "full text match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artist_id",
+            "in": "query",
+            "description": "comma separated",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "album_artist_id",
+            "in": "query",
+            "description": "comma separated",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "description": "comma separated",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "starred",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "recently_played",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "year_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "year_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "a page of albums",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponse_AlbumPageItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/albums/{id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "getAlbum",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "album id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the album and its tracks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbumDetailBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such album",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/artists": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "listArtists",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "default 0",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 500, default 50",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DirectionParam"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "default name",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ArtistOrderParam"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "description": "full text match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "starred",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "a page of artists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponse_ArtistPageItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/artists/{id}": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "getArtist",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "artist id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the artist and their albums",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDetailBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such artist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/library/tracks": {
+      "get": {
+        "tags": [
+          "library"
+        ],
+        "description": "your tracks. more filters than listed here are accepted: ranges as `{field}_from` and `{field}_to`",
+        "operationId": "listTracks",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "default 0",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 500, default 50",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DirectionParam"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "default title",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TrackOrderParam"
+            }
+          },
+          {
+            "name": "seed",
+            "in": "query",
+            "description": "repeats a random order",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "engaged or owned",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ScopeParam"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "full text match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "album_id",
+            "in": "query",
+            "description": "comma separated",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "album_artist_id",
+            "in": "query",
+            "description": "comma separated",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artists_id",
+            "in": "query",
+            "description": "comma separated",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "description": "comma separated",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "starred",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "recently_played",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "year_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "year_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "a page of tracks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponse_TrackPageItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/listens": {
+      "post": {
+        "tags": [
+          "history"
+        ],
+        "operationId": "submitListen",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmissionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "recorded, or a duplicate of one already kept",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/managed-playlists": {
       "get": {
         "tags": [
@@ -1068,6 +1839,159 @@
         }
       }
     },
+    "/api/v1/queue": {
+      "get": {
+        "tags": [
+          "queue"
+        ],
+        "operationId": "getQueue",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "default 0",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 500, default 50",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "your queue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no saved queue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "queue"
+        ],
+        "operationId": "saveQueue",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict: the queue changed since that revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "queue"
+        ],
+        "operationId": "clearQueue",
+        "responses": {
+          "204": {
+            "description": "cleared"
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no saved queue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/login": {
       "get": {
         "tags": [
@@ -1125,10 +2049,661 @@
           }
         }
       }
+    },
+    "/catalogue/search": {
+      "post": {
+        "tags": [
+          "library"
+        ],
+        "operationId": "searchTracks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "matching tracks, best first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/tracks/{cover_id}/artwork": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "description": "cover art. the id is a track id, `al-{album id}` or `ar-{artist id}`",
+        "operationId": "artwork",
+        "parameters": [
+          {
+            "name": "cover_id",
+            "in": "path",
+            "description": "track id, al-{album id} or ar-{artist id}",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "longest edge in pixels",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the image",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "304": {
+            "description": "unchanged since the etag sent in if-none-match"
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no art",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/tracks/{track_id}/hls/init.mp4": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "operationId": "hlsInit",
+        "parameters": [
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "codec",
+            "in": "query",
+            "description": "aac (default) or alac",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxBitRate",
+            "in": "query",
+            "description": "aac kbps, default 256",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the init segment",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/tracks/{track_id}/hls/playlist.m3u8": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "description": "an HLS playlist of fragmented mp4 segments. the segment and init urls carry the same query",
+        "operationId": "hlsPlaylist",
+        "parameters": [
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "codec",
+            "in": "query",
+            "description": "aac (default) or alac",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxBitRate",
+            "in": "query",
+            "description": "aac kbps, default 256",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the playlist",
+            "content": {
+              "application/vnd.apple.mpegurl": {}
+            }
+          },
+          "400": {
+            "description": "invalid_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/tracks/{track_id}/hls/segment/{index}": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "operationId": "hlsSegment",
+        "parameters": [
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "description": "segment number, with or without .m4s",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "codec",
+            "in": "query",
+            "description": "aac (default) or alac",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxBitRate",
+            "in": "query",
+            "description": "aac kbps, default 256",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "a media segment",
+            "content": {
+              "video/mp4": {}
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/playback/tracks/{track_id}/stream": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "description": "the track's audio, as stored or transcoded. honours range requests",
+        "operationId": "streamTrack",
+        "parameters": [
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "e.g. mp3, opus, raw",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "maxBitRate",
+            "in": "query",
+            "description": "kbps",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "timeOffset",
+            "in": "query",
+            "description": "seconds to skip",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "audio",
+            "content": {
+              "audio/*": {}
+            }
+          },
+          "206": {
+            "description": "a range of the audio",
+            "content": {
+              "audio/*": {}
+            }
+          },
+          "401": {
+            "description": "not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such track",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ActivityBody": {
+        "type": "object",
+        "required": [
+          "client",
+          "session_id",
+          "track_id",
+          "state",
+          "position_ms",
+          "playback_rate",
+          "listened_ms",
+          "started_at",
+          "last_event_at",
+          "submitted"
+        ],
+        "properties": {
+          "client": {
+            "type": "string"
+          },
+          "last_event_at": {
+            "type": "string"
+          },
+          "listened_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "playback_rate": {
+            "type": "number",
+            "format": "double"
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PlaybackStateParam"
+          },
+          "submitted": {
+            "type": "boolean"
+          },
+          "track_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AlbumDetailBody": {
+        "type": "object",
+        "description": "An album with its tracks in disc and track order.",
+        "required": [
+          "album",
+          "tracks"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/AlbumPageItem"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackPageItem"
+            }
+          }
+        }
+      },
+      "AlbumOrderParam": {
+        "type": "string",
+        "description": "Album list orders.",
+        "enum": [
+          "name",
+          "album_artist",
+          "artist",
+          "duration",
+          "song_count",
+          "max_year",
+          "date_added",
+          "starred_at",
+          "rating",
+          "play_count",
+          "play_date",
+          "random",
+          "recently_added"
+        ]
+      },
+      "AlbumPageArtist": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "AlbumPageItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "song_count",
+          "duration_ms",
+          "starred",
+          "play_count"
+        ],
+        "properties": {
+          "album_artist": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlbumPageArtist"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duration_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "play_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "song_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "starred": {
+            "type": "boolean"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ArtistDetailBody": {
+        "type": "object",
+        "description": "An artist with every album they're on.",
+        "required": [
+          "artist",
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbumPageItem"
+            }
+          },
+          "artist": {
+            "$ref": "#/components/schemas/ArtistPageItem"
+          }
+        }
+      },
+      "ArtistOrderParam": {
+        "type": "string",
+        "description": "Artist list orders.",
+        "enum": [
+          "name",
+          "album_count",
+          "song_count",
+          "starred_at",
+          "rating",
+          "play_count"
+        ]
+      },
+      "ArtistPageItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "album_count",
+          "starred",
+          "play_count"
+        ],
+        "properties": {
+          "album_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "play_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "song_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "starred": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CoverageBody": {
+        "type": "object",
+        "properties": {
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "history before this was not kept"
+          }
+        }
+      },
       "CreateManagedPlaylistDto": {
         "type": "object",
         "required": [
@@ -1286,6 +2861,13 @@
         },
         "additionalProperties": false
       },
+      "DirectionParam": {
+        "type": "string",
+        "enum": [
+          "asc",
+          "desc"
+        ]
+      },
       "EditorialOriginKindDto": {
         "type": "string",
         "enum": [
@@ -1393,6 +2975,53 @@
           }
         }
       },
+      "ExtentBody": {
+        "type": "object",
+        "required": [
+          "start_position_ms",
+          "listened_ms",
+          "qualified"
+        ],
+        "properties": {
+          "listened_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "qualified": {
+            "type": "boolean"
+          },
+          "start_position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ExtentRequest": {
+        "type": "object",
+        "required": [
+          "start_position_ms",
+          "listened_ms",
+          "qualified"
+        ],
+        "properties": {
+          "listened_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "qualified": {
+            "type": "boolean"
+          },
+          "start_position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "FacadeAccount": {
         "type": "object",
         "description": "An app login. It opens only its own facade, never the native API, and\nnever has admin rights.",
@@ -1435,6 +3064,35 @@
           "subsonic",
           "navidrome"
         ]
+      },
+      "HistoryResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "total_kind",
+          "coverage"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/CoverageBody"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListenBody"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total_kind": {
+            "type": "string",
+            "description": "`all_time_plays`, or `windowed_plays` with since or until"
+          }
+        }
       },
       "LatestRefreshRunDto": {
         "type": "object",
@@ -1493,6 +3151,61 @@
             "minimum": 0
           }
         }
+      },
+      "ListenBody": {
+        "type": "object",
+        "required": [
+          "track_id",
+          "origin",
+          "listen_at"
+        ],
+        "properties": {
+          "extent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtentBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "listen_at": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ListenOriginParam"
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "track": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackPageItem",
+                "description": "the track, in history; missing if it has left the library"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "track_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ListenOriginParam": {
+        "type": "string",
+        "description": "Where a listen came from.",
+        "enum": [
+          "subsonic_scrobble",
+          "native",
+          "report_playback"
+        ]
       },
       "ManagedPlaylistDto": {
         "type": "object",
@@ -1736,12 +3449,571 @@
           }
         }
       },
+      "Ownership": {
+        "type": "string",
+        "description": "Whether a file of the track is in the library, or only a provider has it.",
+        "enum": [
+          "owned",
+          "provider"
+        ]
+      },
+      "PageResponse_ActivityBody": {
+        "type": "object",
+        "description": "A page of a list. `total` counts the whole list, and is also sent as\nthe `x-total-count` header. `seed` comes back with a random order, to\npage through it again.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "client",
+                "session_id",
+                "track_id",
+                "state",
+                "position_ms",
+                "playback_rate",
+                "listened_ms",
+                "started_at",
+                "last_event_at",
+                "submitted"
+              ],
+              "properties": {
+                "client": {
+                  "type": "string"
+                },
+                "last_event_at": {
+                  "type": "string"
+                },
+                "listened_ms": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "playback_rate": {
+                  "type": "number",
+                  "format": "double"
+                },
+                "position_ms": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "session_id": {
+                  "type": "string"
+                },
+                "started_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "$ref": "#/components/schemas/PlaybackStateParam"
+                },
+                "submitted": {
+                  "type": "boolean"
+                },
+                "track_id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "seed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "PageResponse_AlbumPageItem": {
+        "type": "object",
+        "description": "A page of a list. `total` counts the whole list, and is also sent as\nthe `x-total-count` header. `seed` comes back with a random order, to\npage through it again.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "song_count",
+                "duration_ms",
+                "starred",
+                "play_count"
+              ],
+              "properties": {
+                "album_artist": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AlbumPageArtist"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "play_count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "rating": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "song_count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "starred": {
+                  "type": "boolean"
+                },
+                "year": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32"
+                }
+              }
+            }
+          },
+          "seed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "PageResponse_ArtistPageItem": {
+        "type": "object",
+        "description": "A page of a list. `total` counts the whole list, and is also sent as\nthe `x-total-count` header. `seed` comes back with a random order, to\npage through it again.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "name",
+                "album_count",
+                "starred",
+                "play_count"
+              ],
+              "properties": {
+                "album_count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "play_count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "rating": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "song_count": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "starred": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "seed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "PageResponse_TrackPageItem": {
+        "type": "object",
+        "description": "A page of a list. `total` counts the whole list, and is also sent as\nthe `x-total-count` header. `seed` comes back with a random order, to\npage through it again.",
+        "required": [
+          "items",
+          "total"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "artists",
+                "starred",
+                "play_count",
+                "ownership",
+                "availability"
+              ],
+              "properties": {
+                "album": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TrackPageAlbum"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "artists": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "availability": {
+                  "$ref": "#/components/schemas/TrackAvailability"
+                },
+                "disc_number": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "duration_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "id": {
+                  "type": "string"
+                },
+                "ownership": {
+                  "$ref": "#/components/schemas/Ownership"
+                },
+                "play_count": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "rating": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "minimum": 0
+                },
+                "starred": {
+                  "type": "boolean"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "track_number": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "seed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "PlaybackStateParam": {
+        "type": "string",
+        "description": "What a player is doing.",
+        "enum": [
+          "starting",
+          "playing",
+          "paused",
+          "stopped"
+        ]
+      },
+      "QueueEntryItem": {
+        "type": "object",
+        "required": [
+          "entry_id",
+          "position",
+          "track"
+        ],
+        "properties": {
+          "entry_id": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "track": {
+            "$ref": "#/components/schemas/TrackPageItem"
+          }
+        }
+      },
+      "QueueResponse": {
+        "type": "object",
+        "description": "Your saved play queue, so another device can pick it up.",
+        "required": [
+          "items",
+          "total",
+          "revision",
+          "position_ms",
+          "changed_at"
+        ],
+        "properties": {
+          "changed_at": {
+            "type": "string"
+          },
+          "current_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueueEntryItem"
+            }
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "description": "send back when saving, so a save over a newer queue fails"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "ReportRequest": {
+        "type": "object",
+        "required": [
+          "client",
+          "track_id",
+          "state",
+          "position_ms",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "RFC 3339"
+          },
+          "client": {
+            "type": "string",
+            "description": "names the player, e.g. `whio-web`"
+          },
+          "playback_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/PlaybackStateParam"
+          },
+          "track_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Role": {
         "type": "string",
         "enum": [
           "member",
           "admin"
         ]
+      },
+      "SaveRequest": {
+        "type": "object",
+        "required": [
+          "entries",
+          "position_ms"
+        ],
+        "properties": {
+          "current_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "track ids, at most 1000"
+          },
+          "position_ms": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "the revision this save replaces; leave out to overwrite"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScopeParam": {
+        "type": "string",
+        "description": "Which tracks or albums a list covers: `engaged` (the default) is what\nyou played, starred or own; `owned` only what has a file;\n`engaged_or_discovered` (albums only) adds what discovery found for you.",
+        "enum": [
+          "engaged",
+          "owned",
+          "engaged_or_discovered"
+        ]
+      },
+      "SearchRequest": {
+        "type": "object",
+        "required": [
+          "query",
+          "limit"
+        ],
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 25",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "SearchResponse": {
+        "type": "object",
+        "required": [
+          "results",
+          "confidence"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "string",
+            "description": "how sure the search is that the results are what was meant"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackResponse"
+            }
+          }
+        }
       },
       "Session": {
         "type": "object",
@@ -1774,6 +4046,233 @@
           "last_seen_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SubmissionRequest": {
+        "type": "object",
+        "required": [
+          "track_id",
+          "origin",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "when the listen started, RFC 3339"
+          },
+          "extent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExtentRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ListenOriginParam"
+          },
+          "session_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "track_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SubmissionResponse": {
+        "type": "object",
+        "required": [
+          "outcome",
+          "item"
+        ],
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ListenBody"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`recorded` or `duplicate`"
+          }
+        }
+      },
+      "TrackAvailability": {
+        "type": "string",
+        "description": "Whether the track can play now.",
+        "enum": [
+          "owned",
+          "available",
+          "unavailable"
+        ]
+      },
+      "TrackOrderParam": {
+        "type": "string",
+        "description": "Track list orders.",
+        "enum": [
+          "title",
+          "id",
+          "album",
+          "track",
+          "artist",
+          "album_artist",
+          "duration",
+          "genre",
+          "year",
+          "release_year",
+          "date_added",
+          "starred_at",
+          "rating",
+          "play_count",
+          "play_date",
+          "channels",
+          "random",
+          "recently_added"
+        ]
+      },
+      "TrackPageAlbum": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TrackPageItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "artists",
+          "starred",
+          "play_count",
+          "ownership",
+          "availability"
+        ],
+        "properties": {
+          "album": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackPageAlbum"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "availability": {
+            "$ref": "#/components/schemas/TrackAvailability"
+          },
+          "disc_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "play_count": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "starred": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "track_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "TrackResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "artists",
+          "ownership",
+          "availability"
+        ],
+        "properties": {
+          "artists": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "availability": {
+            "$ref": "#/components/schemas/TrackAvailability"
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "match_quality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ownership": {
+            "$ref": "#/components/schemas/Ownership"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

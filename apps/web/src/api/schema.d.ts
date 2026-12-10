@@ -4,6 +4,136 @@
  */
 
 export interface paths {
+    "/api/v1/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getActivity"];
+        put?: never;
+        /** @description a player reports what it is doing. once enough is heard, the listen is recorded */
+        post: operations["reportPlayback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/albums": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAlbums"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/albums/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAlbum"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listArtists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/artists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getArtist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/library/tracks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description your tracks. more filters than listed here are accepted: ranges as `{field}_from` and `{field}_to` */
+        get: operations["listTracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitListen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/managed-playlists": {
         parameters: {
             query?: never;
@@ -215,6 +345,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getQueue"];
+        put: operations["saveQueue"];
+        post?: never;
+        delete: operations["clearQueue"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -248,10 +394,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/catalogue/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["searchTracks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playback/tracks/{cover_id}/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description cover art. the id is a track id, `al-{album id}` or `ar-{artist id}` */
+        get: operations["artwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playback/tracks/{track_id}/hls/init.mp4": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["hlsInit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playback/tracks/{track_id}/hls/playlist.m3u8": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description an HLS playlist of fragmented mp4 segments. the segment and init urls carry the same query */
+        get: operations["hlsPlaylist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playback/tracks/{track_id}/hls/segment/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["hlsSegment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playback/tracks/{track_id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description the track's audio, as stored or transcoded. honours range requests */
+        get: operations["streamTrack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ActivityBody: {
+            client: string;
+            last_event_at: string;
+            /** Format: int64 */
+            listened_ms: number;
+            /** Format: double */
+            playback_rate: number;
+            /** Format: int64 */
+            position_ms: number;
+            session_id: string;
+            started_at: string;
+            state: components["schemas"]["PlaybackStateParam"];
+            submitted: boolean;
+            track_id: string;
+        };
+        /** @description An album with its tracks in disc and track order. */
+        AlbumDetailBody: {
+            album: components["schemas"]["AlbumPageItem"];
+            tracks: components["schemas"]["TrackPageItem"][];
+        };
+        /**
+         * @description Album list orders.
+         * @enum {string}
+         */
+        AlbumOrderParam: "name" | "album_artist" | "artist" | "duration" | "song_count" | "max_year" | "date_added" | "starred_at" | "rating" | "play_count" | "play_date" | "random" | "recently_added";
+        AlbumPageArtist: {
+            id: string;
+            name: string;
+        };
+        AlbumPageItem: {
+            album_artist?: components["schemas"]["AlbumPageArtist"] | null;
+            /** Format: int64 */
+            duration_ms: number;
+            id: string;
+            name: string;
+            /** Format: int32 */
+            play_count: number;
+            /** Format: int32 */
+            rating?: number | null;
+            /** Format: int32 */
+            song_count: number;
+            starred: boolean;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description An artist with every album they're on. */
+        ArtistDetailBody: {
+            albums: components["schemas"]["AlbumPageItem"][];
+            artist: components["schemas"]["ArtistPageItem"];
+        };
+        /**
+         * @description Artist list orders.
+         * @enum {string}
+         */
+        ArtistOrderParam: "name" | "album_count" | "song_count" | "starred_at" | "rating" | "play_count";
+        ArtistPageItem: {
+            /** Format: int32 */
+            album_count: number;
+            id: string;
+            name: string;
+            /** Format: int32 */
+            play_count: number;
+            /** Format: int32 */
+            rating?: number | null;
+            /** Format: int32 */
+            song_count?: number | null;
+            starred: boolean;
+        };
+        CoverageBody: {
+            /** @description history before this was not kept */
+            since?: string | null;
+        };
         CreateManagedPlaylistDto: {
             /** Format: int64 */
             cadence_seconds?: number | null;
@@ -296,6 +613,8 @@ export interface components {
             updated_at?: string | null;
         };
         /** @enum {string} */
+        DirectionParam: "asc" | "desc";
+        /** @enum {string} */
         EditorialOriginKindDto: "chart" | "chart_genre" | "mood" | "search" | "playlist";
         EditorialSourceDto: {
             category?: string | null;
@@ -322,6 +641,20 @@ export interface components {
             /** @description quote this when reporting a problem */
             request_id: string;
         };
+        ExtentBody: {
+            /** Format: int64 */
+            listened_ms: number;
+            qualified: boolean;
+            /** Format: int64 */
+            start_position_ms: number;
+        };
+        ExtentRequest: {
+            /** Format: int64 */
+            listened_ms: number;
+            qualified: boolean;
+            /** Format: int64 */
+            start_position_ms: number;
+        };
         /**
          * @description An app login. It opens only its own facade, never the native API, and
          *     never has admin rights.
@@ -342,6 +675,14 @@ export interface components {
          * @enum {string}
          */
         FacadeKind: "subsonic" | "navidrome";
+        HistoryResponse: {
+            coverage: components["schemas"]["CoverageBody"];
+            items: components["schemas"]["ListenBody"][];
+            /** Format: int32 */
+            total: number;
+            /** @description `all_time_plays`, or `windowed_plays` with since or until */
+            total_kind: string;
+        };
         LatestRefreshRunDto: {
             error_message?: string | null;
             /** Format: date-time */
@@ -356,6 +697,19 @@ export interface components {
             /** Format: int32 */
             tracks_written?: number | null;
         };
+        ListenBody: {
+            extent?: components["schemas"]["ExtentBody"] | null;
+            listen_at: string;
+            origin: components["schemas"]["ListenOriginParam"];
+            session_id?: string | null;
+            track?: components["schemas"]["TrackPageItem"] | null;
+            track_id: string;
+        };
+        /**
+         * @description Where a listen came from.
+         * @enum {string}
+         */
+        ListenOriginParam: "subsonic_scrobble" | "native" | "report_playback";
         /** @description A configurable managed playlist (editorial YTM source, scheduled mix, or custom prompt). */
         ManagedPlaylistDto: {
             /** Format: int64 */
@@ -421,8 +775,194 @@ export interface components {
         NewPassword: {
             password: string;
         };
+        /**
+         * @description Whether a file of the track is in the library, or only a provider has it.
+         * @enum {string}
+         */
+        Ownership: "owned" | "provider";
+        /**
+         * @description A page of a list. `total` counts the whole list, and is also sent as
+         *     the `x-total-count` header. `seed` comes back with a random order, to
+         *     page through it again.
+         */
+        PageResponse_ActivityBody: {
+            items: {
+                client: string;
+                last_event_at: string;
+                /** Format: int64 */
+                listened_ms: number;
+                /** Format: double */
+                playback_rate: number;
+                /** Format: int64 */
+                position_ms: number;
+                session_id: string;
+                started_at: string;
+                state: components["schemas"]["PlaybackStateParam"];
+                submitted: boolean;
+                track_id: string;
+            }[];
+            /** Format: int64 */
+            seed?: number | null;
+            /** Format: int32 */
+            total: number;
+        };
+        /**
+         * @description A page of a list. `total` counts the whole list, and is also sent as
+         *     the `x-total-count` header. `seed` comes back with a random order, to
+         *     page through it again.
+         */
+        PageResponse_AlbumPageItem: {
+            items: {
+                album_artist?: components["schemas"]["AlbumPageArtist"] | null;
+                /** Format: int64 */
+                duration_ms: number;
+                id: string;
+                name: string;
+                /** Format: int32 */
+                play_count: number;
+                /** Format: int32 */
+                rating?: number | null;
+                /** Format: int32 */
+                song_count: number;
+                starred: boolean;
+                /** Format: int32 */
+                year?: number | null;
+            }[];
+            /** Format: int64 */
+            seed?: number | null;
+            /** Format: int32 */
+            total: number;
+        };
+        /**
+         * @description A page of a list. `total` counts the whole list, and is also sent as
+         *     the `x-total-count` header. `seed` comes back with a random order, to
+         *     page through it again.
+         */
+        PageResponse_ArtistPageItem: {
+            items: {
+                /** Format: int32 */
+                album_count: number;
+                id: string;
+                name: string;
+                /** Format: int32 */
+                play_count: number;
+                /** Format: int32 */
+                rating?: number | null;
+                /** Format: int32 */
+                song_count?: number | null;
+                starred: boolean;
+            }[];
+            /** Format: int64 */
+            seed?: number | null;
+            /** Format: int32 */
+            total: number;
+        };
+        /**
+         * @description A page of a list. `total` counts the whole list, and is also sent as
+         *     the `x-total-count` header. `seed` comes back with a random order, to
+         *     page through it again.
+         */
+        PageResponse_TrackPageItem: {
+            items: {
+                album?: components["schemas"]["TrackPageAlbum"] | null;
+                artists: string[];
+                availability: components["schemas"]["TrackAvailability"];
+                /** Format: int32 */
+                disc_number?: number | null;
+                /** Format: int64 */
+                duration_ms?: number | null;
+                id: string;
+                ownership: components["schemas"]["Ownership"];
+                /** Format: int32 */
+                play_count: number;
+                /** Format: int32 */
+                rating?: number | null;
+                starred: boolean;
+                title: string;
+                /** Format: int32 */
+                track_number?: number | null;
+            }[];
+            /** Format: int64 */
+            seed?: number | null;
+            /** Format: int32 */
+            total: number;
+        };
+        /**
+         * @description What a player is doing.
+         * @enum {string}
+         */
+        PlaybackStateParam: "starting" | "playing" | "paused" | "stopped";
+        QueueEntryItem: {
+            entry_id: string;
+            /** Format: int32 */
+            position: number;
+            track: components["schemas"]["TrackPageItem"];
+        };
+        /** @description Your saved play queue, so another device can pick it up. */
+        QueueResponse: {
+            changed_at: string;
+            /** Format: int32 */
+            current_index?: number | null;
+            items: components["schemas"]["QueueEntryItem"][];
+            /** Format: int64 */
+            position_ms: number;
+            /**
+             * Format: int64
+             * @description send back when saving, so a save over a newer queue fails
+             */
+            revision: number;
+            /** Format: int32 */
+            total: number;
+        };
+        ReportRequest: {
+            /** @description RFC 3339 */
+            at: string;
+            /** @description names the player, e.g. `whio-web` */
+            client: string;
+            /** Format: double */
+            playback_rate?: number | null;
+            /** Format: int64 */
+            position_ms: number;
+            state: components["schemas"]["PlaybackStateParam"];
+            track_id: string;
+        };
         /** @enum {string} */
         Role: "member" | "admin";
+        SaveRequest: {
+            /** Format: int32 */
+            current_index?: number | null;
+            /** @description track ids, at most 1000 */
+            entries: string[];
+            /** Format: int64 */
+            position_ms: number;
+            /**
+             * Format: int64
+             * @description the revision this save replaces; leave out to overwrite
+             */
+            revision?: number | null;
+        };
+        /**
+         * @description Which tracks or albums a list covers: `engaged` (the default) is what
+         *     you played, starred or own; `owned` only what has a file;
+         *     `engaged_or_discovered` (albums only) adds what discovery found for you.
+         * @enum {string}
+         */
+        ScopeParam: "engaged" | "owned" | "engaged_or_discovered";
+        SearchRequest: {
+            /**
+             * Format: int32
+             * @description 1 to 25
+             */
+            limit: number;
+            /** Format: int32 */
+            offset?: number;
+            query: string;
+        };
+        SearchResponse: {
+            /** @description how sure the search is that the results are what was meant */
+            confidence: string;
+            results: components["schemas"]["TrackResponse"][];
+        };
         /** @description One of the user's signed-in browsers. */
         Session: {
             /** Format: date-time */
@@ -438,6 +978,62 @@ export interface components {
             id: string;
             /** Format: date-time */
             last_seen_at: string;
+        };
+        SubmissionRequest: {
+            /** @description when the listen started, RFC 3339 */
+            at: string;
+            extent?: components["schemas"]["ExtentRequest"] | null;
+            origin: components["schemas"]["ListenOriginParam"];
+            session_id?: string | null;
+            track_id: string;
+        };
+        SubmissionResponse: {
+            item: components["schemas"]["ListenBody"];
+            /** @description `recorded` or `duplicate` */
+            outcome: string;
+        };
+        /**
+         * @description Whether the track can play now.
+         * @enum {string}
+         */
+        TrackAvailability: "owned" | "available" | "unavailable";
+        /**
+         * @description Track list orders.
+         * @enum {string}
+         */
+        TrackOrderParam: "title" | "id" | "album" | "track" | "artist" | "album_artist" | "duration" | "genre" | "year" | "release_year" | "date_added" | "starred_at" | "rating" | "play_count" | "play_date" | "channels" | "random" | "recently_added";
+        TrackPageAlbum: {
+            id: string;
+            title: string;
+        };
+        TrackPageItem: {
+            album?: components["schemas"]["TrackPageAlbum"] | null;
+            artists: string[];
+            availability: components["schemas"]["TrackAvailability"];
+            /** Format: int32 */
+            disc_number?: number | null;
+            /** Format: int64 */
+            duration_ms?: number | null;
+            id: string;
+            ownership: components["schemas"]["Ownership"];
+            /** Format: int32 */
+            play_count: number;
+            /** Format: int32 */
+            rating?: number | null;
+            starred: boolean;
+            title: string;
+            /** Format: int32 */
+            track_number?: number | null;
+        };
+        TrackResponse: {
+            artists: string[];
+            availability: components["schemas"]["TrackAvailability"];
+            /** Format: int64 */
+            duration_ms?: number | null;
+            id: string;
+            match_quality?: string | null;
+            ownership: components["schemas"]["Ownership"];
+            title: string;
         };
         UpdateCurationPreferencesDto: {
             /** Format: int32 */
@@ -505,6 +1101,424 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getActivity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description what your players are playing now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponse_ActivityBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    reportPlayback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description the session as it stands */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityBody"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getHistory: {
+        parameters: {
+            query?: {
+                /** @description default 0 */
+                offset?: number;
+                /** @description 1 to 500, default 50 */
+                limit?: number;
+                /** @description newest (default) or oldest */
+                order?: string;
+                /** @description RFC 3339 */
+                since?: string;
+                /** @description RFC 3339 */
+                until?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description your listens */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoryResponse"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listAlbums: {
+        parameters: {
+            query?: {
+                /** @description default 0 */
+                offset?: number;
+                /** @description 1 to 500, default 50 */
+                limit?: number;
+                direction?: components["schemas"]["DirectionParam"];
+                /** @description default name */
+                order?: components["schemas"]["AlbumOrderParam"];
+                /** @description repeats a random order */
+                seed?: number;
+                scope?: components["schemas"]["ScopeParam"];
+                /** @description full text match */
+                name?: string;
+                /** @description comma separated */
+                artist_id?: string;
+                /** @description comma separated */
+                album_artist_id?: string;
+                /** @description comma separated */
+                genre?: string;
+                starred?: boolean;
+                recently_played?: boolean;
+                year_from?: number;
+                year_to?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description a page of albums */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponse_AlbumPageItem"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getAlbum: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description album id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the album and its tracks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlbumDetailBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such album */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listArtists: {
+        parameters: {
+            query?: {
+                /** @description default 0 */
+                offset?: number;
+                /** @description 1 to 500, default 50 */
+                limit?: number;
+                direction?: components["schemas"]["DirectionParam"];
+                /** @description default name */
+                order?: components["schemas"]["ArtistOrderParam"];
+                /** @description full text match */
+                name?: string;
+                starred?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description a page of artists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponse_ArtistPageItem"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description artist id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the artist and their albums */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistDetailBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such artist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    listTracks: {
+        parameters: {
+            query?: {
+                /** @description default 0 */
+                offset?: number;
+                /** @description 1 to 500, default 50 */
+                limit?: number;
+                direction?: components["schemas"]["DirectionParam"];
+                /** @description default title */
+                order?: components["schemas"]["TrackOrderParam"];
+                /** @description repeats a random order */
+                seed?: number;
+                /** @description engaged or owned */
+                scope?: components["schemas"]["ScopeParam"];
+                /** @description full text match */
+                title?: string;
+                /** @description comma separated */
+                album_id?: string;
+                /** @description comma separated */
+                album_artist_id?: string;
+                /** @description comma separated */
+                artists_id?: string;
+                /** @description comma separated */
+                genre?: string;
+                starred?: boolean;
+                recently_played?: boolean;
+                year_from?: number;
+                year_to?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description a page of tracks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponse_TrackPageItem"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    submitListen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmissionRequest"];
+            };
+        };
+        responses: {
+            /** @description recorded, or a duplicate of one already kept */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionResponse"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     listManagedPlaylists: {
         parameters: {
             query?: never;
@@ -1382,6 +2396,136 @@ export interface operations {
             };
         };
     };
+    getQueue: {
+        parameters: {
+            query?: {
+                /** @description default 0 */
+                offset?: number;
+                /** @description 1 to 500, default 50 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description your queue */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueResponse"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no saved queue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    saveQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRequest"];
+            };
+        };
+        responses: {
+            /** @description saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueResponse"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description conflict: the queue changed since that revision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    clearQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no saved queue */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: {
@@ -1430,6 +2574,283 @@ export interface operations {
             };
             /** @description cross-origin request */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    searchTracks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"];
+            };
+        };
+        responses: {
+            /** @description matching tracks, best first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResponse"];
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    artwork: {
+        parameters: {
+            query?: {
+                /** @description longest edge in pixels */
+                size?: number;
+            };
+            header?: never;
+            path: {
+                /** @description track id, al-{album id} or ar-{artist id} */
+                cover_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
+            /** @description unchanged since the etag sent in if-none-match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no art */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    hlsInit: {
+        parameters: {
+            query?: {
+                /** @description aac (default) or alac */
+                codec?: string;
+                /** @description aac kbps, default 256 */
+                maxBitRate?: number;
+            };
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the init segment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": unknown;
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    hlsPlaylist: {
+        parameters: {
+            query?: {
+                /** @description aac (default) or alac */
+                codec?: string;
+                /** @description aac kbps, default 256 */
+                maxBitRate?: number;
+            };
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the playlist */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.apple.mpegurl": unknown;
+                };
+            };
+            /** @description invalid_request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such track */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    hlsSegment: {
+        parameters: {
+            query?: {
+                /** @description aac (default) or alac */
+                codec?: string;
+                /** @description aac kbps, default 256 */
+                maxBitRate?: number;
+            };
+            header?: never;
+            path: {
+                track_id: string;
+                /** @description segment number, with or without .m4s */
+                index: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description a media segment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": unknown;
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    streamTrack: {
+        parameters: {
+            query?: {
+                /** @description e.g. mp3, opus, raw */
+                format?: string;
+                /** @description kbps */
+                maxBitRate?: number;
+                /** @description seconds to skip */
+                timeOffset?: number;
+            };
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description audio */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/*": unknown;
+                };
+            };
+            /** @description a range of the audio */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/*": unknown;
+                };
+            };
+            /** @description not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description no such track */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

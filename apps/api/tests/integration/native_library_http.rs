@@ -110,6 +110,80 @@ mod native_library {
     }
 
     #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    async fn album_and_artist_detail_carry_their_tracks_and_albums(pool: PgPool) {
+        let ports = StorePorts::new(pool.clone());
+        let catalogue = ports.catalogue();
+        let album = catalogue
+            .resolve_or_create_album(&AlbumMetadata::new("Discovery".to_owned()).unwrap())
+            .await
+            .unwrap();
+        for (number, title) in [(2, "second"), (1, "first")] {
+            let track = catalogue
+                .get_or_create(source("local", title), metadata(title))
+                .await
+                .unwrap();
+            catalogue
+                .set_album_track(
+                    album.id(),
+                    track.id(),
+                    &AlbumTrack::new(Some(1), Some(number), 2).unwrap(),
+                )
+                .await
+                .unwrap();
+        }
+        let app = app(pool.clone(), vec![]);
+
+        let response = app
+            .clone()
+            .oneshot(request(&format!(
+                "/api/v1/library/albums/{}{NATIVE_AUTH_QUERY}",
+                album.id()
+            )))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = json_body(response).await;
+        assert_eq!(body["album"]["id"], json!(album.id().to_string()));
+        assert_eq!(body["album"]["name"], json!("Discovery"));
+        let titles = body["tracks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|track| track["title"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(titles, ["first", "second"]);
+
+        let artist: Uuid = sqlx::query_scalar("SELECT id FROM artists WHERE name = 'Artist'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let response = app
+            .clone()
+            .oneshot(request(&format!(
+                "/api/v1/library/artists/{artist}{NATIVE_AUTH_QUERY}"
+            )))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = json_body(response).await;
+        assert_eq!(body["artist"]["name"], json!("Artist"));
+        assert!(body["albums"].is_array());
+
+        for missing in [
+            format!("/api/v1/library/albums/{}", Uuid::now_v7()),
+            format!("/api/v1/library/artists/{}", Uuid::now_v7()),
+            "/api/v1/library/albums/not-an-id".to_owned(),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(request(&format!("{missing}{NATIVE_AUTH_QUERY}")))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{missing}");
+        }
+    }
+
+    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
     async fn native_track_page_returns_items_total_and_matching_header(pool: PgPool) {
         let ports = StorePorts::new(pool.clone());
         let catalogue = ports.catalogue();

@@ -9,6 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::http::native::{
@@ -21,7 +22,11 @@ use whio_library::{
     domain::{TrackId, TrackView},
     storage::contracts::TrackRepositoryError,
 };
-use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
+use whio_platform::{
+    http_response::{ErrorBody, error_response},
+    raw_query::RawQuery,
+    request::RequestContext,
+};
 use whio_queue::{
     RestoreQueueEntry, RestoreQueueError, RestoreQueueSave, RestoreQueueService,
     RestoreQueueSnapshot, RestoreQueueValidationError,
@@ -140,17 +145,19 @@ fn failure(context: &RequestContext, error: RestoreQueueError) -> QueueApiError 
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct QueueEntryItem {
     entry_id: String,
     position: u32,
     track: TrackPageItem,
 }
 
-#[derive(Serialize)]
+/// Your saved play queue, so another device can pick it up.
+#[derive(Serialize, ToSchema)]
 pub(crate) struct QueueResponse {
     items: Vec<QueueEntryItem>,
     total: u32,
+    /// send back when saving, so a save over a newer queue fails
     revision: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     current_index: Option<u32>,
@@ -228,13 +235,15 @@ fn snapshot_response(snapshot: &RestoreQueueSnapshot, items: Vec<QueueEntryItem>
     response
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SaveRequest {
+    /// track ids, at most 1000
     entries: Vec<String>,
     #[serde(default)]
     current_index: Option<u32>,
     position_ms: u64,
+    /// the revision this save replaces; leave out to overwrite
     #[serde(default)]
     revision: Option<i64>,
 }
@@ -262,6 +271,21 @@ impl SaveRequest {
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/queue",
+    operation_id = "getQueue",
+    tag = "queue",
+    params(
+        ("offset" = Option<u32>, Query, description = "default 0"),
+        ("limit" = Option<u32>, Query, description = "1 to 500, default 50"),
+    ),
+    responses(
+        (status = 200, description = "your queue", body = QueueResponse),
+        (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 404, description = "no saved queue", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn read(
     State(state): State<QueueState>,
     Extension(context): Extension<RequestContext>,
@@ -289,6 +313,19 @@ pub(crate) async fn read(
     Ok(snapshot_response(&snapshot, items))
 }
 
+#[utoipa::path(
+    put,
+    path = "/api/v1/queue",
+    operation_id = "saveQueue",
+    tag = "queue",
+    request_body = SaveRequest,
+    responses(
+        (status = 200, description = "saved", body = QueueResponse),
+        (status = 400, description = "invalid_request", body = ErrorBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 409, description = "conflict: the queue changed since that revision", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn save(
     State(state): State<QueueState>,
     Extension(context): Extension<RequestContext>,
@@ -310,6 +347,17 @@ pub(crate) async fn save(
     Ok(snapshot_response(&saved, items))
 }
 
+#[utoipa::path(
+    delete,
+    path = "/api/v1/queue",
+    operation_id = "clearQueue",
+    tag = "queue",
+    responses(
+        (status = 204, description = "cleared"),
+        (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 404, description = "no saved queue", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn clear(
     State(state): State<QueueState>,
     Extension(context): Extension<RequestContext>,

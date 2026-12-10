@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::hash::Hash;
 use std::str::FromStr;
 use std::sync::Arc;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::http::native::{auth::AuthenticatedPrincipal, errors::ApiError};
@@ -25,7 +26,7 @@ use whio_library::{
     },
     library::LibraryId,
 };
-use whio_platform::{raw_query::RawQuery, request::RequestContext};
+use whio_platform::{http_response::ErrorBody, raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct NativeState {
@@ -34,9 +35,10 @@ pub(crate) struct NativeState {
     pub(crate) artwork: Arc<whio_library::artwork::ArtworkService>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 pub(crate) struct SearchRequest {
     query: String,
+    /// 1 to 25
     limit: u32,
     #[serde(default)]
     offset: u32,
@@ -53,13 +55,14 @@ impl SearchRequest {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct SearchResponse {
     results: Vec<TrackResponse>,
+    /// how sure the search is that the results are what was meant
     confidence: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct TrackResponse {
     id: String,
     title: String,
@@ -67,8 +70,29 @@ pub(crate) struct TrackResponse {
     duration_ms: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     match_quality: Option<String>,
+    #[schema(value_type = Ownership)]
     ownership: String,
+    #[schema(value_type = TrackAvailability)]
     availability: String,
+}
+
+/// Whether a file of the track is in the library, or only a provider has it.
+#[derive(ToSchema)]
+#[schema(rename_all = "lowercase")]
+#[allow(dead_code)]
+pub(crate) enum Ownership {
+    Owned,
+    Provider,
+}
+
+/// Whether the track can play now.
+#[derive(ToSchema)]
+#[schema(rename_all = "lowercase")]
+#[allow(dead_code)]
+pub(crate) enum TrackAvailability {
+    Owned,
+    Available,
+    Unavailable,
 }
 
 impl TrackResponse {
@@ -95,6 +119,18 @@ impl TrackResponse {
     }
 }
 
+#[utoipa::path(
+    post,
+    path = "/catalogue/search",
+    operation_id = "searchTracks",
+    tag = "library",
+    request_body = SearchRequest,
+    responses(
+        (status = 200, description = "matching tracks, best first", body = SearchResponse),
+        (status = 400, description = "invalid_request", body = ErrorBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn search(
     State(state): State<NativeState>,
     Extension(context): Extension<RequestContext>,
@@ -141,6 +177,23 @@ pub(crate) async fn search(
     }))
 }
 
+#[utoipa::path(
+    get,
+    path = "/playback/tracks/{cover_id}/artwork",
+    operation_id = "artwork",
+    tag = "playback",
+    description = "cover art. the id is a track id, `al-{album id}` or `ar-{artist id}`",
+    params(
+        ("cover_id" = String, Path, description = "track id, al-{album id} or ar-{artist id}"),
+        ("size" = Option<u32>, Query, description = "longest edge in pixels"),
+    ),
+    responses(
+        (status = 200, description = "the image", content_type = "image/*"),
+        (status = 304, description = "unchanged since the etag sent in if-none-match"),
+        (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 404, description = "no art", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn artwork(
     State(state): State<NativeState>,
     Extension(context): Extension<RequestContext>,
@@ -653,8 +706,11 @@ impl LibraryArtistsQuery {
     }
 }
 
-#[derive(Serialize)]
-struct PageResponse<T> {
+/// A page of a list. `total` counts the whole list, and is also sent as
+/// the `x-total-count` header. `seed` comes back with a random order, to
+/// page through it again.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct PageResponse<T> {
     items: Vec<T>,
     total: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -683,7 +739,99 @@ pub(crate) fn page_response<T: Serialize>(
     response
 }
 
-#[derive(Serialize)]
+/// Track list orders.
+#[derive(ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub(crate) enum TrackOrderParam {
+    Title,
+    Id,
+    Album,
+    Track,
+    Artist,
+    AlbumArtist,
+    Duration,
+    Genre,
+    Year,
+    ReleaseYear,
+    DateAdded,
+    StarredAt,
+    Rating,
+    PlayCount,
+    PlayDate,
+    Channels,
+    Random,
+    RecentlyAdded,
+}
+
+/// Album list orders.
+#[derive(ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub(crate) enum AlbumOrderParam {
+    Name,
+    AlbumArtist,
+    Artist,
+    Duration,
+    SongCount,
+    MaxYear,
+    DateAdded,
+    StarredAt,
+    Rating,
+    PlayCount,
+    PlayDate,
+    Random,
+    RecentlyAdded,
+}
+
+/// Artist list orders.
+#[derive(ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub(crate) enum ArtistOrderParam {
+    Name,
+    AlbumCount,
+    SongCount,
+    StarredAt,
+    Rating,
+    PlayCount,
+}
+
+#[derive(ToSchema)]
+#[schema(rename_all = "lowercase")]
+#[allow(dead_code)]
+pub(crate) enum DirectionParam {
+    Asc,
+    Desc,
+}
+
+/// Which tracks or albums a list covers: `engaged` (the default) is what
+/// you played, starred or own; `owned` only what has a file;
+/// `engaged_or_discovered` (albums only) adds what discovery found for you.
+#[derive(ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub(crate) enum ScopeParam {
+    Engaged,
+    Owned,
+    EngagedOrDiscovered,
+}
+
+/// An album with its tracks in disc and track order.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct AlbumDetailBody {
+    album: AlbumPageItem,
+    tracks: Vec<TrackPageItem>,
+}
+
+/// An artist with every album they're on.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ArtistDetailBody {
+    artist: ArtistPageItem,
+    albums: Vec<AlbumPageItem>,
+}
+
+#[derive(Serialize, ToSchema)]
 pub(crate) struct TrackPageItem {
     id: String,
     title: String,
@@ -700,11 +848,13 @@ pub(crate) struct TrackPageItem {
     play_count: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     rating: Option<u8>,
+    #[schema(value_type = Ownership)]
     ownership: String,
+    #[schema(value_type = TrackAvailability)]
     availability: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct TrackPageAlbum {
     id: String,
     title: String,
@@ -739,7 +889,7 @@ impl TrackPageItem {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct AlbumPageItem {
     id: String,
     name: String,
@@ -755,7 +905,7 @@ pub(crate) struct AlbumPageItem {
     play_count: u32,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct AlbumPageArtist {
     id: String,
     name: String,
@@ -782,7 +932,7 @@ impl AlbumPageItem {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct ArtistPageItem {
     id: String,
     name: String,
@@ -811,6 +961,36 @@ impl ArtistPageItem {
     }
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/library/tracks",
+    operation_id = "listTracks",
+    tag = "library",
+    description = "your tracks. more filters than listed here are accepted: ranges as \
+                   `{field}_from` and `{field}_to`",
+    params(
+        ("offset" = Option<u32>, Query, description = "default 0"),
+        ("limit" = Option<u32>, Query, description = "1 to 500, default 50"),
+        ("direction" = Option<DirectionParam>, Query),
+        ("order" = Option<TrackOrderParam>, Query, description = "default title"),
+        ("seed" = Option<u64>, Query, description = "repeats a random order"),
+        ("scope" = Option<ScopeParam>, Query, description = "engaged or owned"),
+        ("title" = Option<String>, Query, description = "full text match"),
+        ("album_id" = Option<String>, Query, description = "comma separated"),
+        ("album_artist_id" = Option<String>, Query, description = "comma separated"),
+        ("artists_id" = Option<String>, Query, description = "comma separated"),
+        ("genre" = Option<String>, Query, description = "comma separated"),
+        ("starred" = Option<bool>, Query),
+        ("recently_played" = Option<bool>, Query),
+        ("year_from" = Option<i32>, Query),
+        ("year_to" = Option<i32>, Query),
+    ),
+    responses(
+        (status = 200, description = "a page of tracks", body = PageResponse<TrackPageItem>),
+        (status = 400, description = "invalid_request", body = ErrorBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn library_tracks(
     State(state): State<NativeState>,
     Extension(context): Extension<RequestContext>,
@@ -857,6 +1037,33 @@ pub(crate) async fn library_tracks(
     ))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/library/albums",
+    operation_id = "listAlbums",
+    tag = "library",
+    params(
+        ("offset" = Option<u32>, Query, description = "default 0"),
+        ("limit" = Option<u32>, Query, description = "1 to 500, default 50"),
+        ("direction" = Option<DirectionParam>, Query),
+        ("order" = Option<AlbumOrderParam>, Query, description = "default name"),
+        ("seed" = Option<u64>, Query, description = "repeats a random order"),
+        ("scope" = Option<ScopeParam>, Query),
+        ("name" = Option<String>, Query, description = "full text match"),
+        ("artist_id" = Option<String>, Query, description = "comma separated"),
+        ("album_artist_id" = Option<String>, Query, description = "comma separated"),
+        ("genre" = Option<String>, Query, description = "comma separated"),
+        ("starred" = Option<bool>, Query),
+        ("recently_played" = Option<bool>, Query),
+        ("year_from" = Option<i32>, Query),
+        ("year_to" = Option<i32>, Query),
+    ),
+    responses(
+        (status = 200, description = "a page of albums", body = PageResponse<AlbumPageItem>),
+        (status = 400, description = "invalid_request", body = ErrorBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn library_albums(
     State(state): State<NativeState>,
     Extension(context): Extension<RequestContext>,
@@ -905,6 +1112,25 @@ pub(crate) async fn library_albums(
     ))
 }
 
+#[utoipa::path(
+    get,
+    path = "/api/v1/library/artists",
+    operation_id = "listArtists",
+    tag = "library",
+    params(
+        ("offset" = Option<u32>, Query, description = "default 0"),
+        ("limit" = Option<u32>, Query, description = "1 to 500, default 50"),
+        ("direction" = Option<DirectionParam>, Query),
+        ("order" = Option<ArtistOrderParam>, Query, description = "default name"),
+        ("name" = Option<String>, Query, description = "full text match"),
+        ("starred" = Option<bool>, Query),
+    ),
+    responses(
+        (status = 200, description = "a page of artists", body = PageResponse<ArtistPageItem>),
+        (status = 400, description = "invalid_request", body = ErrorBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+    ),
+)]
 pub(crate) async fn library_artists(
     State(state): State<NativeState>,
     Extension(context): Extension<RequestContext>,
@@ -945,4 +1171,106 @@ pub(crate) async fn library_artists(
         .collect();
 
     Ok(page_response(items, total, None))
+}
+
+fn catalogue(
+    context: &RequestContext,
+) -> impl Fn(whio_library::catalogue::CatalogueError) -> ApiError {
+    let context = context.clone();
+    move |error| ApiError::Catalogue {
+        context: context.clone(),
+        error,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/library/albums/{id}",
+    operation_id = "getAlbum",
+    tag = "library",
+    params(("id" = String, Path, description = "album id")),
+    responses(
+        (status = 200, description = "the album and its tracks", body = AlbumDetailBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 404, description = "no such album", body = ErrorBody),
+    ),
+)]
+pub(crate) async fn album(
+    State(state): State<NativeState>,
+    Extension(context): Extension<RequestContext>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    axum::extract::Path(raw_id): axum::extract::Path<String>,
+) -> Result<Json<AlbumDetailBody>, ApiError> {
+    let album_id = raw_id
+        .parse::<AlbumId>()
+        .map_err(|_| ApiError::NotFound(context.clone()))?;
+    let user = principal.user_id.as_uuid();
+    let detail = state
+        .library
+        .album_detail(&album_id, Some(&user))
+        .await
+        .map_err(catalogue(&context))?
+        .ok_or_else(|| ApiError::NotFound(context.clone()))?;
+    let limit = PageLimit::new(MAX_PAGE_LIMIT).expect("the largest page is a valid limit");
+    let page = state
+        .library
+        .album_track_page(
+            &album_id,
+            0,
+            limit,
+            TrackOrder::Track,
+            &TrackListFilter::new(),
+            Some(&user),
+        )
+        .await
+        .map_err(catalogue(&context))?;
+    let (views, _) = page.into_parts();
+    let tracks = views
+        .iter()
+        .map(|view| TrackPageItem::from_view(view, state.library.availability(view.sources())))
+        .collect();
+
+    Ok(Json(AlbumDetailBody {
+        album: AlbumPageItem::from_summary(detail.album),
+        tracks,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/library/artists/{id}",
+    operation_id = "getArtist",
+    tag = "library",
+    params(("id" = String, Path, description = "artist id")),
+    responses(
+        (status = 200, description = "the artist and their albums", body = ArtistDetailBody),
+        (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 404, description = "no such artist", body = ErrorBody),
+    ),
+)]
+pub(crate) async fn artist(
+    State(state): State<NativeState>,
+    Extension(context): Extension<RequestContext>,
+    AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
+    axum::extract::Path(raw_id): axum::extract::Path<String>,
+) -> Result<Json<ArtistDetailBody>, ApiError> {
+    let artist_id = raw_id
+        .parse::<ArtistId>()
+        .map_err(|_| ApiError::NotFound(context.clone()))?;
+    let user = principal.user_id.as_uuid();
+    let detail = state
+        .library
+        .artist_detail(&artist_id, Some(&user))
+        .await
+        .map_err(catalogue(&context))?
+        .ok_or_else(|| ApiError::NotFound(context.clone()))?;
+
+    Ok(Json(ArtistDetailBody {
+        artist: ArtistPageItem::from_summary(detail.artist),
+        albums: detail
+            .albums
+            .into_iter()
+            .map(AlbumPageItem::from_summary)
+            .collect(),
+    }))
 }

@@ -68,10 +68,12 @@ pub(crate) fn router(state: AppState) -> Router {
             "/api/v1/library/albums",
             get(native::library::library_albums),
         )
+        .route("/api/v1/library/albums/{id}", get(native::library::album))
         .route(
             "/api/v1/library/artists",
             get(native::library::library_artists),
         )
+        .route("/api/v1/library/artists/{id}", get(native::library::artist))
         .route(
             "/api/v1/playlists",
             get(crate::http::native::playlists::list).post(crate::http::native::playlists::create),
