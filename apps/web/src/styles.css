@@ -1,0 +1,41 @@
+/* the one stylesheet. tailwind, whio's tokens as its theme, and a few global rules.
+   components style themselves with utilities; don't add component css here. */
+@import 'tailwindcss';
+@plugin 'tailwindcss-react-aria-components';
+@import 'tw-animate-css';
+
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+
+@import './styles/tokens.css';
+@import './styles/theme.css';
+
+/* touch: phones and coarse pointers. set by DensityProvider. `touch:h-11` etc. */
+@custom-variant touch (&:where([data-density='touch'], [data-density='touch'] *));
+/* the macos app (tauri) */
+@custom-variant macos (&:where([data-platform='macos'], [data-platform='macos'] *));
+
+@layer base {
+  :root {
+    --h-sm: var(--size-control-sm);
+    --h-md: var(--size-control-md);
+    --h-lg: var(--size-control-lg);
+    --h-chip: var(--size-chip-desktop);
+    --h-row: var(--size-row-table);
+    color-scheme: dark;
+  }
+  /* every control grows to a 44px target on touch, small ones to 32 */
+  [data-density='touch'] {
+    --h-sm: 32px;
+    --h-md: var(--size-control-touch);
+    --h-lg: var(--size-control-touch);
+    --h-chip: var(--size-chip-touch);
+    --h-row: var(--size-row-touch);
+  }
+  [data-platform='macos'] { --r: var(--radius-macos); }
+  html { @apply bg-bg; }
+  body { @apply bg-bg font-sans text-body text-fg1 antialiased; }
+}

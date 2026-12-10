@@ -1,38 +1,106 @@
 import type { Meta } from '@storybook/react-vite'
-import { AlbumCard, AppShell, CardRow, Columns, IconButton, MediaRow, MobileHeader, Page, PageHeader, Pane } from '@ui'
+import { Clock, Play } from 'lucide-react'
+import { Artwork } from '@/components/ui/artwork'
+import { Button } from '@/components/ui/button'
+import { Card, CardDescription, CardGrid, CardMedia, CardPlay, CardTitle } from '@/components/ui/card'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item'
+import { Link } from '@/components/ui/link'
+import { Columns, Page, PageBody, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/ui/page'
+import { Pane, PaneAction, PaneContent, PaneLabel } from '@/components/ui/pane'
+import { MobileBody, MobileDock, MobileHeader, MobileHeaderTitle, MobileShell, Shell } from '@/components/ui/shell'
 import { cover, listenNav } from '../../mocks/data'
-import { desktop, dock, phone, side, status, type ScreenArgs } from './frame'
+import { AppSidebar, AppStatus, AppTabBar, Dock, Screen, desktop, phone, type ScreenArgs } from '../frame'
 
 const albums = ['Mossbank', 'Kaitiaki', 'Hui', 'Ridge', 'Kahu', 'Greywater', 'Low tide', 'Saddle']
 const artists = ['Pōkeka', 'Tarn & Scree', 'Ana Kerei', 'Low Saddle', 'Pōkeka', 'Ana Kerei', 'The Totara Set', 'Low Saddle']
+const mixes = ['Daily Mix 1', 'Daily Mix 2', 'Discover Weekly', 'On repeat', 'Rediscover', 'Release radar']
 
-function Home({ density }: ScreenArgs) {
-  const body = (
+function Tiles({ items }: { items: Array<{ title: string; sub: string; n: number }> }) {
+  return (
+    <CardGrid className="grid-cols-6">
+      {items.map((a) => (
+        <Card key={a.title}>
+          <CardMedia>
+            <Link href="#" aria-label={a.title}><Artwork src={cover(a.n)} size="fill" /></Link>
+            <CardPlay aria-label={`Play ${a.title}`}><Play /></CardPlay>
+          </CardMedia>
+          <CardTitle><Link href="#">{a.title}</Link></CardTitle>
+          <CardDescription>{a.sub}</CardDescription>
+        </Card>
+      ))}
+    </CardGrid>
+  )
+}
+
+function Body() {
+  return (
     <>
-      <Pane label="jump back in" padTouch="14px 0 0">
-        <CardRow cols={6}>{albums.slice(0, 6).map((a, i) => <AlbumCard key={a} cover={cover(i + 1)} title={a} subtitle={artists[i]} onPlay={() => {}} />)}</CardRow>
+      <Pane>
+        <PaneLabel>jump back in</PaneLabel>
+        <PaneContent><Tiles items={albums.slice(0, 6).map((a, i) => ({ title: a, sub: artists[i], n: i + 1 }))} /></PaneContent>
       </Pane>
-      <Pane label="made for you" padTouch="14px 0 0">
-        <CardRow cols={6}>
-          {['Daily Mix 1', 'Daily Mix 2', 'Discover Weekly', 'On repeat', 'Rediscover', 'Release radar'].map((m, i) => <AlbumCard key={m} cover={cover(((i + 3) % 8) + 1)} title={m} subtitle="mix · 50 tracks" onPlay={() => {}} />)}
-        </CardRow>
+      <Pane>
+        <PaneLabel>made for you</PaneLabel>
+        <PaneContent><Tiles items={mixes.map((m, i) => ({ title: m, sub: 'mix · 50 tracks', n: ((i + 3) % 8) + 1 }))} /></PaneContent>
       </Pane>
-      <Columns cols="1fr 1fr">
-        <Pane label="recently added" action={{ label: 'see all' }}>
-          {albums.slice(2, 7).map((a, i) => <MediaRow key={a} cover={cover(i + 3)} title={a} subtitle={`${artists[i + 2]} · album`} trailing={<span className="w-cap">{i + 1}d</span>} />)}
+      <Columns>
+        <Pane>
+          <PaneLabel>recently added</PaneLabel>
+          <PaneAction>see all</PaneAction>
+          <PaneContent>
+            {albums.slice(2, 7).map((a, i) => (
+              <Item key={a}>
+                <ItemMedia><Artwork src={cover(i + 3)} /></ItemMedia>
+                <ItemContent><ItemTitle>{a}</ItemTitle><ItemDescription>{artists[i + 2]} · album</ItemDescription></ItemContent>
+                <ItemActions className="font-mono text-cap text-fg3">{i + 1}d</ItemActions>
+              </Item>
+            ))}
+          </PaneContent>
         </Pane>
-        <Pane label="on repeat this week">
-          {['Kererū', 'Night rivers', 'Ridge', 'Hui', 'Kahu'].map((t, i) => <MediaRow key={t} cover={cover(((i * 3) % 8) + 1)} title={t} subtitle={artists[i]} trailing={<span className="w-num">{40 - i * 6}×</span>} />)}
+        <Pane>
+          <PaneLabel>on repeat this week</PaneLabel>
+          <PaneContent>
+            {['Kererū', 'Night rivers', 'Ridge', 'Hui', 'Kahu'].map((t, i) => (
+              <Item key={t}>
+                <ItemMedia><Artwork src={cover(((i * 3) % 8) + 1)} /></ItemMedia>
+                <ItemContent><ItemTitle>{t}</ItemTitle><ItemDescription>{artists[i]}</ItemDescription></ItemContent>
+                <ItemActions className="font-mono text-num text-fg3">{40 - i * 6}×</ItemActions>
+              </Item>
+            ))}
+          </PaneContent>
         </Pane>
       </Columns>
     </>
   )
+}
+
+function Home({ density }: ScreenArgs) {
   return (
-    <AppShell density={density}
-      sidebar={side(listenNav(), 'home')}
-      main={<Page label="Home" header={<PageHeader title="Evening, flynn" description="41,208 tracks · 3 new albums since yesterday" />}>{body}</Page>}
-      status={status('scan idle · 41,208 tracks')}
-      touch={{ tab: 'home', header: <MobileHeader title="Evening, flynn" actions={<IconButton icon="history" label="History" />} />, body, dock }}
+    <Screen
+      density={density}
+      desktop={
+        <Shell>
+          <AppSidebar groups={listenNav()} current="home" />
+          <Page aria-label="Home">
+            <PageHeader>
+              <PageHeading><PageTitle>Evening, flynn</PageTitle><PageDescription>41,208 tracks · 3 new albums since yesterday</PageDescription></PageHeading>
+            </PageHeader>
+            <PageBody><Body /></PageBody>
+          </Page>
+          <AppStatus>scan idle · 41,208 tracks</AppStatus>
+        </Shell>
+      }
+      touch={
+        <MobileShell>
+          <MobileHeader>
+            <MobileHeaderTitle>Evening, flynn</MobileHeaderTitle>
+            <Button size="icon" variant="ghost" aria-label="History"><Clock /></Button>
+          </MobileHeader>
+          <MobileBody><Body /></MobileBody>
+          <MobileDock><Dock /></MobileDock>
+          <AppTabBar current="home" />
+        </MobileShell>
+      }
     />
   )
 }

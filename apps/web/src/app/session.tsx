@@ -1,6 +1,11 @@
 import { createContext, useContext, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Button, EmptyState, Splash, toast } from '@ui'
+import { KeyRound, TriangleAlert } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
+import { Pane } from '@/components/ui/pane'
+import { Splash, SplashBox } from '@/components/ui/splash'
+import { toast } from '@/components/ui/toast'
 import { api, isUnauthorized, unwrap, type Schemas } from '@api/client'
 
 export type Me = Schemas['Me']
@@ -45,14 +50,32 @@ export function SessionGate({ children }: { children: ReactNode }) {
   if (me.isError) {
     return (
       <Splash>
-        <EmptyState icon="warn" title="Can't reach whio" body="The server didn't answer. Check it's running, then try again." action={<Button onPress={() => me.refetch()}>Try again</Button>} />
+        <SplashBox>
+          <Pane>
+            <Empty>
+              <EmptyIcon><TriangleAlert /></EmptyIcon>
+              <EmptyTitle>Can't reach whio</EmptyTitle>
+              <EmptyDescription>The server didn't answer. Check it's running, then try again.</EmptyDescription>
+              <Button onPress={() => me.refetch()}>Try again</Button>
+            </Empty>
+          </Pane>
+        </SplashBox>
       </Splash>
     )
   }
   if (!me.data) {
     return (
       <Splash>
-        <EmptyState icon="key" title="Sign in to whio" body="You'll sign in with your identity provider, then come straight back here." action={<Button variant="primary" onPress={signIn}>Sign in</Button>} />
+        <SplashBox>
+          <Pane>
+            <Empty>
+              <EmptyIcon><KeyRound /></EmptyIcon>
+              <EmptyTitle>Sign in to whio</EmptyTitle>
+              <EmptyDescription>You'll sign in with your identity provider, then come straight back here.</EmptyDescription>
+              <Button variant="primary" onPress={signIn}>Sign in</Button>
+            </Empty>
+          </Pane>
+        </SplashBox>
       </Splash>
     )
   }

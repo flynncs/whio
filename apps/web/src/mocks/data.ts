@@ -1,5 +1,13 @@
 // fixture data for stories. not used by the app.
-import type { LogEntry, NavGroup, TrackView } from '../ui'
+import type { LucideIcon } from 'lucide-react'
+import {
+  Cable, Clock, Download, House, KeyRound, LayoutGrid, Library, ListMusic, MonitorSmartphone, ScrollText, Shuffle, SlidersHorizontal, Users,
+} from 'lucide-react'
+import type { TrackView } from '@/lib/types'
+
+export interface LogEntry { id: string; at: string; level: 'info' | 'ok' | 'warn' | 'err'; source?: string; message: string }
+export interface NavLink { id: string; label: string; icon?: LucideIcon; cover?: string; badge?: number; tone?: 'accent' | 'bad' }
+export interface NavGroup { label: string; links: NavLink[]; action?: string }
 
 export const cover = (n: number) => `./covers/c${n}.jpg`
 
@@ -55,26 +63,26 @@ export const lyrics = [
   { at: '01:44', text: 'Heavy wings and the light going green' },
 ]
 
-export const listenNav = (current?: string): NavGroup[] => [
+export const listenNav = (): NavGroup[] => [
   { label: 'listen', links: [
-    { id: 'home', label: 'Home', icon: 'home' }, { id: 'library', label: 'Library', icon: 'library' }, { id: 'mixes', label: 'Mixes', icon: 'mixes' },
-    { id: 'queue', label: 'Queue', icon: 'queue' }, { id: 'history', label: 'History', icon: 'history' },
+    { id: 'home', label: 'Home', icon: House }, { id: 'library', label: 'Library', icon: Library }, { id: 'mixes', label: 'Mixes', icon: Shuffle },
+    { id: 'queue', label: 'Queue', icon: ListMusic }, { id: 'history', label: 'History', icon: Clock },
   ] },
-  { label: 'playlists', action: { label: '+ new' }, links: [
+  { label: 'playlists', action: '+ new', links: [
     { id: 'dm1', label: 'Daily Mix 1', cover: cover(1), badge: 50 }, { id: 'dm2', label: 'Daily Mix 2', cover: cover(3), badge: 50 },
     { id: 'dw', label: 'Discover Weekly', cover: cover(7), badge: 30 }, { id: 'late', label: 'Late drives', cover: cover(8), badge: 64 },
     { id: 'hut', label: 'Hut playlist', cover: cover(6), badge: 22 },
-  ].map((l) => (l.id === current ? l : l)) },
+  ] },
 ]
 
 export const manageNav = (admin = true): NavGroup[] => [
-  { label: 'you', links: [{ id: 'facades', label: 'Facade accounts', icon: 'key' }, { id: 'sessions', label: 'Sessions', icon: 'devices' }, { id: 'settings', label: 'Settings', icon: 'sliders' }] },
+  { label: 'you', links: [{ id: 'facades', label: 'Facade accounts', icon: KeyRound }, { id: 'sessions', label: 'Sessions', icon: MonitorSmartphone }, { id: 'settings', label: 'Settings', icon: SlidersHorizontal }] },
   ...(admin ? [{ label: 'admin', links: [
-    { id: 'overview', label: 'Overview', icon: 'grid' as const }, { id: 'users', label: 'Users', icon: 'users' as const },
-    { id: 'downloads', label: 'Downloads', icon: 'download' as const, badge: 3, badgeTone: 'accent' as const },
-    { id: 'connectors', label: 'Connectors', icon: 'plug' as const, badge: 1, badgeTone: 'bad' as const }, { id: 'logs', label: 'Logs', icon: 'logs' as const },
+    { id: 'overview', label: 'Overview', icon: LayoutGrid }, { id: 'users', label: 'Users', icon: Users },
+    { id: 'downloads', label: 'Downloads', icon: Download, badge: 3, tone: 'accent' as const },
+    { id: 'connectors', label: 'Connectors', icon: Cable, badge: 1, tone: 'bad' as const }, { id: 'logs', label: 'Logs', icon: ScrollText },
   ] }] : []),
-  { label: 'listen', links: [{ id: 'home', label: 'Home', icon: 'home' }, { id: 'library', label: 'Library', icon: 'library' }] },
+  { label: 'listen', links: [{ id: 'home', label: 'Home', icon: House }, { id: 'library', label: 'Library', icon: Library }] },
 ]
 
 export const logs: LogEntry[] = [

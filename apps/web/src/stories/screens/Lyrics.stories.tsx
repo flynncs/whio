@@ -1,46 +1,66 @@
 import type { Meta } from '@storybook/react-vite'
-import { AlbumTheme, AppShell, Artwork, Button, Columns, IconButton, Lyrics, MobileHeader, Page, Pane, Seek, Transport } from '@ui'
-import { listenNav, lyrics, moss, playing } from '../../mocks/data'
-import { desktop, phone, side, status, type ScreenArgs } from './frame'
+import { ChevronDown, Ellipsis, Heart, ListMusic, MonitorSpeaker } from 'lucide-react'
+import { Artwork } from '@/components/ui/artwork'
+import { Button } from '@/components/ui/button'
+import { Columns, Page } from '@/components/ui/page'
+import { Pane, PaneAction, PaneContent, PaneLabel } from '@/components/ui/pane'
+import { AlbumTheme, NowPlayingArtist, NowPlayingHeader, NowPlayingTitle } from '@/components/ui/player'
+import { MobileBody, MobileHeader, MobileHeaderBack, MobileHeaderTitle, MobileShell, Shell } from '@/components/ui/shell'
+import { listenNav, moss, playing } from '../../mocks/data'
+import { AppSidebar, AppStatus, Controls, LyricLines, Screen, Seek, desktop, phone, type ScreenArgs } from '../frame'
 
 function Player({ density }: ScreenArgs) {
   const t = playing.track
-  const controls = (
-    <>
-      <Seek state={playing.state} format="flac 24/48" />
-      <Transport state={playing.state} />
-    </>
-  )
-  const lyr = <Lyrics lines={lyrics} current={5} progress={0.55} />
-  const head = (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <Artwork src={t.cover} size="fill" lift />
-      <div><div className="w-h2">{t.title}</div><div className="w-small" style={{ color: 'var(--fg1)' }}>{t.artist} · {t.album}</div></div>
-      {controls}
-      <div style={{ display: 'flex', gap: 8 }}><Button size="sm" variant="ghost" icon="speaker">This device</Button><Button size="sm" variant="ghost" icon="queue">Queue</Button></div>
-    </div>
-  )
   return (
-    <AlbumTheme theme={moss}>
-      <AppShell density={density}
-        sidebar={side(listenNav(), 'queue', false)}
-        main={
-          <Page label="Now playing">
-            <Pane wash label="lyrics · synced · lrclib" action={{ label: 'translate · t' }} pad="32px 40px" className="w-grow">
-              <Columns cols="1fr 2fr">{head}{lyr}</Columns>
-            </Pane>
-          </Page>
+    <AlbumTheme accent={moss.accent} wash={moss.wash}>
+      <Screen
+        density={density}
+        desktop={
+          <Shell>
+            <AppSidebar groups={listenNav()} current="queue" mini={false} />
+            <Page aria-label="Now playing">
+              <Pane surface="wash" className="flex-1">
+                <PaneLabel>lyrics · synced · lrclib</PaneLabel>
+                <PaneAction>translate · t</PaneAction>
+                <PaneContent className="px-10 py-8">
+                  <Columns className="h-full grid-cols-[1fr_2fr]">
+                    <div className="flex flex-col gap-4.5">
+                      <Artwork src={t.cover} size="fill" lift />
+                      <div><div className="text-h2 text-fg0">{t.title}</div><div className="text-small text-fg1">{t.artist} · {t.album}</div></div>
+                      <Seek />
+                      <Controls />
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="ghost"><MonitorSpeaker />This device</Button>
+                        <Button size="sm" variant="ghost"><ListMusic />Queue</Button>
+                      </div>
+                    </div>
+                    <LyricLines />
+                  </Columns>
+                </PaneContent>
+              </Pane>
+            </Page>
+            <AppStatus>lyrics · [ ] nudge timing · t translate · click a line to seek</AppStatus>
+          </Shell>
         }
-        status={status('lyrics · [ ] nudge timing · t translate · click a line to seek')}
-        touch={{
-          tab: 'home', chrome: false, background: moss.wash,
-          header: <MobileHeader back="down" title={<span className="w-cap">lyrics · synced</span>} actions={<IconButton icon="more" label="More" />} />,
-          body: <div style={{ padding: '8px 24px' }}>{lyr}</div>,
-          footer: <div style={{ padding: '12px 20px 28px', display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Artwork src={t.cover} size={44} /><div style={{ flex: 1 }}><div>{t.title}</div><div className="w-cap">{t.artist}</div></div><IconButton icon="heart" label="Loved" /></div>
-            {controls}
-          </div>,
-        }}
+        touch={
+          <MobileShell className="bg-wash">
+            <MobileHeader>
+              <MobileHeaderBack aria-label="Close"><ChevronDown /></MobileHeaderBack>
+              <MobileHeaderTitle className="font-mono text-cap font-normal text-fg2">lyrics · synced</MobileHeaderTitle>
+              <Button size="icon" variant="ghost" aria-label="More"><Ellipsis /></Button>
+            </MobileHeader>
+            <MobileBody className="px-6 py-2"><LyricLines /></MobileBody>
+            <div className="flex flex-col gap-3 px-5 pt-3 pb-7">
+              <NowPlayingHeader className="items-center">
+                <NowPlayingTitle className="text-body font-normal">{t.title}</NowPlayingTitle>
+                <NowPlayingArtist className="font-mono text-cap text-fg3">{t.artist}</NowPlayingArtist>
+                <Button size="icon" variant="ghost" aria-label="Loved" className="text-love"><Heart className="fill-current" /></Button>
+              </NowPlayingHeader>
+              <Seek />
+              <Controls />
+            </div>
+          </MobileShell>
+        }
       />
     </AlbumTheme>
   )

@@ -1,4 +1,12 @@
-import { Badge, Button, EmptyState, Page, PageHeader, Pane, StatusRow, relativeTime, shortDate, toast } from '@ui'
+import { TriangleAlert, X } from 'lucide-react'
+import { Badge, StatusDot } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item'
+import { Page, PageActions, PageBody, PageDescription, PageHeader, PageHeading, PageTitle } from '@/components/ui/page'
+import { Pane, PaneContent, PaneLabel } from '@/components/ui/pane'
+import { toast } from '@/components/ui/toast'
+import { relativeTime, shortDate } from '@/lib/format'
 import { ApiError } from '@api/client'
 import { useEndOtherSessions, useEndSession, useSessions, useSignOut } from './api'
 
@@ -17,29 +25,49 @@ export function Sessions() {
     } catch (e) { fail(e, 'sign the others out') }
   }
 
-  const header = (
-    <PageHeader title="Sessions" description="Browsers signed in to whio as you. Apps use facade accounts instead, so they aren't listed here."
-      actions={<>
-        <Button isDisabled={others === 0 || endOthers.isPending} onPress={endAllOthers}>Sign out other browsers</Button>
-        <Button variant="ghost" tone="danger" icon="x" isDisabled={signOut.isPending} onPress={() => signOut.mutate(undefined, { onError: (e) => fail(e, 'sign out') })}>Sign out</Button>
-      </>} />
-  )
-
   return (
-    <Page label="Sessions" header={header}>
-      <Pane label={sessions.data ? `browsers · ${sessions.data.length}` : 'browsers'}>
-        {sessions.isError ? (
-          <EmptyState icon="warn" title="Couldn't load sessions" body="The server didn't answer." action={<Button onPress={() => sessions.refetch()}>Try again</Button>} />
-        ) : sessions.data?.map((s) => (
-          <StatusRow key={s.id} tone={s.current ? 'accent' : 'ok'}
-            title={s.current ? 'This browser' : `Signed in ${shortDate(s.created_at)}`}
-            detail={`last seen ${relativeTime(s.last_seen_at)} · ends ${relativeTime(s.ends_at)} if unused`}
-            action={s.current ? <Badge tone="accent">you're here</Badge> : (
-              <Button size="sm" variant="ghost" tone="danger" isDisabled={end.isPending}
-                onPress={() => end.mutate(s.id, { onSuccess: () => toast({ message: 'Signed that browser out' }), onError: (e) => fail(e, 'sign it out') })}>Sign out</Button>
-            )} />
-        ))}
-      </Pane>
+    <Page aria-label="Sessions">
+      <PageHeader>
+        <PageHeading>
+          <PageTitle>Sessions</PageTitle>
+          <PageDescription>Browsers signed in to whio as you. Apps use facade accounts instead, so they aren't listed here.</PageDescription>
+        </PageHeading>
+        <PageActions>
+          <Button isDisabled={others === 0 || endOthers.isPending} onPress={endAllOthers}>Sign out other browsers</Button>
+          <Button variant="ghost" className="text-love" isDisabled={signOut.isPending} onPress={() => signOut.mutate(undefined, { onError: (e) => fail(e, 'sign out') })}><X />Sign out</Button>
+        </PageActions>
+      </PageHeader>
+      <PageBody>
+        <Pane>
+          <PaneLabel>{sessions.data ? `browsers · ${sessions.data.length}` : 'browsers'}</PaneLabel>
+          <PaneContent>
+            {sessions.isError ? (
+              <Empty>
+                <EmptyIcon><TriangleAlert /></EmptyIcon>
+                <EmptyTitle>Couldn't load sessions</EmptyTitle>
+                <EmptyDescription>The server didn't answer.</EmptyDescription>
+                <Button onPress={() => sessions.refetch()}>Try again</Button>
+              </Empty>
+            ) : sessions.data?.map((s) => (
+              <Item key={s.id} size="status">
+                <StatusDot tone={s.current ? 'accent' : 'ok'} />
+                <ItemContent>
+                  <ItemTitle>{s.current ? 'This browser' : `Signed in ${shortDate(s.created_at)}`}</ItemTitle>
+                  <ItemDescription>last seen {relativeTime(s.last_seen_at)} · ends {relativeTime(s.ends_at)} if unused</ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  {s.current ? <Badge tone="accent">you're here</Badge> : (
+                    <Button size="sm" variant="ghost" className="text-love" isDisabled={end.isPending}
+                      onPress={() => end.mutate(s.id, { onSuccess: () => toast({ message: 'Signed that browser out' }), onError: (e) => fail(e, 'sign it out') })}>
+                      Sign out
+                    </Button>
+                  )}
+                </ItemActions>
+              </Item>
+            ))}
+          </PaneContent>
+        </Pane>
+      </PageBody>
     </Page>
   )
 }

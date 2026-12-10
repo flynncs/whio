@@ -7,7 +7,7 @@ player, duck blue for everything else.
 | --- | --- |
 | `tokens.json` | colours, type, spacing, sizes, radii. w3c design tokens format. the only place values live |
 | `boards/` | static snapshots of every screen, desktop + mobile. open `boards/index.html`. reference, not spec |
-| `../apps/web/src/ui/` | the component library. every component has storybook stories |
+| `../apps/web/src/components/ui/` | the component library: composable parts on react aria + tailwind. every component has storybook stories |
 | [storybook](https://flynncs.github.io/whio/) | the live library: component docs, every variant, full screens desktop + phone. `npm run storybook` in `apps/web` |
 | `../apps/web/AGENTS.md` | rules for any agent touching the web app |
 
@@ -32,8 +32,11 @@ and this file disagree, fix one of them.
 
 ## tokens
 
-`tokens.json` generates `apps/web/src/ui/tokens.css` (css variables) and the
-tailwind v4 `@theme`. components never use raw hex, px or radius values.
+`tokens.json` generates `apps/web/src/styles/tokens.css` (css variables) and
+`theme.css`, the tailwind v4 `@theme` that turns them into classes (`bg-s1`,
+`text-fg2`, `border-line`, `text-cap`, `h-ctl-md`, `rounded-ui`). tailwind's own
+colours and type sizes are switched off. components never use raw hex, px or
+radius values.
 
 | group | css variables |
 | --- | --- |
@@ -48,8 +51,8 @@ tailwind v4 `@theme`. components never use raw hex, px or radius values.
   13/18 · num mono 12/18 tabular · cap mono 11/16.
 - **spacing:** 4px base: 4, 8, 12, 16, 20, 28, 40. gutter 12, pane padding 16–20.
 - **rows:** nav 32 · table 36 · media 44 · touch 56.
-- **icons:** one 16px set in `src/ui/icons`, 1.4 stroke, square caps. transport
-  and heart are filled. new icon? add it to the set first.
+- **icons:** [lucide](https://lucide.dev), 16px in controls. transport and heart
+  are filled (`fill-current`). icons go into components as children.
 
 ### control heights
 
@@ -79,21 +82,44 @@ lightness is fixed, so contrast is the same for every album.
 
 ## components
 
-all ui comes from `apps/web/src/ui`. primitives sit on react aria components
-(behaviour and accessibility) and are styled only with tokens. composites are
-built from primitives.
+all ui comes from `apps/web/src/components/ui`, written the shadcn way: one file
+per component, each exporting small parts you compose, styled with tailwind
+classes from the theme. behaviour and accessibility come from react aria
+components. every part takes `className` (merged with `cn()`) and carries a
+`data-slot`. variants use `tv()` from `@/lib/utils`.
 
-**primitives:** Button (primary, default, ghost, danger · sm, md, lg · icon-only),
-TextField, SearchField, Select, Menu/ContextMenu, Checkbox, Switch, Radio, Tabs
-(page and pane), Chip, Badge, StatusDot, Kbd, Progress, Slider, Tooltip, Artwork
-(24, 32, 44, 64, 120, 200, fill · artists round), Dialog, Toast.
+```tsx
+<Pane>
+  <PaneLabel>recently added</PaneLabel>
+  <PaneAction>see all</PaneAction>
+  <PaneContent>
+    <Item>
+      <ItemMedia><Artwork src={cover} /></ItemMedia>
+      <ItemContent><ItemTitle>Kererū</ItemTitle><ItemDescription>Pōkeka</ItemDescription></ItemContent>
+    </Item>
+  </PaneContent>
+</Pane>
+```
 
-**composites:** Pane, PageHeader, NavItem, TrackTable/TrackRow, AlbumCard,
-MediaRow, NowPlaying, MiniPlayer, Lyrics, StatStrip, StatusRow (connectors,
-sessions, facade accounts), SelectionBar, SecretReveal, LogView, EmptyState,
-StatusBar.
+**controls:** Button (primary, default, ghost, danger · sm, md, lg, icon-sm,
+icon, icon-lg), field parts (Label, Input, TextArea, InputGroup, FieldDescription,
+FieldError) inside TextField / SearchField / NumberField, Select, Menu, Checkbox,
+Switch, RadioGroup, Tabs (page and pane line), Chip, Badge, Status, Kbd,
+Progress, Slider, Tooltip, Dialog (a bottom sheet on touch), Toast, Link.
 
-**TrackRow states:** default · hover (play and ⋯ appear) · playing (album
+**layout and data:** Page (header, title, actions, body), Columns, FormStack,
+Pane, Item, List, Table, Card, Hero, Facts, Stats, SelectionBar, ActionBar, Log,
+Empty, StatusBar, Splash.
+
+**player:** AlbumTheme, NowPlaying, Transport, MiniPlayer, Lyrics.
+
+**shell:** Shell, ShellAside, Sidebar and its group/item parts, MobileShell,
+MobileHeader, MobileBody, MobileDock, TabBar.
+
+**blocks** in `src/components/` compose those parts for things that look the
+same everywhere, like TrackTable (a Table on desktop, a List on touch).
+
+**track row states:** default · hover (play and ⋯ appear) · playing (album
 accent) · selected (brand, shift/⌘ multi-select) · unavailable (40%, reason in
 mono).
 
@@ -101,18 +127,18 @@ mono).
 
 for people and agents alike.
 
-- don't invent components or primitives inside a feature. missing something? add
-  it to `src/ui` with stories first, then use it.
-- no raw colours, sizes or radii in feature code. tokens or component props only.
+- don't invent components inside a feature. missing a part or variant? add it to
+  `src/components/ui` with stories first, then use it.
+- no raw colours, sizes or radii in feature code. theme classes only.
 - features live in `src/features/<name>/` and export through `index.ts` only.
-  lint blocks cross-feature imports and imports of `src/ui` internals.
-- every `src/ui` component has stories covering each variant and state, at
-  desktop and touch density.
+  lint blocks cross-feature imports and direct react aria imports.
+- every component has stories covering each variant and state, at desktop and
+  touch density.
 - every screen has a story with mock data at 1440×900 and 390×844.
 - icon-only buttons have an aria-label and a tooltip with the shortcut.
 - status is a dot plus a word, never colour alone.
 - destructive actions use the danger button and either confirm or offer undo.
-- management pages open with PageHeader: h2, one line of context, md actions on
+- management pages open with a PageHeader: h2, one line of context, md actions on
   the right, primary last.
 - secrets (facade passwords) show once in SecretReveal, then never again.
 
