@@ -1,5 +1,5 @@
 import type { Preview } from '@storybook/react-vite'
-import '../src/ui/styles.css'
+import '../src/styles.css'
 import theme from './theme'
 
 const preview: Preview = {
@@ -8,7 +8,7 @@ const preview: Preview = {
     backgrounds: { disable: true },
     docs: { theme },
     options: {
-      storySort: { order: ['Foundations', 'Primitives', 'Composites', 'Mobile', 'Screens', ['Listener', 'Admin']] },
+      storySort: { order: ['Foundations', 'Components', 'Blocks', 'Screens', ['Listener', 'Admin']] },
     },
     viewport: {
       options: {

@@ -1,26 +1,30 @@
-import type { NavGroup, TouchTab } from '@ui'
+import type { LucideIcon } from 'lucide-react'
+import { Clock, Download, House, KeyRound, Library, ListMusic, LayoutGrid, MonitorSmartphone, ScrollText, Search, SlidersHorizontal, User } from 'lucide-react'
 import type { Me } from './session'
+
+export interface NavLink { href: string; label: string; icon: LucideIcon }
+export interface NavGroup { label: string; links: NavLink[] }
 
 /** the sidebar for this user. admin links only for admins. */
 export function navFor(me: Me): NavGroup[] {
   const groups: NavGroup[] = [
     { label: 'listen', links: [
-      { id: '/', label: 'Home', icon: 'home', href: '/' },
-      { id: '/library', label: 'Library', icon: 'library', href: '/library' },
-      { id: '/queue', label: 'Queue', icon: 'queue', href: '/queue' },
-      { id: '/history', label: 'History', icon: 'history', href: '/history' },
+      { href: '/', label: 'Home', icon: House },
+      { href: '/library', label: 'Library', icon: Library },
+      { href: '/queue', label: 'Queue', icon: ListMusic },
+      { href: '/history', label: 'History', icon: Clock },
     ] },
     { label: 'you', links: [
-      { id: '/you/facades', label: 'Facade accounts', icon: 'key', href: '/you/facades' },
-      { id: '/you/sessions', label: 'Sessions', icon: 'devices', href: '/you/sessions' },
-      { id: '/you/settings', label: 'Settings', icon: 'sliders', href: '/you/settings' },
+      { href: '/you/facades', label: 'Facade accounts', icon: KeyRound },
+      { href: '/you/sessions', label: 'Sessions', icon: MonitorSmartphone },
+      { href: '/you/settings', label: 'Settings', icon: SlidersHorizontal },
     ] },
   ]
   if (me.role === 'admin') {
     groups.push({ label: 'admin', links: [
-      { id: '/admin', label: 'Overview', icon: 'grid', href: '/admin' },
-      { id: '/admin/downloads', label: 'Downloads', icon: 'download', href: '/admin/downloads' },
-      { id: '/admin/logs', label: 'Logs', icon: 'logs', href: '/admin/logs' },
+      { href: '/admin', label: 'Overview', icon: LayoutGrid },
+      { href: '/admin/downloads', label: 'Downloads', icon: Download },
+      { href: '/admin/logs', label: 'Logs', icon: ScrollText },
     ] })
   }
   return groups
@@ -28,13 +32,21 @@ export function navFor(me: Me): NavGroup[] {
 
 /** the nav link a path belongs to: the longest href that prefixes it. */
 export function currentLink(groups: NavGroup[], path: string): string {
-  const hrefs = groups.flatMap((g) => g.links.map((l) => l.href ?? l.id))
+  const hrefs = groups.flatMap((g) => g.links.map((l) => l.href))
   return hrefs.filter((h) => h === path || (h !== '/' && path.startsWith(`${h}/`))).sort((a, b) => b.length - a.length)[0] ?? path
 }
 
-export function tabFor(path: string): TouchTab {
-  if (path.startsWith('/library') || path.startsWith('/queue') || path.startsWith('/history')) return 'library'
-  if (path.startsWith('/search')) return 'search'
-  if (path.startsWith('/you') || path.startsWith('/admin')) return 'you'
-  return 'home'
+/** the four touch tabs. */
+export const tabs = [
+  { href: '/', label: 'home', icon: House },
+  { href: '/library', label: 'library', icon: Library },
+  { href: '/search', label: 'search', icon: Search },
+  { href: '/you', label: 'you', icon: User },
+] as const
+
+export function tabFor(path: string): string {
+  if (path.startsWith('/library') || path.startsWith('/queue') || path.startsWith('/history')) return '/library'
+  if (path.startsWith('/search')) return '/search'
+  if (path.startsWith('/you') || path.startsWith('/admin')) return '/you'
+  return '/'
 }

@@ -1,7 +1,0 @@
-.w-toasts { position: fixed; right: 20px; bottom: 44px; display: flex; flex-direction: column-reverse; gap: 8px; z-index: 60; outline: none; width: 360px; }
-[data-density='touch'] .w-toasts { left: 8px; right: 8px; bottom: calc(132px + env(safe-area-inset-bottom, 0)); width: auto; }
-.w-toast { display: flex; align-items: center; gap: 12px; background: var(--s1); border: 1px solid var(--line2); border-radius: var(--r); padding: 8px 8px 8px 12px; box-shadow: 0 12px 32px rgba(0,0,0,.4); outline: none; }
-.w-toast[data-tone='bad'] { border-color: color-mix(in oklab, var(--love) 45%, transparent); }
-.w-toast[data-focus-visible] { box-shadow: var(--focus); }
-.w-toast .msg { flex: 1; color: var(--fg); }
-.w-toast[data-entering] { animation: w-up 180ms ease-out; }
