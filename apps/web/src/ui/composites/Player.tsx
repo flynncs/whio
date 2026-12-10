@@ -9,6 +9,7 @@ import { MediaRow } from './Rows'
 import type { AlbumTheme as Theme, LyricLine, TrackView } from '../types'
 import './player.css'
 import '../primitives/button.css'
+import { UiLink } from '../link'
 
 /** sets --acc and --wash from the album (stored on the album row, never computed client side). */
 export function AlbumTheme({ theme, children }: { theme?: Theme; children: ReactNode }) {
@@ -73,7 +74,7 @@ export function NowPlaying({ track, state, format, device = 'This device', upNex
       </div>
       {upNext.length > 0 && (
         <div className="next">
-          <div className="head"><span className="w-cap">up next{upNextFrom && ` · from ${upNextFrom}`}</span><a className="w-cap" href="#queue">queue →</a></div>
+          <div className="head"><span className="w-cap">up next{upNextFrom && ` · from ${upNextFrom}`}</span><UiLink className="w-cap" href="/queue">queue →</UiLink></div>
           {upNext.map((t) => <MediaRow key={t.id} cover={t.cover} artSize={32} title={t.title} subtitle={t.artist} trailing={<span className="w-num">{t.duration}</span>} />)}
         </div>
       )}

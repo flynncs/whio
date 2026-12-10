@@ -59,6 +59,7 @@ pub struct AppState {
     pub(crate) transcode_signer: Arc<whio_playback::TranscodeSigner>,
     pub(crate) acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
     pub(crate) client_ip_policy: Arc<ClientIpPolicy>,
+    pub(crate) web_dir: Option<Arc<std::path::PathBuf>>,
 }
 
 impl AppState {
@@ -192,6 +193,12 @@ impl AppState {
         self
     }
 
+    /// serve the built web app from this directory for unmatched GET requests.
+    pub fn with_web_dir(mut self, dir: Option<std::path::PathBuf>) -> Self {
+        self.web_dir = dir.map(Arc::new);
+        self
+    }
+
     pub fn with_acquisition(
         mut self,
         acquisition: Option<Arc<whio_acquisition::service::AcquisitionService>>,
@@ -296,6 +303,7 @@ impl AppState {
             client_ip_policy: Arc::new(ClientIpPolicy {
                 trusted_proxies: Vec::new(),
             }),
+            web_dir: None,
         }
     }
 

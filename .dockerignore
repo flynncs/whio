@@ -25,3 +25,7 @@ __pycache__
 Dockerfile*
 compose*.yaml
 compose*.yml
+
+apps/web/node_modules
+apps/web/dist
+apps/web/storybook-static

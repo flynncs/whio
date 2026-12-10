@@ -2,6 +2,7 @@ mod middleware;
 pub(crate) mod native;
 pub(crate) mod openapi;
 pub(crate) mod routes;
+mod web;
 
 use axum::{
     Router,
@@ -230,7 +231,7 @@ pub(crate) fn router(state: AppState) -> Router {
                 state.access(),
             ),
         ))
-        .fallback(routes::not_found)
+        .fallback(web::fallback)
         .layer(axum::middleware::from_fn_with_state(
             std::sync::Arc::clone(&state.client_ip_policy),
             middleware::request_id,

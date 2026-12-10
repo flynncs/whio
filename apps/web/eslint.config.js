@@ -24,7 +24,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/features/**/*.{ts,tsx}', 'src/main.tsx'],
+    files: ['src/features/**/*.{ts,tsx}', 'src/app/**/*.{ts,tsx}', 'src/main.tsx'],
     rules: {
       'no-restricted-syntax': ['error', ...rawValues],
       'no-restricted-imports': ['error', {

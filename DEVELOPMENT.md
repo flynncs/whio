@@ -51,6 +51,18 @@ just migrations dev
 just deploy
 ```
 
+web app (`apps/web`):
+
+```sh
+cd apps/web && npm i
+npm run dev          # vite on :5173, proxies /api /auth /playback to :3000
+WHIO_API=http://localhost:3100 npm run dev   # against the dev profile
+npm run storybook    # the component library on :6006
+```
+
+the api serves a built copy (`npm run build`) when `WHIO_WEB_DIR` points at
+`apps/web/dist`; the core image does this itself.
+
 migrations reports applied and pending SQLx migrations. deploy backs up
 personal, verifies the restore and swaps the running app. applied migrations are
 not automatically rolled back on failure.

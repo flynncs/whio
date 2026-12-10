@@ -2,6 +2,7 @@
 import './styles.css'
 export * from './icon'
 export * from './density'
+export { LinkProvider, UiLink } from './link'
 export * from './types'
 export { Button, IconButton, type ButtonProps, type IconButtonProps } from './primitives/Button'
 export { Tooltip } from './primitives/Tooltip'
@@ -25,4 +26,5 @@ export { StatStrip, SelectionBar, ActionBar, SecretReveal, LogView, EmptyState, 
 export { AlbumTheme, NowPlaying, MiniPlayer, Lyrics, Transport, Seek, type PlayerState } from './composites/Player'
 export { Hero } from './composites/Hero'
 export { Page, Columns } from './composites/Page'
+export { Splash } from './composites/Splash'
 export { AppShell, Sidebar, NavItem, TabBar, MobileHeader, type NavGroup, type NavLink, type TouchTab } from './composites/Shell'

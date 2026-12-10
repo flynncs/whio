@@ -6,17 +6,18 @@ import { IconButton } from '../primitives/Button'
 import { SearchField } from '../primitives/TextField'
 import { Pane } from './Pane'
 import './shell.css'
+import { UiLink } from '../link'
 
 export interface NavLink { id: string; label: string; icon?: IconName; href?: string; cover?: string; badge?: ReactNode; badgeTone?: 'accent' | 'bad' }
 export interface NavGroup { label: string; links: NavLink[]; action?: { label: string; onPress?: () => void } }
 
 export function NavItem({ link, current }: { link: NavLink; current?: boolean }) {
   return (
-    <a className="w-nav" href={link.href ?? `#${link.id}`} aria-current={current ? 'page' : undefined} data-media={link.cover ? true : undefined}>
+    <UiLink className="w-nav" href={link.href ?? `#${link.id}`} aria-current={current ? 'page' : undefined} data-media={link.cover ? true : undefined}>
       {link.cover ? <Artwork src={link.cover} size={24} /> : link.icon && <Icon name={link.icon} />}
       <span className="lab w-ell">{link.label}</span>
       {link.badge !== undefined && <span className="w-cap" data-tone={link.badgeTone}>{link.badge}</span>}
-    </a>
+    </UiLink>
   )
 }
 
@@ -52,16 +53,17 @@ export function TabBar({ current }: { current: TouchTab }) {
   return (
     <nav className="w-tabbar" aria-label="Main">
       {tabs.map((t) => (
-        <a key={t.id} href={`#${t.id}`} aria-current={t.id === current ? 'page' : undefined}><Icon name={t.icon} size={20} />{t.id}</a>
+        <UiLink key={t.id} href={t.id === 'home' ? '/' : `/${t.id}`} aria-current={t.id === current ? 'page' : undefined}><Icon name={t.icon} size={20} />{t.id}</UiLink>
       ))}
     </nav>
   )
 }
 
-export function MobileHeader({ title, back, actions }: { title?: ReactNode; back?: 'back' | 'close' | 'down'; actions?: ReactNode }) {
+/** touch header. `back` picks the leading icon; `onBack` handles it (defaults to browser history). */
+export function MobileHeader({ title, back, onBack, actions }: { title?: ReactNode; back?: 'back' | 'close' | 'down'; onBack?: () => void; actions?: ReactNode }) {
   return (
     <div className="w-mhead" data-back={back ? true : undefined}>
-      {back && <IconButton icon={back === 'back' ? 'left' : back === 'close' ? 'x' : 'down'} label={back === 'back' ? 'Back' : 'Close'} />}
+      {back && <IconButton icon={back === 'back' ? 'left' : back === 'close' ? 'x' : 'down'} label={back === 'back' ? 'Back' : 'Close'} onPress={onBack ?? (() => window.history.back())} />}
       <span className="t w-ell">{title}</span>
       {actions}
     </div>
