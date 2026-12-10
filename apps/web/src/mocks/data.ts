@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react'
 import {
   Cable, Clock, Download, House, KeyRound, LayoutGrid, Library, ListMusic, MonitorSmartphone, ScrollText, Shuffle, SlidersHorizontal, Users,
 } from 'lucide-react'
-import type { TrackView } from '@/lib/types'
+import type { RowView, TileView, TrackView } from '@/lib/types'
 
 export interface LogEntry { id: string; at: string; level: 'info' | 'ok' | 'warn' | 'err'; source?: string; message: string }
 export interface NavLink { id: string; label: string; icon?: LucideIcon; cover?: string; badge?: number; tone?: 'accent' | 'bad' }
@@ -102,4 +102,19 @@ export const facades = [
   { id: 'f3', name: 'Car head unit', used: '3 days ago', ip: '—' },
   { id: 'f4', name: 'Old tablet', used: '41 days ago', ip: '—', stale: true },
   { id: 'f5', name: 'Kitchen speaker', used: 'just now', ip: '—', fresh: true },
+]
+
+const albumNames = [['Mossbank', 'Pōkeka'], ['Kaitiaki', 'Tarn & Scree'], ['Hui', 'Ana Kerei'], ['Ridge', 'Low Saddle'], ['Kahu', 'Pōkeka'], ['Greywater', 'Pōkeka'], ['Low tide', 'Ana Kerei'], ['Saddle', 'Low Saddle']]
+
+export const albumTiles: TileView[] = [...albumNames, ...albumNames].map(([title, artist], i) => ({
+  id: `a${i}`, title, sub: artist, cover: cover((i % 8) + 1), href: '#album',
+}))
+
+export const artistTiles: TileView[] = ['Pōkeka', 'Tarn & Scree', 'Ana Kerei', 'Low Saddle', 'The Totara Set'].map((title, i) => ({
+  id: `r${i}`, title, sub: `${5 - i} albums`, cover: cover(((i * 3) % 8) + 1), href: '#artist', round: true,
+}))
+
+export const historyDays: Array<{ label: string; rows: RowView[] }> = [
+  { label: 'today', rows: lateDrives.slice(0, 4).map((t, i) => ({ id: `h${i}`, title: t.title, sub: t.artist, cover: t.cover, href: '#album', meta: ['9:12 pm', '9:08 pm', '9:03 pm', '8:41 pm'][i] })) },
+  { label: 'yesterday', rows: lateDrives.slice(4, 8).map((t, i) => ({ id: `y${i}`, title: t.title, sub: t.artist, cover: t.cover, href: '#album', meta: ['11:40 pm', '11:35 pm', '7:02 pm', '6:58 pm'][i] })) },
 ]

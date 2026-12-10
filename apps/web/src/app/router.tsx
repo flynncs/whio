@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { Outlet, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
 import { FacadeAccounts, Sessions, Settings } from '@features/accounts'
+import { Album, Artist, History, Home, Library, Search } from '@features/listen'
+import { NowPlayingScreen, Queue } from '@features/player'
 import { Layout } from './Layout'
 import { YouMenu } from './YouMenu'
 import { Placeholder } from './Placeholder'
@@ -19,9 +21,6 @@ const root = createRootRoute({
 
 const app = createRoute({ getParentRoute: () => root, id: 'app', component: Layout })
 
-const page = (path: string, title: string, step: string) =>
-  createRoute({ getParentRoute: () => app, path, staticData: { title }, component: () => <Placeholder title={title} step={step} /> })
-
 const screen = (path: string, title: string, component: () => ReactNode) =>
   createRoute({ getParentRoute: () => app, path, staticData: { title }, component })
 
@@ -38,11 +37,14 @@ const adminPage = (path: string, title: string) =>
 
 const tree = root.addChildren([
   app.addChildren([
-    page('/', 'Home', 'the listen step'),
-    page('library', 'Library', 'the listen step'),
-    page('search', 'Search', 'the listen step'),
-    page('queue', 'Queue', 'the listen step'),
-    page('history', 'History', 'the listen step'),
+    screen('/', 'Home', Home),
+    screen('library', 'Library', Library),
+    screen('albums/$id', 'Album', Album),
+    screen('artists/$id', 'Artist', Artist),
+    screen('search', 'Search', Search),
+    screen('queue', 'Queue', Queue),
+    screen('history', 'History', History),
+    screen('playing', 'Now playing', NowPlayingScreen),
     screen('you', 'You', YouMenu),
     screen('you/facades', 'Facade accounts', FacadeAccounts),
     screen('you/sessions', 'Sessions', Sessions),

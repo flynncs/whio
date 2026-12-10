@@ -14,14 +14,14 @@ import {
 } from '@/components/ui/player'
 import { SearchField } from '@/components/ui/search-field'
 import {
-  Avatar, Sidebar, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarItem, SidebarItemBadge, SidebarItemLabel, SidebarUser,
+  Avatar, MobileBody, MobileDock, MobileHeader, MobileHeaderTitle, MobileShell, Shell, Sidebar, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarItem, SidebarItemBadge, SidebarItemLabel, SidebarUser,
   SidebarUserName, TabBar, TabBarItem,
 } from '@/components/ui/shell'
 import { Slider, SliderTrack } from '@/components/ui/slider'
 import { Brand } from '@/components/ui/splash'
 import { StatusBar, StatusBarItem, StatusBarKey, StatusBarKeys } from '@/components/ui/status-bar'
 import { DensityProvider, type Density } from '@/lib/density'
-import { lyrics, moss, playing, type NavGroup } from '../mocks/data'
+import { listenNav, lyrics, moss, playing, type NavGroup } from '../mocks/data'
 
 export interface ScreenArgs { density: Density }
 
@@ -158,3 +158,27 @@ export function LyricLines({ current = 6 }: { current?: number }) {
 }
 
 export const more = <Button size="icon" variant="ghost" aria-label="More"><Ellipsis /></Button>
+
+/** a listen screen in the app chrome: sidebar and status bar on desktop, header, dock and tabs on touch. */
+export function ListenFrame({ density, current, tab, title, children }: { density: Density; current: string; tab: 'home' | 'library' | 'search' | 'you'; title: string; children: ReactNode }) {
+  return (
+    <Screen
+      density={density}
+      desktop={
+        <Shell>
+          <AppSidebar groups={listenNav()} current={current} />
+          {children}
+          <AppStatus>scan idle · 41,208 tracks</AppStatus>
+        </Shell>
+      }
+      touch={
+        <MobileShell>
+          <MobileHeader><MobileHeaderTitle>{title}</MobileHeaderTitle></MobileHeader>
+          <MobileBody>{children}</MobileBody>
+          <MobileDock><Dock /></MobileDock>
+          <AppTabBar current={tab} />
+        </MobileShell>
+      }
+    />
+  )
+}

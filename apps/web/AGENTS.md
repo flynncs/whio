@@ -65,9 +65,14 @@ react aria components and are styled with tailwind v4 classes from whio's theme.
 - `src/app/` app wiring: router (`router.tsx`), session gate and sign-in,
   layout, nav. features plug their routes in here.
 - `src/stories/` storybook: foundations, component stories, screen stories.
+- `src/player/` the audio player: one engine per tab (hls through hls.js, the
+  queue, playback reports, the saved queue). read it with `usePlayer`, act with
+  `player.*`. any feature can use it; its ui lives in `src/features/player`.
+- `src/api/media.ts` artwork, stream and hls urls, and api tracks to `TrackView`.
 - `src/mocks/` fixture data for stories only.
 - `src/features/<name>/` one folder per feature, public api through `index.ts`
-  only. no imports between features.
+  only. no imports between features. a screen is a `FooView` that takes view
+  models (stories render it with mocks) and a `Foo` that loads data into it.
 - `src/api/schema.d.ts` is generated from the openapi contract
   (`tools/generate-web-api-contract.sh`). don't edit it by hand. call the api
   through `api` + `unwrap` from `@api/client` inside tanstack query hooks; a
