@@ -22,3 +22,4 @@
 .w-progress[data-labelled] .w-track { flex: none; }
 .w-progress > .head { display: flex; align-items: baseline; gap: 8px; font: var(--type-small); color: var(--fg1); }
 .w-progress > .head .lbl { flex: 1; min-width: 0; }
+.w-slider > .w-label { font: var(--type-cap); color: var(--fg2); }

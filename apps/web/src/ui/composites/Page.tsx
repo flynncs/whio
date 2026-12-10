@@ -15,3 +15,8 @@ export function Page({ header, children, label }: { header?: ReactNode; children
 export function Columns({ cols = '1fr 1fr', children }: { cols?: string; children: ReactNode }) {
   return <div className="w-columns" style={{ '--cols': cols } as CSSProperties}>{children}</div>
 }
+
+/** a column of form fields at a readable width. fields inside never stretch across a wide pane. */
+export function FormStack({ children }: { children: ReactNode }) {
+  return <div className="w-form">{children}</div>
+}

@@ -1,5 +1,8 @@
+import type { ReactNode } from 'react'
 import { Outlet, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
+import { FacadeAccounts, Sessions, Settings } from '@features/accounts'
 import { Layout } from './Layout'
+import { YouMenu } from './YouMenu'
 import { Placeholder } from './Placeholder'
 import { SessionGate } from './session'
 import { queryClient } from './query'
@@ -19,6 +22,9 @@ const app = createRoute({ getParentRoute: () => root, id: 'app', component: Layo
 const page = (path: string, title: string, step: string) =>
   createRoute({ getParentRoute: () => app, path, staticData: { title }, component: () => <Placeholder title={title} step={step} /> })
 
+const screen = (path: string, title: string, component: () => ReactNode) =>
+  createRoute({ getParentRoute: () => app, path, staticData: { title }, component })
+
 const admin = createRoute({
   getParentRoute: () => app,
   path: 'admin',
@@ -37,10 +43,10 @@ const tree = root.addChildren([
     page('search', 'Search', 'the listen step'),
     page('queue', 'Queue', 'the listen step'),
     page('history', 'History', 'the listen step'),
-    page('you', 'You', 'the account step'),
-    page('you/facades', 'Facade accounts', 'the account step'),
-    page('you/sessions', 'Sessions', 'the account step'),
-    page('you/settings', 'Settings', 'the account step'),
+    screen('you', 'You', YouMenu),
+    screen('you/facades', 'Facade accounts', FacadeAccounts),
+    screen('you/sessions', 'Sessions', Sessions),
+    screen('you/settings', 'Settings', Settings),
     admin.addChildren([adminPage('/', 'Overview'), adminPage('downloads', 'Downloads'), adminPage('logs', 'Logs')]),
   ]),
 ])

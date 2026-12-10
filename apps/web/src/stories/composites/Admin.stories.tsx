@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { ActionBar, Button, EmptyState, Facts, LogView, Pane, SecretReveal, SelectionBar, StatStrip, StatusBar } from '@ui'
+import { ActionBar, Button, Splash, EmptyState, Facts, LogView, Pane, SecretReveal, SelectionBar, StatStrip, StatusBar } from '@ui'
 import { logs } from '../../mocks/data'
 import { Spec, Stack } from '../kit'
 
@@ -62,4 +62,10 @@ export const Misc: Story = {
       <StatusBar keys={[['/', 'search'], ['space', 'play'], ['l', 'love'], ['?', 'all keys']]}>scan idle · 41,208 tracks</StatusBar>
     </Stack>
   ),
+}
+
+export const SplashScreen: Story = {
+  name: 'Splash',
+  parameters: { docs: { description: { story: 'outside the shell: loading (brand only), sign-in, can\'t connect.' } } },
+  render: () => <Splash><EmptyState icon="key" title="Sign in to whio" body="You'll sign in with your identity provider, then come straight back here." action={<Button variant="primary">Sign in</Button>} /></Splash>,
 }

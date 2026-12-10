@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Button, SearchField, TextField } from '@ui'
+import { Button, FormStack, NumberField, SearchField, TextField } from '@ui'
 import { BothDensities, Spec, Stack } from '../kit'
 
 const meta = {
@@ -53,5 +53,21 @@ export const Touch: Story = {
         <TextField label="Name" defaultValue="Kitchen speaker" />
       </div>
     </BothDensities>
+  ),
+}
+
+export const Multiline: Story = {
+  parameters: { docs: { description: { story: '`rows` makes a multi-line box for notes and prompts.' } } },
+  render: () => <div style={{ width: 420 }}><TextField label="Taste notes" rows={4} placeholder="More 70s soul, less stadium rock." hint="Up to 1,000 characters." /></div>,
+}
+
+export const Number: Story = {
+  name: 'NumberField',
+  parameters: { docs: { description: { story: 'numbers with − / + steppers and an optional `unit`. arrow keys step. set `minValue` / `maxValue` from the api limits.' } } },
+  render: () => (
+    <FormStack>
+      <NumberField label="Playlist size" unit="tracks" minValue={15} maxValue={100} defaultValue={50} />
+      <NumberField label="Rotating mixes" hint="Daily mixes kept fresh for you." minValue={0} maxValue={8} defaultValue={2} />
+    </FormStack>
   ),
 }

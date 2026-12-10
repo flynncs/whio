@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ProgressBar, Slider as AriaSlider, SliderThumb, SliderTrack } from 'react-aria-components'
+import { Label, ProgressBar, Slider as AriaSlider, SliderThumb, SliderTrack } from 'react-aria-components'
 import './progress.css'
 
 export type ProgressTone = 'accent' | 'ok' | 'bad' | 'neutral'
@@ -26,9 +26,10 @@ export function Progress({ value, label, tone = 'accent', showLabel, showValue, 
   )
 }
 
-/** seek and volume. square tick thumb. */
-export function Slider({ label, value, defaultValue, maxValue = 100, onChange, tone = 'accent', start, middle, end }: {
+/** seek, volume and settings. `showLabel` prints the label above, for forms; players keep it hidden. */
+export function Slider({ label, showLabel, value, defaultValue, maxValue = 100, onChange, tone = 'accent', start, middle, end }: {
   label: string
+  showLabel?: boolean
   value?: number
   defaultValue?: number
   maxValue?: number
@@ -39,7 +40,8 @@ export function Slider({ label, value, defaultValue, maxValue = 100, onChange, t
   end?: ReactNode
 }) {
   return (
-    <AriaSlider className="w-slider" aria-label={label} value={value} defaultValue={defaultValue} maxValue={maxValue} onChange={onChange} data-tone={tone}>
+    <AriaSlider className="w-slider" aria-label={showLabel ? undefined : label} value={value} defaultValue={defaultValue} maxValue={maxValue} onChange={onChange} data-tone={tone}>
+      {showLabel && <Label className="w-label">{label}</Label>}
       <SliderTrack className="track">
         {({ state }) => (
           <>

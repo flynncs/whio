@@ -7,6 +7,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@api': fileURLToPath(new URL('./src/api', import.meta.url)),
+      '@app': fileURLToPath(new URL('./src/app', import.meta.url)),
+      '@features': fileURLToPath(new URL('./src/features', import.meta.url)),
       '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),
     },
   },

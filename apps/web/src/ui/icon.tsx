@@ -12,6 +12,7 @@ const stroke = {
   history: <><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2.2 1.5"/></>,
   playlist: <><path d="M2 3.5h9M2 7.5h9M2 11.5h5"/><circle cx="11.5" cy="12" r="1.6"/><path d="M13.1 12V5.5"/></>,
   plus: <><path d="M8 3v10M3 8h10"/></>,
+  minus: <><path d="M3 8h10"/></>,
   user: <><circle cx="8" cy="5.5" r="2.5"/><path d="M3 14c0-3 2.2-4.5 5-4.5s5 1.5 5 4.5"/></>,
   users: <><circle cx="6" cy="5.5" r="2.3"/><path d="M1.5 13.5c0-2.7 2-4 4.5-4s4.5 1.3 4.5 4"/><path d="M10.5 3.4a2.3 2.3 0 0 1 0 4.3M12 9.7c1.5.5 2.5 1.7 2.5 3.8"/></>,
   key: <><circle cx="5.5" cy="10.5" r="2.7"/><path d="M7.4 8.6 13 3M10.8 5.2l1.7 1.7"/></>,
