@@ -1,5 +1,6 @@
 import { useParams } from '@tanstack/react-router'
-import { Heart, Play, Shuffle } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Heart, Play, Plus, Shuffle } from 'lucide-react'
 import { artworkUrl, length, toTrackView } from '@api/media'
 import { TrackTable } from '@/components/track-table'
 import { Artwork } from '@/components/ui/artwork'
@@ -11,6 +12,7 @@ import { Page, PageBody } from '@/components/ui/page'
 import { Pane, PaneContent, PaneLabel } from '@/components/ui/pane'
 import type { TrackView } from '@/lib/types'
 import { currentTrack, player, usePlayer } from '@/player'
+import { AddToPlaylist } from '@/playlists'
 import { useAlbum } from './api'
 import { artistHref } from './map'
 import { Failed } from './parts'
@@ -26,9 +28,11 @@ export interface AlbumViewProps {
   playingId?: string
   onPlay?: (index: number) => void
   onShuffle?: () => void
+  /** more header buttons */
+  actions?: ReactNode
 }
 
-export function AlbumView({ title, year, cover, artist, loved, facts, tracks, playingId, onPlay, onShuffle }: AlbumViewProps) {
+export function AlbumView({ title, year, cover, artist, loved, facts, tracks, playingId, onPlay, onShuffle, actions }: AlbumViewProps) {
   return (
     <Page aria-label={title}>
       <Pane surface="wash" className="flex-none">
@@ -41,6 +45,7 @@ export function AlbumView({ title, year, cover, artist, loved, facts, tracks, pl
             <HeroActions>
               <Button variant="primary" onPress={() => onPlay?.(0)} isDisabled={!tracks.length}><Play className="fill-current" />Play</Button>
               <Button onPress={onShuffle} isDisabled={!tracks.length}><Shuffle />Shuffle</Button>
+              {actions}
               {loved && <Heart aria-label="Loved" className="size-4 self-center fill-love text-love" />}
             </HeroActions>
           </HeroContent>
@@ -78,6 +83,7 @@ export function Album() {
       playingId={playingId}
       onPlay={(i) => player.play(tracks, i)}
       onShuffle={() => player.shuffleAll(tracks)}
+      actions={<AddToPlaylist trackIds={tracks.map((t) => t.id)}><Button><Plus />Add to…</Button></AddToPlaylist>}
     />
   )
 }

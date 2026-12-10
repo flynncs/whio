@@ -3,6 +3,7 @@ import { Outlet, createRootRoute, createRoute, createRouter, redirect } from '@t
 import { FacadeAccounts, Sessions, Settings } from '@features/accounts'
 import { Album, Artist, History, Home, Library, Search } from '@features/listen'
 import { NowPlayingScreen, Queue } from '@features/player'
+import { Mixes, Playlist, Playlists } from '@features/playlists'
 import { Layout } from './Layout'
 import { YouMenu } from './YouMenu'
 import { Placeholder } from './Placeholder'
@@ -44,6 +45,9 @@ const tree = root.addChildren([
     screen('search', 'Search', Search),
     screen('queue', 'Queue', Queue),
     screen('history', 'History', History),
+    screen('playlists', 'Playlists', Playlists),
+    screen('playlists/$id', 'Playlist', Playlist),
+    screen('mixes', 'Mixes', Mixes),
     screen('playing', 'Now playing', NowPlayingScreen),
     screen('you', 'You', YouMenu),
     screen('you/facades', 'Facade accounts', FacadeAccounts),

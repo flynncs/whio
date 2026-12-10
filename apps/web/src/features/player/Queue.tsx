@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ListMusic, Trash2, X } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ListMusic, Plus, Trash2, X } from 'lucide-react'
 import { toTrackView } from '@api/media'
 import { TrackTable } from '@/components/track-table'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,7 @@ import { Pane, PaneContent, PaneLabel } from '@/components/ui/pane'
 import { SelectionBar, SelectionCount, SelectionHint } from '@/components/ui/toolbar'
 import type { TrackView } from '@/lib/types'
 import { player, usePlayer } from '@/player'
+import { AddToPlaylist } from '@/playlists'
 
 export interface QueueViewProps {
   tracks: TrackView[]
@@ -18,6 +20,8 @@ export interface QueueViewProps {
   onMove?: (from: number[], to: number, position: 'before' | 'after') => void
   onRemove?: (indexes: number[]) => void
   onClear?: () => void
+  /** extra buttons for the selected rows, by queue index */
+  selectionActions?: (indexes: number[]) => ReactNode
 }
 
 /** queue rows can repeat a track, so their keys are positions. */
@@ -25,7 +29,7 @@ const keyOf = (i: number) => `q${i}`
 type Key = string | number
 const indexOf = (key: Key) => Number(String(key).slice(1))
 
-export function QueueView({ tracks, current, onPlay, onMove, onRemove, onClear }: QueueViewProps) {
+export function QueueView({ tracks, current, onPlay, onMove, onRemove, onClear, selectionActions }: QueueViewProps) {
   const rows = tracks.map((t, i) => ({ ...t, id: keyOf(i) }))
   const upcoming = rows.slice(current + 1)
   const [selected, setSelected] = useState<Set<Key>>(new Set())
@@ -51,9 +55,10 @@ export function QueueView({ tracks, current, onPlay, onMove, onRemove, onClear }
             <PaneContent>
               {selected.size > 0 && (
                 <SelectionBar aria-label={`${selected.size} selected`} className="mb-2">
-                  <SelectionCount>{selected.size} selected</SelectionCount>
+                  <SelectionCount className="whitespace-nowrap">{selected.size} selected</SelectionCount>
+                  {selectionActions?.([...selected].map(indexOf))}
                   <Button size="sm" variant="ghost" onPress={() => { onRemove?.([...selected].map(indexOf)); setSelected(new Set()) }}><Trash2 />Remove</Button>
-                  <SelectionHint>drag rows to reorder</SelectionHint>
+                  <SelectionHint className="touch:hidden">drag rows to reorder</SelectionHint>
                   <Button size="icon-sm" aria-label="Clear selection" onPress={() => setSelected(new Set())}><X /></Button>
                 </SelectionBar>
               )}
@@ -88,6 +93,9 @@ export function Queue() {
       onMove={player.moveInQueue}
       onRemove={player.removeFromQueue}
       onClear={player.clearQueue}
+      selectionActions={(indexes) => (
+        <AddToPlaylist trackIds={indexes.map((i) => queue[i].id)}><Button size="sm" variant="ghost"><Plus />Add to…</Button></AddToPlaylist>
+      )}
     />
   )
 }

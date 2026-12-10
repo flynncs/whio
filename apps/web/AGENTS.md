@@ -58,7 +58,8 @@ react aria components and are styled with tailwind v4 classes from whio's theme.
 
 - `src/components/ui/` the parts. import each from its file:
   `@/components/ui/button`.
-- `src/components/` blocks built from the parts.
+- `src/components/` blocks built from the parts: the track table, tiles and
+  short lists (`tiles.tsx`).
 - `src/lib/` `cn` and `tv`, density (`useDensity`, `DensityProvider`), formatting.
 - `src/styles.css` the one stylesheet: tailwind, the theme, the touch and macos
   variants. don't add component css.
@@ -68,6 +69,8 @@ react aria components and are styled with tailwind v4 classes from whio's theme.
 - `src/player/` the audio player: one engine per tab (hls through hls.js, the
   queue, playback reports, the saved queue). read it with `usePlayer`, act with
   `player.*`. any feature can use it; its ui lives in `src/features/player`.
+- `src/playlists/` playlist queries and the "add to…" menu, for any feature
+  that lists tracks. the playlist screens live in `src/features/playlists`.
 - `src/api/media.ts` artwork, stream and hls urls, and api tracks to `TrackView`.
 - `src/mocks/` fixture data for stories only.
 - `src/features/<name>/` one folder per feature, public api through `index.ts`

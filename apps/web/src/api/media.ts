@@ -9,6 +9,13 @@ export type Artist = Schemas['ArtistPageItem']
 /** cover art for a track, an album (`al-`) or an artist (`ar-`). size is the longest edge in css pixels. */
 export function artworkUrl(id: string, kind: 'track' | 'album' | 'artist' = 'track', size = 300): string {
   const cover = kind === 'album' ? `al-${id}` : kind === 'artist' ? `ar-${id}` : id
+  return coverUrl(cover, size)
+}
+
+/** a playlist's cover: its own art or a mosaic of its tracks. the revision makes it change when the tracks do. */
+export const playlistArtworkUrl = (id: string, revision?: number, size = 300) => coverUrl(revision == null ? `pl-${id}` : `pl-${id}-r${revision}`, size)
+
+function coverUrl(cover: string, size: number) {
   // ask for twice the size so it stays sharp on high density screens
   return `/playback/tracks/${encodeURIComponent(cover)}/artwork?size=${size * 2}`
 }
