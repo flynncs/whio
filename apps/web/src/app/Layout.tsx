@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation, useMatches, useRouter } from '@tanstack/react-router'
 import { Mini, NowPlayingPanel, panel, usePanelOpen } from '@features/player'
+import { SidebarPlaylists } from '@features/playlists'
 import { currentTrack, player, usePlayer } from '@/player'
 import { RouterProvider } from '@/components/ui/link'
 import { ChevronLeft, Search } from 'lucide-react'
@@ -55,7 +56,7 @@ function DesktopLayout() {
         <SearchField aria-label="Search" trailing={<Kbd>/</Kbd>} onSubmit={(q) => router.navigate({ href: `/search?q=${encodeURIComponent(q)}` })}>
           <Input placeholder="Search" />
         </SearchField>
-        {groups.map((g) => (
+        {groups.map((g, i) => [
           <SidebarGroup key={g.label} aria-label={g.label}>
             <PaneLabel>{g.label}</PaneLabel>
             <SidebarGroupContent>
@@ -65,8 +66,9 @@ function DesktopLayout() {
                 </SidebarItem>
               ))}
             </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+          </SidebarGroup>,
+          i === 0 && <SidebarPlaylists key="playlists" path={path} />,
+        ])}
         <SidebarFooter>
           {!pane && <Mini variant="sidebar" onOpen={panel.open} />}
           <SidebarUser>

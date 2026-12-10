@@ -4,6 +4,7 @@ import { Disc3 } from 'lucide-react'
 import { toTrackView, type Track } from '@api/media'
 import { TrackTable } from '@/components/track-table'
 import { Page, PageActions, PageBody, PageHeader, PageHeading, PageTitle } from '@/components/ui/page'
+import { Link } from '@/components/ui/link'
 import { Pane, PaneContent } from '@/components/ui/pane'
 import { Select, SelectItem, SelectList, SelectPopover, SelectTrigger } from '@/components/ui/select'
 import { Tab, TabCount, TabList, TabPanel, Tabs } from '@/components/ui/tabs'
@@ -50,6 +51,11 @@ export function LibraryView({ tab, order, counts, onTab, onOrder, children }: Li
         </PageActions>
       </PageHeader>
       <PageBody>
+        <nav aria-label="More of your library" className="hidden gap-2 overflow-x-auto px-4 [scrollbar-width:none] touch:flex">
+          {[['/playlists', 'Playlists'], ['/mixes', 'Mixes'], ['/queue', 'Queue'], ['/history', 'History']].map(([href, label]) => (
+            <Link key={href} href={href} className="flex h-ctl-md flex-none items-center rounded-ui border border-line2 px-3.5 text-fg">{label}</Link>
+          ))}
+        </nav>
         <Tabs selectedKey={tab} onSelectionChange={(k) => onTab(k as LibraryTab)}>
           <TabList aria-label="Library" className="touch:mx-4">
             {(['albums', 'artists', 'tracks'] as const).map((t) => (
