@@ -8,17 +8,24 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 use crate::http::native::{
     auth::AuthenticatedPrincipal,
     errors::ApiError,
-    library::{TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected},
+    library::{
+        PageResponse, TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected,
+    },
 };
 use whio_library::{
     catalogue::{CatalogueError, LibraryService, ValidationError},
     domain::{PlaylistId, TrackId},
 };
-use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
+use whio_platform::{
+    http_response::{ErrorBody, error_response},
+    raw_query::RawQuery,
+    request::RequestContext,
+};
 use whio_playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
     PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch,
@@ -185,13 +192,13 @@ fn managed_service<'a>(
         .ok_or_else(|| PlaylistApiError::Unavailable(context.clone()))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct PlaylistOwner {
     id: String,
     username: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct PlaylistItem {
     id: String,
     name: String,
@@ -224,7 +231,7 @@ impl PlaylistItem {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct PlaylistEntryItem {
     entry_id: String,
     position: u32,
@@ -243,7 +250,7 @@ impl PlaylistEntryItem {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct PlaylistDetailResponse {
     #[serde(flatten)]
     playlist: PlaylistItem,
@@ -265,12 +272,12 @@ impl PlaylistDetailResponse {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct RevisionResponse {
     revision: i64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CreateRequest {
     name: String,
@@ -278,19 +285,25 @@ pub(crate) struct CreateRequest {
     comment: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+/// Changes to a playlist. Leave out what stays the same.
 pub(crate) struct EditRequest {
+    /// the revision this edit is based on; a newer one on the server is a 409
     #[serde(default)]
     revision: Option<i64>,
     #[serde(default)]
     name: Option<String>,
+    /// null clears it
     #[serde(default)]
+    #[schema(value_type = Option<String>)]
     comment: Option<Option<String>>,
     #[serde(default)]
     public: Option<bool>,
+    /// entry ids to take out
     #[serde(default)]
     removals: Vec<String>,
+    /// track ids to add at the end
     #[serde(default)]
     additions: Vec<String>,
 }
@@ -354,9 +367,10 @@ impl EditRequest {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MoveRequest {
+    /// the position to move the entry in front of; the length moves it to the end
     before: u32,
     #[serde(default)]
     revision: Option<i64>,
@@ -391,6 +405,9 @@ async fn refusal(
     }
 }
 
+#[utoipa::path(get, path = "/api/v1/playlists", operation_id = "listPlaylists", tag = "playlists",
+    params(("offset" = Option<u32>, Query), ("limit" = Option<u32>, Query, description = "1 to 500, default 50")),
+    responses((status = 200, description = "your playlists and the public ones", body = PageResponse<PlaylistItem>), (status = 401, description = "not signed in", body = ErrorBody),))]
 pub(crate) async fn list(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -414,6 +431,8 @@ pub(crate) async fn list(
     Ok(page_response(items, total, None))
 }
 
+#[utoipa::path(post, path = "/api/v1/playlists", operation_id = "createPlaylist", tag = "playlists", request_body = CreateRequest,
+    responses((status = 201, description = "created, empty", body = PlaylistItem), (status = 400, description = "invalid_request", body = ErrorBody), (status = 401, description = "not signed in", body = ErrorBody),))]
 pub(crate) async fn create(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -438,6 +457,8 @@ pub(crate) async fn create(
         .into_response())
 }
 
+#[utoipa::path(get, path = "/api/v1/playlists/{id}", operation_id = "getPlaylist", tag = "playlists", params(("id" = String, Path, description = "playlist id")),
+    responses((status = 200, description = "the playlist and its tracks", body = PlaylistDetailResponse), (status = 401, description = "not signed in", body = ErrorBody), (status = 404, description = "no such playlist you can see", body = ErrorBody)))]
 pub(crate) async fn detail(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -460,6 +481,10 @@ pub(crate) async fn detail(
     )))
 }
 
+#[utoipa::path(patch, path = "/api/v1/playlists/{id}", operation_id = "updatePlaylist", tag = "playlists", params(("id" = String, Path, description = "playlist id")), request_body = EditRequest,
+    responses((status = 200, description = "saved", body = PlaylistItem), (status = 400, description = "invalid_request", body = ErrorBody), (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 403, description = "not yours to edit", body = ErrorBody), (status = 404, description = "no such playlist", body = ErrorBody),
+        (status = 409, description = "conflict: it changed since that revision", body = ErrorBody)))]
 pub(crate) async fn update(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -484,6 +509,10 @@ pub(crate) async fn update(
     }
 }
 
+#[utoipa::path(post, path = "/api/v1/playlists/{id}/entries/{entry_id}/move", operation_id = "movePlaylistEntry", tag = "playlists",
+    params(("id" = String, Path, description = "playlist id"), ("entry_id" = String, Path)), request_body = MoveRequest,
+    responses((status = 200, description = "moved", body = RevisionResponse), (status = 401, description = "not signed in", body = ErrorBody), (status = 403, description = "not yours to edit", body = ErrorBody),
+        (status = 404, description = "no such playlist or entry", body = ErrorBody), (status = 409, description = "conflict", body = ErrorBody)))]
 pub(crate) async fn move_entry(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -522,6 +551,8 @@ pub(crate) async fn move_entry(
     }))
 }
 
+#[utoipa::path(delete, path = "/api/v1/playlists/{id}", operation_id = "deletePlaylist", tag = "playlists", params(("id" = String, Path, description = "playlist id")),
+    responses((status = 204, description = "deleted"), (status = 401, description = "not signed in", body = ErrorBody), (status = 403, description = "not yours", body = ErrorBody), (status = 404, description = "no such playlist", body = ErrorBody)))]
 pub(crate) async fn remove(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -542,12 +573,13 @@ pub(crate) async fn remove(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Serialize)]
-struct DiscoverablePlaylistItem {
+#[derive(Serialize, ToSchema)]
+pub(crate) struct DiscoverablePlaylistItem {
     id: String,
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     comment: Option<String>,
+    #[schema(value_type = ManagedKindParam)]
     kind: &'static str,
     template_key: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -587,7 +619,22 @@ impl From<DiscoverablePlaylist> for DiscoverablePlaylistItem {
     }
 }
 
-#[derive(Deserialize)]
+/// The kinds of managed playlist.
+#[derive(ToSchema)]
+#[schema(rename_all = "snake_case")]
+#[allow(dead_code)]
+pub(crate) enum ManagedKindParam {
+    EditorialChart,
+    EditorialMood,
+    Algotorial,
+    DailyMix,
+    Daylist,
+    DiscoverWeekly,
+    OnRepeat,
+    Prompt,
+}
+
+#[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GenerateRequest {
     prompt: String,
@@ -599,8 +646,8 @@ pub(crate) struct GenerateRequest {
     max_tracks: Option<u16>,
 }
 
-#[derive(Serialize)]
-struct GenerateResponse {
+#[derive(Serialize, ToSchema)]
+pub(crate) struct GenerateResponse {
     id: String,
     name: String,
     kind: &'static str,
@@ -610,20 +657,20 @@ struct GenerateResponse {
     status: &'static str,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ForkRequest {
     #[serde(default)]
     name: Option<String>,
 }
 
-#[derive(Serialize)]
-struct RefreshTriggeredResponse {
+#[derive(Serialize, ToSchema)]
+pub(crate) struct RefreshTriggeredResponse {
     playlist_id: String,
     queued: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ToSchema)]
 pub(crate) struct SubscriptionResponse {
     playlist_id: String,
     subscribed: bool,
@@ -675,6 +722,12 @@ fn parse_fork_request(body: &[u8]) -> Result<Option<String>, ValidationError> {
     }
 }
 
+#[utoipa::path(get, path = "/api/v1/playlists/discover", operation_id = "discoverPlaylists", tag = "playlists",
+    description = "the managed playlists you can follow: mixes, charts, moods, prompts",
+    params(("q" = Option<String>, Query), ("kind" = Option<ManagedKindParam>, Query), ("subscribed" = Option<bool>, Query),
+        ("offset" = Option<u32>, Query), ("limit" = Option<u32>, Query)),
+    responses((status = 200, description = "a page of managed playlists", body = PageResponse<DiscoverablePlaylistItem>), (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 503, description = "playlists_unavailable", body = ErrorBody)))]
 pub(crate) async fn discover(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -691,6 +744,10 @@ pub(crate) async fn discover(
     Ok(page_response(mapped, total, None))
 }
 
+#[utoipa::path(post, path = "/api/v1/playlists/generate", operation_id = "generatePlaylist", tag = "playlists",
+    description = "a playlist built from a prompt, refreshed on a cadence. it fills in the background", request_body = GenerateRequest,
+    responses((status = 202, description = "queued", body = GenerateResponse), (status = 400, description = "invalid_request", body = ErrorBody), (status = 401, description = "not signed in", body = ErrorBody),
+        (status = 503, description = "playlists_unavailable", body = ErrorBody)))]
 pub(crate) async fn generate(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -727,6 +784,9 @@ pub(crate) async fn generate(
         .into_response())
 }
 
+#[utoipa::path(post, path = "/api/v1/playlists/{id}/fork", operation_id = "forkPlaylist", tag = "playlists",
+    description = "an editable copy of a playlist, yours", params(("id" = String, Path, description = "playlist id")), request_body(content = ForkRequest, description = "optional"),
+    responses((status = 201, description = "the copy", body = PlaylistDetailResponse), (status = 401, description = "not signed in", body = ErrorBody), (status = 404, description = "no such playlist", body = ErrorBody)))]
 pub(crate) async fn fork(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -754,6 +814,8 @@ pub(crate) async fn fork(
         .into_response())
 }
 
+#[utoipa::path(post, path = "/api/v1/playlists/{id}/refresh", operation_id = "refreshPlaylist", tag = "playlists", params(("id" = String, Path, description = "playlist id")),
+    responses((status = 202, description = "refresh queued", body = RefreshTriggeredResponse), (status = 401, description = "not signed in", body = ErrorBody), (status = 404, description = "no such managed playlist", body = ErrorBody)))]
 pub(crate) async fn refresh(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -777,6 +839,8 @@ pub(crate) async fn refresh(
         .into_response())
 }
 
+#[utoipa::path(put, path = "/api/v1/playlists/{id}/subscription", operation_id = "subscribePlaylist", tag = "playlists", params(("id" = String, Path, description = "playlist id")),
+    responses((status = 200, description = "following", body = SubscriptionResponse), (status = 401, description = "not signed in", body = ErrorBody), (status = 404, description = "no such managed playlist", body = ErrorBody)))]
 pub(crate) async fn subscribe(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
@@ -786,6 +850,8 @@ pub(crate) async fn subscribe(
     set_subscription(state, context, principal, raw_id, true).await
 }
 
+#[utoipa::path(delete, path = "/api/v1/playlists/{id}/subscription", operation_id = "unsubscribePlaylist", tag = "playlists", params(("id" = String, Path, description = "playlist id")),
+    responses((status = 200, description = "not following", body = SubscriptionResponse), (status = 401, description = "not signed in", body = ErrorBody), (status = 404, description = "no such managed playlist", body = ErrorBody)))]
 pub(crate) async fn unsubscribe(
     State(state): State<PlaylistsState>,
     Extension(context): Extension<RequestContext>,
