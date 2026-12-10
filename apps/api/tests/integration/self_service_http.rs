@@ -102,7 +102,7 @@ async fn call(
         .headers()
         .get(header::SET_COOKIE)
         .map(|value| value.to_str().unwrap().to_owned());
-    let bytes = to_bytes(response.into_body(), 65536).await.unwrap();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
     Reply {
         status,
         set_cookie,
