@@ -7,3 +7,4 @@
 .w-page-body > * { flex: none; }
 .w-page-body > .w-grow { flex: 1; }
 [data-density='touch'] .w-columns { align-items: stretch; }
+.w-form { display: flex; flex-direction: column; gap: 20px; max-width: 560px; }

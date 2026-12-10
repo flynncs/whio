@@ -15,3 +15,4 @@
 .w-modal[data-sheet] .w-dialog > header::before { content: ''; width: 36px; height: 4px; background: var(--line2); flex-basis: 100%; max-width: 36px; margin: 2px auto 8px; }
 .w-modal[data-sheet] .w-dialog > footer { flex-direction: column-reverse; padding-bottom: 20px; }
 .w-modal[data-sheet] .w-dialog > footer .w-btn { width: 100%; }
+.w-dialog > .body p { margin: 0; color: var(--fg1); }

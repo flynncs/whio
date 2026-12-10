@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import {
-  FieldError, Input, Label, SearchField as AriaSearchField, Text, TextField as AriaTextField,
+  FieldError, Group, Input, Label, NumberField as AriaNumberField, SearchField as AriaSearchField, Text, TextArea, TextField as AriaTextField,
+  type NumberFieldProps as AriaNumberFieldProps,
   type SearchFieldProps as AriaSearchFieldProps, type TextFieldProps as AriaTextFieldProps,
 } from 'react-aria-components'
 import { Icon } from '../icon'
@@ -16,19 +17,45 @@ export interface TextFieldProps extends Omit<AriaTextFieldProps, 'className'> {
   mono?: boolean
   /** trailing content inside the input, e.g. a copy button */
   trailing?: ReactNode
+  /** a multi-line box this many rows tall. for notes and prompts, never for single values. */
+  rows?: number
 }
 
 /** label above in mono. errors replace the hint and never shift layout. */
-export function TextField({ label, hint, error, placeholder, mono, trailing, ...rest }: TextFieldProps) {
+export function TextField({ label, hint, error, placeholder, mono, trailing, rows, ...rest }: TextFieldProps) {
   return (
     <AriaTextField className="w-field" isInvalid={!!error || rest.isInvalid} {...rest}>
       {label && <Label className="w-label">{label}</Label>}
-      <div className="w-input" data-mono={mono || undefined}>
-        <Input placeholder={placeholder} />
+      <div className="w-input" data-mono={mono || undefined} data-multiline={rows ? true : undefined}>
+        {rows ? <TextArea placeholder={placeholder} rows={rows} /> : <Input placeholder={placeholder} />}
         {trailing}
       </div>
       {error ? <FieldError className="w-error">{error}</FieldError> : hint && <Text slot="description" className="w-hint">{hint}</Text>}
     </AriaTextField>
+  )
+}
+
+export interface NumberFieldProps extends Omit<AriaNumberFieldProps, 'className'> {
+  label: string
+  hint?: string
+  error?: string
+  /** unit after the number, e.g. "tracks" */
+  unit?: string
+}
+
+/** whole or decimal numbers with − / + steppers. arrow keys step too. */
+export function NumberField({ label, hint, error, unit, ...rest }: NumberFieldProps) {
+  return (
+    <AriaNumberField className="w-field" isInvalid={!!error || rest.isInvalid} {...rest}>
+      <Label className="w-label">{label}</Label>
+      <Group className="w-input w-number">
+        <IconButton slot="decrement" icon="minus" label="Less" size="sm" />
+        <Input />
+        {unit && <span className="w-cap">{unit}</span>}
+        <IconButton slot="increment" icon="plus" label="More" size="sm" />
+      </Group>
+      {error ? <FieldError className="w-error">{error}</FieldError> : hint && <Text slot="description" className="w-hint">{hint}</Text>}
+    </AriaNumberField>
   )
 }
 

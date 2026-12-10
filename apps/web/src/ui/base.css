@@ -34,6 +34,8 @@ a { color: inherit; text-decoration: none; }
 .w-h2 { font: var(--type-h2); letter-spacing: var(--type-h2-tracking); color: var(--fg0); margin: 0; }
 .w-h3 { font: var(--type-h3); color: var(--fg0); margin: 0; }
 .w-small { font: var(--type-small); }
+.w-error-text { color: var(--love); }
+.w-muted { color: var(--fg2); }
 .w-num { font: var(--type-num); color: var(--fg3); font-variant-numeric: tabular-nums; }
 .w-cap { font: var(--type-cap); color: var(--fg3); }
 .w-ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
