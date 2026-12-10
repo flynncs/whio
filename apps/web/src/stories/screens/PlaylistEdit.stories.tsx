@@ -31,7 +31,7 @@ function PlaylistEdit({ density }: ScreenArgs) {
         <Shell className="[--spacing-aside:320px]">
           <AppSidebar groups={listenNav()} current="late" />
           <Page aria-label="Late drives">
-            <Hero className="p-0">
+            <Hero className="px-0 pt-5 pb-0">
               <HeroArt><Mosaic srcs={[cover(3), cover(2), cover(7), cover(5)]} className="size-50" /></HeroArt>
               <HeroContent>
                 <HeroEyebrow>playlist · yours · editing</HeroEyebrow>
