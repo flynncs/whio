@@ -4,6 +4,14 @@ import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   plugins: [react()],
-  resolve: { alias: { '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)) } },
-  server: { proxy: { '/api': 'http://localhost:3000', '/auth': 'http://localhost:3000', '/playback': 'http://localhost:3000' } },
+  resolve: {
+    alias: {
+      '@api': fileURLToPath(new URL('./src/api', import.meta.url)),
+      '@ui': fileURLToPath(new URL('./src/ui', import.meta.url)),
+    },
+  },
+  // dev server proxies the api. WHIO_API=http://localhost:3100 for the dev profile.
+  server: {
+    proxy: Object.fromEntries(['/api', '/auth', '/playback'].map((p) => [p, process.env.WHIO_API ?? 'http://localhost:3000'])),
+  },
 })

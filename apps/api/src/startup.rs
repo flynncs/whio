@@ -214,6 +214,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             .with_client_formats(config.client_formats.clone())
             .with_transcode_signer(transcode_signer)
             .with_acquisition(acquisition)
+            .with_web_dir(config.web_dir.clone())
             .with_client_ip_policy(whio_platform::client_ip::ClientIpPolicy {
                 trusted_proxies: config.trusted_proxies.clone(),
             });

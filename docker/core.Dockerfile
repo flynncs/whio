@@ -60,6 +60,17 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     cargo build --release --locked -p whio-api -p whio-worker -p whio-cli
 
+# the web app, served by whio-api from WHIO_WEB_DIR
+FROM node:22-bookworm-slim AS web
+
+WORKDIR /web
+
+COPY apps/web/package.json apps/web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+
+COPY apps/web ./
+RUN npx tsc -b && npx vite build
+
 FROM debian:bookworm-slim AS runtime
 
 RUN apt-get update \
@@ -70,9 +81,11 @@ COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifi
 COPY --from=builder /workspace/target/release/whio-api /usr/local/bin/whio-api
 COPY --from=builder /workspace/target/release/whio-cli /usr/local/bin/whio-cli
 COPY --from=builder /workspace/target/release/whio-worker /usr/local/bin/whio-worker
+COPY --from=web /web/dist /usr/share/whio/web
 
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
-    WHIO_BIND_ADDRESS=0.0.0.0:3000
+    WHIO_BIND_ADDRESS=0.0.0.0:3000 \
+    WHIO_WEB_DIR=/usr/share/whio/web
 
 EXPOSE 3000
 

@@ -68,3 +68,5 @@ mod subsonic_artist_info_http;
 mod subsonic_search_windows;
 #[cfg(feature = "postgres-integration")]
 mod w1_matrix_http;
+#[cfg(feature = "postgres-integration")]
+mod web_app_http;

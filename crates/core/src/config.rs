@@ -54,6 +54,7 @@ const FFMPEG_BINARY: &str = "WHIO_FFMPEG";
 const PLAYBACK_PREFETCH_TRACKS: &str = "WHIO_PLAYBACK_PREFETCH_TRACKS";
 const PLAYBACK_SPOOL_IDLE_SECONDS: &str = "WHIO_PLAYBACK_SPOOL_IDLE_SECONDS";
 const SPOOL_DIR: &str = "WHIO_SPOOL_DIR";
+const WEB_DIR: &str = "WHIO_WEB_DIR";
 const PLAYBACK_CACHE_ENABLED: &str = "WHIO_PLAYBACK_CACHE_ENABLED";
 const PLAYBACK_CACHE_DIR: &str = "WHIO_PLAYBACK_CACHE_DIR";
 const PLAYBACK_CACHE_TTL_DAYS: &str = "WHIO_PLAYBACK_CACHE_TTL_DAYS";
@@ -134,6 +135,8 @@ pub struct Config {
     pub max_spool_bytes: u64,
     pub spool_budget_bytes: u64,
     pub playback_cache: Option<PlaybackCacheConfig>,
+    /// the built web app (`apps/web/dist`). served at `/` when set.
+    pub web_dir: Option<std::path::PathBuf>,
     pub youtube_media_suffix: String,
     pub artwork_host_suffixes: Vec<String>,
     pub source_tags: SourceTags,
@@ -617,7 +620,13 @@ impl Config {
             &whio_library::library::deduplicated_roots(&libraries),
         )?;
 
+        let web_dir = vars
+            .get(WEB_DIR)
+            .filter(|raw| !raw.trim().is_empty())
+            .map(std::path::PathBuf::from);
+
         Ok(Self {
+            web_dir,
             dedup_mode,
             bind_address,
             trusted_proxies,

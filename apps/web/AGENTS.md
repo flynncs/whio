@@ -34,12 +34,16 @@ before building any ui, read the docs page of each component you'll use.
 ## structure
 
 - `src/ui/` primitives (react aria + tokens) and composites. import via `@ui`.
+- `src/app/` app wiring: router (`router.tsx`), session gate and sign-in,
+  layout, nav. features plug their routes in here.
 - `src/stories/` storybook: foundations, component stories, screen stories.
 - `src/mocks/` fixture data for stories only.
 - `src/features/<name>/` one folder per feature, public api through `index.ts`
   only. no imports between features.
 - `src/api/schema.d.ts` is generated from the openapi contract
-  (`tools/generate-web-api-contract.sh`). don't edit it by hand.
+  (`tools/generate-web-api-contract.sh`). don't edit it by hand. call the api
+  through `api` + `unwrap` from `@api/client` inside tanstack query hooks; a
+  route the contract lacks gets added to the contract first, never hand-typed.
 
 ## done means
 

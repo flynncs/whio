@@ -2,17 +2,18 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Artwork } from '../primitives/Artwork'
 import { IconButton } from '../primitives/Button'
 import './misc.css'
+import { UiLink } from '../link'
 
 /** cover, title, mono subtitle. hover reveals a play button. */
 export function AlbumCard({ cover, title, subtitle, href = '#', onPlay }: { cover?: string; title: string; subtitle?: string; href?: string; onPlay?: () => void }) {
   return (
     <div className="w-card">
       <span className="art">
-        <a href={href} aria-label={title}><Artwork src={cover} size="fill" /></a>
+        <UiLink href={href} aria-label={title}><Artwork src={cover} size="fill" /></UiLink>
         {onPlay && <IconButton icon="play" label={`Play ${title}`} variant="primary" onPress={onPlay} />}
       </span>
       <span>
-        <a href={href} className="t w-ell">{title}</a>
+        <UiLink href={href} className="t w-ell">{title}</UiLink>
         {subtitle && <span className="w-cap w-ell" style={{ display: 'block' }}>{subtitle}</span>}
       </span>
     </div>

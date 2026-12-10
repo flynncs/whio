@@ -14,7 +14,7 @@
     "verbatimModuleSyntax": true,
     "noEmit": true,
     "types": ["vite/client"],
-    "paths": { "@ui": ["./src/ui"], "@ui/*": ["./src/ui/*"] }
+    "paths": { "@ui": ["./src/ui"], "@ui/*": ["./src/ui/*"], "@api/*": ["./src/api/*"] }
   },
   "include": ["src", ".storybook"]
 }

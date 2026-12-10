@@ -72,6 +72,7 @@ keep container mount paths stable between restarts.
 | `WHIO_DATABASE_URL` | required | Postgres connection; embedded migrations run before binding |
 | `WHIO_CREDENTIAL_KEY` | required | base64-encoded 32-byte encryption key |
 | `WHIO_BIND_ADDRESS` | `127.0.0.1:3000` | API listener; container image sets `0.0.0.0:3000` |
+| `WHIO_WEB_DIR` | unset | built web app (`apps/web/dist`) served at `/`; unknown non-api paths get its `index.html`. the core image sets `/usr/share/whio/web` |
 | `WHIO_TRUSTED_PROXIES` | empty | comma-separated proxy IP addresses trusted for `x-forwarded-for`; without this, clients behind the homelab proxy share its IP throttle key |
 | `WHIO_AUTH_FAILURE_BURST` | `10` | failed authentication attempts allowed per account or client IP before throttling |
 | `WHIO_AUTH_FAILURE_REPLENISH_SECONDS` | `60` | interval for replenishing one failed-authentication allowance |
