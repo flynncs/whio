@@ -15,9 +15,24 @@ const artworkVariants = tv({
   defaultVariants: { size: 40, shape: 'square' },
 })
 
-/** cover art at a fixed size. `shape="round"` for artists and people. decorative by default (alt=""). */
-export function Artwork({ className, size, shape, lift, alt = '', ...props }: ComponentProps<'img'> & VariantProps<typeof artworkVariants>) {
-  return <img data-slot="artwork" alt={alt} loading="lazy" className={artworkVariants({ size, shape, lift, className })} {...props} />
+// shown when the art fails to load, so the empty tile (bg-s2) shows instead of a broken image
+const blank = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
+
+/** cover art at a fixed size. `shape="round"` for artists and people. decorative by default (alt=""). missing art shows an empty tile. */
+export function Artwork({ className, size, shape, lift, alt = '', onError, ...props }: ComponentProps<'img'> & VariantProps<typeof artworkVariants>) {
+  return (
+    <img
+      data-slot="artwork"
+      alt={alt}
+      loading="lazy"
+      className={artworkVariants({ size, shape, lift, className })}
+      onError={(e) => {
+        if (e.currentTarget.src !== blank) e.currentTarget.src = blank
+        onError?.(e)
+      }}
+      {...props}
+    />
+  )
 }
 
 /** four covers in a square, for playlists without their own art. size it with className. */

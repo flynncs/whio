@@ -27,7 +27,7 @@ const meta = {
 </CardGrid>
 \`\`\`
 
-an album, playlist or mix tile. hovering shows the play button. \`CardGrid\` is five across on desktop (change it with \`grid-cols-*\`) and a sideways row on touch.`,
+an album, playlist or mix tile. hovering shows the play button. \`CardGrid\` is five across on desktop (change it with \`grid-cols-*\`) and a sideways row on touch: use it for shelves. \`layout="wrap"\` fills the width and wraps, two across on touch: use it for a whole library.`,
       },
     },
   },
@@ -45,6 +45,25 @@ export const Grid: Story = {
           <Card key={t}>
             <CardMedia>
               <Link href="#" aria-label={t}><Artwork src={cover(i + 1)} size="fill" /></Link>
+              <CardPlay aria-label={`Play ${t}`}><Play /></CardPlay>
+            </CardMedia>
+            <CardTitle><Link href="#">{t}</Link></CardTitle>
+            <CardDescription>{a}</CardDescription>
+          </Card>
+        ))}
+      </CardGrid>
+    </BothDensities>
+  ),
+}
+
+export const Wrap: Story = {
+  render: () => (
+    <BothDensities>
+      <CardGrid layout="wrap">
+        {[...albums, ...albums].map(([t, a], i) => (
+          <Card key={`${t}${i}`}>
+            <CardMedia>
+              <Link href="#" aria-label={t}><Artwork src={cover((i % 8) + 1)} size="fill" /></Link>
               <CardPlay aria-label={`Play ${t}`}><Play /></CardPlay>
             </CardMedia>
             <CardTitle><Link href="#">{t}</Link></CardTitle>

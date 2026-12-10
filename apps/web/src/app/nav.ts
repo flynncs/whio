@@ -32,6 +32,8 @@ export function navFor(me: Me): NavGroup[] {
 
 /** the nav link a path belongs to: the longest href that prefixes it. */
 export function currentLink(groups: NavGroup[], path: string): string {
+  if (path.startsWith('/albums/') || path.startsWith('/artists/')) return '/library'
+  if (path === '/playing') return '/queue'
   const hrefs = groups.flatMap((g) => g.links.map((l) => l.href))
   return hrefs.filter((h) => h === path || (h !== '/' && path.startsWith(`${h}/`))).sort((a, b) => b.length - a.length)[0] ?? path
 }
@@ -45,7 +47,7 @@ export const tabs = [
 ] as const
 
 export function tabFor(path: string): string {
-  if (path.startsWith('/library') || path.startsWith('/queue') || path.startsWith('/history')) return '/library'
+  if (['/library', '/albums', '/artists', '/queue', '/history'].some((p) => path.startsWith(p))) return '/library'
   if (path.startsWith('/search')) return '/search'
   if (path.startsWith('/you') || path.startsWith('/admin')) return '/you'
   return '/'

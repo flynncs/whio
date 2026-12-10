@@ -15,3 +15,26 @@ export interface TrackView {
 }
 
 export interface LyricLine { at: string; text: string }
+
+/** an album, artist or mix tile. */
+export interface TileView {
+  id: string
+  title: string
+  sub?: string
+  cover?: string
+  href: string
+  /** artists and people */
+  round?: boolean
+}
+
+/** a row in a short list: recently added, history, artists. */
+export interface RowView {
+  id: string
+  title: string
+  sub?: string
+  cover?: string
+  href?: string
+  /** right aligned, in mono: "3d", "40×", "8:14 pm" */
+  meta?: string
+  round?: boolean
+}
