@@ -111,7 +111,7 @@ pub fn build_community_queries(
         .map(str::to_owned);
 
     let mut candidates = Vec::new();
-    if request.obscurity_level >= 0.55 {
+    if request.obscurity_level >= 0.85 {
         if !seed_artists.is_empty() && !vibe_tags.is_empty() {
             candidates.push(format!("underrated {} {}", vibe_tags[0], seed_artists[0]));
         }
@@ -134,16 +134,16 @@ pub fn build_community_queries(
         }
     } else {
         if !seed_artists.is_empty() && !vibe_tags.is_empty() {
-            candidates.push(format!("{} {} playlist", seed_artists[0], vibe_tags[0]));
+            candidates.push(format!("{} {} mix", seed_artists[0], vibe_tags[0]));
         }
         if seed_artists.len() >= 2 {
-            candidates.push(format!("{} {} mix", seed_artists[0], seed_artists[1]));
+            candidates.push(format!("{} {} playlist", seed_artists[0], seed_artists[1]));
         } else if seed_artists.len() == 1 {
             candidates.push(format!("artists like {}", seed_artists[0]));
         }
         if !vibe_tags.is_empty() {
             let era_prefix = era.as_deref().map(|e| format!("{e} ")).unwrap_or_default();
-            candidates.push(format!("{era_prefix}{} essentials", vibe_tags[0]));
+            candidates.push(format!("{era_prefix}best {} playlist", vibe_tags[0]));
         } else if let Some(ref e) = era {
             candidates.push(format!("{e} essentials playlist"));
         }
@@ -214,14 +214,15 @@ pub async fn discover_from_community_playlists(
         return CommunityDiscoveryResult::default();
     }
 
+    let scope = if request.obscurity_level <= 0.35 {
+        PlaylistSearchScope::Featured
+    } else {
+        PlaylistSearchScope::Community
+    };
     let mut queries_run = Vec::new();
     let mut per_query_playlists = Vec::new();
     for query in queries {
-        let Ok(search) = PlaylistSearch::new(
-            &query,
-            config.playlists_per_query,
-            PlaylistSearchScope::Community,
-        ) else {
+        let Ok(search) = PlaylistSearch::new(&query, config.playlists_per_query, scope) else {
             continue;
         };
         queries_run.push(query);
@@ -263,8 +264,15 @@ pub async fn discover_from_community_playlists(
             continue;
         };
         playlists_fetched += 1;
+        let has_atv = fetched
+            .tracks
+            .iter()
+            .any(|t| t.video_type == Some(VideoType::Atv));
 
         for (rank, track) in fetched.tracks.into_iter().enumerate() {
+            if has_atv && track.video_type != Some(VideoType::Atv) {
+                continue;
+            }
             if request.exclusions.contains_track(&track) {
                 continue;
             }
@@ -328,14 +336,14 @@ pub async fn discover_from_community_playlists(
                 0.0
             };
             let base = acc.rrf_score
-                + 0.15 * (playlist_hits.saturating_sub(1) as f64)
-                + 0.08 * (artist_playlist_hits.saturating_sub(1) as f64)
+                + 0.25 * (playlist_hits.saturating_sub(1) as f64)
+                + 0.15 * (artist_playlist_hits.saturating_sub(1) as f64)
                 + atv_bonus;
             let known_artist = request.known_artists.contains(&acc.norm_artist);
             let multiplier = if known_artist {
-                1.0 - 0.65 * obscurity
+                1.0 - 0.30 * obscurity
             } else {
-                1.0 + 0.80 * obscurity
+                1.0 + 0.25 * obscurity
             };
             let score = base * multiplier;
             (
@@ -514,22 +522,41 @@ mod tests {
 
     #[test]
     fn build_community_queries_adapts_to_obscurity_level() {
-        let high = build_community_queries(
+        let underground = build_community_queries(
             &CommunityDiscoveryRequest {
                 seed_artists: vec!["Radiohead".to_owned(), "Jeff Buckley".to_owned()],
                 vibe_tags: vec!["bedroom indie".to_owned()],
                 era: Some("90s".to_owned()),
-                obscurity_level: 0.75,
+                obscurity_level: 0.85,
                 ..Default::default()
             },
             3,
         );
         assert_eq!(
-            high,
+            underground,
             vec![
                 "underrated bedroom indie Radiohead",
                 "if you like Radiohead Jeff Buckley",
                 "90s bedroom indie indie deep cuts",
+            ]
+        );
+
+        let balanced = build_community_queries(
+            &CommunityDiscoveryRequest {
+                seed_artists: vec!["Radiohead".to_owned(), "Jeff Buckley".to_owned()],
+                vibe_tags: vec!["indie rock".to_owned()],
+                era: Some("90s".to_owned()),
+                obscurity_level: 0.65,
+                ..Default::default()
+            },
+            3,
+        );
+        assert_eq!(
+            balanced,
+            vec![
+                "Radiohead indie rock mix",
+                "Radiohead Jeff Buckley playlist",
+                "90s best indie rock playlist",
             ]
         );
 
@@ -546,9 +573,9 @@ mod tests {
         assert_eq!(
             low,
             vec![
-                "Radiohead alt rock playlist",
+                "Radiohead alt rock mix",
                 "artists like Radiohead",
-                "90s alt rock essentials",
+                "90s best alt rock playlist",
             ]
         );
     }
@@ -557,23 +584,30 @@ mod tests {
     async fn discovers_niche_tracks_via_convergence_obscurity_exclusions_and_artist_cap() {
         let mut editorial = MockCommunityEditorial::default();
         editorial.search_results.insert(
-            "underrated indie rock Radiohead".to_owned(),
+            "Radiohead indie rock mix".to_owned(),
             vec![
                 editorial_playlist("pl_tiny", "Spam", Some(4)),
-                editorial_playlist("pl_1", "Underrated Indie Cuts", Some(42)),
+                editorial_playlist("pl_1", "Indie Rock Essentials", Some(42)),
             ],
         );
         editorial.search_results.insert(
-            "if you like Radiohead Jeff Buckley".to_owned(),
-            vec![editorial_playlist("pl_2", "90s Slowcore Gems", Some(38))],
+            "Radiohead Jeff Buckley playlist".to_owned(),
+            vec![editorial_playlist("pl_2", "90s Alt Favorites", Some(38))],
         );
 
         editorial.playlists.insert(
             "pl_1".to_owned(),
             EditorialPlaylistTracks {
-                playlist: editorial_playlist("pl_1", "Underrated Indie Cuts", Some(42)),
+                playlist: editorial_playlist("pl_1", "Indie Rock Essentials", Some(42)),
                 tracks: vec![
                     editorial_track("v_known", "Creep", "Radiohead", Some(VideoType::Atv)),
+                    editorial_track(
+                        "v_omv",
+                        "Amateur Upload",
+                        "Random Bedroom Act",
+                        Some(VideoType::Omv),
+                    ),
+                    editorial_track("v_none", "Podcast Rip", "Nobody", None),
                     editorial_track(
                         "v_excluded",
                         "Already Heard",
@@ -589,7 +623,7 @@ mod tests {
         editorial.playlists.insert(
             "pl_2".to_owned(),
             EditorialPlaylistTracks {
-                playlist: editorial_playlist("pl_2", "90s Slowcore Gems", Some(38)),
+                playlist: editorial_playlist("pl_2", "90s Alt Favorites", Some(38)),
                 tracks: vec![
                     editorial_track("v_conv", "Deep Cut A", "Duster", Some(VideoType::Atv)),
                     editorial_track("v_single", "Soft Echo", "Low", Some(VideoType::Atv)),
@@ -616,9 +650,9 @@ mod tests {
                 seed_artists: vec!["Radiohead".to_owned(), "Jeff Buckley".to_owned()],
                 vibe_tags: vec!["indie rock".to_owned()],
                 era: None,
-                obscurity_level: 0.75,
-                known_artists,
-                exclusions,
+                obscurity_level: 0.65,
+                known_artists: known_artists.clone(),
+                exclusions: exclusions.clone(),
             },
             CommunityDiscoveryConfig {
                 max_playlists_to_fetch: 2,
@@ -646,10 +680,20 @@ mod tests {
         assert!(
             !res.candidates
                 .iter()
+                .any(|c| c.track.candidate.source().external_id() == "v_omv")
+        );
+        assert!(
+            !res.candidates
+                .iter()
+                .any(|c| c.track.candidate.source().external_id() == "v_none")
+        );
+        assert!(
+            !res.candidates
+                .iter()
                 .any(|c| c.track.candidate.source().external_id() == "v_spam")
         );
 
-        // Converged niche track from Duster (2 playlists) should rank #1 ahead of known artist Radiohead.
+        // Converged track from Duster (2 playlists) should rank #1 ahead of known artist Radiohead.
         assert_eq!(res.candidates[0].track.candidate.title(), "Deep Cut A");
         assert_eq!(res.candidates[0].playlist_hits, 2);
         assert!(!res.candidates[0].known_artist);
@@ -666,7 +710,7 @@ mod tests {
             .unwrap();
         assert!(
             low_idx < radiohead_idx,
-            "novel artist should outrank known artist at high obscurity"
+            "novel artist should outrank known artist when obscurity is elevated"
         );
 
         // Duster has 3 distinct titles across pl_1/pl_2, capped to max_per_artist = 2.
@@ -676,5 +720,25 @@ mod tests {
             .filter(|c| c.track.candidate.artists()[0].name() == "Duster")
             .count();
         assert_eq!(duster_count, 2);
+
+        // Low obscurity (<= 0.35) should search Featured playlists instead of Community.
+        let featured_editorial = MockCommunityEditorial::default();
+        let _ = discover_from_community_playlists(
+            &featured_editorial,
+            &CommunityDiscoveryRequest {
+                seed_artists: vec!["Radiohead".to_owned()],
+                vibe_tags: vec!["indie rock".to_owned()],
+                era: None,
+                obscurity_level: 0.30,
+                known_artists,
+                exclusions,
+            },
+            CommunityDiscoveryConfig::default(),
+            &ctx(),
+        )
+        .await;
+        let scopes = featured_editorial.searched_scopes.lock().unwrap();
+        assert!(!scopes.is_empty());
+        assert!(scopes.iter().all(|s| *s == PlaylistSearchScope::Featured));
     }
 }

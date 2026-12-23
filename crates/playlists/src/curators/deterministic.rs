@@ -734,32 +734,6 @@ impl PersonalizedRefresher {
                     for (t, a) in ex_ta {
                         radio_ex.normalized_title_artists.insert((t, a));
                     }
-                    let (seed_artists, vibe_tags) = profile_community_seeds(p);
-                    if !seed_artists.is_empty() || !vibe_tags.is_empty() {
-                        let community = discover_from_community_playlists(
-                            editorial.as_ref(),
-                            &CommunityDiscoveryRequest {
-                                seed_artists,
-                                vibe_tags,
-                                era: None,
-                                obscurity_level: effective_obscurity,
-                                known_artists: known_artists.clone(),
-                                exclusions: radio_ex.clone(),
-                            },
-                            CommunityDiscoveryConfig::default(),
-                            context,
-                        )
-                        .await;
-                        for item in community.candidates.into_iter().take(20) {
-                            push_provider_ref(
-                                item.track.candidate,
-                                false,
-                                &mut provider_lookup,
-                                &mut initial_crate,
-                            );
-                        }
-                    }
-
                     let top_known_artists = top_known_artists_from_profile(p, 15);
                     if let Ok(seeds) = self.load_radio_seeds(user_id, p).await
                         && !seeds.is_empty()
@@ -777,7 +751,7 @@ impl PersonalizedRefresher {
                             .candidates
                             .into_iter()
                             .filter(|item| {
-                                effective_obscurity < 0.60
+                                effective_obscurity < 0.80
                                     || item
                                         .track
                                         .candidate
@@ -786,8 +760,34 @@ impl PersonalizedRefresher {
                                         .map(|a| normalize_name(a.name()))
                                         .is_none_or(|name| !top_known_artists.contains(&name))
                             })
-                            .take(15)
+                            .take(25)
                         {
+                            push_provider_ref(
+                                item.track.candidate,
+                                false,
+                                &mut provider_lookup,
+                                &mut initial_crate,
+                            );
+                        }
+                    }
+
+                    let (seed_artists, vibe_tags) = profile_community_seeds(p);
+                    if !seed_artists.is_empty() || !vibe_tags.is_empty() {
+                        let community = discover_from_community_playlists(
+                            editorial.as_ref(),
+                            &CommunityDiscoveryRequest {
+                                seed_artists,
+                                vibe_tags,
+                                era: None,
+                                obscurity_level: effective_obscurity,
+                                known_artists: known_artists.clone(),
+                                exclusions: radio_ex.clone(),
+                            },
+                            CommunityDiscoveryConfig::default(),
+                            context,
+                        )
+                        .await;
+                        for item in community.candidates.into_iter().take(12) {
                             push_provider_ref(
                                 item.track.candidate,
                                 false,
@@ -987,7 +987,7 @@ impl PersonalizedRefresher {
                         context,
                     )
                     .await;
-                    for item in community.candidates.into_iter().take(25) {
+                    for item in community.candidates.into_iter().take(20) {
                         push_provider_ref(
                             item.track.candidate,
                             false,
@@ -1001,7 +1001,7 @@ impl PersonalizedRefresher {
                 .load_prompt_pool(user_id, &prompt_text, profile.as_ref(), context)
                 .await
             {
-                for c in pool.into_iter().take(30) {
+                for c in pool.into_iter().take(35) {
                     if let CuratedSlot::Provider(cand) = &c.slot
                         && let Some(ext) = &c.external_id
                     {
@@ -1031,13 +1031,17 @@ impl PersonalizedRefresher {
                 extra_guidance.push(format!("Target era: {era}."));
             }
         }
-        if effective_obscurity >= 0.65 {
+        if effective_obscurity >= 0.80 {
             extra_guidance.push(
-                "Obscurity preference is high: prioritize lesser-known, mid-tier, and indie/deep-cut artists over mega-mainstream hits.".to_owned(),
+                "Obscurity preference is high: prioritize respected mid-tier and indie deep-cut artists over mega-mainstream hits, avoiding random amateur uploads.".to_owned(),
             );
         } else if effective_obscurity <= 0.30 {
             extra_guidance.push(
                 "Obscurity preference is low: prioritize well-known standout tracks and popular favorites.".to_owned(),
+            );
+        } else {
+            extra_guidance.push(
+                "Keep artist selection cohesive and well-regarded (mainstream, indie favorites, and recognized mid-tier acts); avoid random unknown or amateur artists.".to_owned(),
             );
         }
         if prefs.region != UserCurationPreferences::default().region {
@@ -1367,7 +1371,7 @@ impl PersonalizedRefresher {
                 context,
             )
             .await;
-            for item in community.candidates {
+            for item in community.candidates.into_iter().take(10) {
                 let ext = item.track.candidate.source().external_id().to_owned();
                 let title = item.track.candidate.title().to_owned();
                 let primary_artist = item
@@ -1384,7 +1388,7 @@ impl PersonalizedRefresher {
                     title,
                     primary_artist,
                     familiar: false,
-                    score: 3.5 + item.score * 10.0,
+                    score: 2.5 + item.score * 5.0,
                 });
             }
 
@@ -2220,7 +2224,7 @@ impl PersonalizedRefresher {
                     context,
                 )
                 .await;
-                for item in community.candidates {
+                for item in community.candidates.into_iter().take(15) {
                     let ext_id = item.track.candidate.source().external_id().to_owned();
                     let title = item.track.candidate.title().to_owned();
                     let primary_artist = item
@@ -2238,7 +2242,7 @@ impl PersonalizedRefresher {
                         primary_artist,
                         play_count: 0,
                         starred: false,
-                        score: 4.0 + item.score * 10.0,
+                        score: 3.0 + item.score * 5.0,
                     });
                 }
             }

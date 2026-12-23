@@ -25,7 +25,7 @@ impl Default for UserCurationPreferences {
             region: "US".to_owned(),
             default_playlist_size: 50,
             discovery_ratio: 0.60,
-            obscurity_level: 0.50,
+            obscurity_level: 0.35,
             rotating_mix_slots: 4,
             taste_notes: None,
             updated_at: None,
