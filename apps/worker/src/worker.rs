@@ -224,8 +224,14 @@ fn queue_config(
     queue: &QueueRegistration,
     beets_deadline: Option<Duration>,
 ) -> awa::QueueConfig {
+    let max_workers = match queue.name {
+        // Run managed playlist refreshes one at a time so nightly batches
+        // don't hammer YouTube Music in parallel from one residential IP.
+        whio_playlists::jobs::PLAYLISTS_QUEUE => worker.max_workers.min(1),
+        _ => worker.max_workers,
+    };
     awa::QueueConfig {
-        max_workers: worker.max_workers,
+        max_workers,
         poll_interval: worker.poll_interval,
         deadline_duration: queue_deadline(queue.name, beets_deadline),
         ..awa::QueueConfig::default()

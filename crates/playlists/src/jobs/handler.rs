@@ -18,7 +18,10 @@ use uuid::Uuid;
 use whio_library::domain::PlaylistId;
 use whio_platform::jobs::{RetryPolicy, RetryableWorker};
 
-const SCHEDULE_BATCH: u32 = 100;
+/// Enqueue at most one due playlist per 5-minute tick so daily and weekly
+/// refreshes aligned to midnight stagger smoothly across the hour instead of
+/// bursting YouTube Music all at once.
+const SCHEDULE_BATCH: u32 = 1;
 
 fn state(ctx: &JobContext) -> Result<Arc<PlaylistJobs>, JobError> {
     ctx.extract::<Arc<PlaylistJobs>>()

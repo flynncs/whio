@@ -17,22 +17,43 @@ use whio_library::{
 };
 use whio_platform::request::RequestContext;
 
+use super::transport::YtmPacer;
 use mapping::candidate_from_dto;
 
 pub struct YtmCatalogue {
     transport: Option<Arc<Configuration>>,
+    pacer: Option<Arc<YtmPacer>>,
 }
 
 impl YtmCatalogue {
     pub fn new(transport: Option<Arc<Configuration>>) -> Self {
-        Self { transport }
+        Self {
+            transport,
+            pacer: None,
+        }
     }
+
+    pub fn with_pacer(mut self, pacer: Arc<YtmPacer>) -> Self {
+        self.pacer = Some(pacer);
+        self
+    }
+
     pub fn disabled() -> Self {
-        Self { transport: None }
+        Self {
+            transport: None,
+            pacer: None,
+        }
+    }
+
+    async fn pace(&self) {
+        if let Some(pacer) = self.pacer.as_ref() {
+            pacer.pace().await;
+        }
     }
 
     async fn ready(&self, capability: &str) -> Result<&Configuration, ProviderError> {
         let transport = self.transport.as_deref().ok_or(ProviderError::Disabled)?;
+        self.pace().await;
         if !advertises(transport, capability).await? {
             return Err(ProviderError::UnsupportedProvider);
         }
@@ -50,6 +71,7 @@ impl CatalogueProvider for YtmCatalogue {
         let Some(transport) = self.transport.as_ref() else {
             return Err(ProviderError::Disabled);
         };
+        self.pace().await;
         let mut body = CatalogueSearchRequest::new(
             search.query().as_str().to_owned(),
             i32::from(search.limit().get()),
@@ -153,6 +175,7 @@ impl CatalogueProvider for YtmCatalogue {
         let Some(transport) = self.transport.as_ref() else {
             return Err(ProviderError::Disabled);
         };
+        self.pace().await;
         let body = CatalogueEntityRequest::new(SourceIdentityDto::new(
             source.provider_id().as_str().to_owned(),
             source.external_id().to_owned(),

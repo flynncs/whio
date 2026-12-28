@@ -18,7 +18,10 @@ use whio_resolver_api::{
     },
 };
 
-use super::catalogue::{advertises, map_catalogue_transport_error, mapping};
+use super::{
+    catalogue::{advertises, map_catalogue_transport_error, mapping},
+    transport::YtmPacer,
+};
 use whio_library::{
     catalogue::ProviderError,
     domain::{
@@ -33,13 +36,15 @@ use whio_playlists::managed::editorial::{
     PlaylistTrackLimit, VideoType, WatchRadioLimit,
 };
 
-/// Editorial calls in flight at once. Refreshes are background work, so a
-/// small budget keeps them from crowding the resolver.
-pub const DEFAULT_EDITORIAL_CONCURRENCY: usize = 2;
+/// Editorial calls in flight at once. Refreshes are background work, so
+/// serializing them keeps YouTube traffic low-profile and avoids crowding
+/// interactive playback or search.
+pub const DEFAULT_EDITORIAL_CONCURRENCY: usize = 1;
 
 pub struct YtmEditorial {
     transport: Option<Arc<Configuration>>,
     permits: Arc<Semaphore>,
+    pacer: Option<Arc<YtmPacer>>,
 }
 
 impl YtmEditorial {
@@ -47,7 +52,13 @@ impl YtmEditorial {
         Self {
             transport,
             permits: Arc::new(Semaphore::new(concurrency.max(1))),
+            pacer: None,
         }
+    }
+
+    pub fn with_pacer(mut self, pacer: Arc<YtmPacer>) -> Self {
+        self.pacer = Some(pacer);
+        self
     }
 
     pub fn disabled() -> Self {
@@ -65,6 +76,9 @@ impl YtmEditorial {
             .acquire_owned()
             .await
             .map_err(|_| ProviderError::ProviderUnavailable)?;
+        if let Some(pacer) = self.pacer.as_ref() {
+            pacer.pace().await;
+        }
         if !advertises(transport, capability).await? {
             return Err(ProviderError::UnsupportedProvider);
         }

@@ -127,16 +127,19 @@ pub fn worker_state(config: &Config, pool: sqlx::PgPool) -> Result<WorkerState, 
     });
     let llm_client = llm_client(config)?;
     let playlists = youtube_transport.as_ref().map(|transport| {
+        let pacer = Arc::new(whio_integrations::ytm::transport::YtmPacer::background());
         let taste = crate::playlists::taste_service(pool.clone(), llm_client.clone());
         Arc::new(crate::playlists::PlaylistJobs {
             refresher: crate::playlists::refresher(
                 pool.clone(),
                 transport,
+                &pacer,
                 Arc::clone(&music.materializer),
             ),
             personalized: crate::playlists::personalized_refresher(
                 pool.clone(),
                 transport,
+                &pacer,
                 Arc::clone(&music.materializer),
                 Arc::clone(&taste),
                 llm_client.clone(),
