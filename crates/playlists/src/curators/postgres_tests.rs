@@ -140,7 +140,7 @@ impl EditorialCatalogue for FakeEditorial {
         _search: &PlaylistSearch,
         _context: &RequestContext,
     ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
-        unreachable!()
+        Ok(Vec::new())
     }
 
     async fn fetch_playlist(
