@@ -522,7 +522,7 @@ mod postgres {
 
         W4Dependencies {
             metadata: None,
-            artwork_cache: None,
+            artwork_cache_dir: None,
             delivery: Some(whio_core::music::DeliveryWiring {
                 store,
                 source,
@@ -551,7 +551,7 @@ mod postgres {
             pool,
             W4Dependencies {
                 metadata: None,
-                artwork_cache: None,
+                artwork_cache_dir: None,
                 delivery: None,
             },
         ));
@@ -625,7 +625,7 @@ mod postgres {
                     adapter_version: "v1".to_owned(),
                     jitter: Arc::new(whio_metadata::NoJitter),
                 }),
-                artwork_cache: None,
+                artwork_cache_dir: None,
                 delivery: None,
             },
         });

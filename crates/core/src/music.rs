@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 use whio_discovery::DiscoveryService;
 use whio_library::{
-    artwork::{ArtworkCache, ArtworkService},
+    artwork::ArtworkService,
     availability::ProviderRegistry,
     catalogue::{
         CatalogueMaterializer, CatalogueProvider, CompletionService, DedupMode, LibraryService,
@@ -15,8 +15,7 @@ use whio_library::{
     sources::SourceQueries,
     storage::{
         contracts::{
-            ArtworkStore, CatalogueWrite, LibraryRead, LibraryStore, PlaylistCovers, SourceLookup,
-            StateStore,
+            CatalogueWrite, LibraryRead, LibraryStore, PlaylistCovers, SourceLookup, StateStore,
         },
         postgres::{PostgresLibraryStore, PostgresTrackRepository},
     },
@@ -44,7 +43,7 @@ pub struct LibraryWiring {
 
 pub struct W4Dependencies {
     pub metadata: Option<MetadataWiring>,
-    pub artwork_cache: Option<ArtworkCacheWiring>,
+    pub artwork_cache_dir: Option<PathBuf>,
     pub delivery: Option<DeliveryWiring>,
 }
 
@@ -55,12 +54,6 @@ pub struct MetadataWiring {
     pub order: FieldOrder,
     pub adapter_version: String,
     pub jitter: Arc<dyn Jitter>,
-}
-
-pub struct ArtworkCacheWiring {
-    pub store: Arc<dyn ArtworkStore>,
-    pub root: Option<PathBuf>,
-    pub budget_bytes: u64,
 }
 
 pub struct DeliveryWiring {
@@ -150,21 +143,14 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         .with_dedup_mode(dedup_mode)
         .with_response_budget(search_response_budget),
     );
-    let library_service = LibraryService::new(
-        Arc::clone(&library),
-        Arc::clone(&sources),
-        Arc::clone(&state),
-    )
-    .with_registry(registry.clone());
-    let library_service = match w4.artwork_cache.as_ref() {
-        Some(cache) => library_service.with_artwork_cache(Arc::new(ArtworkCache::new(
-            Arc::clone(&cache.store),
-            cache.root.clone(),
-            cache.budget_bytes,
-        ))),
-        None => library_service,
-    };
-    let library_service = Arc::new(library_service);
+    let library_service = Arc::new(
+        LibraryService::new(
+            Arc::clone(&library),
+            Arc::clone(&sources),
+            Arc::clone(&state),
+        )
+        .with_registry(registry.clone()),
+    );
     let completion = Arc::new(
         CompletionService::new(
             Arc::clone(&library_service),
@@ -190,14 +176,16 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Arc::clone(&sources),
     ));
     let scanner = ScanService::new(writes, Arc::clone(&sources), media_roots);
-    let artwork = Arc::new(
-        ArtworkService::new(
-            Arc::clone(&library),
-            Arc::clone(&sources),
-            artwork_host_suffixes,
-        )
-        .with_playlist_covers(playlist_store as Arc<dyn PlaylistCovers>),
-    );
+    let artwork_service = ArtworkService::new(
+        Arc::clone(&library),
+        Arc::clone(&sources),
+        artwork_host_suffixes,
+    )
+    .with_playlist_covers(playlist_store as Arc<dyn PlaylistCovers>);
+    let artwork = Arc::new(match w4.artwork_cache_dir {
+        Some(dir) => artwork_service.with_cache_dir(dir),
+        None => artwork_service,
+    });
     let activity = Arc::new(LibraryStateService::new(
         Arc::clone(&state),
         Arc::clone(&library),

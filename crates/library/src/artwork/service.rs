@@ -1,12 +1,14 @@
-use std::{path::Path, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use bytes::Bytes;
 use md5::{Digest, Md5};
 
 use crate::{
     domain::{
-        AlbumEntry, AlbumId, ArtistId, PlaylistId, ProviderKind, SourceIdentity, SourceKind,
-        SourceScope, TrackId,
+        AlbumEntry, AlbumId, ArtistId, PlaylistId, ProviderKind, SourceKind, SourceScope, TrackId,
     },
     library::{EmbeddedPicture, LOCAL_MAX_PICTURE_BYTES, TagError, read_cover_art, sniff_picture},
     storage::contracts::{LibraryRead, PlaylistCovers, SourceLookup, TrackRepositoryError},
@@ -16,10 +18,7 @@ use whio_platform::{
     source_path::local_path,
 };
 
-use super::{
-    ArtworkCache, ArtworkRole, CoverArtTarget, FetchedImage, PortraitGate, PromotionOutcome,
-    RefusalReason, remote,
-};
+use super::{CoverArtTarget, remote};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ArtworkError {
@@ -43,7 +42,6 @@ pub struct Artwork {
     content_type: String,
     bytes: Bytes,
     etag: String,
-    fallback: Option<String>,
 }
 
 impl Artwork {
@@ -52,21 +50,7 @@ impl Artwork {
             content_type,
             bytes,
             etag,
-            fallback: None,
         }
-    }
-
-    fn labelled(content_type: String, bytes: Bytes, etag: String, label: String) -> Self {
-        Self {
-            content_type,
-            bytes,
-            etag,
-            fallback: Some(label),
-        }
-    }
-
-    pub fn fallback(&self) -> Option<&str> {
-        self.fallback.as_deref()
     }
 
     pub fn into_parts(self) -> (String, Bytes, String) {
@@ -77,19 +61,8 @@ impl Artwork {
 enum Resolved {
     Remote(String),
     Local {
-        path: std::path::PathBuf,
+        path: PathBuf,
         picture: EmbeddedPicture,
-    },
-    Ready {
-        bytes: Bytes,
-        content_type: String,
-        etag: String,
-    },
-    Fallback {
-        label: String,
-        bytes: Bytes,
-        content_type: String,
-        etag: String,
     },
 }
 
@@ -98,7 +71,8 @@ pub struct ArtworkService {
     sources: Option<Arc<dyn SourceLookup>>,
     client: reqwest::Client,
     host_suffixes: Vec<String>,
-    cache: Option<Arc<ArtworkCache>>,
+    cache_dir: Option<PathBuf>,
+    remote_cache: remote::RemoteCache,
     playlists: Option<Arc<dyn PlaylistCovers>>,
 }
 
@@ -114,7 +88,8 @@ impl ArtworkService {
             sources: Some(sources),
             client,
             host_suffixes,
-            cache: None,
+            cache_dir: None,
+            remote_cache: remote::RemoteCache::default(),
             playlists: None,
         }
     }
@@ -127,13 +102,14 @@ impl ArtworkService {
             sources: None,
             client,
             host_suffixes,
-            cache: None,
+            cache_dir: None,
+            remote_cache: remote::RemoteCache::default(),
             playlists: None,
         }
     }
 
-    pub fn with_cache(mut self, cache: Arc<ArtworkCache>) -> Self {
-        self.cache = Some(cache);
+    pub fn with_cache_dir(mut self, dir: PathBuf) -> Self {
+        self.cache_dir = Some(dir);
         self
     }
 
@@ -146,51 +122,6 @@ impl ArtworkService {
         self.client = media::client(media::artwork_redirect_policy(host_suffixes.clone()));
         self.host_suffixes = host_suffixes;
         self
-    }
-
-    pub async fn promote_artist_portrait(
-        &self,
-        artist_id: &ArtistId,
-        source: &SourceIdentity,
-        reference: &str,
-        gate: PortraitGate,
-    ) -> Result<PromotionOutcome, ArtworkError> {
-        if gate == PortraitGate::ReferenceOnly {
-            return Ok(PromotionOutcome::Refused(RefusalReason::NotServable));
-        }
-
-        let Some(cache) = &self.cache else {
-            return Ok(PromotionOutcome::Refused(RefusalReason::NoCacheDir));
-        };
-
-        let url = reqwest::Url::parse(reference)
-            .map_err(|_| ArtworkError::Fetch(MediaFetchError::DisallowedDestination))?;
-        if !media::is_allowed_artwork_url(&url, &self.host_suffixes) {
-            return Ok(PromotionOutcome::Refused(
-                RefusalReason::DisallowedReference,
-            ));
-        }
-
-        let (content_type, bytes) = remote::fetch_artwork(&self.client, &url)
-            .await
-            .map_err(ArtworkError::Fetch)?;
-
-        if !content_type.starts_with("image/") {
-            return Ok(PromotionOutcome::Refused(RefusalReason::Undecodable));
-        }
-
-        cache
-            .promote(
-                artist_id,
-                ArtworkRole::Portrait,
-                source,
-                reference,
-                FetchedImage {
-                    content_type,
-                    bytes,
-                },
-            )
-            .await
     }
 
     pub async fn load(
@@ -208,7 +139,7 @@ impl ArtworkService {
             CoverArtTarget::Track(id) => Some(PlaylistId::from_uuid(*id.as_uuid())),
             _ => None,
         };
-        let Some(resolved) = self.resolve_sized(target, size).await? else {
+        let Some(resolved) = self.resolve_target(target).await? else {
             return match bare_playlist {
                 Some(playlist_id) => self.load_playlist(&playlist_id, if_none_match, size).await,
                 None => Ok(ArtworkOutcome::Missing),
@@ -217,23 +148,6 @@ impl ArtworkService {
 
         match resolved {
             Resolved::Remote(reference) => self.fetch(&reference, if_none_match, size).await,
-            Resolved::Ready {
-                bytes,
-                content_type,
-                etag,
-            } => Ok(settled(content_type, bytes, etag, if_none_match, None)),
-            Resolved::Fallback {
-                label,
-                bytes,
-                content_type,
-                etag,
-            } => Ok(settled(
-                content_type,
-                bytes,
-                etag,
-                if_none_match,
-                Some(&label),
-            )),
             Resolved::Local { path, picture } => {
                 let metadata = tokio::fs::metadata(&path).await.ok();
                 let etag = sized(local_etag(&path, metadata.as_ref()), size);
@@ -242,7 +156,7 @@ impl ArtworkService {
                 }
 
                 let (content_type, bytes) =
-                    shrink(picture.content_type, Bytes::from(picture.bytes), size);
+                    shrink(picture.content_type, Bytes::from(picture.bytes), size).await;
 
                 Ok(ArtworkOutcome::Found(Artwork::new(
                     content_type,
@@ -255,23 +169,18 @@ impl ArtworkService {
 
     #[cfg(all(test, feature = "postgres-integration"))]
     async fn resolve(&self, target: CoverArtTarget) -> Result<Option<Resolved>, ArtworkError> {
-        self.resolve_sized(target, None).await
+        self.resolve_target(target).await
     }
 
-    async fn resolve_sized(
+    async fn resolve_target(
         &self,
         target: CoverArtTarget,
-        size: Option<u32>,
     ) -> Result<Option<Resolved>, ArtworkError> {
+        let (Some(library), Some(sources)) = (&self.library, &self.sources) else {
+            return Ok(None);
+        };
         match target {
             CoverArtTarget::Track(track_id) => {
-                let Some(library) = &self.library else {
-                    return Ok(None);
-                };
-                let Some(sources) = &self.sources else {
-                    return Ok(None);
-                };
-
                 if let Some(resolved) = self.track_artwork(library, sources, &track_id).await? {
                     return Ok(Some(resolved));
                 }
@@ -297,45 +206,13 @@ impl ArtworkService {
                     .await
             }
             CoverArtTarget::Album(album_id) => {
-                let Some(library) = &self.library else {
-                    return Ok(None);
-                };
-                let Some(sources) = &self.sources else {
-                    return Ok(None);
-                };
-
                 self.album_artwork(library, sources, &album_id).await
             }
-            CoverArtTarget::Artist(artist_id) => self.artist_resolution(&artist_id, size).await,
+            CoverArtTarget::Artist(artist_id) => {
+                self.artist_artwork(library, sources, &artist_id).await
+            }
             CoverArtTarget::Playlist { .. } => Ok(None),
         }
-    }
-
-    async fn artist_resolution(
-        &self,
-        artist_id: &ArtistId,
-        size: Option<u32>,
-    ) -> Result<Option<Resolved>, ArtworkError> {
-        let (Some(library), Some(sources)) = (&self.library, &self.sources) else {
-            return Ok(None);
-        };
-
-        let Some(cache) = &self.cache else {
-            return self.artist_artwork(library, sources, artist_id).await;
-        };
-
-        if let Some(ready) =
-            cached_or_absent(cache.ready(artist_id, ArtworkRole::Portrait, size).await)
-        {
-            return Ok(Some(ready_resolved(ready)));
-        }
-        if let Some(fallback) =
-            cached_or_absent(cache.ready(artist_id, ArtworkRole::Wide, size).await)
-        {
-            return Ok(Some(fallback_resolved(fallback)));
-        }
-
-        self.artist_artwork(library, sources, artist_id).await
     }
 
     async fn fetch(
@@ -355,11 +232,11 @@ impl ArtworkService {
             return Ok(ArtworkOutcome::NotModified(etag));
         }
 
-        let (content_type, bytes) = remote::fetch_artwork(&self.client, &url)
+        let (content_type, bytes) = self
+            .remote_cache
+            .get_or_fetch(&self.client, &url, self.cache_dir.as_deref(), size)
             .await
             .map_err(ArtworkError::Fetch)?;
-
-        let (content_type, bytes) = shrink(content_type, bytes, size);
 
         Ok(ArtworkOutcome::Found(Artwork::new(
             content_type,
@@ -694,57 +571,6 @@ fn existing_case_insensitive(
         })
 }
 
-fn cached_or_absent(
-    ready: Result<Option<super::ReadyAsset>, ArtworkError>,
-) -> Option<super::ReadyAsset> {
-    match ready {
-        Ok(ready) => ready,
-        Err(error) => {
-            tracing::debug!(%error, "a ready artwork asset was not served");
-            None
-        }
-    }
-}
-
-fn ready_resolved(ready: super::ReadyAsset) -> Resolved {
-    Resolved::Ready {
-        bytes: ready.bytes,
-        content_type: ready.descriptor.content_type,
-        etag: ready.etag,
-    }
-}
-
-fn fallback_resolved(ready: super::ReadyAsset) -> Resolved {
-    Resolved::Fallback {
-        label: ready.descriptor.role.as_str().to_owned(),
-        bytes: ready.bytes,
-        content_type: ready.descriptor.content_type,
-        etag: ready.etag,
-    }
-}
-
-fn settled(
-    content_type: String,
-    bytes: Bytes,
-    etag: String,
-    if_none_match: Option<&str>,
-    label: Option<&str>,
-) -> ArtworkOutcome {
-    if fresh(if_none_match, &etag) {
-        return ArtworkOutcome::NotModified(etag);
-    }
-
-    match label {
-        Some(label) => ArtworkOutcome::Found(Artwork::labelled(
-            content_type,
-            bytes,
-            etag,
-            label.to_owned(),
-        )),
-        None => ArtworkOutcome::Found(Artwork::new(content_type, bytes, etag)),
-    }
-}
-
 fn sized(etag: String, size: Option<u32>) -> String {
     let Some(size) = size else {
         return etag;
@@ -756,11 +582,16 @@ fn sized(etag: String, size: Option<u32>) -> String {
     }
 }
 
-fn shrink(content_type: String, bytes: Bytes, size: Option<u32>) -> (String, Bytes) {
-    match size.and_then(|size| crate::artwork::thumbnail::fit(&bytes, size)) {
+async fn shrink(content_type: String, bytes: Bytes, size: Option<u32>) -> (String, Bytes) {
+    let Some(size) = size else {
+        return (content_type, bytes);
+    };
+    tokio::task::spawn_blocking(move || match crate::artwork::thumbnail::fit(&bytes, size) {
         Some(thumbnail) => ("image/jpeg".to_owned(), thumbnail),
         None => (content_type, bytes),
-    }
+    })
+    .await
+    .unwrap_or_else(|_| ("application/octet-stream".to_owned(), Bytes::new()))
 }
 
 fn fresh(if_none_match: Option<&str>, etag: &str) -> bool {
@@ -827,7 +658,3 @@ mod playlist_cover;
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "service_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "service_ready_tests.rs"]
-mod ready_tests;

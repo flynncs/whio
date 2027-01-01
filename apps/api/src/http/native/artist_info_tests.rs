@@ -1,6 +1,5 @@
 use std::{
     future::Future,
-    path::PathBuf,
     sync::{Arc, Mutex},
 };
 
@@ -29,7 +28,6 @@ use whio_auth::users::secrets::CredentialKey;
 use whio_auth::users::service::UserDirectory;
 use whio_auth::users::test_support::{CredentialRepository, CredentialStoreError};
 use whio_discovery::{DiscoveryBasis, DiscoverySeed, DiscoveryService, RelatedRequest, TopRequest};
-use whio_library::artwork::{ArtworkAssetDescriptor, ArtworkCache, ArtworkRole, ArtworkVariant};
 use whio_library::catalogue::{
     LibraryService, MAX_PAGE_LIMIT, TrackListFilter, TrackOrder, TrackPage,
 };
@@ -37,7 +35,6 @@ use whio_library::domain::{
     AlbumId, Artist, ArtistId, ArtworkRef, EnrichmentSubject, PageLimit, ProviderId,
     SourceIdentity, SourceScope, Track, TrackId, TrackView,
 };
-use whio_library::storage::contracts::ArtworkStore;
 use whio_library::test_support::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError};
 use whio_listens::ListenStore;
 use whio_listens::{
@@ -402,94 +399,6 @@ impl ListenStore for FakeListens {
     }
 }
 
-struct FakeArtworkStore {
-    ready: Vec<ArtworkAssetDescriptor>,
-    touched: Mutex<usize>,
-}
-
-impl FakeArtworkStore {
-    fn new(ready: Vec<ArtworkAssetDescriptor>) -> Arc<Self> {
-        Arc::new(Self {
-            ready,
-            touched: Mutex::new(0),
-        })
-    }
-
-    fn touches(&self) -> usize {
-        *self.touched.lock().expect("the fake touches")
-    }
-}
-
-#[async_trait]
-impl ArtworkStore for FakeArtworkStore {
-    async fn find_ready(
-        &self,
-        subject: &ArtistId,
-        role: ArtworkRole,
-    ) -> Result<Vec<ArtworkAssetDescriptor>, TrackRepositoryError> {
-        Ok(self
-            .ready
-            .iter()
-            .filter(|descriptor| &descriptor.subject == subject && descriptor.role == role)
-            .cloned()
-            .collect())
-    }
-
-    async fn record_asset(
-        &self,
-        _tx: &mut sqlx::PgConnection,
-        _asset: &ArtworkAssetDescriptor,
-    ) -> Result<(), TrackRepositoryError> {
-        Ok(())
-    }
-
-    async fn record_assets(
-        &self,
-        _assets: &[ArtworkAssetDescriptor],
-    ) -> Result<(), TrackRepositoryError> {
-        Ok(())
-    }
-
-    async fn touch(&self, _id: Uuid, _now: DateTime<Utc>) -> Result<(), TrackRepositoryError> {
-        *self.touched.lock().expect("the fake touches") += 1;
-
-        Ok(())
-    }
-
-    async fn lru_descriptors(
-        &self,
-        _exclude: Option<Uuid>,
-        _limit: u32,
-    ) -> Result<Vec<ArtworkAssetDescriptor>, TrackRepositoryError> {
-        Ok(Vec::new())
-    }
-
-    async fn delete_asset(&self, _id: Uuid) -> Result<bool, TrackRepositoryError> {
-        Ok(false)
-    }
-}
-
-struct TempRoot(PathBuf);
-
-impl TempRoot {
-    fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("whio-artist-info-{}", Uuid::now_v7()));
-        std::fs::create_dir_all(&path).expect("a temporary artwork root");
-
-        Self(path)
-    }
-
-    fn write(&self, name: &str, bytes: &[u8]) {
-        std::fs::write(self.0.join(name), bytes).expect("a ready asset file");
-    }
-}
-
-impl Drop for TempRoot {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 struct Fixture {
     artist_id: Option<ArtistId>,
     library: Arc<LibraryService>,
@@ -515,8 +424,6 @@ struct Harness {
     attempts: Vec<StoredAttempt>,
     metadata: bool,
     discovery: bool,
-    artwork: Option<Arc<FakeArtworkStore>>,
-    artwork_root: Option<PathBuf>,
 }
 
 impl Harness {
@@ -530,15 +437,7 @@ impl Harness {
             attempts: Vec::new(),
             metadata: true,
             discovery: true,
-            artwork: None,
-            artwork_root: None,
         }
-    }
-
-    fn artist(mut self, artist: Artist) -> Self {
-        self.artist = Some(artist);
-
-        self
     }
 
     fn unfound(mut self) -> Self {
@@ -592,13 +491,6 @@ impl Harness {
         self
     }
 
-    fn artwork(mut self, store: Arc<FakeArtworkStore>, root: PathBuf) -> Self {
-        self.artwork = Some(store);
-        self.artwork_root = Some(root);
-
-        self
-    }
-
     fn build(self) -> Fixture {
         let store = FakeStore::new(self.facts, self.attempts);
         let documents = FakeDocuments::new();
@@ -623,19 +515,11 @@ impl Harness {
             identities: self.identities,
         });
         let library_state: Arc<dyn StateStore> = Arc::new(FakeState);
-        let mut library = LibraryService::new(
+        let library = Arc::new(LibraryService::new(
             Arc::clone(&read),
             Arc::clone(&sources),
             Arc::clone(&library_state),
-        );
-        if let Some(artwork) = self.artwork.as_ref() {
-            library = library.with_artwork_cache(Arc::new(ArtworkCache::new(
-                Arc::clone(artwork) as Arc<dyn ArtworkStore>,
-                self.artwork_root.clone(),
-                1024 * 1024,
-            )));
-        }
-        let library = Arc::new(library);
+        ));
         let mut discovery = DiscoveryService::new(
             read,
             sources,
@@ -1047,58 +931,6 @@ async fn a_capability_absent_field_keeps_the_reason_the_metadata_owner_gave_it()
 }
 
 #[tokio::test]
-async fn a_ready_portrait_is_described_while_a_reference_only_value_is_not_served() {
-    let root = TempRoot::new();
-    let artist = artist("Daft Punk", Some("mbid-daft-punk"));
-    let artist_id = artist.id().clone();
-    root.write("portrait.jpg", b"jpeg");
-    let descriptor = ArtworkAssetDescriptor {
-        id: Uuid::now_v7(),
-        subject: artist_id,
-        role: ArtworkRole::Portrait,
-        source_provider_id: THEAUDIODB.to_owned(),
-        source_external_id: "theaudiodb-BiographyContent".to_owned(),
-        revision: 3,
-        variant: ArtworkVariant::Original,
-        content_digest: "abc123".to_owned(),
-        content_type: "image/jpeg".to_owned(),
-        width: 600,
-        height: 600,
-        byte_size: 4,
-        file_name: "portrait.jpg".to_owned(),
-    };
-    let store = FakeArtworkStore::new(vec![descriptor]);
-    let order = order_for(&[(FieldId::ImagePortrait, &[THEAUDIODB])]);
-    let facts = vec![fact(
-        FieldId::ImagePortrait,
-        THEAUDIODB,
-        FieldValue::Reference("https://example.test/portrait.jpg".to_owned()),
-        now(),
-    )];
-    let fixture = Harness::new()
-        .artist(artist)
-        .order(order)
-        .facts(facts)
-        .artwork(Arc::clone(&store), root.0.clone())
-        .build();
-    let id = fixture.id();
-    let body = send(&fixture, &id, "", info)
-        .await
-        .expect("a served artist");
-
-    assert_eq!(field(&body, "image.portrait")["bytes"], "reference_only");
-    assert_eq!(body["images"][0]["role"], "portrait");
-    assert_eq!(body["images"][0]["size"], Value::Null);
-    assert_eq!(body["images"][0]["width"], 600);
-    assert_eq!(body["images"][0]["height"], 600);
-    assert_eq!(body["images"][0]["content_type"], "image/jpeg");
-    assert_eq!(body["images"][0]["revision"], 3);
-    assert_eq!(body["images"][0]["etag"], "\"abc123\"");
-    assert_eq!(body["images"].as_array().expect("the images").len(), 1);
-    assert_eq!(store.touches(), 1);
-}
-
-#[tokio::test]
 async fn no_read_calls_a_provider_document() {
     let fixture = populated();
     let id = fixture.id();
@@ -1167,7 +999,6 @@ async fn the_composition_maps_each_demand_onto_the_metadata_operation() {
     .expect("a readable artist")
     .expect("a known artist");
     assert_eq!(read_only.refresh.outcome, None);
-    assert!(read_only.portraits.is_empty());
     assert_eq!(read_only.cover_art, format!("ar-{id}"));
     assert_eq!(read_only.metadata.fields.len(), 16);
 

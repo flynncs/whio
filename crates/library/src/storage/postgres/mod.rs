@@ -4,7 +4,6 @@ use sqlx::PgPool;
 
 use crate::availability::ProviderRegistry;
 
-mod artwork;
 mod catalogue;
 pub mod decode;
 mod enrichment;
@@ -21,9 +20,6 @@ pub use libraries::PostgresLibraryStore;
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_artist_name_read.rs"]
 mod test_artist_name_read;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_artwork.rs"]
-mod test_artwork;
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_catalogue_keys.rs"]
 mod test_catalogue_keys;

@@ -157,7 +157,7 @@ fn refresher(pool: &PgPool, base: &str) -> EditorialRefresher {
         artwork_host_suffixes: Vec::new(),
         w4: W4Dependencies {
             metadata: None,
-            artwork_cache: None,
+            artwork_cache_dir: None,
             delivery: None,
         },
     });

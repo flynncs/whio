@@ -3,7 +3,6 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
-    artwork::{ArtworkAssetDescriptor, ArtworkCache, ArtworkError, ArtworkRole},
     availability::ProviderRegistry,
     domain::{
         AlbumEntry, AlbumId, AlbumListFilter, AlbumOrder, AlbumPage, AlbumSummary, ArtistId,
@@ -14,14 +13,13 @@ use crate::{
     storage::contracts::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError},
 };
 
-use super::{CatalogueError, ProviderError, SearchHit};
+use super::{CatalogueError, SearchHit};
 
 pub struct LibraryService {
     library: Arc<dyn LibraryRead>,
     source_lookup: Arc<dyn SourceLookup>,
     state: Arc<dyn StateStore>,
     registry: ProviderRegistry,
-    artwork: Option<Arc<ArtworkCache>>,
 }
 
 pub struct AlbumDetail {
@@ -47,13 +45,6 @@ fn catalogue_error(error: TrackRepositoryError) -> CatalogueError {
     }
 }
 
-fn artwork_failure(error: ArtworkError) -> CatalogueError {
-    match error {
-        ArtworkError::Repository(error) => CatalogueError::Repository(error),
-        error => CatalogueError::Provider(ProviderError::request(error)),
-    }
-}
-
 impl LibraryService {
     pub fn new(
         library: Arc<dyn LibraryRead>,
@@ -65,17 +56,11 @@ impl LibraryService {
             source_lookup: sources,
             state,
             registry: ProviderRegistry::builtin(),
-            artwork: None,
         }
     }
 
     pub fn with_registry(mut self, registry: ProviderRegistry) -> Self {
         self.registry = registry;
-        self
-    }
-
-    pub fn with_artwork_cache(mut self, cache: Arc<ArtworkCache>) -> Self {
-        self.artwork = Some(cache);
         self
     }
 
@@ -294,26 +279,6 @@ impl LibraryService {
             artist.musicbrainz_artist_id().map(str::to_owned),
             identities,
         )))
-    }
-
-    /// the artist's ready portrait and wide artwork, for the artist page.
-    pub async fn artist_portraits(
-        &self,
-        artist_id: &ArtistId,
-    ) -> Result<Vec<ArtworkAssetDescriptor>, CatalogueError> {
-        let mut portraits = Vec::new();
-        if let Some(cache) = self.artwork.as_ref() {
-            for role in [ArtworkRole::Portrait, ArtworkRole::Wide] {
-                if let Some(asset) = cache
-                    .ready(artist_id, role, None)
-                    .await
-                    .map_err(artwork_failure)?
-                {
-                    portraits.push(asset.descriptor);
-                }
-            }
-        }
-        Ok(portraits)
     }
 
     pub async fn track_page(

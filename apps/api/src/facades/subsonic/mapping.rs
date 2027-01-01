@@ -1097,7 +1097,6 @@ mod tests {
                 contested: false,
                 generated_at: chrono::Utc::now(),
             },
-            portraits: Vec::new(),
             refresh: RefreshStatus {
                 state: whio_metadata::RefreshState {
                     phase: whio_metadata::RefreshPhase::Idle,

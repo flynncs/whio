@@ -5,7 +5,7 @@ use chrono::Utc;
 use uuid::Uuid;
 
 use whio_library::{
-    artwork::{ArtworkAssetDescriptor, CoverArtTarget},
+    artwork::CoverArtTarget,
     catalogue::{ArtistDetail, CatalogueError, LibraryService, ProviderError},
     domain::ArtistId,
 };
@@ -18,7 +18,6 @@ use super::{
 pub struct ArtistInformation {
     pub artist: ArtistDetail,
     pub metadata: MetadataRecord,
-    pub portraits: Vec<ArtworkAssetDescriptor>,
     pub cover_art: String,
     pub refresh: RefreshStatus,
 }
@@ -92,12 +91,10 @@ pub async fn artist_information(
         .refresh_state(&subject, profile, language)
         .await
         .map_err(metadata_failure)?;
-    let portraits = library.artist_portraits(artist_id).await?;
 
     Ok(Some(ArtistInformation {
         artist,
         metadata: record,
-        portraits,
         cover_art: CoverArtTarget::artist(artist_id).encode(),
         refresh: RefreshStatus { state, outcome },
     }))

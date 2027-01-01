@@ -1,4 +1,3 @@
-mod cache;
 mod domain;
 mod mosaic;
 pub(crate) mod remote;
@@ -43,14 +42,10 @@ pub mod test_support {
     }
 }
 
-pub use cache::{ArtworkCache, ReadyAsset};
-pub use domain::{
-    ARTWORK_DERIVED_VARIANTS, ArtworkAssetDescriptor, ArtworkRole, ArtworkVariant, CoverArtTarget,
-    FetchedImage, PortraitGate, PromotionOutcome, RefusalReason,
-};
+pub use domain::CoverArtTarget;
 pub use service::{Artwork, ArtworkError, ArtworkOutcome, ArtworkService};
 
-pub const DEFAULT_HOST_SUFFIXES: &[&str] = &["googleusercontent.com", "ytimg.com"];
+pub const DEFAULT_HOST_SUFFIXES: &[&str] = &["googleusercontent.com", "ytimg.com", "ggpht.com"];
 
 pub fn default_host_suffixes() -> Vec<String> {
     DEFAULT_HOST_SUFFIXES

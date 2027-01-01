@@ -21,7 +21,6 @@ use whio_discovery::{
     FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
 };
 use whio_library::{
-    artwork::ArtworkAssetDescriptor,
     catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
     domain::ArtistId,
 };
@@ -318,11 +317,7 @@ impl ArtistInfoBody {
             sort_name,
             music_brainz_id,
             cover_art: information.cover_art,
-            images: information
-                .portraits
-                .iter()
-                .map(ImageBody::from_descriptor)
-                .collect(),
+            images: Vec::new(),
             fields: information
                 .metadata
                 .fields
@@ -350,20 +345,6 @@ pub(crate) struct ImageBody {
     content_type: String,
     revision: i64,
     etag: String,
-}
-
-impl ImageBody {
-    fn from_descriptor(descriptor: &ArtworkAssetDescriptor) -> Self {
-        Self {
-            role: descriptor.role.as_str(),
-            size: descriptor.variant.size(),
-            width: descriptor.width,
-            height: descriptor.height,
-            content_type: descriptor.content_type.clone(),
-            revision: descriptor.revision,
-            etag: format!("\"{}\"", descriptor.content_digest),
-        }
-    }
 }
 
 #[derive(Serialize)]

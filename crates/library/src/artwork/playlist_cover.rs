@@ -10,7 +10,7 @@ use md5::{Digest, Md5};
 use crate::domain::{PlaylistId, TrackId};
 use whio_platform::http as media;
 
-use super::super::{CoverArtTarget, mosaic, remote};
+use super::super::{CoverArtTarget, mosaic};
 use super::{
     Artwork, ArtworkError, ArtworkOutcome, ArtworkService, Resolved, etag_for, fresh, shrink, sized,
 };
@@ -82,7 +82,7 @@ impl ArtworkService {
             }
         }
 
-        let (content_type, bytes) = shrink(first_type, first, size);
+        let (content_type, bytes) = shrink(first_type, first, size).await;
         Ok(ArtworkOutcome::Found(Artwork::new(
             content_type,
             bytes,
@@ -124,7 +124,7 @@ impl ArtworkService {
 
     async fn track_cover(&self, track: &TrackId) -> Result<Option<(String, Bytes)>, ArtworkError> {
         let Some(resolved) = self
-            .resolve_sized(CoverArtTarget::Track(track.clone()), None)
+            .resolve_target(CoverArtTarget::Track(track.clone()))
             .await?
         else {
             return Ok(None);
@@ -138,7 +138,9 @@ impl ArtworkService {
                 if !media::is_allowed_artwork_url(&url, &self.host_suffixes) {
                     return Ok(None);
                 }
-                let (content_type, bytes) = remote::fetch_artwork(&self.client, &url)
+                let (content_type, bytes) = self
+                    .remote_cache
+                    .get_or_fetch(&self.client, &url, self.cache_dir.as_deref(), None)
                     .await
                     .map_err(ArtworkError::Fetch)?;
 
@@ -149,16 +151,6 @@ impl ArtworkService {
             Resolved::Local { picture, .. } => {
                 Ok(Some((picture.content_type, Bytes::from(picture.bytes))))
             }
-            Resolved::Ready {
-                bytes,
-                content_type,
-                ..
-            }
-            | Resolved::Fallback {
-                bytes,
-                content_type,
-                ..
-            } => Ok(Some((content_type, bytes))),
         }
     }
 }

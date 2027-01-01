@@ -1,5 +1,5 @@
+pub use storage::contracts::EnrichmentGuard;
 pub use storage::contracts::TrackRepositoryError;
-pub use storage::contracts::{ArtworkStore, EnrichmentGuard};
 pub use storage::postgres::PostgresTrackRepository;
 pub mod availability;
 

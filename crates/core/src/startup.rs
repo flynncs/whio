@@ -7,8 +7,8 @@ use whio_integrations::{
     listenbrainz::ListenBrainzAdapter, musicbrainz::client::MusicBrainzClient,
 };
 use whio_library::{
-    ArtworkStore, EnrichmentGuard, PostgresTrackRepository, catalogue::LibraryService,
-    domain::TrackId, library::LibraryRegistrationError,
+    EnrichmentGuard, PostgresTrackRepository, catalogue::LibraryService, domain::TrackId,
+    library::LibraryRegistrationError,
 };
 use whio_listens::DeliveryStore;
 use whio_listens::destinations::DestinationValidator;
@@ -312,14 +312,6 @@ pub fn build_w4(
         })
     };
 
-    let artwork_store: Arc<PostgresTrackRepository> =
-        Arc::new(PostgresTrackRepository::new(pool.clone()));
-    let artwork_cache = Some(crate::music::ArtworkCacheWiring {
-        store: Arc::clone(&artwork_store) as Arc<dyn ArtworkStore>,
-        root: config.artwork_cache_dir.clone(),
-        budget_bytes: config.artwork_cache_bytes,
-    });
-
     let delivery_store: Arc<dyn DeliveryStore> =
         Arc::new(whio_listens::PostgresDeliveryStore::new(pool.clone()));
     let delivery_source: Arc<dyn whio_listens::delivery::ListenSource> =
@@ -332,7 +324,7 @@ pub fn build_w4(
 
     Ok(crate::music::W4Dependencies {
         metadata,
-        artwork_cache,
+        artwork_cache_dir: config.artwork_cache_dir.clone(),
         delivery: Some(crate::music::DeliveryWiring {
             store: delivery_store,
             source: delivery_source,

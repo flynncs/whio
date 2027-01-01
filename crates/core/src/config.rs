@@ -1141,7 +1141,7 @@ mod tests {
         assert_eq!(config.youtube_media_suffix, "googlevideo.com");
         assert_eq!(
             config.artwork_host_suffixes,
-            vec!["googleusercontent.com", "ytimg.com"]
+            vec!["googleusercontent.com", "ytimg.com", "ggpht.com"]
         );
 
         let config = parse_config(&[

@@ -1,4 +1,3 @@
-mod artwork;
 mod catalogue;
 mod enrichment;
 mod error;
@@ -7,7 +6,6 @@ mod library;
 mod playlist_covers;
 mod state;
 
-pub use artwork::ArtworkStore;
 pub use catalogue::{CatalogueWrite, ReconcileReport};
 pub use enrichment::EnrichmentGuard;
 pub use error::{SourceFileFacts, TrackRepositoryError};
