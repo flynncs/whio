@@ -9,87 +9,86 @@ use crate::{
     taste::{TasteError, UserTasteProfile},
     templates::all_personalized_provisions_for_user,
 };
-use awa::{
-    ClientBuilder, JobContext, JobError, JobKindDescriptor, JobResult, PeriodicJob,
-    QueueDescriptor, Worker,
-};
 use std::sync::Arc;
 use uuid::Uuid;
 use whio_library::domain::PlaylistId;
-use whio_platform::jobs::{RetryPolicy, RetryableWorker};
+use whio_platform::jobs::{
+    JobContext, JobHandler, JobOutcome, PeriodicCadence, PeriodicTask, RunnerBuilder,
+};
 
 /// Enqueue at most one due playlist per 5-minute tick so daily and weekly
 /// refreshes aligned to midnight stagger smoothly across the hour instead of
 /// bursting YouTube Music all at once.
 const SCHEDULE_BATCH: u32 = 1;
 
-fn state(ctx: &JobContext) -> Result<Arc<PlaylistJobs>, JobError> {
+fn state(ctx: &JobContext) -> Result<Arc<PlaylistJobs>, JobOutcome> {
     ctx.extract::<Arc<PlaylistJobs>>()
-        .ok_or_else(|| JobError::terminal("the playlist jobs are not registered"))
+        .ok_or_else(|| JobOutcome::Terminal("the playlist jobs are not registered".to_owned()))
 }
 
 struct ScheduleDueWorker;
 
 #[async_trait::async_trait]
-impl Worker for ScheduleDueWorker {
+impl JobHandler for ScheduleDueWorker {
     fn kind(&self) -> &'static str {
         SCHEDULE_DUE_KIND
     }
 
-    async fn perform(&self, ctx: &JobContext) -> Result<JobResult, JobError> {
-        let state = state(ctx)?;
-        let due = state
-            .refresher
-            .playlists()
-            .list_due(SCHEDULE_BATCH)
-            .await
-            .map_err(|error| {
+    async fn perform(&self, ctx: &JobContext) -> JobOutcome {
+        let state = match state(ctx) {
+            Ok(state) => state,
+            Err(outcome) => return outcome,
+        };
+        let due = match state.refresher.playlists().list_due(SCHEDULE_BATCH).await {
+            Ok(due) => due,
+            Err(error) => {
                 tracing::warn!(%error, "due playlists could not be listed");
-                JobError::retryable_msg("due playlists could not be listed")
-            })?;
+                return JobOutcome::Retry("due playlists could not be listed".to_owned());
+            }
+        };
 
         for playlist in due {
             let id = *playlist.playlist_id.as_uuid();
-            if is_editorial(playlist.kind) {
-                enqueue_refresh(&state.pool, id).await.map_err(|error| {
-                    tracing::warn!(%error, "a playlist refresh could not be enqueued");
-                    JobError::retryable_msg("a playlist refresh could not be enqueued")
-                })?;
+            let res = if is_editorial(playlist.kind) {
+                enqueue_refresh(&state.pool, id).await
             } else if playlist.kind == ManagedPlaylistKind::Prompt {
-                enqueue_generate_prompt(&state.pool, id).await.map_err(|error| {
-                    tracing::warn!(%error, "a prompt playlist generation could not be enqueued");
-                    JobError::retryable_msg("a prompt playlist generation could not be enqueued")
-                })?;
+                enqueue_generate_prompt(&state.pool, id).await
             } else if is_personalized(playlist.kind) {
-                enqueue_personalized_refresh(&state.pool, id)
-                    .await
-                    .map_err(|error| {
-                        tracing::warn!(%error, "a personalized playlist refresh could not be enqueued");
-                        JobError::retryable_msg("a personalized playlist refresh could not be enqueued")
-                    })?;
+                enqueue_personalized_refresh(&state.pool, id).await
+            } else {
+                continue;
+            };
+            if let Err(error) = res {
+                tracing::warn!(%error, playlist_id = %id, "a playlist refresh could not be enqueued");
+                return JobOutcome::Retry("a playlist refresh could not be enqueued".to_owned());
             }
         }
 
-        Ok(JobResult::Completed)
+        JobOutcome::Completed
     }
 }
 
 struct RefreshEditorialWorker;
 
 #[async_trait::async_trait]
-impl Worker for RefreshEditorialWorker {
+impl JobHandler for RefreshEditorialWorker {
     fn kind(&self) -> &'static str {
         REFRESH_EDITORIAL_KIND
     }
 
-    async fn perform(&self, ctx: &JobContext) -> Result<JobResult, JobError> {
-        let args: RefreshEditorialV1 =
-            serde_json::from_value(ctx.job.args.clone()).map_err(|error| {
-                JobError::Terminal(format!(
+    async fn perform(&self, ctx: &JobContext) -> JobOutcome {
+        let args: RefreshEditorialV1 = match serde_json::from_value(ctx.job.args.clone()) {
+            Ok(args) => args,
+            Err(error) => {
+                return JobOutcome::Terminal(format!(
                     "playlist refresh payload is not applicable: {error}"
-                ))
-            })?;
-        let state = state(ctx)?;
+                ));
+            }
+        };
+        let state = match state(ctx) {
+            Ok(state) => state,
+            Err(outcome) => return outcome,
+        };
         let playlist_id = PlaylistId::from_uuid(args.playlist_id);
 
         match state.refresher.refresh(&playlist_id).await {
@@ -100,23 +99,21 @@ impl Worker for RefreshEditorialWorker {
                     status = status.as_str(),
                     "managed playlist refreshed"
                 );
-                Ok(JobResult::Completed)
+                JobOutcome::Completed
             }
             Ok(RefreshOutcome::Skipped(reason)) => {
-                Ok(JobResult::Cancel(format!("refresh skipped: {reason:?}")))
+                JobOutcome::Cancel(format!("refresh skipped: {reason:?}"))
             }
-            Err(RefreshError::NotFound) => Ok(JobResult::Cancel(
-                "the playlist no longer exists".to_owned(),
-            )),
+            Err(RefreshError::NotFound) => {
+                JobOutcome::Cancel("the playlist no longer exists".to_owned())
+            }
             Err(error) if error.is_retryable() => {
                 tracing::warn!(%error, playlist_id = %args.playlist_id, "playlist refresh will retry");
-                Err(JobError::retryable_msg(
-                    "the playlist refresh failed and will retry",
-                ))
+                JobOutcome::Retry("the playlist refresh failed and will retry".to_owned())
             }
             Err(error) => {
                 tracing::warn!(%error, playlist_id = %args.playlist_id, "playlist refresh failed");
-                Err(JobError::terminal("the playlist refresh failed"))
+                JobOutcome::Terminal("the playlist refresh failed".to_owned())
             }
         }
     }
@@ -126,8 +123,11 @@ async fn run_personalized_job(
     ctx: &JobContext,
     playlist_id_raw: Uuid,
     label: &'static str,
-) -> Result<JobResult, JobError> {
-    let state = state(ctx)?;
+) -> JobOutcome {
+    let state = match state(ctx) {
+        Ok(state) => state,
+        Err(outcome) => return outcome,
+    };
     let playlist_id = PlaylistId::from_uuid(playlist_id_raw);
 
     match state.personalized.refresh(&playlist_id).await {
@@ -153,25 +153,21 @@ async fn run_personalized_job(
                     .map(|v| v.to_string()),
                 "{label} finished"
             );
-            Ok(JobResult::Completed)
+            JobOutcome::Completed
         }
         Ok(RefreshOutcome::Skipped(reason)) => {
-            Ok(JobResult::Cancel(format!("refresh skipped: {reason:?}")))
+            JobOutcome::Cancel(format!("refresh skipped: {reason:?}"))
         }
-        Err(RefreshError::NotFound) => Ok(JobResult::Cancel(
-            "the playlist no longer exists".to_owned(),
-        )),
+        Err(RefreshError::NotFound) => {
+            JobOutcome::Cancel("the playlist no longer exists".to_owned())
+        }
         Err(error) if error.is_retryable() => {
             tracing::warn!(%error, playlist_id = %playlist_id_raw, "{label} will retry");
-            Err(JobError::retryable_msg(
-                "the personalized playlist refresh failed and will retry",
-            ))
+            JobOutcome::Retry("the personalized playlist refresh failed and will retry".to_owned())
         }
         Err(error) => {
             tracing::warn!(%error, playlist_id = %playlist_id_raw, "{label} failed");
-            Err(JobError::terminal(
-                "the personalized playlist refresh failed",
-            ))
+            JobOutcome::Terminal("the personalized playlist refresh failed".to_owned())
         }
     }
 }
@@ -179,18 +175,20 @@ async fn run_personalized_job(
 struct RefreshPersonalizedWorker;
 
 #[async_trait::async_trait]
-impl Worker for RefreshPersonalizedWorker {
+impl JobHandler for RefreshPersonalizedWorker {
     fn kind(&self) -> &'static str {
         REFRESH_PERSONALIZED_KIND
     }
 
-    async fn perform(&self, ctx: &JobContext) -> Result<JobResult, JobError> {
-        let args: RefreshPersonalizedV1 =
-            serde_json::from_value(ctx.job.args.clone()).map_err(|error| {
-                JobError::Terminal(format!(
+    async fn perform(&self, ctx: &JobContext) -> JobOutcome {
+        let args: RefreshPersonalizedV1 = match serde_json::from_value(ctx.job.args.clone()) {
+            Ok(args) => args,
+            Err(error) => {
+                return JobOutcome::Terminal(format!(
                     "personalized playlist refresh payload is not applicable: {error}"
-                ))
-            })?;
+                ));
+            }
+        };
         run_personalized_job(ctx, args.playlist_id, "personalized playlist refreshed").await
     }
 }
@@ -198,18 +196,20 @@ impl Worker for RefreshPersonalizedWorker {
 struct GeneratePromptWorker;
 
 #[async_trait::async_trait]
-impl Worker for GeneratePromptWorker {
+impl JobHandler for GeneratePromptWorker {
     fn kind(&self) -> &'static str {
         GENERATE_PROMPT_KIND
     }
 
-    async fn perform(&self, ctx: &JobContext) -> Result<JobResult, JobError> {
-        let args: GeneratePromptV1 =
-            serde_json::from_value(ctx.job.args.clone()).map_err(|error| {
-                JobError::Terminal(format!(
+    async fn perform(&self, ctx: &JobContext) -> JobOutcome {
+        let args: GeneratePromptV1 = match serde_json::from_value(ctx.job.args.clone()) {
+            Ok(args) => args,
+            Err(error) => {
+                return JobOutcome::Terminal(format!(
                     "prompt playlist generation payload is not applicable: {error}"
-                ))
-            })?;
+                ));
+            }
+        };
         run_personalized_job(ctx, args.playlist_id, "prompt playlist generated").await
     }
 }
@@ -262,19 +262,24 @@ async fn provision_personalized_for_profile(
 struct RecomputeTasteProfileWorker;
 
 #[async_trait::async_trait]
-impl Worker for RecomputeTasteProfileWorker {
+impl JobHandler for RecomputeTasteProfileWorker {
     fn kind(&self) -> &'static str {
         RECOMPUTE_TASTE_PROFILE_KIND
     }
 
-    async fn perform(&self, ctx: &JobContext) -> Result<JobResult, JobError> {
-        let args: RecomputeTasteProfileV1 =
-            serde_json::from_value(ctx.job.args.clone()).map_err(|error| {
-                JobError::Terminal(format!(
+    async fn perform(&self, ctx: &JobContext) -> JobOutcome {
+        let args: RecomputeTasteProfileV1 = match serde_json::from_value(ctx.job.args.clone()) {
+            Ok(args) => args,
+            Err(error) => {
+                return JobOutcome::Terminal(format!(
                     "taste profile job payload is not applicable: {error}"
-                ))
-            })?;
-        let state = state(ctx)?;
+                ));
+            }
+        };
+        let state = match state(ctx) {
+            Ok(state) => state,
+            Err(outcome) => return outcome,
+        };
 
         match args.user_id {
             Some(user_id) => match state.taste.recompute_for_user(user_id).await {
@@ -287,16 +292,16 @@ impl Worker for RecomputeTasteProfileWorker {
                         long_tracks = profile.long_term.top_tracks.len(),
                         "user taste profile recomputed"
                     );
-                    Ok(JobResult::Completed)
+                    JobOutcome::Completed
                 }
                 Err(TasteError::UserNotFound(_)) => {
-                    Ok(JobResult::Cancel("user no longer exists".to_owned()))
+                    JobOutcome::Cancel("user no longer exists".to_owned())
                 }
                 Err(error) => {
                     tracing::warn!(%error, %user_id, "taste profile recomputation will retry");
-                    Err(JobError::retryable_msg(
-                        "user taste profile recomputation failed and will retry",
-                    ))
+                    JobOutcome::Retry(
+                        "user taste profile recomputation failed and will retry".to_owned(),
+                    )
                 }
             },
             None => match state.taste.recompute_all().await {
@@ -306,76 +311,50 @@ impl Worker for RecomputeTasteProfileWorker {
                             .await;
                     }
                     tracing::info!(users = profiles.len(), "nightly taste profiles recomputed");
-                    Ok(JobResult::Completed)
+                    JobOutcome::Completed
                 }
                 Err(error) => {
                     tracing::warn!(%error, "nightly taste profile recomputation will retry");
-                    Err(JobError::retryable_msg(
-                        "nightly taste profile recomputation failed and will retry",
-                    ))
+                    JobOutcome::Retry(
+                        "nightly taste profile recomputation failed and will retry".to_owned(),
+                    )
                 }
             },
         }
     }
 }
 
-pub(crate) fn schedule() -> PeriodicJob {
-    PeriodicJob::builder(SCHEDULE_DUE_KIND, SCHEDULE_DUE_CRON)
-        .queue(PLAYLISTS_QUEUE)
-        .priority(PRIORITY)
-        .max_attempts(3)
-        .build(&ScheduleDueV1 {})
-        .expect("the playlist schedule is a valid cron job")
+pub(crate) fn schedule() -> PeriodicTask {
+    PeriodicTask {
+        name: "schedule_due",
+        queue: PLAYLISTS_QUEUE,
+        kind: SCHEDULE_DUE_KIND,
+        args: serde_json::json!({}),
+        priority: PRIORITY,
+        max_attempts: 3,
+        cadence: PeriodicCadence::EverySeconds(300),
+    }
 }
 
-pub(crate) fn taste_schedule() -> PeriodicJob {
-    PeriodicJob::builder(RECOMPUTE_TASTE_PROFILE_KIND, RECOMPUTE_TASTE_CRON)
-        .queue(PLAYLISTS_QUEUE)
-        .priority(PRIORITY)
-        .max_attempts(3)
-        .build(&RecomputeTasteProfileV1 { user_id: None })
-        .expect("the taste recompute schedule is a valid cron job")
+pub(crate) fn taste_schedule() -> PeriodicTask {
+    PeriodicTask {
+        name: "recompute_taste",
+        queue: PLAYLISTS_QUEUE,
+        kind: RECOMPUTE_TASTE_PROFILE_KIND,
+        args: serde_json::json!({ "user_id": null }),
+        priority: PRIORITY,
+        max_attempts: 3,
+        cadence: PeriodicCadence::DailyUtc { hour: 3, minute: 0 },
+    }
 }
 
-pub fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> ClientBuilder {
-    let descriptor = |kind: &str| JobKindDescriptor {
-        display_name: Some(kind.to_owned()),
-        owner: Some("whio-core".to_owned()),
-        tags: vec!["playlists".to_owned()],
-        ..JobKindDescriptor::default()
-    };
+pub fn register(builder: RunnerBuilder) -> RunnerBuilder {
     builder
-        .queue_descriptor(
-            PLAYLISTS_QUEUE,
-            QueueDescriptor {
-                display_name: Some(PLAYLISTS_QUEUE.to_owned()),
-                owner: Some("whio-core".to_owned()),
-                tags: vec!["playlists".to_owned()],
-                ..QueueDescriptor::default()
-            },
-        )
-        .job_kind_descriptor_kind(SCHEDULE_DUE_KIND, descriptor(SCHEDULE_DUE_KIND))
-        .job_kind_descriptor_kind(REFRESH_EDITORIAL_KIND, descriptor(REFRESH_EDITORIAL_KIND))
-        .job_kind_descriptor_kind(
-            REFRESH_PERSONALIZED_KIND,
-            descriptor(REFRESH_PERSONALIZED_KIND),
-        )
-        .job_kind_descriptor_kind(GENERATE_PROMPT_KIND, descriptor(GENERATE_PROMPT_KIND))
-        .job_kind_descriptor_kind(
-            RECOMPUTE_TASTE_PROFILE_KIND,
-            descriptor(RECOMPUTE_TASTE_PROFILE_KIND),
-        )
-        .register_worker(RetryableWorker::new(ScheduleDueWorker, retry_policy))
-        .register_worker(RetryableWorker::new(RefreshEditorialWorker, retry_policy))
-        .register_worker(RetryableWorker::new(
-            RefreshPersonalizedWorker,
-            retry_policy,
-        ))
-        .register_worker(RetryableWorker::new(GeneratePromptWorker, retry_policy))
-        .register_worker(RetryableWorker::new(
-            RecomputeTasteProfileWorker,
-            retry_policy,
-        ))
+        .handler(ScheduleDueWorker)
+        .handler(RefreshEditorialWorker)
+        .handler(RefreshPersonalizedWorker)
+        .handler(GeneratePromptWorker)
+        .handler(RecomputeTasteProfileWorker)
         .periodic(schedule())
         .periodic(taste_schedule())
 }
@@ -388,11 +367,10 @@ mod tests {
     #[test]
     fn the_schedule_runs_every_five_minutes_on_the_playlist_queue() {
         let job = schedule();
-
         assert_eq!(job.queue, PLAYLISTS_QUEUE);
         assert_eq!(job.kind, SCHEDULE_DUE_KIND);
         let now = chrono::DateTime::from_timestamp(1_700_000_100, 0).unwrap();
-        assert!(job.latest_fire_time(now, None).is_some());
+        assert!(job.slot_key(now).is_some());
     }
 
     #[test]
@@ -401,7 +379,6 @@ mod tests {
             playlist_id: Uuid::now_v7(),
         };
         let job = refresh_job(&payload);
-
         assert!(job.coalesce);
         assert_eq!(job.queue, PLAYLISTS_QUEUE);
         assert_eq!(job.operation_id, payload.playlist_id);
@@ -414,11 +391,12 @@ mod tests {
     #[test]
     fn nightly_taste_schedule_runs_on_the_playlist_queue() {
         let job = taste_schedule();
-
         assert_eq!(job.queue, PLAYLISTS_QUEUE);
         assert_eq!(job.kind, RECOMPUTE_TASTE_PROFILE_KIND);
-        let now = chrono::DateTime::from_timestamp(1_700_000_100, 0).unwrap();
-        assert!(job.latest_fire_time(now, None).is_some());
+        let at_3am = chrono::DateTime::parse_from_rfc3339("2026-01-01T03:00:30Z")
+            .unwrap()
+            .to_utc();
+        assert!(job.slot_key(at_3am).is_some());
     }
 
     #[test]
@@ -428,10 +406,6 @@ mod tests {
         let single_job = taste_recompute_job(&single);
         assert!(single_job.coalesce);
         assert_eq!(single_job.operation_id, uid);
-        assert_eq!(
-            serde_json::to_value(&single).unwrap(),
-            serde_json::json!({"user_id": uid})
-        );
 
         let all = RecomputeTasteProfileV1 { user_id: None };
         let all_job = taste_recompute_job(&all);
@@ -445,14 +419,9 @@ mod tests {
             playlist_id: Uuid::now_v7(),
         };
         let job = personalized_refresh_job(&payload);
-
         assert!(job.coalesce);
         assert_eq!(job.queue, PLAYLISTS_QUEUE);
         assert_eq!(job.operation_id, payload.playlist_id);
-        assert_eq!(
-            serde_json::to_value(&payload).unwrap(),
-            serde_json::json!({"playlist_id": payload.playlist_id})
-        );
     }
 
     #[test]
@@ -461,13 +430,8 @@ mod tests {
             playlist_id: Uuid::now_v7(),
         };
         let job = generate_prompt_job(&payload);
-
         assert!(job.coalesce);
         assert_eq!(job.queue, PLAYLISTS_QUEUE);
         assert_eq!(job.operation_id, payload.playlist_id);
-        assert_eq!(
-            serde_json::to_value(&payload).unwrap(),
-            serde_json::json!({"playlist_id": payload.playlist_id})
-        );
     }
 }

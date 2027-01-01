@@ -1,9 +1,9 @@
 //! the acquisition jobs this feature enqueues: queue, kinds and payloads.
 //! the worker that runs them lives in `crate::jobs`.
 
-use awa::JobArgs;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use whio_platform::jobs::JobArgs;
 
 pub const ACQUISITION_QUEUE: &str = "whio.acquisition";
 

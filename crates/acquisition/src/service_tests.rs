@@ -375,8 +375,6 @@ impl Harness {
         race_width: usize,
         provider: Option<Arc<dyn whio_library::catalogue::CatalogueProvider>>,
     ) -> Self {
-        awa::migrations::run(&pool).await.expect("the awa schema");
-
         let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
         let library = Arc::new(LibraryService::new(
             Arc::clone(&repository) as Arc<dyn whio_library::test_support::LibraryRead>,
@@ -1293,12 +1291,11 @@ async fn simultaneous_first_requests_create_one_row(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    let jobs: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM awa.jobs WHERE kind = 'whio.acquisition.advance.v1'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let jobs: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE kind = 'whio.acquisition.advance.v1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(rows, 1, "one live request per origin");
     assert_eq!(jobs, 1, "only the winning insert enqueues a job");
 }
@@ -2866,8 +2863,6 @@ async fn an_album_pin_waits_for_completion(pool: PgPool) {
     use whio_library::domain::{AlbumMetadata, ProviderId, SourceScope};
     use whio_library::test_support::CatalogueWrite;
 
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library = Arc::new(LibraryService::new(
         Arc::clone(&repository) as Arc<dyn whio_library::test_support::LibraryRead>,
@@ -3722,12 +3717,11 @@ async fn a_losing_request_resolves_after_the_winner_ends(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    let jobs: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM awa.jobs WHERE kind = 'whio.acquisition.advance.v1'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let jobs: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE kind = 'whio.acquisition.advance.v1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(rows, 2);
     assert_eq!(jobs, 2, "each observed winning insertion enqueues once");
 }
@@ -3810,12 +3804,11 @@ async fn a_conflict_resolution_is_not_capped(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    let jobs: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM awa.jobs WHERE kind = 'whio.acquisition.advance.v1'",
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let jobs: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE kind = 'whio.acquisition.advance.v1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(rows, 6, "five conflicts then one insertion");
     assert_eq!(jobs, 1, "one job per actual insertion");
 }

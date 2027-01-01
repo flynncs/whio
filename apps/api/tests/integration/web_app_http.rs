@@ -25,7 +25,7 @@ impl Drop for WebDir {
 }
 
 fn web_dir() -> WebDir {
-    let dir = std::env::temp_dir().join(format!("whio-web-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("whio-web-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir_all(dir.join("assets")).unwrap();
     std::fs::write(dir.join("index.html"), "<!doctype html><div id=root></div>").unwrap();
     std::fs::write(dir.join("assets/index-abc.js"), "console.log(1)").unwrap();

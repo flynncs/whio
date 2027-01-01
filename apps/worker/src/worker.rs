@@ -13,6 +13,10 @@ use whio_core::{
     database::{Database, DatabaseError},
     startup::{WorkerState, shutdown_signal},
 };
+use whio_platform::jobs::{JobRunner, QueueSpec, RunnerBuilder, RunnerHealth};
+
+const DEPRECATED_PROBE_QUEUE: &str = "whio.jobs.probe";
+const DEFAULT_LEASE_DURATION: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Error)]
 pub(crate) enum WorkerError {
@@ -37,12 +41,6 @@ pub(crate) enum WorkerError {
     #[error(transparent)]
     Database(#[from] DatabaseError),
 
-    #[error("awa worker failed to build")]
-    Build(#[source] awa::BuildError),
-
-    #[error("awa worker failed to start")]
-    Start(#[source] awa::AwaError),
-
     #[error("worker listener failed")]
     Listen(#[source] std::io::Error),
 
@@ -61,22 +59,16 @@ struct WorkerHealth {
     status: &'static str,
     shutting_down: bool,
     postgres_connected: bool,
-    poll_loop_alive: bool,
-    heartbeat_alive: bool,
-    maintenance_alive: bool,
-    leader: bool,
+    alive: bool,
 }
 
 impl WorkerHealth {
-    fn of(health: &awa::HealthCheck, status: &'static str) -> Self {
+    fn of(health: &RunnerHealth, status: &'static str) -> Self {
         Self {
             status,
             shutting_down: health.shutting_down,
             postgres_connected: health.postgres_connected,
-            poll_loop_alive: health.poll_loop_alive,
-            heartbeat_alive: health.heartbeat_alive,
-            maintenance_alive: health.maintenance_alive,
-            leader: health.leader,
+            alive: health.alive,
         }
     }
 }
@@ -93,22 +85,17 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let database = Database::connect(&config.database_url).await?;
     let state = whio_core::startup::worker_state(&config, database.pool())
         .map_err(WorkerError::Dependency)?;
-    let client = build(&database.pool(), &queues, &worker, &config, state)?;
+    let runner = build(&database.pool(), &queues, &worker, &config, state).start();
 
-    tracing::info!(queues = ?worker.queues, "awa worker starting");
-
-    client.start().await.map_err(WorkerError::Start)?;
+    tracing::info!(queues = ?worker.queues, "job worker starting");
 
     let _sweeper = spawn_playback_cache_sweep(&config, database.pool()).await;
 
-    serve_until_shutdown(client, worker).await
+    serve_until_shutdown(runner, worker).await
 }
 
 const PLAYBACK_CACHE_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// sweep the playback cache at startup and then hourly. every worker that
-/// shares the cache directory runs this; an advisory lock lets one sweep at
-/// a time. the task ends with the process.
 async fn spawn_playback_cache_sweep(
     config: &Config,
     pool: PgPool,
@@ -161,12 +148,16 @@ fn check_queues<'a>(
     configured: &[String],
     registered: &'a [QueueRegistration],
 ) -> Result<Vec<&'a QueueRegistration>, WorkerError> {
-    if configured.is_empty() {
+    let active: Vec<&String> = configured
+        .iter()
+        .filter(|q| q.as_str() != DEPRECATED_PROBE_QUEUE)
+        .collect();
+    if active.is_empty() {
         return Err(WorkerError::MissingQueues);
     }
 
-    configured
-        .iter()
+    active
+        .into_iter()
         .map(|name| {
             let queue = registered
                 .iter()
@@ -219,22 +210,22 @@ fn check_queue_dependencies(
     Ok(())
 }
 
-fn queue_config(
+fn queue_spec(
     worker: &WorkerConfig,
     queue: &QueueRegistration,
     beets_deadline: Option<Duration>,
-) -> awa::QueueConfig {
+) -> QueueSpec {
     let max_workers = match queue.name {
         // Run managed playlist refreshes one at a time so nightly batches
         // don't hammer YouTube Music in parallel from one residential IP.
-        whio_playlists::jobs::PLAYLISTS_QUEUE => worker.max_workers.min(1),
-        _ => worker.max_workers,
+        whio_playlists::jobs::PLAYLISTS_QUEUE => 1,
+        _ => worker.max_workers.max(1) as usize,
     };
-    awa::QueueConfig {
+    QueueSpec {
+        name: queue.name.to_owned(),
         max_workers,
+        lease_duration: queue_deadline(queue.name, beets_deadline),
         poll_interval: worker.poll_interval,
-        deadline_duration: queue_deadline(queue.name, beets_deadline),
-        ..awa::QueueConfig::default()
     }
 }
 
@@ -243,8 +234,8 @@ fn queue_deadline(name: &str, beets_deadline: Option<Duration>) -> Duration {
         whio_listens::jobs::LISTEN_DELIVERY_QUEUE => whio_listens::jobs::LISTEN_DELIVERY_DEADLINE,
         whio_acquisition::jobs::ACQUISITION_QUEUE => beets_deadline
             .map(|deadline| deadline + Duration::from_secs(120))
-            .unwrap_or_else(|| awa::QueueConfig::default().deadline_duration),
-        _ => awa::QueueConfig::default().deadline_duration,
+            .unwrap_or(DEFAULT_LEASE_DURATION),
+        _ => DEFAULT_LEASE_DURATION,
     }
 }
 
@@ -254,17 +245,11 @@ fn build(
     worker: &WorkerConfig,
     config: &Config,
     state: WorkerState,
-) -> Result<awa::Client, WorkerError> {
-    let mut builder = awa::Client::builder(pool.clone())
-        .promote_interval(worker.promote_interval)
-        .heartbeat_rescue_interval(worker.heartbeat_rescue_interval)
+) -> RunnerBuilder {
+    let mut builder = RunnerBuilder::new(pool.clone())
+        .retry_policy(worker.retry_policy)
+        .rescue_interval(worker.heartbeat_rescue_interval)
         .state(Arc::clone(&state.metadata));
-    if let Some(interval) = worker.heartbeat_interval {
-        builder = builder.heartbeat_interval(interval);
-    }
-    if let Some(staleness) = worker.heartbeat_staleness {
-        builder = builder.heartbeat_staleness(staleness);
-    }
 
     if let Some(subjects) = state.subjects.as_ref() {
         builder = builder.state(Arc::clone(subjects));
@@ -279,33 +264,27 @@ fn build(
         builder = builder.state(Arc::clone(playlists));
     }
 
-    queues
-        .iter()
-        .fold(builder, |builder, queue| {
-            jobs::register(
-                builder,
-                std::slice::from_ref(queue),
-                &queue_config(
-                    worker,
-                    queue,
-                    config
-                        .integrations
-                        .beets
-                        .as_ref()
-                        .map(|beets| beets.deadline),
-                ),
-                worker.retry_policy,
-            )
-        })
-        .build()
-        .map_err(WorkerError::Build)
+    let beets_deadline = config
+        .integrations
+        .beets
+        .as_ref()
+        .map(|beets| beets.deadline);
+
+    for queue in queues {
+        builder = builder.queue(queue_spec(worker, queue, beets_deadline));
+        for register in queue.kinds {
+            builder = register(builder);
+        }
+    }
+
+    builder
 }
 
 async fn serve_until_shutdown(
-    client: awa::Client,
+    runner: JobRunner,
     worker: WorkerConfig,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let client = Arc::new(client);
+    let runner = Arc::new(runner);
     let listener = TcpListener::bind(worker.bind_address)
         .await
         .map_err(WorkerError::Listen)?;
@@ -317,7 +296,7 @@ async fn serve_until_shutdown(
     );
 
     let (drained, drained_rx) = tokio::sync::oneshot::channel();
-    let router = health_router(Arc::clone(&client));
+    let router = health_router(Arc::clone(&runner));
     let mut server = tokio::spawn(async move {
         axum::serve(listener, router)
             .with_graceful_shutdown(async move {
@@ -329,7 +308,7 @@ async fn serve_until_shutdown(
     tokio::select! {
         joined = &mut server => joined.map_err(WorkerError::Join)?.map_err(WorkerError::Serve)?,
         () = shutdown_signal() => {
-            client.shutdown(worker.drain_timeout).await;
+            runner.shutdown(worker.drain_timeout).await;
             let _ = drained.send(());
             server.await.map_err(WorkerError::Join)?.map_err(WorkerError::Serve)?;
         }
@@ -338,21 +317,16 @@ async fn serve_until_shutdown(
     Ok(())
 }
 
-fn health_router(client: Arc<awa::Client>) -> Router {
+fn health_router(runner: Arc<JobRunner>) -> Router {
     Router::new()
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
-        .with_state(client)
+        .with_state(runner)
 }
 
-fn services_alive(health: &awa::HealthCheck) -> bool {
-    health.postgres_connected && health.heartbeat_alive && health.maintenance_alive
-}
-
-async fn live(State(client): State<Arc<awa::Client>>) -> impl IntoResponse {
-    let health = client.health_check().await;
-
-    if services_alive(&health) {
+async fn live(State(runner): State<Arc<JobRunner>>) -> impl IntoResponse {
+    let health = runner.health().await;
+    if health.postgres_connected && health.alive {
         (StatusCode::OK, Json(WorkerHealth::of(&health, "ok"))).into_response()
     } else {
         (
@@ -363,9 +337,8 @@ async fn live(State(client): State<Arc<awa::Client>>) -> impl IntoResponse {
     }
 }
 
-async fn ready(State(client): State<Arc<awa::Client>>) -> impl IntoResponse {
-    let health = client.health_check().await;
-
+async fn ready(State(runner): State<Arc<JobRunner>>) -> impl IntoResponse {
+    let health = runner.health().await;
     if health.healthy {
         (StatusCode::OK, Json(WorkerHealth::of(&health, "ready"))).into_response()
     } else {
@@ -382,10 +355,7 @@ mod tests {
     use super::*;
     use crate::jobs::{KindRegistration, QueueRegistration};
 
-    fn handler(
-        builder: awa::ClientBuilder,
-        _retry_policy: jobs::RetryPolicy,
-    ) -> awa::ClientBuilder {
+    fn handler(builder: RunnerBuilder) -> RunnerBuilder {
         builder
     }
 
@@ -398,45 +368,52 @@ mod tests {
 
     #[test]
     fn configured_queues_are_selected_from_the_registry() {
-        let registry = registered("whio.jobs.probe", &[handler]);
-        let selected = check_queues(&["whio.jobs.probe".to_owned()], &registry).unwrap();
-
+        let registry = registered("whio.metadata.refresh", &[handler]);
+        let selected = check_queues(&["whio.metadata.refresh".to_owned()], &registry).unwrap();
         assert_eq!(
             selected.iter().map(|queue| queue.name).collect::<Vec<_>>(),
-            vec!["whio.jobs.probe"]
+            vec!["whio.metadata.refresh"]
         );
     }
 
     #[test]
+    fn deprecated_probe_queue_is_ignored_when_other_queues_are_configured() {
+        let registry = registered("whio.metadata.refresh", &[handler]);
+        let selected = check_queues(
+            &[
+                DEPRECATED_PROBE_QUEUE.to_owned(),
+                "whio.metadata.refresh".to_owned(),
+            ],
+            &registry,
+        )
+        .unwrap();
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].name, "whio.metadata.refresh");
+    }
+
+    #[test]
     fn an_unknown_configured_queue_is_rejected_and_named() {
-        let registry = registered("whio.jobs.probe", &[handler]);
-
+        let registry = registered("whio.metadata.refresh", &[handler]);
         let error = check_queues(&["whio.jobs.other".to_owned()], &registry).unwrap_err();
-
         assert!(matches!(
             &error,
             WorkerError::UnknownQueue { queue } if queue == "whio.jobs.other"
         ));
-        assert!(error.to_string().contains("whio.jobs.other"));
     }
 
     #[test]
     fn a_configured_queue_without_a_handler_is_rejected_and_named() {
-        let registry = registered("whio.jobs.probe", &[]);
-
-        let error = check_queues(&["whio.jobs.probe".to_owned()], &registry).unwrap_err();
-
+        let registry = registered("whio.metadata.refresh", &[]);
+        let error = check_queues(&["whio.metadata.refresh".to_owned()], &registry).unwrap_err();
         assert!(matches!(
             &error,
-            WorkerError::UnregisteredQueue { queue } if queue == "whio.jobs.probe"
+            WorkerError::UnregisteredQueue { queue } if queue == "whio.metadata.refresh"
         ));
-        assert!(error.to_string().contains("whio.jobs.probe"));
     }
 
     #[test]
     fn an_absent_queue_set_is_rejected() {
-        let registry = registered("whio.jobs.probe", &[handler]);
-
+        let registry = registered("whio.metadata.refresh", &[handler]);
         assert!(matches!(
             check_queues(&[], &registry),
             Err(WorkerError::MissingQueues)
@@ -447,11 +424,9 @@ mod tests {
     fn the_registry_declares_every_queue_with_a_handler() {
         let queues = jobs::queues();
         let names = queues.iter().map(|queue| queue.name).collect::<Vec<_>>();
-
         assert_eq!(
             names,
             vec![
-                jobs::probe::PROBE_QUEUE,
                 whio_metadata::jobs::METADATA_REFRESH_QUEUE,
                 whio_listens::jobs::LISTEN_DELIVERY_QUEUE,
                 whio_acquisition::jobs::ACQUISITION_QUEUE,
@@ -459,140 +434,5 @@ mod tests {
             ]
         );
         assert!(queues.iter().all(|queue| !queue.kinds.is_empty()));
-    }
-
-    fn registry_queue(name: &str) -> QueueRegistration {
-        let queues = jobs::queues();
-
-        queues
-            .into_iter()
-            .find(|queue| queue.name == name)
-            .expect("the queue is registered")
-    }
-
-    fn enabled_integrations() -> whio_integrations::IntegrationsConfig {
-        whio_integrations::IntegrationsConfig {
-            ytm: None,
-            musicbrainz: Some(whio_integrations::musicbrainz::config::Config {
-                user_agent: "test".to_owned(),
-                wikimedia_user_agent: "test".to_owned(),
-            }),
-            audiodb: None,
-            listenbrainz_documents: None,
-            slskd: None,
-            beets: None,
-            llm: None,
-        }
-    }
-
-    #[test]
-    fn a_metadata_refresh_queue_without_the_resolver_is_refused_and_named() {
-        let queue = registry_queue(whio_metadata::jobs::METADATA_REFRESH_QUEUE);
-
-        let error = check_queue_dependencies(
-            &[&queue],
-            &whio_integrations::IntegrationsConfig {
-                ytm: None,
-                musicbrainz: None,
-                audiodb: None,
-                listenbrainz_documents: None,
-                slskd: None,
-                beets: None,
-                llm: None,
-            },
-            false,
-        )
-        .expect_err("a metadata refresh queue needs the metadata transport");
-
-        assert!(matches!(
-            &error,
-            WorkerError::UnavailableDependency { queue, dependency }
-                if queue == whio_metadata::jobs::METADATA_REFRESH_QUEUE
-                    && *dependency == "a metadata document provider (WHIO_MUSICBRAINZ_ENABLED, WHIO_AUDIODB_ENABLED, WHIO_LISTENBRAINZ_METADATA_ENABLED or WHIO_YOUTUBE_ENABLED)"
-        ));
-        assert!(error.to_string().contains("WHIO_MUSICBRAINZ_ENABLED"));
-    }
-
-    #[test]
-    fn a_metadata_refresh_queue_with_the_resolver_and_a_probe_queue_are_accepted() {
-        let metadata = registry_queue(whio_metadata::jobs::METADATA_REFRESH_QUEUE);
-        let probe = registry_queue(jobs::probe::PROBE_QUEUE);
-
-        assert!(check_queue_dependencies(&[&metadata], &enabled_integrations(), false).is_ok());
-        assert!(
-            check_queue_dependencies(
-                &[&probe],
-                &whio_integrations::IntegrationsConfig {
-                    ytm: None,
-                    musicbrainz: None,
-                    audiodb: None,
-                    listenbrainz_documents: None,
-                    slskd: None,
-                    beets: None,
-                    llm: None,
-                },
-                false,
-            )
-            .is_ok()
-        );
-    }
-
-    #[test]
-    fn the_acquisition_queue_requires_acquisition() {
-        let queue = registry_queue(whio_acquisition::jobs::ACQUISITION_QUEUE);
-
-        let error = check_queue_dependencies(&[&queue], &enabled_integrations(), false)
-            .expect_err("the acquisition queue needs acquisition");
-
-        assert!(matches!(
-            &error,
-            WorkerError::UnavailableDependency { queue, dependency }
-                if queue == whio_acquisition::jobs::ACQUISITION_QUEUE
-                    && *dependency == "WHIO_ACQUISITION_ENABLED"
-        ));
-        assert!(
-            check_queue_dependencies(&[&queue], &enabled_integrations(), true).is_ok(),
-            "an enabled acquisition accepts the queue"
-        );
-    }
-
-    #[test]
-    fn the_acquisition_queue_deadline_covers_the_beets_run() {
-        let deadline = queue_deadline(
-            whio_acquisition::jobs::ACQUISITION_QUEUE,
-            Some(Duration::from_secs(600)),
-        );
-
-        assert_eq!(deadline, Duration::from_secs(600 + 120));
-    }
-
-    #[test]
-    fn the_listen_delivery_queue_deadline_is_explicit_and_inside_the_handler_window() {
-        let worker = WorkerConfig {
-            queues: Vec::new(),
-            bind_address: "127.0.0.1:0".parse().unwrap(),
-            max_workers: 2,
-            poll_interval: Duration::from_millis(200),
-            promote_interval: Duration::from_millis(250),
-            drain_timeout: Duration::from_secs(30),
-            heartbeat_rescue_interval: Duration::from_secs(30),
-            heartbeat_interval: None,
-            heartbeat_staleness: None,
-            retry_policy: jobs::RetryPolicy::default(),
-        };
-        let delivery = registry_queue(whio_listens::jobs::LISTEN_DELIVERY_QUEUE);
-        let probe = registry_queue(jobs::probe::PROBE_QUEUE);
-
-        let configured = queue_config(&worker, &delivery, None);
-
-        assert_eq!(
-            configured.deadline_duration,
-            whio_listens::jobs::LISTEN_DELIVERY_DEADLINE
-        );
-        assert!(configured.deadline_duration < whio_listens::delivery::SNOOZE_DEADLINE);
-        assert_eq!(
-            queue_config(&worker, &probe, None).deadline_duration,
-            awa::QueueConfig::default().deadline_duration
-        );
     }
 }

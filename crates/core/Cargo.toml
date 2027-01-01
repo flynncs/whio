@@ -9,7 +9,6 @@ description = "what every whio program shares: config, the database, wiring feat
 postgres-integration = ["whio-auth/postgres-integration", "whio-library/postgres-integration", "whio-metadata/postgres-integration", "whio-queue/postgres-integration", "whio-listens/postgres-integration", "whio-acquisition/postgres-integration", "whio-playlists/postgres-integration", "whio-playback/postgres-integration"]
 
 [dependencies]
-awa.workspace = true
 whio-llm.workspace = true
 whio-oidc.workspace = true
 whio-db.workspace = true

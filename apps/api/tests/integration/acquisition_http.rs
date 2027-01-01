@@ -118,8 +118,6 @@ struct Fixture {
 }
 
 async fn fixture(pool: PgPool, enabled: bool) -> Fixture {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let roles = support::credentials::credential_service_with_roles();
     let ports = support::StorePorts::new(pool.clone());
     let (search, library) = ports.bare_catalogue();

@@ -310,8 +310,8 @@ mod native_artist_info {
 
         async fn non_terminal_jobs(pool: &PgPool) -> i64 {
             sqlx::query_scalar(
-                "SELECT count(*) FROM awa.jobs \
-             WHERE kind = $1 AND state::text IN ('scheduled', 'available', 'running')",
+                "SELECT count(*) FROM jobs \
+             WHERE kind = $1 AND status IN ('pending', 'running')",
             )
             .bind(METADATA_REFRESH_KIND)
             .fetch_one(pool)
@@ -320,7 +320,6 @@ mod native_artist_info {
         }
 
         async fn refresh_app(pool: PgPool) -> (Router, ArtistId) {
-            awa::migrations::run(&pool).await.expect("the awa schema");
             let artist_id = artist(&pool, "Daft Punk", "mbid-daft-punk").await;
             StorePorts::new(pool.clone())
                 .catalogue()

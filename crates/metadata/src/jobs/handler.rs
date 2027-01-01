@@ -4,53 +4,54 @@ use crate::{
     refresh::{RefreshReport, RefreshRequest},
     service::{MetadataError, MetadataProfile, MetadataService, SubjectSource},
 };
-use awa::{
-    ClientBuilder, JobContext, JobError, JobKindDescriptor, JobResult, QueueDescriptor, Worker,
-};
 use chrono::Utc;
 use std::sync::Arc;
-use whio_platform::jobs::{RetryPolicy, RetryableWorker};
+use whio_platform::jobs::{JobContext, JobHandler, JobOutcome, RunnerBuilder};
 
 struct MetadataRefreshWorker;
 
 #[async_trait::async_trait]
-impl Worker for MetadataRefreshWorker {
+impl JobHandler for MetadataRefreshWorker {
     fn kind(&self) -> &'static str {
         METADATA_REFRESH_KIND
     }
 
-    async fn perform(&self, ctx: &JobContext) -> Result<JobResult, JobError> {
-        let args: MetadataRefreshV1 =
-            serde_json::from_value(ctx.job.args.clone()).map_err(|error| {
-                JobError::Terminal(format!(
+    async fn perform(&self, ctx: &JobContext) -> JobOutcome {
+        let args: MetadataRefreshV1 = match serde_json::from_value(ctx.job.args.clone()) {
+            Ok(args) => args,
+            Err(error) => {
+                return JobOutcome::Terminal(format!(
                     "metadata refresh payload is not applicable: {error}"
-                ))
-            })?;
-        let service = ctx
-            .extract::<Arc<MetadataService>>()
-            .ok_or_else(|| JobError::terminal("the metadata refresh service is not registered"))?;
-        let subjects = ctx
-            .extract::<Arc<dyn SubjectSource>>()
-            .ok_or_else(|| JobError::terminal("the metadata subject source is not registered"))?;
-        let kind = MetadataEntityKind::parse(&args.entity_kind).ok_or_else(|| {
-            JobError::terminal(format!(
+                ));
+            }
+        };
+        let Some(service) = ctx.extract::<Arc<MetadataService>>() else {
+            return JobOutcome::Terminal(
+                "the metadata refresh service is not registered".to_owned(),
+            );
+        };
+        let Some(subjects) = ctx.extract::<Arc<dyn SubjectSource>>() else {
+            return JobOutcome::Terminal(
+                "the metadata subject source is not registered".to_owned(),
+            );
+        };
+        let Some(kind) = MetadataEntityKind::parse(&args.entity_kind) else {
+            return JobOutcome::Terminal(format!(
                 "unknown metadata entity kind `{}`",
                 args.entity_kind
-            ))
-        })?;
-        let profile = MetadataProfile::parse(&args.profile).ok_or_else(|| {
-            JobError::terminal(format!("unknown metadata profile `{}`", args.profile))
-        })?;
+            ));
+        };
+        let Some(profile) = MetadataProfile::parse(&args.profile) else {
+            return JobOutcome::Terminal(format!("unknown metadata profile `{}`", args.profile));
+        };
 
-        let subject = subjects
-            .enrichment_subject(kind, args.entity_id)
-            .await
-            .map_err(|error| job_error(&error))?;
+        let subject = match subjects.enrichment_subject(kind, args.entity_id).await {
+            Ok(subject) => subject,
+            Err(error) => return job_error(&error),
+        };
 
         let Some(subject) = subject else {
-            return Ok(JobResult::Cancel(
-                "the metadata subject no longer exists".to_owned(),
-            ));
+            return JobOutcome::Cancel("the metadata subject no longer exists".to_owned());
         };
 
         let request = RefreshRequest {
@@ -62,46 +63,27 @@ impl Worker for MetadataRefreshWorker {
         };
 
         match service.refresh(&request).await {
-            Ok(RefreshReport::Applied { .. }) => Ok(JobResult::Completed),
-            Ok(RefreshReport::Deferred { retry_after, .. }) => Ok(JobResult::Snooze(retry_after)),
+            Ok(RefreshReport::Applied { .. }) => JobOutcome::Completed,
+            Ok(RefreshReport::Deferred { retry_after, .. }) => JobOutcome::Snooze(retry_after),
             Ok(RefreshReport::IdentityUnestablished) => {
-                Ok(JobResult::Cancel("identity_unestablished".to_owned()))
+                JobOutcome::Cancel("identity_unestablished".to_owned())
             }
-            Err(error) => Err(job_error(&error)),
+            Err(error) => job_error(&error),
         }
     }
 }
 
-fn job_error(error: &MetadataError) -> JobError {
+fn job_error(error: &MetadataError) -> JobOutcome {
     match error {
         MetadataError::Unavailable | MetadataError::ProviderUnavailable => {
-            JobError::retryable_msg(error)
+            JobOutcome::Retry(error.to_string())
         }
         MetadataError::Disabled | MetadataError::InvalidData | MetadataError::DisabledSource => {
-            JobError::terminal(error.to_string())
+            JobOutcome::Terminal(error.to_string())
         }
     }
 }
 
-pub fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> ClientBuilder {
-    builder
-        .queue_descriptor(
-            METADATA_REFRESH_QUEUE,
-            QueueDescriptor {
-                display_name: Some(METADATA_REFRESH_QUEUE.to_owned()),
-                owner: Some("whio-core".to_owned()),
-                tags: vec!["metadata".to_owned()],
-                ..QueueDescriptor::default()
-            },
-        )
-        .job_kind_descriptor_kind(
-            METADATA_REFRESH_KIND,
-            JobKindDescriptor {
-                display_name: Some(METADATA_REFRESH_KIND.to_owned()),
-                owner: Some("whio-core".to_owned()),
-                tags: vec!["metadata".to_owned()],
-                ..JobKindDescriptor::default()
-            },
-        )
-        .register_worker(RetryableWorker::new(MetadataRefreshWorker, retry_policy))
+pub fn register(builder: RunnerBuilder) -> RunnerBuilder {
+    builder.handler(MetadataRefreshWorker)
 }

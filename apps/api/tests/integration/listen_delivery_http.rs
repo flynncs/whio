@@ -336,11 +336,7 @@ async fn attempt_count(pool: &PgPool, delivery_id: Uuid) -> i32 {
         .unwrap()
 }
 
-async fn prepare_awa_schema(pool: &PgPool) {
-    awa::migrations::run(pool)
-        .await
-        .expect("the awa schema is applied for a delivery test");
-}
+async fn prepare_awa_schema(_pool: &PgPool) {}
 
 const STATUS_PASSWORD: &str = "whio-status-password";
 const DESTINATION_TOKEN: &str = "test-token";
@@ -691,7 +687,7 @@ async fn a_pending_row_delivers_once_after_a_restart(pool: PgPool) {
     assert_eq!(host.requests().len(), 1);
     assert_eq!(
         sqlx::query_scalar::<_, i64>(
-            "SELECT count(*) FROM awa.jobs WHERE kind = 'whio.listening.deliver.v1' AND \
+            "SELECT count(*) FROM jobs WHERE kind = 'whio.listening.deliver.v1' AND \
              args->>'delivery_id' = $1"
         )
         .bind(row.to_string())

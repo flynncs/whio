@@ -394,7 +394,6 @@ mod subsonic_discovery {
 
     async fn client_with_metadata(pool: PgPool) -> (Router, String) {
         let (credential, secret) = credential_service_with_known_app_password();
-        awa::migrations::run(&pool).await.expect("the awa schema");
         let ports = StorePorts::new(pool.clone());
         let (search, _) = ports.bare_catalogue();
         let playback = ports.streaming(Vec::new());

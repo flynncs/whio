@@ -1,68 +1,49 @@
 use super::*;
 use crate::service::{AcquisitionError, AcquisitionService, Step};
-use awa::{
-    ClientBuilder, JobContext, JobError, JobKindDescriptor, JobResult, QueueDescriptor, Worker,
-};
 use std::sync::Arc;
-use whio_platform::jobs::{RetryPolicy, RetryableWorker};
+use whio_platform::jobs::{JobContext, JobHandler, JobOutcome, RunnerBuilder};
 
 struct AcquisitionWorker;
 
 #[async_trait::async_trait]
-impl Worker for AcquisitionWorker {
+impl JobHandler for AcquisitionWorker {
     fn kind(&self) -> &'static str {
         ACQUISITION_KIND
     }
 
-    async fn perform(&self, ctx: &JobContext) -> Result<JobResult, JobError> {
-        let args: AcquisitionAdvanceV1 =
-            serde_json::from_value(ctx.job.args.clone()).map_err(|error| {
-                JobError::Terminal(format!("acquisition payload is not applicable: {error}"))
-            })?;
-        let service = ctx
-            .extract::<Arc<AcquisitionService>>()
-            .ok_or_else(|| JobError::terminal("the acquisition service is not registered"))?;
+    async fn perform(&self, ctx: &JobContext) -> JobOutcome {
+        let args: AcquisitionAdvanceV1 = match serde_json::from_value(ctx.job.args.clone()) {
+            Ok(args) => args,
+            Err(error) => {
+                return JobOutcome::Terminal(format!(
+                    "acquisition payload is not applicable: {error}"
+                ));
+            }
+        };
+        let Some(service) = ctx.extract::<Arc<AcquisitionService>>() else {
+            return JobOutcome::Terminal("the acquisition service is not registered".to_owned());
+        };
 
         match service.advance(args.request_id).await {
-            Ok(Step::Wait(duration)) => Ok(JobResult::Snooze(duration)),
-            Ok(Step::Done) => Ok(JobResult::Completed),
-            Err(AcquisitionError::Unavailable) => Err(JobError::retryable_msg(
-                "an acquisition provider is unavailable",
-            )),
+            Ok(Step::Wait(duration)) => JobOutcome::Snooze(duration),
+            Ok(Step::Done) => JobOutcome::Completed,
+            Err(AcquisitionError::Unavailable) => {
+                JobOutcome::Retry("an acquisition provider is unavailable".to_owned())
+            }
             Err(AcquisitionError::Repository(error)) => {
                 tracing::error!(%error, "acquisition storage failed");
-
-                Err(JobError::terminal("acquisition storage failed"))
+                JobOutcome::Terminal("acquisition storage failed".to_owned())
             }
             Err(AcquisitionError::NotFound) => {
-                Ok(JobResult::Cancel("the request no longer exists".to_owned()))
+                JobOutcome::Cancel("the request no longer exists".to_owned())
             }
-            Err(AcquisitionError::Failed) => Err(JobError::terminal(
-                "an acquisition provider rejected the request",
-            )),
+            Err(AcquisitionError::Failed) => {
+                JobOutcome::Terminal("an acquisition provider rejected the request".to_owned())
+            }
         }
     }
 }
 
-pub fn register(builder: ClientBuilder, retry_policy: RetryPolicy) -> ClientBuilder {
-    builder
-        .queue_descriptor(
-            ACQUISITION_QUEUE,
-            QueueDescriptor {
-                display_name: Some(ACQUISITION_QUEUE.to_owned()),
-                owner: Some("whio-core".to_owned()),
-                tags: vec!["acquisition".to_owned()],
-                ..QueueDescriptor::default()
-            },
-        )
-        .job_kind_descriptor_kind(
-            ACQUISITION_KIND,
-            JobKindDescriptor {
-                display_name: Some(ACQUISITION_KIND.to_owned()),
-                owner: Some("whio-core".to_owned()),
-                tags: vec!["acquisition".to_owned()],
-                ..JobKindDescriptor::default()
-            },
-        )
-        .register_worker(RetryableWorker::new(AcquisitionWorker, retry_policy))
+pub fn register(builder: RunnerBuilder) -> RunnerBuilder {
+    builder.handler(AcquisitionWorker)
 }

@@ -1,9 +1,6 @@
-pub mod probe;
+use whio_platform::jobs::RunnerBuilder;
 
-use awa::{ClientBuilder, QueueConfig};
-
-pub(crate) use whio_platform::jobs::RetryPolicy;
-pub(crate) type KindRegistration = fn(ClientBuilder, RetryPolicy) -> ClientBuilder;
+pub(crate) type KindRegistration = fn(RunnerBuilder) -> RunnerBuilder;
 
 #[derive(Debug)]
 pub(crate) struct QueueRegistration {
@@ -13,10 +10,6 @@ pub(crate) struct QueueRegistration {
 
 pub(crate) fn queues() -> Vec<QueueRegistration> {
     vec![
-        QueueRegistration {
-            name: probe::PROBE_QUEUE,
-            kinds: &[probe::register],
-        },
         QueueRegistration {
             name: whio_metadata::jobs::METADATA_REFRESH_QUEUE,
             kinds: &[whio_metadata::jobs::handler::register],
@@ -34,18 +27,4 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
             kinds: &[whio_playlists::jobs::handler::register],
         },
     ]
-}
-
-pub(crate) fn register(
-    builder: ClientBuilder,
-    queues: &[&QueueRegistration],
-    config: &QueueConfig,
-    retry_policy: RetryPolicy,
-) -> ClientBuilder {
-    queues.iter().fold(builder, |builder, queue| {
-        queue.kinds.iter().fold(
-            builder.queue(queue.name, config.clone()),
-            |builder, kind| kind(builder, retry_policy),
-        )
-    })
 }

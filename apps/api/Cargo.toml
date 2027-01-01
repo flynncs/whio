@@ -13,7 +13,6 @@ name = "whio-api"
 path = "src/main.rs"
 
 [dependencies]
-awa.workspace = true
 whio-llm.workspace = true
 whio-oidc.workspace = true
 whio-db.workspace = true

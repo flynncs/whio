@@ -20,7 +20,6 @@ whio-metadata = { path = "crates/metadata" }
 whio-library = { path = "crates/library" }
 whio-auth = { path = "crates/auth" }
 whio-platform = { path = "crates/platform" }
-awa = "0.6.9"
 axum = "0.8.9"
 lofty = "0.22"
 bytes = "1"
@@ -40,7 +39,7 @@ tokio-stream = "0.1"
 tokio-util = { version = "0.7", features = ["io"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
-uuid = { version = "1.24.1", features = ["v7"] }
+uuid = { version = "1.24.1", features = ["v7", "serde"] }
 reqwest = { version = "0.13.4", default-features = false, features = [
     "json",
     "rustls",
@@ -66,7 +65,7 @@ whio-resolver-api = { path = "crates/resolver-client-generated", default-feature
     "rustls",
 ] }
 whio-subsonic-api = { path = "crates/subsonic-types-generated" }
-chrono = "0.4.45"
+chrono = { version = "0.4.45", features = ["serde"] }
 url = "2.5.8"
 serde_json = "1.0.151"
 parking_lot = "0.12"

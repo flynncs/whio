@@ -2,11 +2,11 @@
 //! the worker that runs them lives in `crate::jobs`.
 
 use crate::delivery::ListenIdentity;
-use awa::JobArgs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 use uuid::Uuid;
+use whio_platform::jobs::JobArgs;
 
 pub const LISTEN_DELIVERY_QUEUE: &str = "whio.listening.delivery";
 

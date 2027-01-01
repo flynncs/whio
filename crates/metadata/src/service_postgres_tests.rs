@@ -322,9 +322,9 @@ fn fresh_summary_write(provider_id: &str, external_id: &str) -> FieldWrite {
 
 async fn non_terminal_jobs(pool: &PgPool, operation_id: Uuid) -> i64 {
     sqlx::query_scalar::<_, i64>(
-        "SELECT count(*) FROM awa.jobs \
+        "SELECT count(*) FROM jobs \
          WHERE kind = $1 AND args->>'operation_id' = $2 \
-           AND state::text IN ('scheduled', 'available', 'running')",
+           AND status IN ('pending', 'running')",
     )
     .bind(METADATA_REFRESH_KIND)
     .bind(operation_id.to_string())
@@ -335,8 +335,6 @@ async fn non_terminal_jobs(pool: &PgPool, operation_id: Uuid) -> i64 {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_cold_request_inserts_once_and_coalesces_on_the_second_call(pool: PgPool) {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let store = store(&pool, &repository);
     let subject = artist_subject(&pool, &repository, "mbid-daft-punk").await;
@@ -382,8 +380,6 @@ async fn a_cold_request_inserts_once_and_coalesces_on_the_second_call(pool: PgPo
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_warm_subject_enqueues_nothing(pool: PgPool) {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let store = store(&pool, &repository);
     let subject = artist_subject(&pool, &repository, "mbid-daft-punk").await;
@@ -432,8 +428,6 @@ async fn a_warm_subject_enqueues_nothing(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn two_identical_payloads_hold_one_job_and_a_terminal_state_releases_it(pool: PgPool) {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let entity_id = Uuid::now_v7();
     let payload = MetadataRefreshV1::for_artist(entity_id, "revision", "en", "artist-display.v1");
 
@@ -453,9 +447,15 @@ async fn two_identical_payloads_hold_one_job_and_a_terminal_state_releases_it(po
         "the two calls hold one non-terminal job"
     );
 
-    let cancelled = awa::admin::drain_queue(&pool, METADATA_REFRESH_QUEUE)
-        .await
-        .expect("the queue drains");
+    let cancelled = sqlx::query(
+        "UPDATE jobs SET status = 'cancelled', finished_at = now() \
+         WHERE queue = $1 AND status IN ('pending', 'running')",
+    )
+    .bind(METADATA_REFRESH_QUEUE)
+    .execute(&pool)
+    .await
+    .expect("the queue drains")
+    .rows_affected();
 
     assert!(cancelled >= 1, "the non-terminal job is cancelled");
     assert_eq!(non_terminal_jobs(&pool, payload.operation_id).await, 0);
@@ -472,8 +472,6 @@ async fn two_identical_payloads_hold_one_job_and_a_terminal_state_releases_it(po
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_unadvertised_source_reports_unavailable_without_a_job(pool: PgPool) {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let store = store(&pool, &repository);
     let subject = artist_subject(&pool, &repository, "mbid-daft-punk").await;
@@ -512,8 +510,6 @@ async fn an_unadvertised_source_reports_unavailable_without_a_job(pool: PgPool) 
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_store_failure_is_reported_as_unavailable(pool: PgPool) {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let subject = artist_subject(&pool, &repository, "mbid-daft-punk").await;
     let service = service(
@@ -540,8 +536,6 @@ async fn a_store_failure_is_reported_as_unavailable(pool: PgPool) {
 async fn a_field_error_is_recorded_against_the_addressed_source_and_the_other_field_is_written(
     pool: PgPool,
 ) {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let store = store(&pool, &repository);
     let subject = artist_subject(&pool, &repository, "mbid-field-error").await;
@@ -623,8 +617,6 @@ async fn a_field_error_is_recorded_against_the_addressed_source_and_the_other_fi
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_over_cap_value_records_field_too_large_and_writes_no_fact(pool: PgPool) {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let store = store(&pool, &repository);
     let subject = artist_subject(&pool, &repository, "mbid-too-large").await;
@@ -687,8 +679,6 @@ async fn an_over_cap_value_records_field_too_large_and_writes_no_fact(pool: PgPo
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn a_candidate_list_over_fifty_is_truncated_locally_not_discarded(pool: PgPool) {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let store = store(&pool, &repository);
     let subject = artist_subject(&pool, &repository, "mbid-truncated").await;
@@ -763,8 +753,6 @@ async fn a_candidate_list_over_fifty_is_truncated_locally_not_discarded(pool: Pg
 async fn an_uncertain_source_stores_uncertainty_and_its_basis_and_a_settled_one_does_not(
     pool: PgPool,
 ) {
-    awa::migrations::run(&pool).await.expect("the awa schema");
-
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let store = store(&pool, &repository);
     let uncertain_subject = artist_subject(&pool, &repository, "mbid-uncertain").await;

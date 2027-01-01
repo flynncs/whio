@@ -2,12 +2,11 @@
 //! the worker that runs them lives in `crate::jobs`.
 
 use crate::{domain::MetadataEntityKind, service::RefreshPhase};
-use awa::JobArgs;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
-use whio_platform::jobs::{Enqueued, JobPhase, JobsError, PendingJob};
+use whio_platform::jobs::{Enqueued, JobArgs, JobPhase, JobsError, PendingJob};
 
 pub const METADATA_REFRESH_QUEUE: &str = "whio.metadata.refresh";
 

@@ -239,7 +239,7 @@ async fn delivery_rows(pool: &PgPool, principal: Uuid) -> i64 {
 }
 
 async fn delivery_jobs(pool: &PgPool, kind: &str) -> i64 {
-    sqlx::query_scalar("SELECT count(*) FROM awa.jobs WHERE kind = $1")
+    sqlx::query_scalar("SELECT count(*) FROM jobs WHERE kind = $1")
         .bind(kind)
         .fetch_one(pool)
         .await
@@ -292,11 +292,7 @@ async fn ledger_snapshot(pool: &PgPool, principal: Uuid) -> Value {
     json!({ "listens": listens, "plays": plays, "marks": marks })
 }
 
-async fn prepare_awa_schema(pool: &PgPool) {
-    awa::migrations::run(pool)
-        .await
-        .expect("the awa schema is applied for a delivery test");
-}
+async fn prepare_awa_schema(_pool: &PgPool) {}
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
 async fn an_accepted_listen_records_one_row_and_one_job_per_destination(pool: PgPool) {
@@ -357,7 +353,7 @@ async fn a_forced_enqueue_failure_rolls_back_the_listen(pool: PgPool) {
     .await
     .unwrap();
     sqlx::query(
-        "CREATE TRIGGER whio_reject_delivery_job BEFORE INSERT ON awa.jobs_hot \
+        "CREATE TRIGGER whio_reject_delivery_job BEFORE INSERT ON jobs \
          FOR EACH ROW EXECUTE FUNCTION whio_reject_delivery_job()",
     )
     .execute(&pool)
@@ -832,7 +828,7 @@ async fn the_local_reads_are_the_only_ledger_writers(pool: PgPool) {
 
 async fn job_state(pool: &PgPool, delivery_id: Uuid) -> String {
     sqlx::query_scalar(
-        "SELECT state::text FROM awa.jobs WHERE kind = 'whio.listening.deliver.v1' \
+        "SELECT status FROM jobs WHERE kind = 'whio.listening.deliver.v1' \
          AND args->>'delivery_id' = $1 ORDER BY id DESC LIMIT 1",
     )
     .bind(delivery_id.to_string())
@@ -843,7 +839,7 @@ async fn job_state(pool: &PgPool, delivery_id: Uuid) -> String {
 
 async fn job_attempt(pool: &PgPool, delivery_id: Uuid) -> i16 {
     sqlx::query_scalar(
-        "SELECT attempt FROM awa.jobs WHERE kind = 'whio.listening.deliver.v1' \
+        "SELECT attempts FROM jobs WHERE kind = 'whio.listening.deliver.v1' \
          AND args->>'delivery_id' = $1 ORDER BY id DESC LIMIT 1",
     )
     .bind(delivery_id.to_string())
@@ -854,7 +850,7 @@ async fn job_attempt(pool: &PgPool, delivery_id: Uuid) -> i16 {
 
 async fn job_count(pool: &PgPool, delivery_id: Uuid) -> i64 {
     sqlx::query_scalar(
-        "SELECT count(*) FROM awa.jobs WHERE kind = 'whio.listening.deliver.v1' \
+        "SELECT count(*) FROM jobs WHERE kind = 'whio.listening.deliver.v1' \
          AND args->>'delivery_id' = $1",
     )
     .bind(delivery_id.to_string())
@@ -963,25 +959,19 @@ async fn await_terminal_job(pool: &PgPool, delivery_id: Uuid, within: Duration) 
     }
 }
 
-async fn start_delivery_worker(pool: &PgPool, delivery: Arc<DeliveryService>) -> awa::Client {
-    let builder = awa::Client::builder(pool.clone()).state(delivery).queue(
-        crate::jobs::LISTEN_DELIVERY_QUEUE,
-        awa::QueueConfig {
+async fn start_delivery_worker(
+    pool: &PgPool,
+    delivery: Arc<DeliveryService>,
+) -> whio_platform::jobs::JobRunner {
+    let builder = whio_platform::jobs::RunnerBuilder::new(pool.clone())
+        .state(delivery)
+        .queue(whio_platform::jobs::QueueSpec {
+            name: crate::jobs::LISTEN_DELIVERY_QUEUE.to_owned(),
             max_workers: 1,
+            lease_duration: Duration::from_secs(60),
             poll_interval: Duration::from_millis(20),
-            ..awa::QueueConfig::default()
-        },
-    );
-    let client =
-        crate::jobs::handler::register(builder, whio_platform::jobs::RetryPolicy::default())
-            .build()
-            .expect("a listening delivery worker");
-    client
-        .start()
-        .await
-        .expect("the listening delivery worker starts");
-
-    client
+        });
+    crate::jobs::handler::register(builder).start()
 }
 
 #[sqlx::test(migrator = "whio_db::MIGRATOR")]
@@ -1069,10 +1059,7 @@ async fn a_transient_fault_retries_through_the_handler(pool: PgPool) {
         Some("provider_unavailable")
     );
     assert!(
-        matches!(
-            job_state(&pool, row).await.as_str(),
-            "available" | "scheduled" | "retryable" | "running"
-        ),
+        matches!(job_state(&pool, row).await.as_str(), "pending" | "running"),
         "a transient fault must leave the job claimable, not completed"
     );
 }

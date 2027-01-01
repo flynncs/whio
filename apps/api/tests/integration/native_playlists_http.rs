@@ -834,7 +834,7 @@ async fn native_playlist_rejects_a_non_owner_write(pool: PgPool) {
 async fn managed_fixture(pool: PgPool) -> (Fixture, StorePorts) {
     whio_core::database::Database::connect(&support::database_url(&pool))
         .await
-        .expect("database + awa migrations");
+        .expect("database migrations");
 
     let key = CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).unwrap();
     let provisioning = whio_auth::users::provision(pool.clone());
@@ -922,7 +922,7 @@ async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPo
     .await;
     assert_eq!(bad_cadence.status(), StatusCode::BAD_REQUEST);
 
-    // 202 creates playlists + managed_playlists + awa.jobs atomically
+    // 202 creates playlists + managed_playlists + jobs atomically
     let created = send(
         &fixture.app,
         "POST",
@@ -952,7 +952,7 @@ async fn generate_prompt_validates_enqueues_awa_job_and_enforces_auth(pool: PgPo
     assert_eq!(managed_kind, "prompt");
 
     let job_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM awa.jobs WHERE kind = $1 AND args->>'playlist_id' = $2",
+        "SELECT COUNT(*) FROM jobs WHERE kind = $1 AND args->>'playlist_id' = $2",
     )
     .bind(whio_playlists::jobs::GENERATE_PROMPT_KIND)
     .bind(id)

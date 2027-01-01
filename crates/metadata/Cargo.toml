@@ -13,7 +13,6 @@ postgres-integration = ["test-support", "whio-library/postgres-integration"]
 
 [dependencies]
 async-trait.workspace = true
-awa.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
