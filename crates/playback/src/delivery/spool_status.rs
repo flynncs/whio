@@ -76,6 +76,22 @@ pub async fn download_to_file(
                     return;
                 }
 
+                // `tokio::fs::File::write_all` returns once bytes are queued to
+                // the background blocking pool, not when `write(2)` completes.
+                // Flush before publishing `available` so concurrent readers
+                // never observe a premature 0-byte EOF and stall on `changed()`.
+                if let Err(error) = file.flush().await {
+                    tracing::error!(
+                        error = %error,
+                        available,
+                        "playback spool flush failed"
+                    );
+
+                    fail(&updates, available, SpoolFailure::Flush);
+
+                    return;
+                }
+
                 available += bytes.len() as u64;
 
                 updates.send_replace(SpoolStatus::Downloading { available });
