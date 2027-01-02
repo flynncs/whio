@@ -214,7 +214,7 @@ async fn album_borrowing_app(
     if !with_picture {
         std::fs::copy(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../crates/library/tests/fixtures/tagged.flac"),
+                .join("../../crates/whio/tests/fixtures/library/tagged.flac"),
             root.join("a.flac"),
         )
         .unwrap();

@@ -37,7 +37,7 @@ pub fn pictured_flac(directory: &std::path::Path) -> std::path::PathBuf {
     let destination = directory.join("a.flac");
     std::fs::copy(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../crates/library/tests/fixtures/tagged.flac"),
+            .join("../../crates/whio/tests/fixtures/library/tagged.flac"),
         &destination,
     )
     .unwrap();

@@ -13,7 +13,7 @@ use whio::auth::{
 
 pub const TEST_USERNAME: &str = "test-user";
 pub const TEST_PASSWORD: &str = "integration-test-password";
-pub const NATIVE_AUTH_QUERY: &str = "u=test-user&p=integration-test-password&v=1.16.1&c=whio-test";
+pub const NATIVE_AUTH_QUERY: &str = "?u=test-user&p=integration-test-password&v=1.16.1&c=whio-test";
 
 pub fn test_credential_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([7u8; 32])).expect("valid test key")

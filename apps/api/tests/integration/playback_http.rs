@@ -582,7 +582,7 @@ fn subsonic_stream_request(track_id: &str, client: &str, parameters: &str) -> Re
 async fn client_format_rules_decide_the_streamed_representation(pool: PgPool) {
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../crates/library/tests/fixtures/lossless.flac"),
+            .join("../../crates/whio/tests/fixtures/library/lossless.flac"),
     )
     .unwrap();
     let app = app_with_conversion(pool.clone(), bytes.clone(), "Arpeggi=aac").await;
@@ -626,7 +626,7 @@ async fn client_format_rules_decide_the_streamed_representation(pool: PgPool) {
 async fn open_subsonic_transcode_decision_and_stream_negotiate_fmp4_aac(pool: PgPool) {
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../crates/library/tests/fixtures/lossless.flac"),
+            .join("../../crates/whio/tests/fixtures/library/lossless.flac"),
     )
     .unwrap();
     let app = app_with_conversion(pool, bytes, "").await;
@@ -744,7 +744,7 @@ async fn open_subsonic_transcode_decision_and_stream_negotiate_fmp4_aac(pool: Pg
 async fn open_subsonic_hls_decision_serves_vod_playlist_and_fmp4_segments(pool: PgPool) {
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../crates/library/tests/fixtures/lossless.flac"),
+            .join("../../crates/whio/tests/fixtures/library/lossless.flac"),
     )
     .unwrap();
     let app = app_with_conversion(pool, bytes, "").await;
@@ -902,7 +902,7 @@ async fn youtube_dash_mp4_aac_remuxes_to_faststart_mp4_and_reuses_cache_across_r
 ) {
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../crates/library/tests/fixtures/aac.m4a"),
+            .join("../../crates/whio/tests/fixtures/library/aac.m4a"),
     )
     .unwrap();
     let media = PlayableMedia::new(
@@ -1037,7 +1037,7 @@ async fn a_remuxed_youtube_track_is_replayed_from_the_disk_cache_without_resolvi
 
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../crates/library/tests/fixtures/aac.m4a"),
+            .join("../../crates/whio/tests/fixtures/library/aac.m4a"),
     )
     .unwrap();
     let media = PlayableMedia::new(
