@@ -427,10 +427,7 @@ mod routes {
 
     #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn the_e10_and_e11_routes_are_mounted_and_answer_their_typed_status(pool: PgPool) {
-        let access = support::credentials::access_for_pool(
-            pool.clone(),
-            support::credentials::test_credential_key(),
-        );
+        let access = support::credentials::seeded_access(pool.clone()).await.0;
         let (search, library, playback) = support::services(pool, Vec::new());
         let app = support::router(access, search, library, playback);
 

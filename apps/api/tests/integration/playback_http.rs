@@ -571,7 +571,8 @@ async fn provider_song_sentinel_does_not_replace_delivered_media_type(pool: PgPo
 fn subsonic_stream_request(track_id: &str, client: &str, parameters: &str) -> Request<Body> {
     Request::builder()
             .uri(format!(
-                "/compat/subsonic/rest/stream.view?u=test-user&v=1.16.1&c={client}&p=whio-test-password&id={track_id}{parameters}"
+                "/compat/subsonic/rest/stream.view?u=test-user&v=1.16.1&c={client}&p={}&id={track_id}{parameters}",
+                support::credentials::TEST_PASSWORD
             ))
             .header("x-request-id", support::TEST_REQUEST_ID)
             .body(Body::empty())

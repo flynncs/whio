@@ -33,6 +33,15 @@ pub fn access_for_pool(pool: PgPool, key: CredentialKey) -> Access {
 
 pub async fn seeded_access(pool: PgPool) -> (Access, Uuid, CredentialKey) {
     let key = test_credential_key();
+    if let Some(existing_id) =
+        sqlx::query_scalar::<_, Uuid>("SELECT id FROM users WHERE username = $1")
+            .bind(TEST_USERNAME)
+            .fetch_optional(&pool)
+            .await
+            .expect("lookup test user")
+    {
+        return (access_for_pool(pool, key.clone()), existing_id, key);
+    }
     let user_id = users::provision(pool.clone())
         .create_user(TEST_USERNAME, "Integration Test")
         .await
