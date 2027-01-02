@@ -19,7 +19,7 @@ use uuid::Uuid;
 use crate::acquisition::ports::{
     AcquisitionTarget, ImportError, ImportJob, ImportOutcome, ImportedItem, Importer,
 };
-use crate::platform::timer::{Timer, TokioTimer};
+use tokio::time::Instant;
 
 const LIST_FORMAT: &str = "$mb_albumid $mb_trackid $path";
 const READ_CHUNK: usize = 8192;
@@ -31,10 +31,6 @@ pub struct Beets {
     deadline: Duration,
     stall: Duration,
     work_root: PathBuf,
-    timer: Arc<dyn Timer>,
-    dispatch: Option<tracing::Dispatch>,
-    #[cfg(test)]
-    activity_observer: Option<watch::Sender<Duration>>,
 }
 
 impl Beets {
@@ -46,10 +42,6 @@ impl Beets {
             deadline: config.deadline,
             stall: config.stall,
             work_root: std::env::temp_dir(),
-            timer: Arc::new(TokioTimer::new()),
-            dispatch: None,
-            #[cfg(test)]
-            activity_observer: None,
         }
     }
 
@@ -57,21 +49,21 @@ impl Beets {
         &self,
         child: &mut Child,
         group: &ProcessGroup,
-        activity: &mut watch::Receiver<Duration>,
-        deadline: Duration,
+        activity: &mut watch::Receiver<Instant>,
+        deadline: Instant,
     ) -> Result<ExitStatus, ImportError> {
         loop {
             let stall_at = *activity.borrow() + self.stall;
 
             tokio::select! {
                 biased;
-                _ = self.timer.sleep_until(deadline) => {
+                _ = tokio::time::sleep_until(deadline) => {
                     group.kill();
                     let _ = child.wait().await;
                     return Err(ImportError::TimedOut);
                 }
-                _ = self.timer.sleep_until(stall_at) => {
-                    if !stall_elapsed(self.timer.now(), *activity.borrow(), self.stall) {
+                _ = tokio::time::sleep_until(stall_at) => {
+                    if Instant::now().saturating_duration_since(*activity.borrow()) < self.stall {
                         continue;
                     }
 
@@ -89,7 +81,7 @@ impl Beets {
         &self,
         job: &ImportJob,
         library: &Path,
-        deadline: Duration,
+        deadline: Instant,
     ) -> Result<ImportOutcome, ImportError> {
         let mut args = self.common_args(library);
         args.extend([OsString::from("import"), OsString::from("-q")]);
@@ -145,7 +137,7 @@ impl Beets {
         &self,
         args: &[OsString],
         capture: bool,
-        deadline: Duration,
+        deadline: Instant,
     ) -> Result<(ExitStatus, Option<String>), ImportError> {
         let mut command = Command::new(&self.command);
         command
@@ -160,33 +152,15 @@ impl Beets {
         let group = ProcessGroup::of(&child);
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
-        let (activity_tx, activity) = watch::channel(self.timer.now());
-        #[cfg(test)]
-        let (activity_tx, activity) = match &self.activity_observer {
-            Some(observer) => (observer.clone(), observer.subscribe()),
-            None => (activity_tx, activity),
-        };
-        let mut activity = activity;
+        let (activity_tx, mut activity) = watch::channel(Instant::now());
         let collected = capture.then(|| Arc::new(parking_lot::Mutex::new(Vec::<u8>::new())));
         let mut readers = Readers::default();
 
         if let Some(stream) = stdout {
-            readers.push(read_stream(
-                stream,
-                collected.clone(),
-                activity_tx.clone(),
-                Arc::clone(&self.timer),
-                self.dispatch.clone(),
-            ));
+            readers.push(read_stream(stream, collected.clone(), activity_tx.clone()));
         }
         if let Some(stream) = stderr {
-            readers.push(read_stream(
-                stream,
-                None,
-                activity_tx.clone(),
-                Arc::clone(&self.timer),
-                self.dispatch.clone(),
-            ));
+            readers.push(read_stream(stream, None, activity_tx.clone()));
         }
 
         let outcome = self
@@ -194,7 +168,7 @@ impl Beets {
             .await;
 
         group.kill();
-        let status = finish_run(outcome, &mut readers, &self.timer, deadline).await?;
+        let status = finish_run(outcome, &mut readers, deadline).await?;
 
         let output =
             collected.map(|collected| String::from_utf8_lossy(&collected.lock()).into_owned());
@@ -214,7 +188,7 @@ impl Importer for Beets {
         .create(|path| std::fs::create_dir_all(path))
         .await?;
         let library = scratch.path.join("library.db");
-        let deadline = self.timer.now() + self.deadline;
+        let deadline = Instant::now() + self.deadline;
 
         self.run_import(job, &library, deadline).await
     }
@@ -272,15 +246,11 @@ impl Readers {
         Ok(())
     }
 
-    async fn drain(
-        &mut self,
-        timer: &Arc<dyn Timer>,
-        deadline: Duration,
-    ) -> Result<(), ImportError> {
+    async fn drain(&mut self, deadline: Instant) -> Result<(), ImportError> {
         let result = tokio::select! {
             biased;
             result = self.join() => result,
-            _ = timer.sleep_until(deadline) => Err(ImportError::TimedOut),
+            _ = tokio::time::sleep_until(deadline) => Err(ImportError::TimedOut),
         };
         if result.is_err() {
             self.abort();
@@ -289,7 +259,7 @@ impl Readers {
             }
         }
 
-        if result.is_ok() && timer.now() >= deadline {
+        if result.is_ok() && Instant::now() >= deadline {
             Err(ImportError::TimedOut)
         } else {
             result
@@ -306,10 +276,9 @@ impl Drop for Readers {
 async fn finish_run(
     outcome: Result<ExitStatus, ImportError>,
     readers: &mut Readers,
-    timer: &Arc<dyn Timer>,
-    deadline: Duration,
+    deadline: Instant,
 ) -> Result<ExitStatus, ImportError> {
-    let drained = readers.drain(timer, deadline).await;
+    let drained = readers.drain(deadline).await;
     match (outcome, drained) {
         (Err(error @ ImportError::Failed { .. }), _) => Err(error),
         (_, Err(error)) => Err(error),
@@ -359,9 +328,7 @@ impl Drop for Scratch {
 async fn read_stream<R: AsyncRead + Unpin>(
     mut stream: R,
     collected: Option<Arc<parking_lot::Mutex<Vec<u8>>>>,
-    activity: watch::Sender<Duration>,
-    timer: Arc<dyn Timer>,
-    dispatch: Option<tracing::Dispatch>,
+    activity: watch::Sender<Instant>,
 ) -> std::io::Result<()> {
     let mut buffer = [0u8; READ_CHUNK];
     let mut bytes = 0usize;
@@ -376,19 +343,14 @@ async fn read_stream<R: AsyncRead + Unpin>(
                     collected.lock().extend_from_slice(&buffer[..read]);
                 }
 
-                let _ = activity.send_replace(timer.now());
+                let _ = activity.send_replace(Instant::now());
             }
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(error),
         }
     }
 
-    match &dispatch {
-        Some(dispatch) => tracing::dispatcher::with_default(dispatch, || {
-            tracing::debug!(bytes, "beets output read");
-        }),
-        None => tracing::debug!(bytes, "beets output read"),
-    }
+    tracing::debug!(bytes, "beets output read");
 
     Ok(())
 }
@@ -437,10 +399,6 @@ impl ProcessGroup {
 #[cfg(not(unix))]
 impl Drop for ProcessGroup {
     fn drop(&mut self) {}
-}
-
-fn stall_elapsed(now: Duration, last_activity: Duration, stall: Duration) -> bool {
-    last_activity + stall <= now
 }
 
 fn spawn_error(error: std::io::Error) -> ImportError {

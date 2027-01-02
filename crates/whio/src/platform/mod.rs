@@ -13,4 +13,3 @@ pub mod redact;
 pub mod request;
 pub mod source_path;
 pub mod telemetry;
-pub mod timer;

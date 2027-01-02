@@ -23,7 +23,6 @@ pub struct Slskd {
     pub(super) search_timeout: Duration,
     pub(super) poll_interval: Duration,
     pub(super) search_grace: Duration,
-    pub(super) timer: std::sync::Arc<dyn crate::platform::timer::Timer>,
 }
 
 impl Slskd {
@@ -40,7 +39,6 @@ impl Slskd {
             search_timeout: config.search_timeout,
             poll_interval: POLL_INTERVAL,
             search_grace: SEARCH_GRACE,
-            timer: std::sync::Arc::new(crate::platform::timer::TokioTimer::new()),
         })
     }
 }
@@ -55,7 +53,7 @@ impl CandidateSearch for Slskd {
     ) -> Result<Vec<ReleaseCandidate>, TransferError> {
         let id = Uuid::now_v7();
         self.create_search(id, query, limit).await?;
-        let deadline = self.timer.now() + self.search_timeout + self.search_grace;
+        let deadline = tokio::time::Instant::now() + self.search_timeout + self.search_grace;
 
         let polled = loop {
             match self.search_complete(id).await {
@@ -64,15 +62,13 @@ impl CandidateSearch for Slskd {
                 Err(error) => break Err(error),
             }
 
-            let now = self.timer.now();
+            let now = tokio::time::Instant::now();
             if now >= deadline {
                 break Ok(());
             }
 
             let next = now + self.poll_interval;
-            self.timer
-                .sleep_until(if next < deadline { next } else { deadline })
-                .await;
+            tokio::time::sleep_until(next.min(deadline)).await;
         };
 
         let candidates = match polled {

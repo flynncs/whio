@@ -364,8 +364,3 @@ impl tracing::Subscriber for SometimesInterested {
 
     fn exit(&self, _span: &tracing::span::Id) {}
 }
-
-/// the postgres restore queue store over a test pool
-pub fn queue_store(pool: &PgPool) -> Arc<dyn whio::queue::RestoreQueueStore> {
-    Arc::new(whio::queue::PostgresQueueStore::new(pool.clone()))
-}

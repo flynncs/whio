@@ -1,8 +1,4 @@
-//! OpenID Connect authorization code flow with PKCE, for native sign-in.
-//! Protocol only: which user an identity belongs to is decided by
-//! `features::native_auth`.
-
-pub mod config;
+//! OpenID Connect authorization code + PKCE client for native sign-in.
 
 use std::{
     future::Future,
@@ -18,13 +14,97 @@ use openidconnect::{
 use reqwest::Url;
 use tokio::sync::RwLock;
 
-pub use config::Config;
+use crate::platform::config::{ConfigError, Vars, invalid, secret};
 
-/// Provider metadata (and with it the signing keys) is refreshed after this,
-/// and at once when an ID token fails verification, so a key rotation at the
-/// provider heals without a restart.
 const METADATA_TTL: Duration = Duration::from_secs(3600);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Clone)]
+pub struct Config {
+    pub issuer_url: String,
+    pub client_id: String,
+    pub client_secret: String,
+    pub public_url: Url,
+}
+
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("issuer_url", &self.issuer_url)
+            .field("client_id", &self.client_id)
+            .field("client_secret", &"<redacted>")
+            .field("public_url", &self.public_url.as_str())
+            .finish()
+    }
+}
+
+impl Config {
+    pub fn redirect_url(&self) -> Url {
+        self.public_url
+            .join("auth/callback")
+            .expect("callback path joins a base URL")
+    }
+    pub fn secure_cookies(&self) -> bool {
+        self.public_url.scheme() == "https"
+    }
+}
+
+pub fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
+    let Some(raw_issuer) = vars
+        .get("WHIO_OIDC_ISSUER_URL")
+        .filter(|raw| !raw.trim().is_empty())
+    else {
+        return Ok(None);
+    };
+    http_url("WHIO_OIDC_ISSUER_URL", raw_issuer)?;
+    let client_id = vars
+        .get("WHIO_OIDC_CLIENT_ID")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .ok_or(ConfigError::Missing {
+            name: "WHIO_OIDC_CLIENT_ID",
+        })?
+        .to_owned();
+    let client_secret = secret(
+        vars,
+        "WHIO_OIDC_CLIENT_SECRET",
+        "WHIO_OIDC_CLIENT_SECRET_FILE",
+    )?
+    .ok_or(ConfigError::Missing {
+        name: "WHIO_OIDC_CLIENT_SECRET",
+    })?;
+    let raw_public = vars.get("WHIO_PUBLIC_URL").ok_or(ConfigError::Missing {
+        name: "WHIO_PUBLIC_URL",
+    })?;
+    let mut public_url = http_url("WHIO_PUBLIC_URL", raw_public)?;
+    if public_url.query().is_some() || public_url.fragment().is_some() {
+        return Err(invalid(
+            "WHIO_PUBLIC_URL",
+            raw_public,
+            "must not carry a query or fragment",
+        ));
+    }
+    if !public_url.path().ends_with('/') {
+        public_url.set_path(&format!("{}/", public_url.path()));
+    }
+    Ok(Some(Config {
+        issuer_url: raw_issuer.trim().to_owned(),
+        client_id,
+        client_secret,
+        public_url,
+    }))
+}
+
+fn http_url(name: &'static str, raw: &str) -> Result<Url, ConfigError> {
+    let url = raw
+        .trim()
+        .parse::<Url>()
+        .map_err(|_| invalid(name, raw, "must be an absolute HTTP(S) URL"))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err(invalid(name, raw, "must be an absolute HTTP(S) URL"));
+    }
+    Ok(url)
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum OidcError {
@@ -40,8 +120,6 @@ pub enum OidcError {
     InvalidIdToken(String),
 }
 
-/// What the caller keeps (sealed, client-side) between the redirect to the
-/// provider and the callback.
 pub struct AuthorizationRequest {
     pub url: Url,
     pub state: String,
@@ -49,7 +127,6 @@ pub struct AuthorizationRequest {
     pub pkce_verifier: String,
 }
 
-/// The provider's verified statement of who signed in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VerifiedIdentity {
     pub issuer: String,
@@ -68,7 +145,6 @@ impl OidcClient {
         let http = reqwest::Client::builder()
             .connect_timeout(crate::platform::http::CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
-            // the flow must not follow redirects (SSRF guard, per the spec)
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(crate::platform::http::USER_AGENT)
             .build()
@@ -111,24 +187,24 @@ impl OidcClient {
         nonce: &str,
     ) -> Result<VerifiedIdentity, OidcError> {
         let client = self.client(false).await?;
-        let http = self.http_client();
+        let http = OidcHttp(self.http.clone());
         let response = client
             .exchange_code(AuthorizationCode::new(code.to_owned()))
-            .map_err(|error| OidcError::Exchange(error.to_string()))?
+            .map_err(|e| OidcError::Exchange(e.to_string()))?
             .set_pkce_verifier(PkceCodeVerifier::new(pkce_verifier.to_owned()))
             .request_async(&http)
             .await
-            .map_err(|error| match error {
-                openidconnect::RequestTokenError::Request(transport) => {
-                    OidcError::Unreachable(transport.to_string())
+            .map_err(|e| match e {
+                openidconnect::RequestTokenError::Request(t) => {
+                    OidcError::Unreachable(t.to_string())
                 }
                 other => OidcError::Exchange(other.to_string()),
             })?;
         let id_token = response.id_token().ok_or(OidcError::MissingIdToken)?;
         let nonce = Nonce::new(nonce.to_owned());
-        let verify = |client: &ProviderClient| {
+        let verify = |c: &ProviderClient| {
             id_token
-                .claims(&client.id_token_verifier(), &nonce)
+                .claims(&c.id_token_verifier(), &nonce)
                 .map(|claims| VerifiedIdentity {
                     issuer: claims.issuer().as_str().to_owned(),
                     subject: claims.subject().as_str().to_owned(),
@@ -136,24 +212,22 @@ impl OidcClient {
                         .preferred_username()
                         .map(|name| name.as_str().to_owned()),
                 })
-                .map_err(|error| OidcError::InvalidIdToken(error.to_string()))
+                .map_err(|e| OidcError::InvalidIdToken(e.to_string()))
         };
         match verify(&client) {
-            Ok(identity) => Ok(identity),
-            // the provider may have rotated its signing key since discovery
+            Ok(id) => Ok(id),
             Err(_) => verify(&self.client(true).await?),
         }
     }
 
     async fn client(&self, refresh: bool) -> Result<ProviderClient, OidcError> {
         let metadata = self.metadata(refresh).await?;
-        let redirect = RedirectUrl::from_url(self.config.redirect_url());
         Ok(CoreClient::from_provider_metadata(
             metadata,
             ClientId::new(self.config.client_id.clone()),
             Some(ClientSecret::new(self.config.client_secret.clone())),
         )
-        .set_redirect_uri(redirect))
+        .set_redirect_uri(RedirectUrl::from_url(self.config.redirect_url())))
     }
 
     async fn metadata(&self, refresh: bool) -> Result<CoreProviderMetadata, OidcError> {
@@ -164,22 +238,15 @@ impl OidcClient {
             return Ok(metadata.clone());
         }
         let issuer = IssuerUrl::new(self.config.issuer_url.clone())
-            .map_err(|error| OidcError::Discovery(error.to_string()))?;
-        let http = self.http_client();
-        let metadata = CoreProviderMetadata::discover_async(issuer, &http)
+            .map_err(|e| OidcError::Discovery(e.to_string()))?;
+        let metadata = CoreProviderMetadata::discover_async(issuer, &OidcHttp(self.http.clone()))
             .await
-            .map_err(|error| OidcError::Discovery(error.to_string()))?;
+            .map_err(|e| OidcError::Discovery(e.to_string()))?;
         *self.metadata.write().await = Some((Instant::now(), metadata.clone()));
         Ok(metadata)
     }
-
-    fn http_client(&self) -> OidcHttp {
-        OidcHttp(self.http.clone())
-    }
 }
 
-/// A client built from discovered metadata: authorization endpoint known,
-/// token and userinfo endpoints as the provider advertises them.
 type ProviderClient = openidconnect::Client<
     openidconnect::EmptyAdditionalClaims,
     openidconnect::core::CoreAuthDisplay,
@@ -200,12 +267,11 @@ type ProviderClient = openidconnect::Client<
     openidconnect::EndpointMaybeSet,
 >;
 
-/// Bridges openidconnect's HTTP abstraction to the shared reqwest client.
 struct OidcHttp(reqwest::Client);
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
-pub struct OidcHttpError(String);
+struct OidcHttpError(String);
 
 impl<'c> openidconnect::AsyncHttpClient<'c> for OidcHttp {
     type Error = OidcHttpError;
@@ -214,31 +280,25 @@ impl<'c> openidconnect::AsyncHttpClient<'c> for OidcHttp {
     fn call(&'c self, request: HttpRequest) -> Self::Future {
         Box::pin(async move {
             let (parts, body) = request.into_parts();
-            let url = parts.uri.to_string();
-            let response = self
+            let resp = self
                 .0
-                .request(parts.method, url)
+                .request(parts.method, parts.uri.to_string())
                 .headers(parts.headers)
                 .body(body)
                 .send()
                 .await
-                .map_err(|error| OidcHttpError(error.without_url().to_string()))?;
-            let mut builder = openidconnect::http::Response::builder().status(response.status());
-            if let Some(headers) = builder.headers_mut() {
-                headers.extend(
-                    response
-                        .headers()
-                        .iter()
-                        .map(|(name, value)| (name.clone(), value.clone())),
-                );
+                .map_err(|e| OidcHttpError(e.without_url().to_string()))?;
+            let mut builder = openidconnect::http::Response::builder().status(resp.status());
+            if let Some(h) = builder.headers_mut() {
+                h.extend(resp.headers().iter().map(|(k, v)| (k.clone(), v.clone())));
             }
-            let body = response
+            let bytes = resp
                 .bytes()
                 .await
-                .map_err(|error| OidcHttpError(error.without_url().to_string()))?;
+                .map_err(|e| OidcHttpError(e.without_url().to_string()))?;
             builder
-                .body(body.to_vec())
-                .map_err(|error| OidcHttpError(error.to_string()))
+                .body(bytes.to_vec())
+                .map_err(|e| OidcHttpError(e.to_string()))
         })
     }
 }

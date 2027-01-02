@@ -28,7 +28,7 @@ use crate::metadata::{
     selection::FieldOrder, storage::MetadataStore,
 };
 use crate::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
-use crate::queue::{PostgresQueueStore, RestoreQueueService};
+use crate::queue::RestoreQueueService;
 
 pub struct LibraryWiring {
     pub pool: PgPool,
@@ -103,7 +103,6 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
             delivery.destinations,
         ))
     });
-    let queue_store = Arc::new(PostgresQueueStore::new(pool.clone()));
     let store_pool = pool.clone();
     let store = PostgresTrackRepository::new(pool.clone()).with_registry(registry.clone());
     let store = Arc::new(store);
@@ -170,7 +169,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Arc::clone(&listens),
         Arc::clone(&library) as Arc<dyn LibraryRead>,
     ));
-    let queue = Arc::new(RestoreQueueService::new(queue_store));
+    let queue = Arc::new(RestoreQueueService::new(store_pool.clone()));
     let materializer = Arc::new(CatalogueMaterializer::new(
         Arc::clone(&writes),
         Arc::clone(&sources),
