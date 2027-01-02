@@ -19,29 +19,17 @@ pub struct Config {
 }
 
 pub(crate) fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
-    let enabled = match vars.get(YOUTUBE_ENABLED) {
-        Some(raw) => raw
-            .parse()
-            .map_err(|_| invalid(YOUTUBE_ENABLED, raw, "must be true or false"))?,
-        None => false,
-    };
-    if !enabled {
+    if !crate::integrations::document_http::enabled_flag(vars, YOUTUBE_ENABLED)? {
         return Ok(None);
     }
-
     let raw_url = vars
         .get(RESOLVER_URL)
         .ok_or(ConfigError::Missing { name: RESOLVER_URL })?;
     let url = raw_url
         .parse::<Url>()
-        .map_err(|_| invalid(RESOLVER_URL, raw_url, "must be an absolute HTTP(S) URL"))?;
-    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
-        return Err(invalid(
-            RESOLVER_URL,
-            raw_url,
-            "must be an absolute HTTP(S) URL",
-        ));
-    }
+        .ok()
+        .filter(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
+        .ok_or_else(|| invalid(RESOLVER_URL, raw_url, "must be an absolute HTTP(S) URL"))?;
     let connect_timeout = parse_timeout(vars, CONNECT_TIMEOUT, DEFAULT_CONNECT_TIMEOUT_SECONDS)?;
     let total_timeout = parse_timeout(vars, TOTAL_TIMEOUT, DEFAULT_TOTAL_TIMEOUT_SECONDS)?;
     if total_timeout < Duration::from_secs(DEFAULT_TOTAL_TIMEOUT_SECONDS) {

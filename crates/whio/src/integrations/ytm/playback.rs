@@ -10,12 +10,11 @@ use parking_lot::Mutex;
 use tokio::sync::OnceCell;
 use uuid::Uuid;
 use whio_resolver_api::{
-    apis::{
-        Error as TransportError, configuration::Configuration, default_api::ResolvePlaybackError,
-    },
+    apis::configuration::Configuration,
     models::{PlaybackResolveRequest, SourceIdentity as SourceIdentityDto},
 };
 
+use super::transport::map_playback_error as map_error;
 use crate::library::domain::ProviderKind;
 use crate::platform::request::RequestContext;
 use crate::playback::{
@@ -122,7 +121,7 @@ impl PlaybackProvider for YtmPlayback {
                     Some(context.request_id().as_str()),
                 )
                 .await
-                .map_err(map_playback_error)?;
+                .map_err(map_error)?;
                 let media = mapping::media_from_dto(response)
                     .map_err(ProviderError::InvalidPlaybackData)?;
                 let ttl = Self::cache_ttl(&media);
@@ -151,24 +150,6 @@ impl PlaybackProvider for YtmPlayback {
         if let PlaybackSource::Youtube(source) = source {
             self.cache.lock().remove(source.identity().external_id());
         }
-    }
-}
-
-fn map_playback_error(error: TransportError<ResolvePlaybackError>) -> ProviderError {
-    match error {
-        TransportError::Reqwest(error) => ProviderError::request(error),
-        TransportError::Serde(error) => ProviderError::malformed(error),
-        TransportError::SerdePathToError(error) => ProviderError::malformed(error),
-        TransportError::Io(error) => ProviderError::request(error),
-        TransportError::ResponseError(response) => match response.status {
-            reqwest::StatusCode::BAD_REQUEST => ProviderError::InvalidRequest,
-            reqwest::StatusCode::NOT_FOUND => ProviderError::SourceNotFound,
-            reqwest::StatusCode::UNPROCESSABLE_ENTITY => ProviderError::UnsupportedProvider,
-            reqwest::StatusCode::INTERNAL_SERVER_ERROR => ProviderError::Internal,
-            reqwest::StatusCode::BAD_GATEWAY => ProviderError::ResolutionFailed,
-            reqwest::StatusCode::SERVICE_UNAVAILABLE => ProviderError::ProviderUnavailable,
-            _ => ProviderError::ProviderUnavailable,
-        },
     }
 }
 

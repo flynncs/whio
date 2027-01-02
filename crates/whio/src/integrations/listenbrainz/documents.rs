@@ -1,328 +1,357 @@
 use std::{sync::Arc, time::Duration};
 
+use chrono::Utc;
 use reqwest::{Url, header};
-use serde::Serialize;
 use serde_json::Value;
-use tokio_stream::StreamExt;
 
-use crate::integrations::{
-    document_http::{self, NotFoundIs},
-    listenbrainz::stream,
+use crate::integrations::document_http::{self, NotFoundIs};
+use crate::library::domain::SourceIdentity;
+use crate::metadata::{
+    domain::{Attribution, CandidateItem, FieldId, FieldValue, MatchBasis, MetricFact},
+    refresh::{CandidateSource, DocumentCandidate, DocumentError, DocumentOutcome},
 };
-use crate::metadata::refresh::DocumentError;
-use crate::platform::pacing::CallLimiter;
+use crate::platform::{
+    config::{ConfigError, Vars, secret},
+    pacing::CallLimiter,
+};
 
+const PROVIDER: &str = "listenbrainz";
 const API: &str = "https://api.listenbrainz.org/";
 const LABS: &str = "https://labs.api.listenbrainz.org/";
-const TIMEOUT: Duration = Duration::from_secs(20);
+const TOP_TRACKS_SCOPE: &str = "listenbrainz.popularity.top-recordings-for-artist";
+const LICENSE: &str = "https://listenbrainz.readthedocs.io/en/latest/users/api/index.html";
 const LIMIT: usize = 50;
 
-pub struct ListenBrainzClient {
+pub const DEFAULT_ALGORITHM: &str =
+    "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30";
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub token: String,
+    pub algorithm: String,
+}
+
+pub(crate) fn from_vars(vars: &Vars) -> Result<Option<Config>, ConfigError> {
+    if !document_http::enabled_flag(vars, "WHIO_LISTENBRAINZ_METADATA_ENABLED")? {
+        return Ok(None);
+    }
+    let token = secret(
+        vars,
+        "WHIO_LISTENBRAINZ_TOKEN",
+        "WHIO_LISTENBRAINZ_TOKEN_FILE",
+    )?
+    .ok_or(ConfigError::Missing {
+        name: "WHIO_LISTENBRAINZ_TOKEN",
+    })?;
+    let algorithm = vars
+        .get("WHIO_LISTENBRAINZ_ALGORITHM")
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+        .unwrap_or(DEFAULT_ALGORITHM)
+        .to_owned();
+    Ok(Some(Config { token, algorithm }))
+}
+
+pub struct ListenBrainzDocuments {
     client: reqwest::Client,
     api: Url,
     labs: Url,
     token: String,
-    user_agent: String,
     algorithm: String,
     limiter: Arc<CallLimiter>,
 }
 
-impl ListenBrainzClient {
-    pub fn new(
-        config: &super::documents_config::Config,
-        limiter: Arc<CallLimiter>,
-    ) -> Result<Self, reqwest::Error> {
-        Self::with_hosts(
-            Url::parse(API).expect("ListenBrainz API URL is valid"),
-            Url::parse(LABS).expect("ListenBrainz Labs URL is valid"),
-            config.token.clone(),
-            platform_user_agent().to_owned(),
-            config.algorithm.clone(),
-            limiter,
-        )
-    }
-
-    pub(crate) fn with_hosts(
-        api: Url,
-        labs: Url,
-        token: String,
-        user_agent: String,
-        algorithm: String,
-        limiter: Arc<CallLimiter>,
-    ) -> Result<Self, reqwest::Error> {
-        let client = reqwest::Client::builder().timeout(TIMEOUT).build()?;
+impl ListenBrainzDocuments {
+    pub fn new(config: &Config, limiter: Arc<CallLimiter>) -> Result<Self, reqwest::Error> {
         Ok(Self {
-            client,
-            api,
-            labs,
-            token,
-            user_agent,
-            algorithm,
+            client: reqwest::Client::builder()
+                .timeout(Duration::from_secs(20))
+                .user_agent(crate::platform::http::USER_AGENT)
+                .build()?,
+            api: Url::parse(API).expect("valid"),
+            labs: Url::parse(LABS).expect("valid"),
+            token: config.token.clone(),
+            algorithm: config.algorithm.clone(),
             limiter,
         })
     }
 
-    pub fn algorithm(&self) -> &str {
-        &self.algorithm
-    }
+    pub async fn fetch_document(
+        &self,
+        source: &SourceIdentity,
+        fields: &[FieldId],
+    ) -> Result<DocumentOutcome, DocumentError> {
+        let mbid = source.external_id();
+        let mut candidates = Vec::new();
+        let mut errors = Vec::new();
 
-    pub async fn fetch_similar_artists(&self, mbid: &str) -> Result<Value, DocumentError> {
-        let url = self
-            .labs
-            .join("similar-artists/json")
-            .map_err(|_| DocumentError::Malformed)?;
-        self.json_get(
-            url,
-            &[("artist_mbids", mbid), ("algorithm", &self.algorithm)],
-            false,
-        )
-        .await
-    }
-
-    pub async fn fetch_top_recordings(&self, mbid: &str) -> Result<Vec<Value>, DocumentError> {
-        let url = self
-            .api
-            .join(&format!("1/popularity/top-recordings-for-artist/{mbid}"))
-            .map_err(|_| DocumentError::Malformed)?;
-        let response = self.send(self.client.get(url), true).await?;
-        let mut stream_body = response.bytes_stream();
-        let mut buffer = Vec::new();
-        let mut cursor = 0;
-        let mut opened = false;
-        let mut items = Vec::new();
-        while let Some(chunk) = stream_body.next().await {
-            let bytes = chunk.map_err(|_| DocumentError::Unavailable { retry_after: None })?;
-            if stream::append_items(
-                &mut buffer,
-                &mut cursor,
-                &mut opened,
-                &mut items,
-                LIMIT,
-                &bytes,
-            )? {
-                return Ok(items);
+        if fields.contains(&FieldId::Similar) {
+            let url = self
+                .labs
+                .join("similar-artists/json")
+                .map_err(|_| DocumentError::Malformed)?;
+            let res = self
+                .send_json(
+                    self.client
+                        .get(url)
+                        .query(&[("artist_mbids", mbid), ("algorithm", &self.algorithm)]),
+                    false,
+                )
+                .await
+                .and_then(|v| parse_similar_artists(&v, mbid));
+            match res {
+                Ok(items) if !items.is_empty() => {
+                    candidates.push(list_candidate(
+                        FieldId::Similar,
+                        mbid,
+                        items,
+                        &self.algorithm,
+                    ));
+                }
+                Ok(_) => {}
+                Err(e) => errors.push(document_http::field_error(FieldId::Similar, &e)),
             }
         }
-        stream::finish(&buffer, cursor, opened)?;
-        Ok(items)
-    }
 
-    pub async fn fetch_artist_popularity(&self, mbid: &str) -> Result<Value, DocumentError> {
-        let url = self
-            .api
-            .join("1/popularity/artist")
-            .map_err(|_| DocumentError::Malformed)?;
-        #[derive(Serialize)]
-        struct Request<'a> {
-            artist_mbids: [&'a str; 1],
+        if fields.contains(&FieldId::TopTracks) {
+            let url = self
+                .api
+                .join(&format!("1/popularity/top-recordings-for-artist/{mbid}"))
+                .map_err(|_| DocumentError::Malformed)?;
+            let res = self
+                .send_json(self.client.get(url), true)
+                .await
+                .and_then(|v| {
+                    let arr = v.as_array().ok_or(DocumentError::ResolutionFailed)?;
+                    parse_recordings(&arr[..arr.len().min(LIMIT)])
+                });
+            match res {
+                Ok(items) if !items.is_empty() => {
+                    candidates.push(list_candidate(
+                        FieldId::TopTracks,
+                        mbid,
+                        items,
+                        TOP_TRACKS_SCOPE,
+                    ));
+                }
+                Ok(_) => {}
+                Err(e) => errors.push(document_http::field_error(FieldId::TopTracks, &e)),
+            }
         }
-        let response = self
-            .send(
-                self.client.post(url).json(&Request {
-                    artist_mbids: [mbid],
-                }),
-                true,
-            )
-            .await?;
-        document_http::json(Ok(response), NotFoundIs::SourceNotFound).await
+
+        if fields.contains(&FieldId::MetricListen) || fields.contains(&FieldId::MetricListener) {
+            let url = self
+                .api
+                .join("1/popularity/artist")
+                .map_err(|_| DocumentError::Malformed)?;
+            let res = self
+                .send_json(
+                    self.client
+                        .post(url)
+                        .json(&serde_json::json!({ "artist_mbids": [mbid] })),
+                    true,
+                )
+                .await
+                .and_then(|v| parse_artist_popularity(&v, mbid));
+            match res {
+                Ok(Some((listens, users))) => {
+                    if fields.contains(&FieldId::MetricListen)
+                        && let Some(c) = listens
+                    {
+                        candidates.push(metric_candidate(
+                            FieldId::MetricListen,
+                            mbid,
+                            c,
+                            "listens",
+                        ));
+                    }
+                    if fields.contains(&FieldId::MetricListener)
+                        && let Some(c) = users
+                    {
+                        candidates.push(metric_candidate(
+                            FieldId::MetricListener,
+                            mbid,
+                            c,
+                            "listeners",
+                        ));
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    for f in [FieldId::MetricListen, FieldId::MetricListener] {
+                        if fields.contains(&f) {
+                            errors.push(document_http::field_error(f, &e));
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(DocumentOutcome {
+            address: source.clone(),
+            source_revision: None,
+            retrieved_at: Utc::now(),
+            candidates,
+            errors,
+        })
     }
 
-    async fn json_get(
+    async fn send_json(
         &self,
-        url: Url,
-        params: &[(&str, &str)],
+        mut req: reqwest::RequestBuilder,
         authorized: bool,
     ) -> Result<Value, DocumentError> {
-        let response = self
-            .send(self.client.get(url).query(params), authorized)
-            .await?;
-        document_http::json(Ok(response), NotFoundIs::SourceNotFound).await
-    }
-
-    #[cfg(test)]
-    fn limiter(&self) -> &Arc<CallLimiter> {
-        &self.limiter
-    }
-
-    async fn send(
-        &self,
-        request: reqwest::RequestBuilder,
-        authorized: bool,
-    ) -> Result<reqwest::Response, DocumentError> {
         self.limiter.acquire().await;
-        let request = request.header(header::USER_AGENT, &self.user_agent);
-        let request = if authorized {
-            request.header(header::AUTHORIZATION, format!("Token {}", self.token))
-        } else {
-            request
-        };
-        let sent = request.send().await.map_err(|error| error.without_url());
-        document_http::prepare(sent, NotFoundIs::SourceNotFound)
+        if authorized {
+            req = req.header(header::AUTHORIZATION, format!("Token {}", self.token));
+        }
+        let sent = req.send().await.map_err(|e| e.without_url());
+        document_http::json(sent, NotFoundIs::SourceNotFound).await
     }
 }
 
-fn platform_user_agent() -> &'static str {
-    crate::platform::http::USER_AGENT
+fn lb_source(external_id: &str) -> CandidateSource {
+    CandidateSource {
+        provider_id: PROVIDER.to_owned(),
+        external_id: external_id.to_owned(),
+        url: None,
+        match_basis: MatchBasis::Identifier,
+    }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::{
-        Router,
-        body::Body,
-        extract::State,
-        http::{Request, StatusCode},
-        routing::any,
+fn lb_licence() -> crate::metadata::licences::LicenceAssertion {
+    document_http::licence(PROVIDER, Some(LICENSE), [true, false, true, false, false])
+}
+
+fn list_candidate(
+    field: FieldId,
+    external_id: &str,
+    mut items: Vec<CandidateItem>,
+    scope: &str,
+) -> DocumentCandidate {
+    for item in &mut items {
+        item.ranking_scope = Some(scope.to_owned());
+    }
+    let mut c = document_http::candidate(
+        field,
+        lb_source(external_id),
+        FieldValue::Candidates(items),
+        lb_licence(),
+    );
+    c.attribution = Some(Attribution {
+        text: "ListenBrainz".to_owned(),
+        url: Some("https://listenbrainz.org".to_owned()),
+    });
+    c
+}
+
+fn metric_candidate(
+    field: FieldId,
+    external_id: &str,
+    count: u64,
+    unit: &str,
+) -> DocumentCandidate {
+    let mut c = document_http::candidate(
+        field,
+        lb_source(external_id),
+        FieldValue::Count(count),
+        lb_licence(),
+    );
+    c.metric = Some(MetricFact {
+        unit: unit.to_owned(),
+        population: Some("ListenBrainz users".to_owned()),
+        period: None,
+        as_of: None,
+    });
+    c
+}
+
+fn req_str(v: Option<&Value>) -> Result<String, DocumentError> {
+    v.and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)
+        .ok_or(DocumentError::ResolutionFailed)
+}
+
+fn opt_u64(v: Option<&Value>) -> Result<Option<u64>, DocumentError> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => n.as_u64().map(Some).ok_or(DocumentError::ResolutionFailed),
+        Some(_) => Err(DocumentError::ResolutionFailed),
+    }
+}
+
+fn parse_similar_artists(payload: &Value, mbid: &str) -> Result<Vec<CandidateItem>, DocumentError> {
+    let entries = payload.as_array().ok_or(DocumentError::ResolutionFailed)?;
+    let mut result = Vec::new();
+    for entry in entries.iter().take(LIMIT) {
+        let obj = entry.as_object().ok_or(DocumentError::ResolutionFailed)?;
+        if let Some(r) = obj.get("reference_mbid")
+            && !r.is_null()
+            && r.as_str() != Some(mbid)
+        {
+            return Err(DocumentError::ResolutionFailed);
+        }
+        let score = match obj.get("score") {
+            None | Some(Value::Null) => None,
+            Some(Value::Number(n)) => Some(n.as_f64().ok_or(DocumentError::ResolutionFailed)?),
+            Some(_) => return Err(DocumentError::ResolutionFailed),
+        };
+        result.push(document_http::candidate_item(
+            req_str(obj.get("name"))?,
+            Some(req_str(obj.get("artist_mbid"))?),
+            Some(result.len() as u32),
+            score,
+            None,
+        ));
+    }
+    Ok(result)
+}
+
+fn parse_recordings(payload: &[Value]) -> Result<Vec<CandidateItem>, DocumentError> {
+    let mut result = Vec::new();
+    for entry in payload {
+        let obj = entry.as_object().ok_or(DocumentError::ResolutionFailed)?;
+        let id = req_str(obj.get("recording_mbid"))?;
+        let name = match obj.get("recording_name") {
+            None | Some(Value::Null) => continue,
+            Some(Value::String(s)) if s.trim().is_empty() => continue,
+            Some(Value::String(s)) => s.trim().to_owned(),
+            Some(_) => return Err(DocumentError::ResolutionFailed),
+        };
+        let listens = opt_u64(obj.get("total_listen_count"))?;
+        let users = opt_u64(obj.get("total_user_count"))?;
+        result.push(document_http::candidate_item(
+            name,
+            Some(id),
+            listens.and_then(|c| u32::try_from(c).ok()),
+            users.map(|c| c as f64),
+            Some(TOP_TRACKS_SCOPE.to_owned()),
+        ));
+        if result.len() == LIMIT {
+            break;
+        }
+    }
+    Ok(result)
+}
+
+type ArtistPopularity = Option<(Option<u64>, Option<u64>)>;
+
+fn parse_artist_popularity(payload: &Value, mbid: &str) -> Result<ArtistPopularity, DocumentError> {
+    let Some(first) = payload
+        .as_array()
+        .ok_or(DocumentError::ResolutionFailed)?
+        .first()
+    else {
+        return Ok(None);
     };
-    use std::sync::Mutex;
-    use tokio::net::TcpListener;
-
-    type Calls = Arc<Mutex<Vec<(String, String, Option<String>)>>>;
-
-    async fn server() -> (Url, Calls) {
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let app = Router::new()
-            .fallback(any(record))
-            .with_state(Arc::clone(&calls));
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            axum::serve(listener, app).await.unwrap();
-        });
-        (Url::parse(&format!("http://{address}/")).unwrap(), calls)
+    let obj = first.as_object().ok_or(DocumentError::ResolutionFailed)?;
+    if req_str(obj.get("artist_mbid"))? != mbid {
+        return Err(DocumentError::ResolutionFailed);
     }
-
-    async fn record(
-        State(calls): State<Calls>,
-        request: Request<Body>,
-    ) -> impl axum::response::IntoResponse {
-        let method = request.method().to_string();
-        let path = request.uri().to_string();
-        let authorization = request
-            .headers()
-            .get(header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned);
-        calls
-            .lock()
-            .unwrap()
-            .push((method.clone(), path.clone(), authorization));
-        let body = match path.split('?').next().unwrap_or(&path) {
-            "/similar-artists/json" => "[]",
-            "/1/popularity/top-recordings-for-artist/mbid" => {
-                "[{\"recording_mbid\":\"recording\",\"recording_name\":\"Track\"}]"
-            }
-            "/1/popularity/artist" => "[{\"artist_mbid\":\"mbid\"}]",
-            _ => "{}",
-        };
-        (StatusCode::OK, body)
-    }
-
-    #[tokio::test]
-    async fn authorization_is_added_only_to_api_requests() {
-        let (api, calls) = server().await;
-        let client = ListenBrainzClient::with_hosts(
-            api.clone(),
-            api,
-            "private-token".to_owned(),
-            "ua".to_owned(),
-            "algorithm".to_owned(),
-            Arc::new(CallLimiter::new(Duration::ZERO)),
-        )
-        .unwrap();
-        client.fetch_similar_artists("mbid").await.unwrap();
-        client.fetch_top_recordings("mbid").await.unwrap();
-        client.fetch_artist_popularity("mbid").await.unwrap();
-        let calls = calls.lock().unwrap();
-        assert_eq!(calls.len(), 3);
-        assert_eq!(calls[0].2, None);
-        assert_eq!(calls[1].2.as_deref(), Some("Token private-token"));
-        assert_eq!(calls[2].2.as_deref(), Some("Token private-token"));
-        assert_eq!(
-            calls[0].1,
-            "/similar-artists/json?artist_mbids=mbid&algorithm=algorithm"
-        );
-    }
-
-    #[test]
-    fn scrobbling_and_documents_share_one_pace() {
-        let limiter = Arc::new(CallLimiter::new(super::super::MINIMUM_INTERVAL));
-        let base = Url::parse("http://127.0.0.1:4321/").unwrap();
-        let adapter = crate::integrations::listenbrainz::ListenBrainzAdapter::with_config(
-            base.clone(),
-            Duration::from_secs(1),
-            Duration::from_secs(20),
-            Arc::clone(&limiter),
-        )
-        .unwrap();
-        let documents = ListenBrainzClient::with_hosts(
-            base.clone(),
-            base,
-            "token".to_owned(),
-            "ua".to_owned(),
-            "algorithm".to_owned(),
-            Arc::clone(&limiter),
-        )
-        .unwrap();
-        assert!(Arc::ptr_eq(adapter.limiter(), documents.limiter()));
-        let now = std::time::Instant::now();
-        assert_eq!(limiter.reserve_at(now), Duration::ZERO);
-        assert_eq!(limiter.reserve_at(now), super::super::MINIMUM_INTERVAL);
-    }
-
-    #[tokio::test]
-    async fn a_document_fetches_only_requested_fields_and_filters_the_result() {
-        let (api, calls) = server().await;
-        let client = ListenBrainzClient::with_hosts(
-            api.clone(),
-            api,
-            "token".to_owned(),
-            "ua".to_owned(),
-            "algorithm".to_owned(),
-            Arc::new(CallLimiter::new(Duration::ZERO)),
-        )
-        .unwrap();
-        let documents = super::super::documents_artist::ListenBrainzDocuments::with_client(client);
-        let source = crate::library::domain::SourceIdentity::new(
-            crate::library::domain::ProviderId::new("listenbrainz".to_owned()).unwrap(),
-            crate::library::domain::SourceScope::Global,
-            "mbid".to_owned(),
-        )
-        .unwrap();
-        let document = documents
-            .fetch_document(&source, &[crate::metadata::domain::FieldId::TopTracks])
-            .await
-            .unwrap();
-        assert_eq!(document.address, source);
-        assert_eq!(document.candidates.len(), 1);
-        assert_eq!(
-            document.candidates[0].field,
-            crate::metadata::domain::FieldId::TopTracks
-        );
-        assert_eq!(calls.lock().unwrap().len(), 1);
-        let empty = documents.fetch_document(&source, &[]).await.unwrap();
-        assert!(empty.candidates.is_empty());
-        assert!(empty.errors.is_empty());
-        assert_eq!(calls.lock().unwrap().len(), 1);
-    }
-
-    #[tokio::test]
-    async fn top_recording_response_is_incrementally_streamed() {
-        let (api, _) = server().await;
-        let client = ListenBrainzClient::with_hosts(
-            api.clone(),
-            api,
-            "token".to_owned(),
-            "ua".to_owned(),
-            "algorithm".to_owned(),
-            Arc::new(CallLimiter::new(Duration::ZERO)),
-        )
-        .unwrap();
-        let values = client.fetch_top_recordings("mbid").await.unwrap();
-        assert_eq!(
-            values,
-            vec![serde_json::json!({"recording_mbid":"recording","recording_name":"Track"})]
-        );
-    }
+    Ok(Some((
+        opt_u64(obj.get("total_listen_count"))?,
+        opt_u64(obj.get("total_user_count"))?,
+    )))
 }

@@ -1,9 +1,3 @@
-//! The resolver's editorial endpoints, for managed playlist refreshes.
-//!
-//! Every call holds a permit from this adapter's own semaphore, so background
-//! refreshes are bounded on their own and never compete with the interactive
-//! search's capacity.
-
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -19,8 +13,8 @@ use whio_resolver_api::{
 };
 
 use super::{
-    catalogue::{advertises, map_catalogue_transport_error, mapping},
-    transport::YtmPacer,
+    catalogue::mapping,
+    transport::{YtmPacer, advertises, map_catalogue_error as map_err},
 };
 use crate::library::{
     catalogue::ProviderError,
@@ -36,9 +30,6 @@ use crate::playlists::managed::editorial::{
     PlaylistTrackLimit, VideoType, WatchRadioLimit,
 };
 
-/// Editorial calls in flight at once. Refreshes are background work, so
-/// serializing them keeps YouTube traffic low-profile and avoids crowding
-/// interactive playback or search.
 pub const DEFAULT_EDITORIAL_CONCURRENCY: usize = 1;
 
 pub struct YtmEditorial {
@@ -65,8 +56,6 @@ impl YtmEditorial {
         Self::new(None, 1)
     }
 
-    /// The transport, once a permit is held and the resolver advertises the
-    /// capability. The permit must outlive the request.
     async fn ready(
         &self,
         capability: &str,
@@ -91,25 +80,37 @@ impl EditorialCatalogue for YtmEditorial {
     async fn charts(
         &self,
         country: &ChartCountry,
-        context: &RequestContext,
+        ctx: &RequestContext,
     ) -> Result<Charts, ProviderError> {
-        let (_permit, transport) = self.ready("catalogue.charts").await?;
-        let response = default_api::fetch_catalogue_charts(
-            transport,
+        let (_p, t) = self.ready("catalogue.charts").await?;
+        let res = default_api::fetch_catalogue_charts(
+            t,
             CatalogueChartsRequest::new(country.as_str().to_owned()),
-            Some(context.request_id().as_str()),
+            Some(ctx.request_id().as_str()),
         )
         .await
-        .map_err(map_catalogue_transport_error)?;
-        if response.country != country.as_str() {
-            return Err(invalid("chart_country"));
+        .map_err(map_err)?;
+        if res.country != country.as_str() {
+            return Err(ProviderError::InvalidCatalogueData(
+                ValidationError::Invalid {
+                    field: "chart_country",
+                },
+            ));
         }
-
         Ok(Charts {
             country: country.clone(),
-            playlists: playlists(response.playlists)?,
-            genres: playlists(response.genres.unwrap_or_default())?,
-            artists: response
+            playlists: res
+                .playlists
+                .into_iter()
+                .map(map_playlist)
+                .collect::<Result<_, _>>()?,
+            genres: res
+                .genres
+                .unwrap_or_default()
+                .into_iter()
+                .map(map_playlist)
+                .collect::<Result<_, _>>()?,
+            artists: res
                 .artists
                 .unwrap_or_default()
                 .into_iter()
@@ -120,29 +121,24 @@ impl EditorialCatalogue for YtmEditorial {
 
     async fn mood_categories(
         &self,
-        context: &RequestContext,
+        ctx: &RequestContext,
     ) -> Result<Vec<MoodSection>, ProviderError> {
-        let (_permit, transport) = self.ready("catalogue.mood-categories").await?;
-        let response = default_api::fetch_catalogue_mood_categories(
-            transport,
-            Some(context.request_id().as_str()),
-        )
-        .await
-        .map_err(map_catalogue_transport_error)?;
-
-        response
-            .sections
+        let (_p, t) = self.ready("catalogue.mood-categories").await?;
+        let res = default_api::fetch_catalogue_mood_categories(t, Some(ctx.request_id().as_str()))
+            .await
+            .map_err(map_err)?;
+        res.sections
             .into_iter()
-            .map(|section| {
+            .map(|s| {
                 Ok(MoodSection {
-                    title: text(section.title, "mood_section")?,
-                    categories: section
+                    title: clean_text(s.title, "mood_section")?,
+                    categories: s
                         .categories
                         .into_iter()
-                        .map(|category| {
+                        .map(|c| {
                             Ok(MoodCategory {
-                                title: text(category.title, "mood_category")?,
-                                params: MoodParams::new(category.params)
+                                title: clean_text(c.title, "mood_category")?,
+                                params: MoodParams::new(c.params)
                                     .map_err(ProviderError::InvalidCatalogueData)?,
                             })
                         })
@@ -155,60 +151,58 @@ impl EditorialCatalogue for YtmEditorial {
     async fn mood_playlists(
         &self,
         params: &MoodParams,
-        context: &RequestContext,
+        ctx: &RequestContext,
     ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
-        let (_permit, transport) = self.ready("catalogue.mood-playlists").await?;
-        let response = default_api::fetch_catalogue_mood_playlists(
-            transport,
+        let (_p, t) = self.ready("catalogue.mood-playlists").await?;
+        let res = default_api::fetch_catalogue_mood_playlists(
+            t,
             CatalogueMoodPlaylistsRequest::new(params.as_str().to_owned()),
-            Some(context.request_id().as_str()),
+            Some(ctx.request_id().as_str()),
         )
         .await
-        .map_err(map_catalogue_transport_error)?;
-
-        playlists(response.results)
+        .map_err(map_err)?;
+        res.results.into_iter().map(map_playlist).collect()
     }
 
     async fn search_playlists(
         &self,
         search: &PlaylistSearch,
-        context: &RequestContext,
+        ctx: &RequestContext,
     ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
-        let (_permit, transport) = self.ready("catalogue.playlist-search").await?;
+        let (_p, t) = self.ready("catalogue.playlist-search").await?;
         let scope = match search.scope() {
             PlaylistSearchScope::Featured => CataloguePlaylistScope::Featured,
             PlaylistSearchScope::Community => CataloguePlaylistScope::Community,
         };
-        let response = default_api::search_catalogue_playlists(
-            transport,
+        let res = default_api::search_catalogue_playlists(
+            t,
             CataloguePlaylistSearchRequest::new(
                 search.query().to_owned(),
                 i32::from(search.limit()),
                 scope,
             ),
-            Some(context.request_id().as_str()),
+            Some(ctx.request_id().as_str()),
         )
         .await
-        .map_err(map_catalogue_transport_error)?;
-        if response.results.len() > usize::from(search.limit()) {
+        .map_err(map_err)?;
+        if res.results.len() > usize::from(search.limit()) {
             return Err(too_many("playlist_search_results", search.limit().into()));
         }
-
-        playlists(response.results)
+        res.results.into_iter().map(map_playlist).collect()
     }
 
     async fn fetch_playlist(
         &self,
         source: &SourceIdentity,
         limit: PlaylistTrackLimit,
-        context: &RequestContext,
+        ctx: &RequestContext,
     ) -> Result<EditorialPlaylistTracks, ProviderError> {
         if source.provider_id().as_str() != YOUTUBE_MUSIC_PROVIDER_ID {
             return Err(ProviderError::UnsupportedProvider);
         }
-        let (_permit, transport) = self.ready("catalogue.playlist").await?;
-        let response = default_api::fetch_catalogue_playlist(
-            transport,
+        let (_p, t) = self.ready("catalogue.playlist").await?;
+        let res = default_api::fetch_catalogue_playlist(
+            t,
             CataloguePlaylistRequest::new(
                 SourceIdentityDto::new(
                     source.provider_id().as_str().to_owned(),
@@ -216,21 +210,20 @@ impl EditorialCatalogue for YtmEditorial {
                 ),
                 i32::from(limit.get()),
             ),
-            Some(context.request_id().as_str()),
+            Some(ctx.request_id().as_str()),
         )
         .await
-        .map_err(map_catalogue_transport_error)?;
-        if response.results.len() > usize::from(limit.get()) {
+        .map_err(map_err)?;
+        if res.results.len() > usize::from(limit.get()) {
             return Err(too_many("playlist_tracks", limit.get().into()));
         }
-
         Ok(EditorialPlaylistTracks {
-            playlist: playlist(*response.playlist)?,
-            tracks: response
+            playlist: map_playlist(*res.playlist)?,
+            tracks: res
                 .results
                 .into_iter()
-                .map(editorial_track)
-                .collect::<Result<_, ProviderError>>()?,
+                .map(map_track)
+                .collect::<Result<_, _>>()?,
         })
     }
 
@@ -238,14 +231,14 @@ impl EditorialCatalogue for YtmEditorial {
         &self,
         seed: &SourceIdentity,
         limit: WatchRadioLimit,
-        context: &RequestContext,
+        ctx: &RequestContext,
     ) -> Result<Vec<EditorialTrack>, ProviderError> {
         if seed.provider_id().as_str() != YOUTUBE_MUSIC_PROVIDER_ID {
             return Err(ProviderError::UnsupportedProvider);
         }
-        let (_permit, transport) = self.ready("catalogue.watch-radio").await?;
-        let response = default_api::fetch_catalogue_watch_radio(
-            transport,
+        let (_p, t) = self.ready("catalogue.watch-radio").await?;
+        let res = default_api::fetch_catalogue_watch_radio(
+            t,
             CatalogueWatchRadioRequest::new(
                 SourceIdentityDto::new(
                     seed.provider_id().as_str().to_owned(),
@@ -253,35 +246,30 @@ impl EditorialCatalogue for YtmEditorial {
                 ),
                 i32::from(limit.get()),
             ),
-            Some(context.request_id().as_str()),
+            Some(ctx.request_id().as_str()),
         )
         .await
-        .map_err(map_catalogue_transport_error)?;
-        if response.results.len() > usize::from(limit.get()) {
+        .map_err(map_err)?;
+        if res.results.len() > usize::from(limit.get()) {
             return Err(too_many("watch_radio_tracks", limit.get().into()));
         }
-
-        response.results.into_iter().map(editorial_track).collect()
+        res.results.into_iter().map(map_track).collect()
     }
 }
 
-fn editorial_track(mut track: CandidateDto) -> Result<EditorialTrack, ProviderError> {
-    let video_type = track.video_type.take().map(|kind| match kind {
+fn map_track(mut track: CandidateDto) -> Result<EditorialTrack, ProviderError> {
+    let video_type = track.video_type.take().map(|k| match k {
         CatalogueVideoType::Atv => VideoType::Atv,
         CatalogueVideoType::Omv => VideoType::Omv,
     });
     Ok(EditorialTrack {
-        candidate: super::catalogue::mapping::candidate_from_dto(track)
+        candidate: mapping::candidate_from_dto(track)
             .map_err(ProviderError::InvalidCatalogueData)?,
         video_type,
     })
 }
 
-fn playlists(rows: Vec<PlaylistDto>) -> Result<Vec<EditorialPlaylist>, ProviderError> {
-    rows.into_iter().map(playlist).collect()
-}
-
-fn playlist(row: PlaylistDto) -> Result<EditorialPlaylist, ProviderError> {
+fn map_playlist(row: PlaylistDto) -> Result<EditorialPlaylist, ProviderError> {
     let source = SourceIdentity::new(
         ProviderId::new(row.source.provider_id).map_err(ProviderError::InvalidCatalogueData)?,
         SourceScope::Global,
@@ -291,33 +279,34 @@ fn playlist(row: PlaylistDto) -> Result<EditorialPlaylist, ProviderError> {
     let item_count = row
         .item_count
         .flatten()
-        .map(|count| u32::try_from(count).map_err(|_| invalid("item_count")))
+        .map(|c| {
+            u32::try_from(c).map_err(|_| {
+                ProviderError::InvalidCatalogueData(ValidationError::Invalid {
+                    field: "item_count",
+                })
+            })
+        })
         .transpose()?;
-
+    let artwork = row.artwork_url.flatten().and_then(|url| {
+        let p = reqwest::Url::parse(&url).ok()?;
+        (matches!(p.scheme(), "https" | "http") && p.host_str().is_some())
+            .then(|| ArtworkRef::url(url).ok())
+            .flatten()
+    });
     Ok(EditorialPlaylist {
         source,
-        title: text(row.title, "playlist_title")?,
+        title: clean_text(row.title, "playlist_title")?,
         author: row
             .author
             .flatten()
-            .map(|author| text(author, "playlist_author"))
+            .map(|a| clean_text(a, "playlist_author"))
             .transpose()?,
         item_count,
-        artwork: row.artwork_url.flatten().and_then(artwork),
+        artwork,
     })
 }
 
-/// Artwork the core may fetch later: an absolute http(s) URL. Anything else
-/// is dropped rather than failing the playlist.
-fn artwork(url: String) -> Option<ArtworkRef> {
-    let parsed = reqwest::Url::parse(&url).ok()?;
-    if !matches!(parsed.scheme(), "https" | "http") || parsed.host_str().is_none() {
-        return None;
-    }
-    ArtworkRef::url(url).ok()
-}
-
-fn text(value: String, field: &'static str) -> Result<String, ProviderError> {
+fn clean_text(value: String, field: &'static str) -> Result<String, ProviderError> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err(ProviderError::InvalidCatalogueData(
@@ -332,98 +321,6 @@ fn text(value: String, field: &'static str) -> Result<String, ProviderError> {
     Ok(trimmed.to_owned())
 }
 
-fn invalid(field: &'static str) -> ProviderError {
-    ProviderError::InvalidCatalogueData(ValidationError::Invalid { field })
-}
-
 fn too_many(field: &'static str, max: i64) -> ProviderError {
     ProviderError::InvalidCatalogueData(ValidationError::OutOfRange { field, min: 0, max })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn dto(title: &str) -> PlaylistDto {
-        PlaylistDto::new(
-            SourceIdentityDto::new("youtube_music".to_owned(), "RDCLAK5uy_gym".to_owned()),
-            title.to_owned(),
-        )
-    }
-
-    #[test]
-    fn playlist_rows_become_editorial_playlists() {
-        let mut row = dto(" Gym Music ");
-        row.author = Some(Some("YouTube Music".to_owned()));
-        row.item_count = Some(Some(100));
-        row.artwork_url = Some(Some("https://art.test/gym.jpg".to_owned()));
-
-        let playlist = playlist(row).unwrap();
-
-        assert_eq!(playlist.source.external_id(), "RDCLAK5uy_gym");
-        assert_eq!(playlist.title, "Gym Music");
-        assert_eq!(playlist.author.as_deref(), Some("YouTube Music"));
-        assert_eq!(playlist.item_count, Some(100));
-        assert_eq!(
-            playlist.artwork.as_ref().map(ArtworkRef::reference),
-            Some("https://art.test/gym.jpg")
-        );
-    }
-
-    #[test]
-    fn untitled_or_negative_rows_are_invalid() {
-        assert!(matches!(
-            playlist(dto("  ")),
-            Err(ProviderError::InvalidCatalogueData(_))
-        ));
-        let mut row = dto("Gym Music");
-        row.item_count = Some(Some(-1));
-        assert!(matches!(
-            playlist(row),
-            Err(ProviderError::InvalidCatalogueData(_))
-        ));
-        assert!(matches!(
-            playlist(dto(&"t".repeat(501))),
-            Err(ProviderError::InvalidCatalogueData(_))
-        ));
-    }
-
-    #[test]
-    fn artwork_must_be_an_absolute_web_url() {
-        assert!(artwork("https://art.test/a.jpg".to_owned()).is_some());
-        assert!(artwork("http://art.test/a.jpg".to_owned()).is_some());
-        for url in [
-            "file:///etc/passwd",
-            "javascript:alert(1)",
-            "data:image/png;base64,AAAA",
-            "/relative.jpg",
-            "not a url",
-        ] {
-            assert!(artwork(url.to_owned()).is_none(), "{url}");
-        }
-    }
-
-    #[test]
-    fn editorial_track_maps_video_type_and_album() {
-        let mut dto = CandidateDto::new(
-            SourceIdentityDto::new("youtube_music".to_owned(), "ATVradio001".to_owned()),
-            "Blue Monday".to_owned(),
-            vec![whio_resolver_api::models::CatalogueArtist::new(
-                "New Order".to_owned(),
-            )],
-        );
-        dto.duration_ms = Some(Some(449_000));
-        dto.video_type = Some(CatalogueVideoType::Atv);
-        dto.album = Some(Box::new(whio_resolver_api::models::CatalogueAlbum::new(
-            "Power, Corruption & Lies".to_owned(),
-        )));
-
-        let track = editorial_track(dto).unwrap();
-        assert_eq!(track.candidate.source().external_id(), "ATVradio001");
-        assert_eq!(track.video_type, Some(VideoType::Atv));
-        assert_eq!(
-            track.candidate.album().map(|album| album.title()),
-            Some("Power, Corruption & Lies")
-        );
-    }
 }

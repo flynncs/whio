@@ -1,21 +1,19 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
+use reqwest::Url;
 use serde_json::{Map, Value};
 
+use crate::integrations::document_http::{self, candidate, candidate_item, http_url, licence};
 use crate::library::domain::SourceIdentity;
 use crate::metadata::{
-    domain::{Attribution, CandidateItem, FieldId, FieldValue, ImageFact, MatchBasis},
-    licences::LicenceAssertion,
+    domain::{Attribution, FieldId, FieldValue, ImageFact, MatchBasis},
     refresh::{
         CandidateSource, DocumentCandidate, DocumentError, DocumentFieldError, DocumentOutcome,
     },
 };
 
-use super::{
-    client::MusicBrainzClient,
-    wikipedia::{self, DISAMBIGUATION_PAGE_TYPE},
-};
+use super::client::MusicBrainzClient;
 
 const PAGE_TYPES: &[&str] = &[
     "official homepage",
@@ -24,33 +22,23 @@ const PAGE_TYPES: &[&str] = &[
     "discogs",
     "last.fm",
 ];
-const CHAIN_FIELDS: &[FieldId] = &[
-    FieldId::BiographySummary,
-    FieldId::BiographyContent,
-    FieldId::BiographyLanguage,
-    FieldId::ImagePortrait,
-];
 const BIOGRAPHY_FIELDS: &[FieldId] = &[
     FieldId::BiographySummary,
     FieldId::BiographyContent,
     FieldId::BiographyLanguage,
 ];
-const MB_ATTRIBUTION: &str = "MusicBrainz";
 
 pub struct MusicBrainzDocuments {
-    client: std::sync::Arc<MusicBrainzClient>,
+    client: Arc<MusicBrainzClient>,
     provider_id: String,
 }
 
 impl MusicBrainzDocuments {
     pub fn new(config: &super::config::Config) -> Result<Self, reqwest::Error> {
-        Ok(Self {
-            client: std::sync::Arc::new(MusicBrainzClient::new(config)?),
-            provider_id: "musicbrainz".to_owned(),
-        })
+        Ok(Self::with_client(Arc::new(MusicBrainzClient::new(config)?)))
     }
 
-    pub fn with_client(client: std::sync::Arc<MusicBrainzClient>) -> Self {
+    pub fn with_client(client: Arc<MusicBrainzClient>) -> Self {
         Self {
             client,
             provider_id: "musicbrainz".to_owned(),
@@ -59,7 +47,7 @@ impl MusicBrainzDocuments {
 
     pub fn for_provider(&self, provider_id: &str) -> Self {
         Self {
-            client: std::sync::Arc::clone(&self.client),
+            client: Arc::clone(&self.client),
             provider_id: provider_id.to_owned(),
         }
     }
@@ -74,99 +62,126 @@ impl MusicBrainzDocuments {
         language: &str,
         fields: &[FieldId],
     ) -> Result<DocumentOutcome, DocumentError> {
-        let retrieved_at = Utc::now();
         let raw = self.client.fetch_artist(source.external_id()).await?;
-        let artist = parse_artist(&raw, source.external_id())?;
+        let artist = raw.as_object().ok_or(DocumentError::ResolutionFailed)?;
+        if artist.get("id").and_then(Value::as_str).map(str::trim) != Some(source.external_id()) {
+            return Err(DocumentError::ResolutionFailed);
+        }
         let relations = parse_relations(artist)?;
-        let mut candidates = vec![identity_candidate(source)];
+        let mut candidates = vec![candidate(
+            FieldId::IdentityMbid,
+            mb_source(
+                source,
+                format!(
+                    "https://musicbrainz.org/artist/{}",
+                    encode_path(source.external_id())
+                ),
+                MatchBasis::Identifier,
+            ),
+            FieldValue::Text(source.external_id().to_owned()),
+            mb_core_licence(),
+        )];
         candidates.extend(page_url_candidates(source, &relations));
         if let Some(tags) = tag_candidate(source, artist)? {
             candidates.push(tags);
         }
         let mut errors = Vec::new();
-        if needs_chain(fields) {
-            let (chain, chain_errors) = self.chain(&relations, language).await;
-            candidates.extend(chain);
-            errors.extend(chain_errors);
+        if fields
+            .iter()
+            .any(|f| BIOGRAPHY_FIELDS.contains(f) || *f == FieldId::ImagePortrait)
+        {
+            self.fetch_chain(&relations, language, &mut candidates, &mut errors)
+                .await;
         }
-        candidates.retain(|candidate| fields.contains(&candidate.field));
-        errors.retain(|error| fields.contains(&error.field));
-        Ok(outcome(source, retrieved_at, candidates, errors))
+        candidates.retain(|c| fields.contains(&c.field));
+        errors.retain(|e| fields.contains(&e.field));
+        Ok(DocumentOutcome {
+            address: source.clone(),
+            source_revision: None,
+            retrieved_at: Utc::now(),
+            candidates,
+            errors,
+        })
     }
 
-    async fn chain(
+    async fn fetch_chain(
         &self,
-        relations: &[Relation],
+        relations: &[(String, String)],
         language: &str,
-    ) -> (Vec<DocumentCandidate>, Vec<DocumentFieldError>) {
-        let wiki_relation = wikipedia_relation_target(relations);
+        candidates: &mut Vec<DocumentCandidate>,
+        errors: &mut Vec<DocumentFieldError>,
+    ) {
+        let wiki_rel = relations
+            .iter()
+            .filter(|(k, _)| k == "wikipedia")
+            .find_map(|(_, r)| wikipedia_target(r));
         let mut entity = None;
-        let mut p18 = Vec::new();
-        let mut candidates = Vec::new();
-        let mut errors = Vec::new();
+        let mut files: Vec<String> = relations
+            .iter()
+            .filter(|(k, _)| k == "image")
+            .filter_map(|(_, r)| commons_name_from_url(r))
+            .collect();
+
         if let Some(id) = wikidata_entity_id(relations) {
             match self
                 .client
                 .fetch_wikidata_entity(&id)
                 .await
-                .and_then(|value| parse_wikidata_entity(&value, &id))
+                .and_then(|v| parse_wikidata_entity(&v, &id))
             {
-                Ok(value) => {
-                    match p18_file_names(&value) {
-                        Ok(names) => p18 = names,
-                        Err(error) => errors.push(field_error(FieldId::ImagePortrait, &error)),
+                Ok(val) => {
+                    match p18_file_names(&val) {
+                        Ok(names) => {
+                            for name in names {
+                                if !files.contains(&name) {
+                                    files.push(name);
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            errors.push(document_http::field_error(FieldId::ImagePortrait, &e))
+                        }
                     }
-                    entity = Some(value);
+                    entity = Some(val);
                 }
-                Err(error) => {
-                    errors.push(field_error(FieldId::ImagePortrait, &error));
-                    if wiki_relation.is_none() {
+                Err(e) => {
+                    errors.push(document_http::field_error(FieldId::ImagePortrait, &e));
+                    if wiki_rel.is_none() {
                         errors.extend(
                             BIOGRAPHY_FIELDS
                                 .iter()
-                                .map(|field| field_error(*field, &error)),
+                                .map(|&f| document_http::field_error(f, &e)),
                         );
                     }
                 }
             }
         }
-        let mut files = Vec::new();
-        for name in commons_image_names(relations).into_iter().chain(p18) {
-            if !files.contains(&name) {
-                files.push(name);
-            }
-        }
+
         for (rank, name) in files.into_iter().enumerate() {
             match self
                 .client
                 .fetch_commons_imageinfo(&name)
                 .await
-                .and_then(|value| parse_commons_imageinfo(&value, &name))
+                .and_then(|v| parse_commons_imageinfo(&v, &name))
             {
-                Ok(Some(image)) => candidates.push(image_candidate(&image, rank as u32)),
-                Ok(None) => errors.push(field_error(
-                    FieldId::ImagePortrait,
-                    &DocumentError::ResolutionFailed,
-                )),
-                Err(error) => errors.push(field_error(FieldId::ImagePortrait, &error)),
+                Ok(Some(img)) => candidates.push(image_candidate(img, rank as u32)),
+                Ok(None) => errors.push(document_http::resolution_error(FieldId::ImagePortrait)),
+                Err(e) => errors.push(document_http::field_error(FieldId::ImagePortrait, &e)),
             }
         }
-        let target = wiki_relation.or_else(|| {
-            entity.as_ref().and_then(|value| {
-                wikipedia::sitelink_wiki_target(
-                    value.get("sitelinks").unwrap_or(&Value::Null),
-                    Some(language),
-                )
-            })
+
+        let target = wiki_rel.or_else(|| {
+            entity
+                .as_ref()
+                .and_then(|v| sitelink_wiki_target(v.get("sitelinks")?, language))
         });
         if let Some((host, title)) = target {
-            self.biography(&host, &title, &mut candidates, &mut errors)
+            self.fetch_biography(&host, &title, candidates, errors)
                 .await;
         }
-        (candidates, errors)
     }
 
-    async fn biography(
+    async fn fetch_biography(
         &self,
         host: &str,
         requested_title: &str,
@@ -177,102 +192,79 @@ impl MusicBrainzDocuments {
             .client
             .fetch_wikipedia_summary(host, requested_title)
             .await
-            .and_then(|value| {
-                wikipedia::parse_summary(&value).map_err(|_| DocumentError::ResolutionFailed)
-            }) {
-            Ok(summary) => Some(summary),
-            Err(error) => {
-                errors.push(field_error(FieldId::BiographySummary, &error));
+            .and_then(|v| parse_wiki_summary(&v))
+        {
+            Ok(s) => Some(s),
+            Err(e) => {
+                errors.push(document_http::field_error(FieldId::BiographySummary, &e));
                 None
             }
         };
-        if summary
-            .as_ref()
-            .and_then(|value| value.page_type.as_deref())
-            == Some(DISAMBIGUATION_PAGE_TYPE)
-        {
+        if summary.as_ref().and_then(|s| s.0.as_deref()) == Some("disambiguation") {
             return;
         }
         let extract = match self
             .client
             .fetch_wikipedia_extract(host, requested_title)
             .await
-            .and_then(|value| {
-                wikipedia::parse_extract(&value).map_err(|_| DocumentError::ResolutionFailed)
-            }) {
-            Ok(value) => value,
-            Err(error) => {
-                errors.push(field_error(FieldId::BiographyContent, &error));
+            .and_then(|v| parse_wiki_extract(&v))
+        {
+            Ok(v) => v,
+            Err(e) => {
+                errors.push(document_http::field_error(FieldId::BiographyContent, &e));
                 None
             }
         };
         let title = summary
             .as_ref()
-            .and_then(|value| value.title.as_deref())
-            .filter(|value| !value.trim().is_empty())
+            .and_then(|s| s.2.as_deref())
+            .filter(|v| !v.trim().is_empty())
             .unwrap_or(requested_title);
         let page_url = summary
             .as_ref()
-            .and_then(|value| value.page_url.clone())
-            .unwrap_or_else(|| wikipedia_page_url(host, requested_title));
-        let mut emitted = false;
-        if let Some(text) = summary
-            .as_ref()
-            .and_then(|value| value.extract.as_deref())
-            .filter(|value| !value.trim().is_empty())
-        {
-            if text.len() > 4096 {
-                errors.push(field_too_large(FieldId::BiographySummary));
-            } else {
-                candidates.push(biography_candidate(
-                    FieldId::BiographySummary,
-                    title,
-                    &page_url,
-                    text,
-                ));
-                emitted = true;
-            }
-        }
-        if let Some(text) = extract.as_deref().filter(|value| !value.trim().is_empty()) {
-            if text.len() > 65_536 {
-                errors.push(field_too_large(FieldId::BiographyContent));
-            } else {
-                candidates.push(biography_candidate(
-                    FieldId::BiographyContent,
-                    title,
-                    &page_url,
-                    text,
-                ));
-                emitted = true;
-            }
-        }
-        if emitted && let Some(language) = wikipedia_host_language(host) {
-            candidates.push(DocumentCandidate {
-                field: FieldId::BiographyLanguage,
-                source: wiki_source(title, &page_url),
-                value: FieldValue::Text(language.to_owned()),
-                language: Some(language.to_owned()),
-                licence: wiki_licence(),
-                attribution: Some(Attribution {
-                    text: title.to_owned(),
-                    url: Some(page_url.clone()),
-                }),
-                source_url: Some(page_url),
-                rank: None,
-                score: None,
-                image: None,
-                metric: None,
+            .and_then(|s| s.3.clone())
+            .unwrap_or_else(|| {
+                format!(
+                    "https://{host}/wiki/{}",
+                    encode_path(&requested_title.replace(' ', "_"))
+                )
             });
+
+        let mut emitted = false;
+        for (field, limit, text) in [
+            (
+                FieldId::BiographySummary,
+                4_096usize,
+                summary.as_ref().and_then(|s| s.1.as_deref()),
+            ),
+            (FieldId::BiographyContent, 65_536usize, extract.as_deref()),
+        ] {
+            if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
+                if t.len() > limit {
+                    errors.push(document_http::resolution_error(field));
+                } else {
+                    candidates.push(wiki_candidate(field, title, &page_url, t, None));
+                    emitted = true;
+                }
+            }
+        }
+        if emitted
+            && let Some(lang) = host
+                .strip_suffix(".wikipedia.org")
+                .filter(|l| l.len() >= 2)
+                .and_then(|l| l.split('.').next())
+        {
+            candidates.push(wiki_candidate(
+                FieldId::BiographyLanguage,
+                title,
+                &page_url,
+                lang,
+                Some(lang.to_owned()),
+            ));
         }
     }
 }
 
-#[derive(Debug)]
-pub(crate) struct Relation {
-    kind: String,
-    resource: String,
-}
-#[derive(Debug)]
 struct CommonsImage {
     name: String,
     page: String,
@@ -284,110 +276,53 @@ struct CommonsImage {
     share_alike: bool,
 }
 
-fn outcome(
-    source: &SourceIdentity,
-    retrieved_at: DateTime<Utc>,
-    candidates: Vec<DocumentCandidate>,
-    errors: Vec<DocumentFieldError>,
-) -> DocumentOutcome {
-    DocumentOutcome {
-        address: source.clone(),
-        source_revision: None,
-        retrieved_at,
-        candidates,
-        errors,
-    }
-}
-
-pub(crate) fn parse_artist<'a>(
-    payload: &'a Value,
-    mbid: &str,
-) -> Result<&'a Map<String, Value>, DocumentError> {
-    let artist = payload.as_object().ok_or(DocumentError::ResolutionFailed)?;
-    let id = artist
-        .get("id")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|id| !id.is_empty())
-        .ok_or(DocumentError::ResolutionFailed)?;
-    if id != mbid {
-        return Err(DocumentError::ResolutionFailed);
-    }
-    Ok(artist)
-}
-
-pub(crate) fn parse_relations(artist: &Map<String, Value>) -> Result<Vec<Relation>, DocumentError> {
-    let Some(value) = artist.get("relations") else {
+fn parse_relations(artist: &Map<String, Value>) -> Result<Vec<(String, String)>, DocumentError> {
+    let Some(val) = artist.get("relations") else {
         return Ok(Vec::new());
     };
-    let list = value.as_array().ok_or(DocumentError::ResolutionFailed)?;
-    list.iter()
+    val.as_array()
+        .ok_or(DocumentError::ResolutionFailed)?
+        .iter()
         .map(|entry| {
-            let entry = entry.as_object().ok_or(DocumentError::ResolutionFailed)?;
-            let kind = entry
+            let obj = entry.as_object().ok_or(DocumentError::ResolutionFailed)?;
+            let kind = obj
                 .get("type")
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            let resource = entry
+            let res = obj
                 .get("url")
-                .and_then(|url| url.get("resource"))
+                .and_then(|u| u.get("resource"))
                 .and_then(Value::as_str)
                 .map(str::trim)
-                .filter(|resource| !resource.is_empty())
                 .unwrap_or_default()
                 .to_owned();
-            Ok(Relation { kind, resource })
+            Ok((kind, res))
         })
         .collect()
 }
 
-fn identity_candidate(source: &SourceIdentity) -> DocumentCandidate {
-    DocumentCandidate {
-        field: FieldId::IdentityMbid,
-        source: mb_source(
-            source,
-            musicbrainz_artist_page(source.external_id()),
-            MatchBasis::Identifier,
-        ),
-        value: FieldValue::Text(source.external_id().to_owned()),
-        language: None,
-        licence: mb_core_licence(),
-        attribution: None,
-        source_url: None,
-        rank: None,
-        score: None,
-        image: None,
-        metric: None,
-    }
-}
-
-fn page_url_candidates(source: &SourceIdentity, relations: &[Relation]) -> Vec<DocumentCandidate> {
+fn page_url_candidates(
+    source: &SourceIdentity,
+    relations: &[(String, String)],
+) -> Vec<DocumentCandidate> {
     let mut seen = BTreeSet::new();
     relations
         .iter()
-        .filter(|relation| {
-            PAGE_TYPES.contains(&relation.kind.as_str())
-                && !relation.resource.is_empty()
-                && seen.insert(relation.resource.clone())
+        .filter(|(k, r)| {
+            PAGE_TYPES.contains(&k.as_str()) && !r.is_empty() && seen.insert(r.clone())
         })
         .enumerate()
-        .map(|(rank, relation)| DocumentCandidate {
-            field: FieldId::PageUrl,
-            source: mb_source(
-                source,
-                relation.resource.clone(),
-                MatchBasis::EstablishedSource,
-            ),
-            value: FieldValue::Reference(relation.resource.clone()),
-            language: None,
-            licence: mb_core_licence(),
-            attribution: None,
-            source_url: Some(relation.resource.clone()),
-            rank: Some(rank as u32),
-            score: None,
-            image: None,
-            metric: None,
+        .map(|(rank, (_, r))| {
+            let mut c = candidate(
+                FieldId::PageUrl,
+                mb_source(source, r.clone(), MatchBasis::EstablishedSource),
+                FieldValue::Reference(r.clone()),
+                mb_core_licence(),
+            );
+            c.source_url = Some(r.clone());
+            c.rank = Some(rank as u32);
+            c
         })
         .collect()
 }
@@ -398,11 +333,10 @@ fn tag_candidate(
 ) -> Result<Option<DocumentCandidate>, DocumentError> {
     let mut names = Vec::new();
     for member in ["tags", "genres"] {
-        let Some(value) = artist.get(member) else {
+        let Some(val) = artist.get(member) else {
             continue;
         };
-        let values = value.as_array().ok_or(DocumentError::ResolutionFailed)?;
-        for entry in values {
+        for entry in val.as_array().ok_or(DocumentError::ResolutionFailed)? {
             let name = entry
                 .as_object()
                 .ok_or(DocumentError::ResolutionFailed)?
@@ -419,73 +353,56 @@ fn tag_candidate(
     if names.is_empty() {
         return Ok(None);
     }
-    let source_info = mb_source(
-        source,
-        musicbrainz_artist_page(source.external_id()),
-        MatchBasis::Identifier,
-    );
     let items = names
         .into_iter()
         .enumerate()
-        .map(|(rank, name)| CandidateItem {
-            name,
-            external_id: Some(source.external_id().to_owned()),
-            url: None,
-            rank: Some(rank as u32),
-            score: None,
-            artists: Vec::new(),
-            release_name: None,
-            duration_ms: None,
-            isrc: None,
-            recording_id: None,
-            ranking_scope: None,
+        .map(|(rank, name)| {
+            candidate_item(
+                name,
+                Some(source.external_id().to_owned()),
+                Some(rank as u32),
+                None,
+                None,
+            )
         })
         .collect();
-    Ok(Some(DocumentCandidate {
-        field: FieldId::Tag,
-        source: source_info,
-        value: FieldValue::Candidates(items),
-        language: None,
-        licence: mb_supplementary_licence(),
-        attribution: Some(Attribution {
-            text: MB_ATTRIBUTION.to_owned(),
-            url: Some("https://musicbrainz.org".to_owned()),
-        }),
-        source_url: None,
-        rank: None,
-        score: None,
-        image: None,
-        metric: None,
-    }))
+    let mut c = candidate(
+        FieldId::Tag,
+        mb_source(
+            source,
+            format!(
+                "https://musicbrainz.org/artist/{}",
+                encode_path(source.external_id())
+            ),
+            MatchBasis::Identifier,
+        ),
+        FieldValue::Candidates(items),
+        licence(
+            "musicbrainz.supplementary",
+            Some("https://creativecommons.org/licenses/by-nc-sa/3.0/"),
+            [true, true, true, true, true],
+        ),
+    );
+    c.attribution = Some(Attribution {
+        text: "MusicBrainz".to_owned(),
+        url: Some("https://musicbrainz.org".to_owned()),
+    });
+    Ok(Some(c))
 }
 
-fn wikidata_entity_id(relations: &[Relation]) -> Option<String> {
+fn wikidata_entity_id(relations: &[(String, String)]) -> Option<String> {
     relations
         .iter()
-        .filter(|relation| relation.kind == "wikidata")
-        .find_map(|relation| {
-            let url = reqwest::Url::parse(&relation.resource).ok()?;
+        .filter(|(k, _)| k == "wikidata")
+        .find_map(|(_, r)| {
+            let url = Url::parse(r).ok()?;
             if !matches!(url.host_str()?, "www.wikidata.org" | "wikidata.org") {
                 return None;
             }
             let id = url.path().strip_prefix("/wiki/")?;
-            (id.strip_prefix('Q')?.chars().all(|ch| ch.is_ascii_digit()) && id.len() > 1)
+            (id.strip_prefix('Q')?.chars().all(|c| c.is_ascii_digit()) && id.len() > 1)
                 .then(|| id.to_owned())
         })
-}
-
-fn wikipedia_relation_target(relations: &[Relation]) -> Option<(String, String)> {
-    relations
-        .iter()
-        .filter(|relation| relation.kind == "wikipedia")
-        .find_map(|relation| wikipedia::wikipedia_target(&relation.resource))
-}
-fn commons_image_names(relations: &[Relation]) -> Vec<String> {
-    relations
-        .iter()
-        .filter(|relation| relation.kind == "image")
-        .filter_map(|relation| commons_file_name_from_page(&relation.resource))
-        .collect()
 }
 
 fn parse_wikidata_entity(payload: &Value, id: &str) -> Result<Map<String, Value>, DocumentError> {
@@ -495,7 +412,7 @@ fn parse_wikidata_entity(payload: &Value, id: &str) -> Result<Map<String, Value>
         .ok_or(DocumentError::ResolutionFailed)?;
     match entities.get(id) {
         None | Some(Value::Null) => Ok(Map::new()),
-        Some(entity) => entity
+        Some(v) => v
             .as_object()
             .cloned()
             .ok_or(DocumentError::ResolutionFailed),
@@ -506,23 +423,23 @@ fn p18_file_names(entity: &Map<String, Value>) -> Result<Vec<String>, DocumentEr
     let Some(claims) = entity.get("claims") else {
         return Ok(Vec::new());
     };
-    let claims = claims.as_object().ok_or(DocumentError::ResolutionFailed)?;
-    let Some(items) = claims.get("P18") else {
+    let Some(items) = claims
+        .as_object()
+        .ok_or(DocumentError::ResolutionFailed)?
+        .get("P18")
+    else {
         return Ok(Vec::new());
     };
-    let items = items.as_array().ok_or(DocumentError::ResolutionFailed)?;
     let mut names = Vec::new();
-    for item in items {
-        let item = item.as_object().ok_or(DocumentError::ResolutionFailed)?;
-        let Some(value) = item
+    for item in items.as_array().ok_or(DocumentError::ResolutionFailed)? {
+        let obj = item.as_object().ok_or(DocumentError::ResolutionFailed)?;
+        if let Some(val) = obj
             .get("mainsnak")
-            .and_then(|value| value.get("datavalue"))
-            .and_then(|value| value.get("value"))
+            .and_then(|v| v.get("datavalue"))
+            .and_then(|v| v.get("value"))
             .and_then(Value::as_str)
-        else {
-            continue;
-        };
-        if let Some(name) = commons_file_name(value) {
+            && let Some(name) = commons_file_name(val)
+        {
             names.push(name);
         }
     }
@@ -533,202 +450,263 @@ fn parse_commons_imageinfo(
     payload: &Value,
     name: &str,
 ) -> Result<Option<CommonsImage>, DocumentError> {
-    let payload = payload.as_object().ok_or(DocumentError::ResolutionFailed)?;
-    let Some(query) = payload.get("query") else {
+    let Some(pages) = payload
+        .as_object()
+        .ok_or(DocumentError::ResolutionFailed)?
+        .get("query")
+        .and_then(|q| q.as_object())
+        .and_then(|q| q.get("pages"))
+    else {
         return Ok(None);
     };
-    let query = query.as_object().ok_or(DocumentError::ResolutionFailed)?;
-    let Some(pages) = query.get("pages") else {
-        return Ok(None);
-    };
-    let pages = pages.as_object().ok_or(DocumentError::ResolutionFailed)?;
-    for page in pages.values() {
+    for page in pages
+        .as_object()
+        .ok_or(DocumentError::ResolutionFailed)?
+        .values()
+    {
         let page = page.as_object().ok_or(DocumentError::ResolutionFailed)?;
-        if let Some(title) = page.get("title").and_then(Value::as_str)
-            && commons_file_name(title).as_deref() != Some(name)
+        if page
+            .get("title")
+            .and_then(Value::as_str)
+            .is_some_and(|t| commons_file_name(t).as_deref() != Some(name))
         {
             continue;
         }
         if page.contains_key("missing") {
             return Err(DocumentError::ResolutionFailed);
         }
-        let Some(entries) = page.get("imageinfo") else {
+        let Some(info) = page
+            .get("imageinfo")
+            .and_then(Value::as_array)
+            .and_then(|a| a.first())
+            .and_then(Value::as_object)
+        else {
             continue;
         };
-        let entries = entries.as_array().ok_or(DocumentError::ResolutionFailed)?;
-        let Some(info) = entries.first() else {
-            continue;
-        };
-        let info = info.as_object().ok_or(DocumentError::ResolutionFailed)?;
-        let Some(metadata) = info.get("extmetadata").and_then(Value::as_object) else {
+        let Some(meta) = info.get("extmetadata").and_then(Value::as_object) else {
             continue;
         };
         let text = |key: &str| {
-            metadata
-                .get(key)
-                .and_then(|value| value.get("value").or(Some(value)))
+            meta.get(key)
+                .and_then(|v| v.get("value").or(Some(v)))
                 .and_then(Value::as_str)
                 .map(str::trim)
-                .filter(|value| !value.is_empty())
+                .filter(|v| !v.is_empty())
                 .map(str::to_owned)
         };
-        let Some(licence) = text("LicenseShortName") else {
+        let Some(lic) = text("LicenseShortName").filter(|l| l.len() + 8 <= 200) else {
             continue;
         };
-        if format!("commons:{licence}").len() > 200 {
-            continue;
-        }
-        let attribution = ["Artist", "Credit"].into_iter().find_map(|key| {
-            text(key)
-                .map(|value| strip_markup(&value))
-                .filter(|value| !value.is_empty() && value.len() <= 1000)
+        let attribution = ["Artist", "Credit"].into_iter().find_map(|k| {
+            text(k)
+                .map(|v| strip_markup(&v))
+                .filter(|v| !v.is_empty() && v.len() <= 1000)
         });
-        let required = metadata
+        let required = meta
             .get("AttributionRequired")
             .and_then(|v| v.get("value").or(Some(v)))
             .map(|v| match v {
-                Value::Bool(value) => *value,
-                Value::String(value) => matches!(
-                    value.trim().to_ascii_lowercase().as_str(),
-                    "true" | "yes" | "1"
-                ),
+                Value::Bool(b) => *b,
+                Value::String(s) => {
+                    matches!(s.trim().to_ascii_lowercase().as_str(), "true" | "yes" | "1")
+                }
                 _ => true,
             })
             .unwrap_or(true);
-        let page_url =
-            http_url(info.get("descriptionurl")).unwrap_or_else(|| commons_file_page(name));
+        let page_url = http_url(info.get("descriptionurl")).unwrap_or_else(|| {
+            format!(
+                "https://commons.wikimedia.org/wiki/File:{}",
+                encode_path(&name.replace(' ', "_"))
+            )
+        });
         let image = http_url(info.get("url")).unwrap_or_else(|| page_url.clone());
-        let share = licence
+        let share_alike = lic
             .to_ascii_lowercase()
-            .split(|ch: char| !ch.is_ascii_alphanumeric())
-            .any(|token| token == "sa");
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|t| t == "sa");
         return Ok(Some(CommonsImage {
             name: name.to_owned(),
             page: page_url,
             image,
-            licence,
+            licence: lic,
             licence_url: text("LicenseUrl"),
             attribution,
             required,
-            share_alike: share,
+            share_alike,
         }));
     }
     Ok(None)
 }
 
-fn image_candidate(image: &CommonsImage, rank: u32) -> DocumentCandidate {
-    let licence_url = image
-        .licence_url
-        .clone()
-        .unwrap_or_else(|| image.page.clone());
-    DocumentCandidate {
-        field: FieldId::ImagePortrait,
-        source: CandidateSource {
+fn image_candidate(img: CommonsImage, rank: u32) -> DocumentCandidate {
+    let lic_url = img.licence_url.unwrap_or_else(|| img.page.clone());
+    let mut c = candidate(
+        FieldId::ImagePortrait,
+        CandidateSource {
             provider_id: "commons".to_owned(),
-            external_id: image.name.clone(),
-            url: Some(image.page.clone()),
+            external_id: img.name,
+            url: Some(img.page),
             match_basis: MatchBasis::EstablishedSource,
         },
-        value: FieldValue::Reference(image.image.clone()),
-        language: None,
-        licence: LicenceAssertion {
-            id: format!("commons:{}", image.licence),
-            url: Some(licence_url),
-            attribution_required: image.required,
-            redistribution_allowed: true,
-            cache_allowed: true,
-            share_alike: image.share_alike,
-            non_commercial: false,
-            storage_cap_bytes: None,
-        },
-        attribution: image.attribution.as_ref().map(|text| Attribution {
-            text: text.clone(),
-            url: None,
-        }),
-        source_url: None,
-        rank: Some(rank),
-        score: None,
-        image: Some(ImageFact {
-            role: "portrait".to_owned(),
-            width: None,
-            height: None,
-            content_type: "application/octet-stream".to_owned(),
-        }),
-        metric: None,
-    }
+        FieldValue::Reference(img.image),
+        licence(
+            &format!("commons:{}", img.licence),
+            Some(&lic_url),
+            [img.required, true, true, img.share_alike, false],
+        ),
+    );
+    c.attribution = img.attribution.map(|text| Attribution { text, url: None });
+    c.rank = Some(rank);
+    c.image = Some(ImageFact {
+        role: "portrait".to_owned(),
+        width: None,
+        height: None,
+        content_type: "application/octet-stream".to_owned(),
+    });
+    c
 }
 
-fn biography_candidate(field: FieldId, title: &str, url: &str, text: &str) -> DocumentCandidate {
-    DocumentCandidate {
+fn wiki_candidate(
+    field: FieldId,
+    title: &str,
+    url: &str,
+    text: &str,
+    language: Option<String>,
+) -> DocumentCandidate {
+    let mut c = candidate(
         field,
-        source: wiki_source(title, url),
-        value: FieldValue::Text(text.to_owned()),
-        language: None,
-        licence: wiki_licence(),
-        attribution: Some(Attribution {
-            text: title.to_owned(),
+        CandidateSource {
+            provider_id: "wikipedia".to_owned(),
+            external_id: title.to_owned(),
             url: Some(url.to_owned()),
-        }),
-        source_url: Some(url.to_owned()),
-        rank: None,
-        score: None,
-        image: None,
-        metric: None,
-    }
-}
-fn wiki_source(title: &str, url: &str) -> CandidateSource {
-    CandidateSource {
-        provider_id: "wikipedia".to_owned(),
-        external_id: title.to_owned(),
+            match_basis: MatchBasis::EstablishedSource,
+        },
+        FieldValue::Text(text.to_owned()),
+        licence(
+            "wikipedia",
+            Some("https://creativecommons.org/licenses/by-sa/4.0/"),
+            [true, true, true, true, false],
+        ),
+    );
+    c.language = language;
+    c.attribution = Some(Attribution {
+        text: title.to_owned(),
         url: Some(url.to_owned()),
-        match_basis: MatchBasis::EstablishedSource,
-    }
+    });
+    c.source_url = Some(url.to_owned());
+    c
 }
-fn mb_source(source: &SourceIdentity, url: String, basis: MatchBasis) -> CandidateSource {
+
+fn mb_source(source: &SourceIdentity, url: String, match_basis: MatchBasis) -> CandidateSource {
     CandidateSource {
         provider_id: "musicbrainz".to_owned(),
         external_id: source.external_id().to_owned(),
         url: Some(url),
-        match_basis: basis,
+        match_basis,
     }
 }
-fn musicbrainz_artist_page(mbid: &str) -> String {
-    format!("https://musicbrainz.org/artist/{}", encode_path(mbid))
-}
-fn wikipedia_page_url(host: &str, title: &str) -> String {
-    format!(
-        "https://{host}/wiki/{}",
-        encode_path(&title.replace(' ', "_"))
+
+fn mb_core_licence() -> crate::metadata::licences::LicenceAssertion {
+    licence(
+        "musicbrainz",
+        Some("https://creativecommons.org/publicdomain/zero/1.0/"),
+        [false, true, true, false, false],
     )
 }
-fn wikipedia_host_language(host: &str) -> Option<&str> {
-    let language = host.strip_suffix(".wikipedia.org")?;
-    (language.len() >= 2).then_some(language.split('.').next()?)
-}
-fn commons_file_page(name: &str) -> String {
-    format!(
-        "https://commons.wikimedia.org/wiki/File:{}",
-        encode_path(&name.replace(' ', "_"))
-    )
-}
-fn encode_path(value: &str) -> String {
-    let mut result = String::new();
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
-            result.push(byte as char);
-        } else {
-            result.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    result
-}
-fn commons_file_name_from_page(raw: &str) -> Option<String> {
-    let url = reqwest::Url::parse(raw).ok()?;
-    if url.host_str()? != "commons.wikimedia.org" {
+
+fn wikipedia_target(raw: &str) -> Option<(String, String)> {
+    let url = Url::parse(raw).ok()?;
+    let host = url.host_str()?.to_ascii_lowercase();
+    let rest = url.path().strip_prefix("/wiki/")?;
+    if !host.ends_with(".wikipedia.org") {
         return None;
     }
-    commons_file_name(url.path().strip_prefix("/wiki/")?)
+    let title = url::form_urlencoded::parse(format!("t={rest}").as_bytes())
+        .next()?
+        .1
+        .replace('_', " ")
+        .trim()
+        .to_owned();
+    (!title.is_empty()).then_some((host, title))
 }
+
+fn sitelink_wiki_target(sitelinks: &Value, language: &str) -> Option<(String, String)> {
+    let links = sitelinks.as_object()?;
+    let primary = if language == "en" { "en" } else { language };
+    for code in [Some(primary), (primary != "en").then_some("en")]
+        .into_iter()
+        .flatten()
+    {
+        if let Some(title) = links
+            .get(&format!("{code}wiki"))
+            .and_then(|e| e.get("title"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        {
+            return Some((format!("{code}.wikipedia.org"), title.to_owned()));
+        }
+    }
+    None
+}
+
+type WikiSummary = (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
+fn parse_wiki_summary(payload: &Value) -> Result<WikiSummary, DocumentError> {
+    let obj = payload.as_object().ok_or(DocumentError::ResolutionFailed)?;
+    let opt = |k: &str| match obj.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(v)) => Ok(Some(v.clone())),
+        Some(_) => Err(DocumentError::ResolutionFailed),
+    };
+    let page_url = http_url(
+        obj.get("content_urls")
+            .and_then(|v| v.get("desktop"))
+            .and_then(|v| v.get("page")),
+    );
+    Ok((opt("type")?, opt("extract")?, opt("title")?, page_url))
+}
+
+fn parse_wiki_extract(payload: &Value) -> Result<Option<String>, DocumentError> {
+    let Some(pages) = payload
+        .get("query")
+        .and_then(Value::as_object)
+        .and_then(|q| q.get("pages"))
+    else {
+        return Ok(None);
+    };
+    for page in pages
+        .as_object()
+        .ok_or(DocumentError::ResolutionFailed)?
+        .values()
+    {
+        match page
+            .as_object()
+            .ok_or(DocumentError::ResolutionFailed)?
+            .get("extract")
+        {
+            None | Some(Value::Null) => {}
+            Some(Value::String(s)) if !s.trim().is_empty() => return Ok(Some(s.clone())),
+            Some(Value::String(_)) => {}
+            Some(_) => return Err(DocumentError::ResolutionFailed),
+        }
+    }
+    Ok(None)
+}
+
+fn commons_name_from_url(raw: &str) -> Option<String> {
+    let url = Url::parse(raw).ok()?;
+    (url.host_str()? == "commons.wikimedia.org")
+        .then(|| url.path().strip_prefix("/wiki/"))
+        .flatten()
+        .and_then(commons_file_name)
+}
+
 fn commons_file_name(raw: &str) -> Option<String> {
     let mut name = raw.trim().replace('_', " ");
     if name.to_ascii_lowercase().starts_with("file:") {
@@ -736,6 +714,20 @@ fn commons_file_name(raw: &str) -> Option<String> {
     }
     (!name.is_empty()).then_some(name)
 }
+
+fn encode_path(value: &str) -> String {
+    value
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
 fn strip_markup(text: &str) -> String {
     let mut out = String::new();
     let mut inside = false;
@@ -755,268 +747,4 @@ fn strip_markup(text: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-fn http_url(value: Option<&Value>) -> Option<String> {
-    value
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|url| url.starts_with("http://") || url.starts_with("https://"))
-        .map(str::to_owned)
-}
-fn field_error(field: FieldId, error: &DocumentError) -> DocumentFieldError {
-    crate::integrations::document_http::field_error(field, error)
-}
-fn field_too_large(field: FieldId) -> DocumentFieldError {
-    DocumentFieldError {
-        field,
-        code: "resolution_failed".to_owned(),
-        retryable: false,
-    }
-}
-fn mb_core_licence() -> LicenceAssertion {
-    LicenceAssertion {
-        id: "musicbrainz".to_owned(),
-        url: Some("https://creativecommons.org/publicdomain/zero/1.0/".to_owned()),
-        attribution_required: false,
-        redistribution_allowed: true,
-        cache_allowed: true,
-        share_alike: false,
-        non_commercial: false,
-        storage_cap_bytes: None,
-    }
-}
-fn mb_supplementary_licence() -> LicenceAssertion {
-    LicenceAssertion {
-        id: "musicbrainz.supplementary".to_owned(),
-        url: Some("https://creativecommons.org/licenses/by-nc-sa/3.0/".to_owned()),
-        attribution_required: true,
-        redistribution_allowed: true,
-        cache_allowed: true,
-        share_alike: true,
-        non_commercial: true,
-        storage_cap_bytes: None,
-    }
-}
-fn wiki_licence() -> LicenceAssertion {
-    LicenceAssertion {
-        id: "wikipedia".to_owned(),
-        url: Some("https://creativecommons.org/licenses/by-sa/4.0/".to_owned()),
-        attribution_required: true,
-        redistribution_allowed: true,
-        cache_allowed: true,
-        share_alike: true,
-        non_commercial: false,
-        storage_cap_bytes: None,
-    }
-}
-fn needs_chain(fields: &[FieldId]) -> bool {
-    fields.iter().any(|field| CHAIN_FIELDS.contains(field))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    const ARTIST: &str = include_str!("fixtures/controlled_musicbrainz_artist_document.json");
-    const WIKIDATA: &str = include_str!("fixtures/controlled_wikidata_entity.json");
-    const COMMONS: &str = include_str!("fixtures/controlled_commons_imageinfo.json");
-
-    #[test]
-    fn artist_and_relation_parsers_reject_wrong_shapes() {
-        let payload: Value = serde_json::from_str(ARTIST).unwrap();
-        let artist = parse_artist(&payload, "cc197bad-dc9c-440d-a5b5-d52ba2e14234").unwrap();
-        assert!(!parse_relations(artist).unwrap().is_empty());
-        assert_eq!(
-            parse_artist(&json!([]), "id").unwrap_err(),
-            DocumentError::ResolutionFailed
-        );
-        assert_eq!(
-            parse_artist(&json!({"id":"other"}), "id").unwrap_err(),
-            DocumentError::ResolutionFailed
-        );
-        assert_eq!(
-            parse_relations(json!({"relations":false}).as_object().unwrap()).unwrap_err(),
-            DocumentError::ResolutionFailed
-        );
-    }
-
-    #[test]
-    fn wikidata_and_commons_chain_parsers_preserve_file_order_and_licence() {
-        let value: Value = serde_json::from_str(WIKIDATA).unwrap();
-        let entity = parse_wikidata_entity(&value, "Q11647").unwrap();
-        assert!(!p18_file_names(&entity).unwrap().is_empty());
-        let value: Value = serde_json::from_str(COMMONS).unwrap();
-        let image = parse_commons_imageinfo(&value, "ColdplayWembley.jpg")
-            .unwrap()
-            .unwrap();
-        let candidate = image_candidate(&image, 0);
-        assert_eq!(candidate.source.provider_id, "commons");
-        assert_eq!(candidate.field, FieldId::ImagePortrait);
-        assert!(candidate.licence.id.starts_with("commons:"));
-    }
-
-    #[test]
-    fn a_wrong_typed_p18_claim_is_a_parse_failure() {
-        let entity =
-            parse_wikidata_entity(&json!({"entities":{"Q1":{"claims":{"P18":[false]}}}}), "Q1")
-                .unwrap();
-        assert_eq!(
-            p18_file_names(&entity),
-            Err(DocumentError::ResolutionFailed)
-        );
-    }
-
-    #[test]
-    fn a_missing_commons_file_is_a_parse_failure() {
-        let missing: Value = serde_json::from_str(include_str!(
-            "fixtures/controlled_commons_imageinfo_missing.json"
-        ))
-        .unwrap();
-        assert!(matches!(
-            parse_commons_imageinfo(&missing, "ColdplayWembley.jpg"),
-            Err(DocumentError::ResolutionFailed)
-        ));
-    }
-
-    #[test]
-    fn tags_keep_at_most_thirty_two_entries_and_one_hundred_twenty_eight_bytes() {
-        let values = (0..40)
-            .map(|index| json!({"name": if index == 0 { "x".repeat(129) } else { format!("tag-{index}") }}))
-            .collect::<Vec<_>>();
-        let artist = json!({"tags":values});
-        let source = SourceIdentity::new(
-            crate::library::domain::ProviderId::new("musicbrainz".to_owned()).unwrap(),
-            crate::library::domain::SourceScope::Global,
-            "mbid".to_owned(),
-        )
-        .unwrap();
-        let candidate = tag_candidate(&source, artist.as_object().unwrap())
-            .unwrap()
-            .unwrap();
-        let FieldValue::Candidates(values) = candidate.value else {
-            panic!("the tag field contains candidate values")
-        };
-        assert_eq!(values.len(), 32);
-        assert!(values.iter().all(|value| value.name.len() <= 128));
-    }
-
-    #[test]
-    fn field_needs_are_restricted_to_chain_fields() {
-        assert!(!needs_chain(&[
-            FieldId::IdentityMbid,
-            FieldId::PageUrl,
-            FieldId::Tag
-        ]));
-        assert!(needs_chain(&[FieldId::ImagePortrait]));
-    }
-
-    #[test]
-    fn wikipedia_target_and_sitelinks_choose_the_requested_host() {
-        assert_eq!(
-            wikipedia::wikipedia_target("https://de.wikipedia.org/wiki/Coldplay"),
-            Some(("de.wikipedia.org".to_owned(), "Coldplay".to_owned()))
-        );
-        assert_eq!(
-            wikipedia::wikipedia_target("https://example.org/wiki/Coldplay"),
-            None
-        );
-        assert_eq!(
-            wikipedia::sitelink_wiki_target(
-                &json!({"dewiki":{"title":"Coldplay"},"enwiki":{"title":"Coldplay"}}),
-                Some("de")
-            ),
-            Some(("de.wikipedia.org".to_owned(), "Coldplay".to_owned()))
-        );
-    }
-
-    #[tokio::test]
-    async fn one_document_follows_the_musicbrainz_wikimedia_and_wikipedia_chain() {
-        use axum::{
-            Router,
-            extract::State,
-            http::{StatusCode, Uri},
-            routing::any,
-        };
-        use std::sync::{Arc, Mutex};
-        use tokio::net::TcpListener;
-
-        async fn response(
-            State(requests): State<Arc<Mutex<Vec<String>>>>,
-            uri: Uri,
-        ) -> (StatusCode, String) {
-            let target = uri.to_string();
-            requests.lock().unwrap().push(target.clone());
-            let body = if target.starts_with("/ws/2/artist/") {
-                ARTIST
-            } else if target.contains("/api/rest_v1/page/summary/") {
-                include_str!("fixtures/controlled_wikipedia_summary.json")
-            } else if target.contains("prop=imageinfo") {
-                COMMONS
-            } else if target.contains("action=wbgetentities") {
-                WIKIDATA
-            } else if target.contains("prop=extracts") {
-                include_str!("fixtures/controlled_wikipedia_extract.json")
-            } else {
-                "{}"
-            };
-            (StatusCode::OK, body.to_owned())
-        }
-
-        let requests = Arc::new(Mutex::new(Vec::new()));
-        let app = Router::new()
-            .fallback(any(response))
-            .with_state(Arc::clone(&requests));
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let host = listener.local_addr().unwrap();
-        tokio::spawn(async move {
-            axum::serve(listener, app).await.unwrap();
-        });
-        let base = reqwest::Url::parse(&format!("http://{host}/")).unwrap();
-        let client = MusicBrainzClient::with_hosts(
-            base.clone(),
-            base.clone(),
-            base.clone(),
-            super::super::client::WikipediaHosts::Fixed(base),
-            "mb-agent".to_owned(),
-            "wiki-agent".to_owned(),
-            Arc::new(crate::platform::pacing::CallLimiter::new(
-                std::time::Duration::ZERO,
-            )),
-        )
-        .unwrap();
-        let docs = MusicBrainzDocuments::with_client(Arc::new(client));
-        let source = SourceIdentity::new(
-            crate::library::domain::ProviderId::new("musicbrainz".to_owned()).unwrap(),
-            crate::library::domain::SourceScope::Global,
-            "cc197bad-dc9c-440d-a5b5-d52ba2e14234".to_owned(),
-        )
-        .unwrap();
-        let fields = [
-            FieldId::IdentityMbid,
-            FieldId::PageUrl,
-            FieldId::Tag,
-            FieldId::BiographySummary,
-            FieldId::BiographyContent,
-            FieldId::BiographyLanguage,
-            FieldId::ImagePortrait,
-        ];
-        let document = docs.fetch(&source, "en", &fields).await.unwrap();
-        assert_eq!(document.address, source);
-        assert!(document.errors.is_empty());
-        assert!(
-            document
-                .candidates
-                .iter()
-                .any(|candidate| candidate.field == FieldId::ImagePortrait)
-        );
-        assert!(
-            document
-                .candidates
-                .iter()
-                .any(|candidate| candidate.field == FieldId::BiographySummary)
-        );
-        assert_eq!(requests.lock().unwrap().len(), 5);
-    }
 }

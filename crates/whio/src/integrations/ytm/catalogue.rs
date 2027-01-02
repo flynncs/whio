@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use whio_resolver_api::{
-    apis::{
-        Error as TransportError, configuration::Configuration, default_api::SearchCatalogueError,
-    },
+    apis::{configuration::Configuration, default_api},
     models::{CatalogueEntityRequest, CatalogueSearchRequest, SourceIdentity as SourceIdentityDto},
 };
 
@@ -17,7 +15,7 @@ use crate::library::{
 };
 use crate::platform::request::RequestContext;
 
-use super::transport::YtmPacer;
+use super::transport::{YtmPacer, advertises, map_catalogue_error as map_error};
 use mapping::candidate_from_dto;
 
 pub struct YtmCatalogue {
@@ -68,28 +66,19 @@ impl CatalogueProvider for YtmCatalogue {
         search: &CatalogueSearch,
         context: &RequestContext,
     ) -> Result<Vec<CatalogueCandidate>, ProviderError> {
-        let Some(transport) = self.transport.as_ref() else {
-            return Err(ProviderError::Disabled);
-        };
+        let transport = self.transport.as_deref().ok_or(ProviderError::Disabled)?;
         self.pace().await;
-        let mut body = CatalogueSearchRequest::new(
-            search.query().as_str().to_owned(),
-            i32::from(search.limit().get()),
-        );
-        body.offset = Some(search.offset().get() as i32);
-        let response = whio_resolver_api::apis::default_api::search_catalogue(
+        let response = default_api::search_catalogue(
             transport,
-            body,
+            search_request(search),
             Some(context.request_id().as_str()),
         )
         .await
-        .map_err(map_search_error)?;
+        .map_err(map_error)?;
         response
             .results
             .into_iter()
-            .map(|candidate| {
-                candidate_from_dto(candidate).map_err(ProviderError::InvalidCatalogueData)
-            })
+            .map(|c| candidate_from_dto(c).map_err(ProviderError::InvalidCatalogueData))
             .collect()
     }
 
@@ -99,20 +88,22 @@ impl CatalogueProvider for YtmCatalogue {
         context: &RequestContext,
     ) -> Result<CataloguePage<AlbumMetadata>, ProviderError> {
         let transport = self.ready("catalogue.album-search").await?;
-        let response = whio_resolver_api::apis::default_api::search_catalogue_albums(
+        let response = default_api::search_catalogue_albums(
             transport,
             search_request(search),
             Some(context.request_id().as_str()),
         )
         .await
-        .map_err(map_catalogue_transport_error)?;
+        .map_err(map_error)?;
         let items = response
             .results
             .into_iter()
             .map(mapping::album_candidate)
             .collect::<Result<Vec<_>, _>>()?;
-        let next_offset = page_offset(response.next_offset)?;
-        Ok(CataloguePage::new(items, next_offset))
+        Ok(CataloguePage::new(
+            items,
+            page_offset(response.next_offset)?,
+        ))
     }
 
     async fn search_artists(
@@ -121,20 +112,22 @@ impl CatalogueProvider for YtmCatalogue {
         context: &RequestContext,
     ) -> Result<CataloguePage<ArtistCredit>, ProviderError> {
         let transport = self.ready("catalogue.artist-search").await?;
-        let response = whio_resolver_api::apis::default_api::search_catalogue_artists(
+        let response = default_api::search_catalogue_artists(
             transport,
             search_request(search),
             Some(context.request_id().as_str()),
         )
         .await
-        .map_err(map_catalogue_transport_error)?;
+        .map_err(map_error)?;
         let items = response
             .results
             .into_iter()
             .map(mapping::artist_candidate)
             .collect::<Result<Vec<_>, _>>()?;
-        let next_offset = page_offset(response.next_offset)?;
-        Ok(CataloguePage::new(items, next_offset))
+        Ok(CataloguePage::new(
+            items,
+            page_offset(response.next_offset)?,
+        ))
     }
 
     async fn fetch_artist_albums(
@@ -150,13 +143,13 @@ impl CatalogueProvider for YtmCatalogue {
             source.provider_id().as_str().to_owned(),
             source.external_id().to_owned(),
         ));
-        let response = whio_resolver_api::apis::default_api::fetch_catalogue_artist(
+        let response = default_api::fetch_catalogue_artist(
             transport,
             body,
             Some(context.request_id().as_str()),
         )
         .await
-        .map_err(map_catalogue_transport_error)?;
+        .map_err(map_error)?;
         response
             .results
             .into_iter()
@@ -172,110 +165,56 @@ impl CatalogueProvider for YtmCatalogue {
         if source.provider_id().as_str() != YOUTUBE_MUSIC_PROVIDER_ID {
             return Err(ProviderError::UnsupportedProvider);
         }
-        let Some(transport) = self.transport.as_ref() else {
-            return Err(ProviderError::Disabled);
-        };
+        let transport = self.transport.as_deref().ok_or(ProviderError::Disabled)?;
         self.pace().await;
         let body = CatalogueEntityRequest::new(SourceIdentityDto::new(
             source.provider_id().as_str().to_owned(),
             source.external_id().to_owned(),
         ));
-        let response = whio_resolver_api::apis::default_api::fetch_catalogue_album(
+        let response = default_api::fetch_catalogue_album(
             transport,
             body,
             Some(context.request_id().as_str()),
         )
         .await
-        .map_err(map_catalogue_transport_error)?;
+        .map_err(map_error)?;
         let candidates = response
             .results
             .into_iter()
-            .map(|candidate| {
-                candidate_from_dto(candidate).map_err(ProviderError::InvalidCatalogueData)
-            })
+            .map(|c| candidate_from_dto(c).map_err(ProviderError::InvalidCatalogueData))
             .collect::<Result<Vec<_>, _>>()?;
         let reported_count = response
             .reported_count
             .flatten()
-            .and_then(|count| u32::try_from(count).ok());
-
+            .and_then(|c| u32::try_from(c).ok());
         Ok(FetchedAlbum::new(candidates, reported_count))
     }
 }
 
 fn search_request(search: &CatalogueSearch) -> CatalogueSearchRequest {
-    let mut request = CatalogueSearchRequest::new(
+    let mut req = CatalogueSearchRequest::new(
         search.query().as_str().to_owned(),
         i32::from(search.limit().get()),
     );
-    request.offset = Some(search.offset().get() as i32);
-    request
-}
-
-pub(super) async fn advertises(
-    transport: &Configuration,
-    capability: &str,
-) -> Result<bool, ProviderError> {
-    let response = whio_resolver_api::apis::default_api::get_capabilities(transport, None)
-        .await
-        .map_err(map_catalogue_transport_error)?;
-    Ok(response.providers.iter().any(|provider| {
-        provider.provider_id == YOUTUBE_MUSIC_PROVIDER_ID
-            && provider
-                .capabilities
-                .iter()
-                .any(|advertised| advertised == capability)
-    }))
+    req.offset = Some(search.offset().get() as i32);
+    req
 }
 
 fn page_offset(offset: Option<i32>) -> Result<Option<SearchOffset>, ProviderError> {
+    let bad = || {
+        ProviderError::InvalidCatalogueData(crate::library::domain::ValidationError::OutOfRange {
+            field: "offset",
+            min: 0,
+            max: i64::from(crate::library::catalogue::MAX_SEARCH_OFFSET),
+        })
+    };
     offset
-        .map(|offset| {
-            u32::try_from(offset)
-                .map_err(|_| invalid_offset())
-                .and_then(|offset| SearchOffset::new(offset).map_err(|_| invalid_offset()))
+        .map(|o| {
+            u32::try_from(o)
+                .map_err(|_| bad())
+                .and_then(|o| SearchOffset::new(o).map_err(|_| bad()))
         })
         .transpose()
-}
-
-fn invalid_offset() -> ProviderError {
-    ProviderError::InvalidCatalogueData(crate::library::domain::ValidationError::OutOfRange {
-        field: "offset",
-        min: 0,
-        max: i64::from(crate::library::catalogue::MAX_SEARCH_OFFSET),
-    })
-}
-
-pub(super) fn map_catalogue_transport_error<T>(error: TransportError<T>) -> ProviderError {
-    match error {
-        TransportError::Reqwest(error) => ProviderError::request(error),
-        TransportError::Serde(error) => ProviderError::malformed(error),
-        TransportError::SerdePathToError(error) => ProviderError::malformed(error),
-        TransportError::Io(error) => ProviderError::request(error),
-        TransportError::ResponseError(response) => match response.status {
-            reqwest::StatusCode::BAD_REQUEST => ProviderError::InvalidRequest,
-            reqwest::StatusCode::NOT_FOUND => ProviderError::SourceNotFound,
-            reqwest::StatusCode::UNPROCESSABLE_ENTITY => ProviderError::UnsupportedProvider,
-            reqwest::StatusCode::INTERNAL_SERVER_ERROR => ProviderError::Internal,
-            reqwest::StatusCode::SERVICE_UNAVAILABLE => ProviderError::ProviderUnavailable,
-            _ => ProviderError::ProviderUnavailable,
-        },
-    }
-}
-
-fn map_search_error(error: TransportError<SearchCatalogueError>) -> ProviderError {
-    match error {
-        TransportError::Reqwest(error) => ProviderError::request(error),
-        TransportError::Serde(error) => ProviderError::malformed(error),
-        TransportError::SerdePathToError(error) => ProviderError::malformed(error),
-        TransportError::Io(error) => ProviderError::request(error),
-        TransportError::ResponseError(response) => match response.status {
-            reqwest::StatusCode::BAD_REQUEST => ProviderError::InvalidRequest,
-            reqwest::StatusCode::INTERNAL_SERVER_ERROR => ProviderError::Internal,
-            reqwest::StatusCode::SERVICE_UNAVAILABLE => ProviderError::ProviderUnavailable,
-            _ => ProviderError::ProviderUnavailable,
-        },
-    }
 }
 
 pub mod mapping {

@@ -7,8 +7,9 @@ use std::{
 
 use tokio::sync::Mutex;
 use tokio::time::Instant;
-use whio_resolver_api::apis::configuration::Configuration;
+use whio_resolver_api::apis::{Error as TransportError, configuration::Configuration};
 
+use crate::library::domain::YOUTUBE_MUSIC_PROVIDER_ID;
 use crate::playback::providers::ProviderError;
 
 /// Base minimum spacing between background YouTube Music resolver calls (e.g.
@@ -83,6 +84,54 @@ pub fn resolver_client(
         client: http,
         ..Configuration::default()
     }))
+}
+
+pub(super) async fn advertises(
+    transport: &Configuration,
+    capability: &str,
+) -> Result<bool, crate::library::catalogue::ProviderError> {
+    let response = whio_resolver_api::apis::default_api::get_capabilities(transport, None)
+        .await
+        .map_err(map_catalogue_error)?;
+    Ok(response.providers.iter().any(|p| {
+        p.provider_id == YOUTUBE_MUSIC_PROVIDER_ID && p.capabilities.iter().any(|c| c == capability)
+    }))
+}
+
+pub(super) fn map_catalogue_error<T>(
+    error: TransportError<T>,
+) -> crate::library::catalogue::ProviderError {
+    use crate::library::catalogue::ProviderError as E;
+    match error {
+        TransportError::Reqwest(e) => E::request(e),
+        TransportError::Serde(e) => E::malformed(e),
+        TransportError::SerdePathToError(e) => E::malformed(e),
+        TransportError::Io(e) => E::request(e),
+        TransportError::ResponseError(res) => match res.status {
+            reqwest::StatusCode::BAD_REQUEST => E::InvalidRequest,
+            reqwest::StatusCode::NOT_FOUND => E::SourceNotFound,
+            reqwest::StatusCode::UNPROCESSABLE_ENTITY => E::UnsupportedProvider,
+            reqwest::StatusCode::INTERNAL_SERVER_ERROR => E::Internal,
+            _ => E::ProviderUnavailable,
+        },
+    }
+}
+
+pub(super) fn map_playback_error<T>(error: TransportError<T>) -> ProviderError {
+    match error {
+        TransportError::Reqwest(e) => ProviderError::request(e),
+        TransportError::Serde(e) => ProviderError::malformed(e),
+        TransportError::SerdePathToError(e) => ProviderError::malformed(e),
+        TransportError::Io(e) => ProviderError::request(e),
+        TransportError::ResponseError(res) => match res.status {
+            reqwest::StatusCode::BAD_REQUEST => ProviderError::InvalidRequest,
+            reqwest::StatusCode::NOT_FOUND => ProviderError::SourceNotFound,
+            reqwest::StatusCode::UNPROCESSABLE_ENTITY => ProviderError::UnsupportedProvider,
+            reqwest::StatusCode::INTERNAL_SERVER_ERROR => ProviderError::Internal,
+            reqwest::StatusCode::BAD_GATEWAY => ProviderError::ResolutionFailed,
+            _ => ProviderError::ProviderUnavailable,
+        },
+    }
 }
 
 #[cfg(test)]
