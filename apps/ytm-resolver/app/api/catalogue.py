@@ -1,3 +1,4 @@
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -17,9 +18,13 @@ from app.youtube.catalogue import YouTubeMusicCatalogue
 catalogue_router = APIRouter(prefix="/v1/catalogue")
 
 
-# todo: make this a singleton
+@lru_cache(maxsize=1)
+def get_ytmusic() -> YTMusic:
+    return YTMusic()
+
+
 def get_catalogue() -> YouTubeMusicCatalogue:
-    return YouTubeMusicCatalogue(YTMusic())
+    return YouTubeMusicCatalogue(get_ytmusic())
 
 
 @catalogue_router.post(

@@ -9,7 +9,6 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import parse_qs, urlsplit
 
 import requests
@@ -84,6 +83,7 @@ def _cookie_fallback_seconds() -> float:
 
 
 _PLAYBACK_SEMAPHORE = threading.BoundedSemaphore(_parse_playback_concurrency())
+_HTTP_SESSION = requests.Session()
 _BOTGATE_LOCK = threading.Lock()
 _BOTGATE_UNTIL = 0.0
 _COOKIE_FALLBACK_UNTIL = 0.0
@@ -254,7 +254,7 @@ def _extract_audio(
 def _stream_status(payload: YtDlpAudioPayload) -> int:
     headers = {**payload.http_headers, "Range": "bytes=0-"}
 
-    with requests.get(
+    with _HTTP_SESSION.get(
         str(payload.url),
         headers=headers,
         stream=True,
@@ -349,124 +349,109 @@ def _resolve_audio(video_id: str) -> PlaybackResolveResponse:
             len(_AUDIO_FORMATS),
             use_cookies,
         )
-        executor = ThreadPoolExecutor(
-            max_workers=len(_AUDIO_FORMATS),
-            thread_name_prefix="yt-dlp",
-        )
-        futures = {
-            executor.submit(
-                _resolve_candidate, video_id, audio_format, use_cookies
-            ): audio_format
-            for audio_format in _AUDIO_FORMATS
-        }
-
-        try:
-            for future in as_completed(futures):
-                audio_format = futures[future]
-                try:
-                    payload, status_code = future.result()
-                except subprocess.CalledProcessError as error:
-                    last_error = error
-                    detail = _summarize_stderr(error.stderr)
-                    if _is_botgate_detail(detail):
-                        if not use_cookies and _available_cookies_file() is not None:
-                            window = _enable_cookie_fallback()
-                            use_cookies = True
-                            switched_to_cookies = True
-                            retryable_failure = True
-                            logger.warning(
-                                "cookie-less resolve hit botgate; switching to cookies "
-                                "fallback pass=%s window_s=%.0f detail=%s",
-                                resolution_pass,
-                                window,
-                                detail,
-                            )
-                        else:
-                            cooldown = _trip_botgate_cooldown()
-                            logger.warning(
-                                "audio format blocked by upstream botgate pass=%s "
-                                "candidate=%s cookies=%s cooldown_s=%.1f detail=%s",
-                                resolution_pass,
-                                audio_format,
-                                use_cookies,
-                                cooldown,
-                                detail,
-                            )
-                    else:
+        for audio_format in _AUDIO_FORMATS:
+            try:
+                payload, status_code = _resolve_candidate(
+                    video_id, audio_format, use_cookies
+                )
+            except subprocess.CalledProcessError as error:
+                last_error = error
+                detail = _summarize_stderr(error.stderr)
+                if _is_botgate_detail(detail):
+                    if not use_cookies and _available_cookies_file() is not None:
+                        window = _enable_cookie_fallback()
+                        use_cookies = True
+                        switched_to_cookies = True
+                        retryable_failure = True
                         logger.warning(
-                            "audio format could not be resolved pass=%s candidate=%s "
-                            "error_type=%s detail=%s",
+                            "cookie-less resolve hit botgate; switching to cookies "
+                            "fallback pass=%s window_s=%.0f detail=%s",
                             resolution_pass,
-                            audio_format,
-                            type(error).__name__,
+                            window,
                             detail,
                         )
-                    continue
-                except (subprocess.TimeoutExpired, FileNotFoundError) as error:
-                    unavailable_error = error
+                    else:
+                        cooldown = _trip_botgate_cooldown()
+                        logger.warning(
+                            "audio format blocked by upstream botgate pass=%s "
+                            "candidate=%s cookies=%s cooldown_s=%.1f detail=%s",
+                            resolution_pass,
+                            audio_format,
+                            use_cookies,
+                            cooldown,
+                            detail,
+                        )
+                else:
                     logger.warning(
-                        "audio format provider unavailable pass=%s candidate=%s "
-                        "error_type=%s",
+                        "audio format could not be resolved pass=%s candidate=%s "
+                        "error_type=%s detail=%s",
                         resolution_pass,
                         audio_format,
                         type(error).__name__,
+                        detail,
                     )
-                    continue
-                except requests.RequestException as error:
-                    last_error = error
-                    retryable_failure = True
-                    logger.warning(
-                        "audio format validation failed pass=%s candidate=%s "
-                        "error_type=%s",
-                        resolution_pass,
-                        audio_format,
-                        type(error).__name__,
-                    )
-                    continue
-
-                media_host, client, cdn, expires, url_id = _media_url_log_fields(
-                    payload
-                )
-                if status_code in (200, 206):
-                    logger.info(
-                        "selected audio format pass=%s candidate=%s format_id=%s "
-                        "container=%s codec=%s bitrate_kbps=%s media_host=%s "
-                        "client=%s cdn=%s expires=%s url_id=%s",
-                        resolution_pass,
-                        audio_format,
-                        payload.format_id,
-                        payload.ext,
-                        payload.acodec,
-                        payload.abr,
-                        media_host,
-                        client,
-                        cdn,
-                        expires,
-                        url_id,
-                    )
-                    return _playback_response(payload)
-
-                retryable_failure |= _is_retryable_status(status_code)
+                continue
+            except (subprocess.TimeoutExpired, FileNotFoundError) as error:
+                unavailable_error = error
                 logger.warning(
-                    "resolved media URL was rejected pass=%s candidate=%s "
-                    "format_id=%s container=%s codec=%s bitrate_kbps=%s "
-                    "status=%s media_host=%s client=%s cdn=%s expires=%s "
-                    "url_id=%s",
+                    "audio format provider unavailable pass=%s candidate=%s "
+                    "error_type=%s",
+                    resolution_pass,
+                    audio_format,
+                    type(error).__name__,
+                )
+                continue
+            except requests.RequestException as error:
+                last_error = error
+                retryable_failure = True
+                logger.warning(
+                    "audio format validation failed pass=%s candidate=%s "
+                    "error_type=%s",
+                    resolution_pass,
+                    audio_format,
+                    type(error).__name__,
+                )
+                continue
+
+            media_host, client, cdn, expires, url_id = _media_url_log_fields(payload)
+            if status_code in (200, 206):
+                logger.info(
+                    "selected audio format pass=%s candidate=%s format_id=%s "
+                    "container=%s codec=%s bitrate_kbps=%s media_host=%s "
+                    "client=%s cdn=%s expires=%s url_id=%s",
                     resolution_pass,
                     audio_format,
                     payload.format_id,
                     payload.ext,
                     payload.acodec,
                     payload.abr,
-                    status_code,
                     media_host,
                     client,
                     cdn,
                     expires,
                     url_id,
                 )
-        finally:
-            executor.shutdown(wait=False, cancel_futures=True)
+                return _playback_response(payload)
+
+            retryable_failure |= _is_retryable_status(status_code)
+            logger.warning(
+                "resolved media URL was rejected pass=%s candidate=%s "
+                "format_id=%s container=%s codec=%s bitrate_kbps=%s "
+                "status=%s media_host=%s client=%s cdn=%s expires=%s "
+                "url_id=%s",
+                resolution_pass,
+                audio_format,
+                payload.format_id,
+                payload.ext,
+                payload.acodec,
+                payload.abr,
+                status_code,
+                media_host,
+                client,
+                cdn,
+                expires,
+                url_id,
+            )
 
         if resolution_pass < _RESOLUTION_PASSES and retryable_failure:
             if switched_to_cookies:

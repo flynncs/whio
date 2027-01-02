@@ -4,7 +4,8 @@ from uuid import uuid7
 
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
-from ytmusicapi import YTMusic
+
+from app.api.catalogue import get_ytmusic
 
 from app.generated.resolver_v1 import (
     Artist,
@@ -64,7 +65,7 @@ ArtistMetadataFactory = Callable[[], ArtistMetadata]
 
 
 def youtube_music_artist_metadata() -> ArtistMetadata:
-    return YouTubeMusicArtistMetadata(YTMusic())
+    return YouTubeMusicArtistMetadata(get_ytmusic())
 
 
 def validate_metadata_dispatch(

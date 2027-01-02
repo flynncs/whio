@@ -132,6 +132,12 @@ impl SourceResolver {
             .await
             .map_err(PlaybackError::Provider)
     }
+
+    pub(super) fn invalidate(&self, source: &PlaybackSource) {
+        if let Some(provider) = self.providers.get(&source.kind()) {
+            provider.invalidate(source);
+        }
+    }
 }
 
 pub struct StreamingService {
@@ -236,6 +242,21 @@ impl StreamingService {
         Err(failure)
     }
 
+    async fn hls_source_key(
+        &self,
+        track_id: &TrackId,
+        expected_source_tag: Option<&str>,
+    ) -> Result<Option<SourceKey>, PlaybackError> {
+        let candidates = self.candidates(track_id).await?;
+        let found = match expected_source_tag {
+            Some(tag) => candidates
+                .into_iter()
+                .find(|source| SourceKey::new(source).tag() == tag),
+            None => candidates.into_iter().next(),
+        };
+        Ok(found.map(|source| SourceKey::new(&source)))
+    }
+
     pub async fn hls_duration_ms(
         &self,
         track_id: &TrackId,
@@ -243,6 +264,11 @@ impl StreamingService {
         user: Option<&Uuid>,
         context: &RequestContext,
     ) -> Result<u64, PlaybackError> {
+        if let Ok(Some(duration)) = self.delivery.track_duration_ms(track_id).await
+            && duration > 0
+        {
+            return Ok(duration);
+        }
         let (_key, resolved) = self
             .resolve_for_hls(track_id, expected_source_tag, user, context)
             .await?;
@@ -260,6 +286,11 @@ impl StreamingService {
         user: Option<&Uuid>,
         context: &RequestContext,
     ) -> Result<Vec<u8>, PlaybackError> {
+        if let Some(key) = self.hls_source_key(track_id, expected_source_tag).await?
+            && let Some(bytes) = self.delivery.hls_ready_init(&key, spec).await
+        {
+            return Ok(bytes);
+        }
         let (key, resolved) = self
             .resolve_for_hls(track_id, expected_source_tag, user, context)
             .await?;
@@ -278,6 +309,14 @@ impl StreamingService {
         user: Option<&Uuid>,
         context: &RequestContext,
     ) -> Result<Vec<u8>, PlaybackError> {
+        if let Some(key) = self.hls_source_key(track_id, expected_source_tag).await?
+            && let Some(bytes) = self
+                .delivery
+                .hls_ready_segment(&key, spec, segment_index)
+                .await
+        {
+            return Ok(bytes);
+        }
         let (key, resolved) = self
             .resolve_for_hls(track_id, expected_source_tag, user, context)
             .await?;
@@ -342,6 +381,24 @@ impl StreamingService {
             return Err(PlaybackError::SourceNotFound);
         };
         let key = SourceKey::new(&source);
+        if let Some(delivery) = self
+            .delivery
+            .cached_spec(
+                &key,
+                spec,
+                time_offset_seconds,
+                estimate_content_length,
+                track_id,
+                range.clone(),
+            )
+            .await
+        {
+            let delivery = delivery.map_err(playback_delivery_error)?;
+            if source.kind() != ProviderKind::Local {
+                self.prefetch_next(track_id, user, context);
+            }
+            return Ok(delivery);
+        }
         for attempt in 1..=MAX_MEDIA_ATTEMPTS {
             let resolved = match self.resolve_source(&source, user, context).await {
                 Ok(Some(resolved)) => resolved,
@@ -365,7 +422,10 @@ impl StreamingService {
                 .await
             {
                 Ok(delivery) => return Ok(delivery),
-                Err(error) if attempt < MAX_MEDIA_ATTEMPTS && error.allows_retry() => continue,
+                Err(error) if attempt < MAX_MEDIA_ATTEMPTS && error.allows_retry() => {
+                    self.resolver.invalidate(&source);
+                    continue;
+                }
                 Err(error) => return Err(playback_delivery_error(error)),
             }
         }
@@ -456,7 +516,10 @@ impl StreamingService {
                     }
                     return Ok(Some(delivery));
                 }
-                Err(error) if attempt < MAX_MEDIA_ATTEMPTS && error.allows_retry() => continue,
+                Err(error) if attempt < MAX_MEDIA_ATTEMPTS && error.allows_retry() => {
+                    self.resolver.invalidate(source);
+                    continue;
+                }
                 Err(error) => return Err(playback_delivery_error(error)),
             }
         }

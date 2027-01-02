@@ -10,8 +10,8 @@ use tracing::Instrument;
 
 use super::MediaFetchError;
 use super::ffmpeg::{
-    FeederError, OUTPUT_QUEUE_CHUNKS, READ_CHUNK_BYTES, apply_common_ffmpeg_args, conversion_body,
-    conversion_outcome, drain_stderr, feed_stdin, log_failure, sanitize,
+    OUTPUT_QUEUE_CHUNKS, READ_CHUNK_BYTES, apply_common_ffmpeg_args, conversion_body, log_failure,
+    run_ffmpeg_to_completion, sanitize,
 };
 use super::ports::{ConversionByteStream, ConversionInput, ConversionTarget, MediaBody};
 use crate::{DeliveryError, Representation, TranscodeSpec};
@@ -57,24 +57,25 @@ pub(super) fn start_faststart_mp4(
     let representation = target.representation;
     let span = tracing::info_span!("playback_mp4_conversion", representation = ?representation);
     tokio::spawn(
-        supervise_mp4(Mp4Process {
+        supervise_mp4(
             child,
             stdin,
-            input: feeder_input,
+            feeder_input,
             stderr,
             output_path,
             sender,
-            cancel: Arc::clone(&cancel),
+            Arc::clone(&cancel),
             representation,
-            _permit: permit,
-        })
+            permit,
+        )
         .instrument(span),
     );
 
     Ok(conversion_body(receiver, cancel))
 }
 
-struct Mp4Process {
+#[expect(clippy::too_many_arguments)]
+async fn supervise_mp4(
     child: tokio::process::Child,
     stdin: ChildStdin,
     input: Option<ConversionByteStream>,
@@ -84,74 +85,12 @@ struct Mp4Process {
     cancel: Arc<Notify>,
     representation: Representation,
     _permit: OwnedSemaphorePermit,
-}
-
-async fn supervise_mp4(process: Mp4Process) {
-    let Mp4Process {
-        mut child,
-        stdin,
-        input,
-        stderr,
-        output_path,
-        sender,
-        cancel,
-        representation,
-        _permit,
-    } = process;
-
-    let stderr_task = tokio::spawn(drain_stderr(stderr));
-    let (feeder_updates, mut feeder_events) = mpsc::channel(1);
-    let feeder = tokio::spawn(async move {
-        let result = feed_stdin(stdin, input).await;
-        let _ = feeder_updates.send(result).await;
-    });
-
-    let mut feeder_error: Option<FeederError> = None;
-    let mut feeder_done = false;
-    let mut abandoned = false;
-    let mut status: Option<std::io::Result<std::process::ExitStatus>> = None;
-
-    while !(feeder_done && status.is_some()) {
-        tokio::select! {
-            _ = cancel.notified() => {
-                abandoned = true;
-                break;
-            }
-            event = feeder_events.recv(), if !feeder_done => match event {
-                Some(Err(error)) => {
-                    feeder_error = Some(error);
-                    break;
-                }
-                Some(Ok(())) | None => feeder_done = true,
-            },
-            result = child.wait(), if status.is_none() => {
-                let failed = result.as_ref().map(|exit| !exit.success()).unwrap_or(true);
-                status = Some(result);
-                if failed {
-                    break;
-                }
-            }
-        }
-    }
-
-    let waited = status.is_some();
-    feeder.abort();
-    let _ = feeder.await;
-    let child_status = match status {
-        Some(result) => result,
-        None => {
-            let _ = child.start_kill();
-            child.wait().await
-        }
-    };
-    let stderr = stderr_task.await.unwrap_or_default();
-
-    if abandoned {
+) {
+    let Some(outcome) = run_ffmpeg_to_completion(child, stdin, input, stderr, &cancel, true).await
+    else {
         let _ = tokio::fs::remove_file(&output_path).await;
         return;
-    }
-
-    let outcome = conversion_outcome(feeder_error.as_ref(), None, waited, &child_status, &stderr);
+    };
     if outcome.failed {
         let _ = tokio::fs::remove_file(&output_path).await;
         log_failure(representation, outcome.code, &outcome.detail);

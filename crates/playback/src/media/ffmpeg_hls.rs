@@ -3,15 +3,13 @@ use std::{path::PathBuf, process::Stdio, sync::Arc};
 use async_trait::async_trait;
 use tokio::{
     process::{Child, Command},
-    sync::{Notify, OwnedSemaphorePermit, Semaphore, mpsc, watch},
+    sync::{Notify, OwnedSemaphorePermit, Semaphore, watch},
 };
 use tracing::Instrument;
 
 use crate::{AudioCodec, DeliveryError, Representation, transcode::DEFAULT_AAC_BITRATE_KBPS};
 
-use super::ffmpeg::{
-    FeederError, drain_stderr, feed_stdin, feeder_detail, log_failure, sanitize_capture,
-};
+use super::ffmpeg::{log_failure, run_ffmpeg_to_completion};
 use super::ports::{
     ConversionByteStream, ConversionInput, Converter, HlsRunState, HlsSegmentRequest,
     HlsSegmentRun, HlsSegmenter,
@@ -212,7 +210,7 @@ impl HlsSegmenter for FfmpegHlsSegmenter {
 
 #[expect(clippy::too_many_arguments)]
 async fn supervise_hls(
-    mut child: Child,
+    child: Child,
     stdin: tokio::process::ChildStdin,
     input: Option<ConversionByteStream>,
     stderr: tokio::process::ChildStderr,
@@ -221,70 +219,14 @@ async fn supervise_hls(
     representation: Representation,
     _permit: OwnedSemaphorePermit,
 ) {
-    let stderr_task = tokio::spawn(drain_stderr(stderr));
-    let (feeder_updates, mut feeder_events) = mpsc::channel(1);
-    let feeder = tokio::spawn(async move {
-        let result = feed_stdin(stdin, input).await;
-        let _ = feeder_updates.send(result).await;
-    });
-
-    let mut feeder_error: Option<FeederError> = None;
-    let mut feeder_done = false;
-    let mut abandoned = false;
-    let mut status: Option<std::io::Result<std::process::ExitStatus>> = None;
-
-    loop {
-        tokio::select! {
-            _ = cancel.notified() => {
-                abandoned = true;
-                break;
-            }
-            event = feeder_events.recv(), if !feeder_done => {
-                match event {
-                    Some(Err(error)) => {
-                        feeder_error = Some(error);
-                        break;
-                    }
-                    Some(Ok(())) | None => {
-                        feeder_done = true;
-                    }
-                }
-            }
-            result = child.wait(), if status.is_none() => {
-                status = Some(result);
-                break;
-            }
-        }
-    }
-
-    feeder.abort();
-    let _ = feeder.await;
-
-    let child_status = match status {
-        Some(result) => result,
-        None => {
-            let _ = child.start_kill();
-            child.wait().await
-        }
-    };
-    let stderr = stderr_task.await.unwrap_or_default();
-
-    if abandoned {
+    let Some(outcome) = run_ffmpeg_to_completion(child, stdin, input, stderr, &cancel, false).await
+    else {
         return;
-    }
-
-    let exited_ok = child_status.as_ref().is_ok_and(|exit| exit.success());
-    if exited_ok && feeder_error.is_none() {
+    };
+    if !outcome.failed {
         let _ = state_tx.send(HlsRunState::Complete);
         return;
     }
-
-    let code = child_status.as_ref().ok().and_then(|exit| exit.code());
-    let detail = if let Some(error) = feeder_error.as_ref() {
-        feeder_detail(error)
-    } else {
-        sanitize_capture(&stderr)
-    };
-    log_failure(representation, code, &detail);
+    log_failure(representation, outcome.code, &outcome.detail);
     let _ = state_tx.send(HlsRunState::Failed);
 }

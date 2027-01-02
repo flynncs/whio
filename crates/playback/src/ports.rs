@@ -29,6 +29,8 @@ pub trait PlaybackProvider: Send + Sync {
         user: Option<&Uuid>,
         context: &RequestContext,
     ) -> Result<Option<ResolvedPlayback>, ProviderError>;
+
+    fn invalidate(&self, _source: &PlaybackSource) {}
 }
 
 #[async_trait]
@@ -54,6 +56,18 @@ pub trait PlaybackDelivery: Send + Sync {
         client_range: Option<String>,
     ) -> Result<DeliveryResult, DeliveryError>;
 
+    async fn cached_spec(
+        &self,
+        _key: &SourceKey,
+        _spec: TranscodeSpec,
+        _time_offset_seconds: Option<u32>,
+        _estimate_content_length: bool,
+        _track: &TrackId,
+        _client_range: Option<String>,
+    ) -> Option<Result<DeliveryResult, DeliveryError>> {
+        None
+    }
+
     async fn cached(
         &self,
         key: &SourceKey,
@@ -73,6 +87,23 @@ pub trait PlaybackDelivery: Send + Sync {
 
     fn can_hls(&self) -> bool {
         false
+    }
+
+    async fn track_duration_ms(&self, _track: &TrackId) -> Result<Option<u64>, DeliveryError> {
+        Ok(None)
+    }
+
+    async fn hls_ready_init(&self, _key: &SourceKey, _spec: TranscodeSpec) -> Option<Vec<u8>> {
+        None
+    }
+
+    async fn hls_ready_segment(
+        &self,
+        _key: &SourceKey,
+        _spec: TranscodeSpec,
+        _segment_index: u32,
+    ) -> Option<Vec<u8>> {
+        None
     }
 
     async fn hls_duration_ms(

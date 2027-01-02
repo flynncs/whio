@@ -70,6 +70,10 @@ impl PlayableMedia {
         &self.headers
     }
 
+    pub fn expires_at(&self) -> Option<DateTime<Utc>> {
+        self.expires_at
+    }
+
     pub fn metadata(&self) -> &MediaMetadata {
         &self.metadata
     }

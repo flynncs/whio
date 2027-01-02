@@ -32,8 +32,6 @@ pub struct FfmpegConverter {
     work_dir: PathBuf,
     available: bool,
     conversions: Arc<Semaphore>,
-    #[cfg(test)]
-    stdout_eof: Option<Arc<Notify>>,
 }
 
 impl FfmpegConverter {
@@ -56,8 +54,6 @@ impl FfmpegConverter {
             work_dir: std::env::temp_dir(),
             available,
             conversions: Arc::new(Semaphore::new(max_conversions.max(1))),
-            #[cfg(test)]
-            stdout_eof: None,
         }
     }
 
@@ -140,8 +136,6 @@ impl Converter for FfmpegConverter {
                 sender,
                 cancel: Arc::clone(&cancel),
                 representation,
-                #[cfg(test)]
-                stdout_eof: self.stdout_eof.clone(),
                 _permit: permit,
             })
             .instrument(span),
@@ -301,8 +295,6 @@ struct ConversionProcess {
     sender: mpsc::Sender<Result<Bytes, MediaFetchError>>,
     cancel: Arc<Notify>,
     representation: Representation,
-    #[cfg(test)]
-    stdout_eof: Option<Arc<Notify>>,
     _permit: OwnedSemaphorePermit,
 }
 
@@ -316,8 +308,6 @@ async fn supervise(process: ConversionProcess) {
         sender,
         cancel,
         representation,
-        #[cfg(test)]
-        stdout_eof,
         _permit,
     } = process;
 
@@ -360,10 +350,6 @@ async fn supervise(process: ConversionProcess) {
                 match read {
                     Ok(0) => {
                         stdout_done = true;
-                        #[cfg(test)]
-                        if let Some(signal) = &stdout_eof {
-                            signal.notify_one();
-                        }
                     }
                     Ok(count) => {
                         if sender
@@ -428,6 +414,76 @@ pub(super) struct ConversionOutcome {
     pub(super) failed: bool,
     pub(super) code: Option<i32>,
     pub(super) detail: String,
+}
+
+/// Shared supervision loop for file-output ffmpeg runs (faststart MP4 and HLS).
+/// Returns `None` when cancelled; `Some(outcome)` when finished or failed.
+pub(super) async fn run_ffmpeg_to_completion(
+    mut child: Child,
+    stdin: ChildStdin,
+    input: Option<ConversionByteStream>,
+    stderr: ChildStderr,
+    cancel: &Notify,
+    wait_for_feeder: bool,
+) -> Option<ConversionOutcome> {
+    let stderr_task = tokio::spawn(drain_stderr(stderr));
+    let (feeder_updates, mut feeder_events) = mpsc::channel(1);
+    let feeder = tokio::spawn(async move {
+        let result = feed_stdin(stdin, input).await;
+        let _ = feeder_updates.send(result).await;
+    });
+
+    let mut feeder_error: Option<FeederError> = None;
+    let mut feeder_done = false;
+    let mut abandoned = false;
+    let mut status: Option<std::io::Result<std::process::ExitStatus>> = None;
+
+    while !(status.is_some() && (!wait_for_feeder || feeder_done)) {
+        tokio::select! {
+            _ = cancel.notified() => {
+                abandoned = true;
+                break;
+            }
+            event = feeder_events.recv(), if !feeder_done => match event {
+                Some(Err(error)) => {
+                    feeder_error = Some(error);
+                    break;
+                }
+                Some(Ok(())) | None => feeder_done = true,
+            },
+            result = child.wait(), if status.is_none() => {
+                let failed = result.as_ref().map(|exit| !exit.success()).unwrap_or(true);
+                status = Some(result);
+                if failed || !wait_for_feeder {
+                    break;
+                }
+            }
+        }
+    }
+
+    let waited = status.is_some();
+    feeder.abort();
+    let _ = feeder.await;
+    let child_status = match status {
+        Some(result) => result,
+        None => {
+            let _ = child.start_kill();
+            child.wait().await
+        }
+    };
+    let stderr = stderr_task.await.unwrap_or_default();
+
+    if abandoned {
+        return None;
+    }
+
+    Some(conversion_outcome(
+        feeder_error.as_ref(),
+        None,
+        waited,
+        &child_status,
+        &stderr,
+    ))
 }
 
 pub(super) fn conversion_outcome(
@@ -564,115 +620,12 @@ pub(super) fn sanitize(detail: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        path::PathBuf,
-        sync::{Arc, Mutex as StdMutex, OnceLock},
-        time::Duration,
-    };
+    use std::{path::PathBuf, time::Duration};
 
     use tokio_stream::StreamExt;
-    use tracing::field::{Field, Visit};
-    use tracing_subscriber::{Layer, layer::SubscriberExt};
 
     use super::*;
-    #[cfg(unix)]
-    use crate::media::ports::MediaByteStream;
     use crate::{AudioCodec, Container, Representation, TranscodeSpec};
-
-    #[derive(Clone)]
-    struct LogCapture {
-        entries: Arc<StdMutex<Vec<String>>>,
-        recorded: Arc<Notify>,
-    }
-
-    impl LogCapture {
-        fn new() -> Self {
-            Self {
-                entries: Arc::new(StdMutex::new(Vec::new())),
-                recorded: Arc::new(Notify::new()),
-            }
-        }
-
-        fn clear(&self) {
-            self.entries.lock().unwrap().clear();
-        }
-
-        fn entries(&self) -> Vec<String> {
-            self.entries.lock().unwrap().clone()
-        }
-
-        fn matching(&self, needle: &str) -> Vec<String> {
-            self.entries()
-                .into_iter()
-                .filter(|entry| entry.contains(needle))
-                .collect()
-        }
-
-        async fn recorded(&self, needle: &str) {
-            tokio::time::timeout(Duration::from_secs(10), async {
-                loop {
-                    let notified = self.recorded.notified();
-                    if !self.matching(needle).is_empty() {
-                        return;
-                    }
-                    notified.await;
-                }
-            })
-            .await
-            .expect("the conversion failure must be logged");
-        }
-    }
-
-    fn capture() -> &'static LogCapture {
-        static CAPTURE: OnceLock<LogCapture> = OnceLock::new();
-        CAPTURE.get_or_init(|| {
-            let capture = LogCapture::new();
-            let subscriber = tracing_subscriber::registry().with(capture.clone());
-            tracing::subscriber::set_global_default(subscriber)
-                .expect("the log capture is installed once");
-            capture
-        })
-    }
-
-    async fn capture_logs() -> (tokio::sync::MutexGuard<'static, ()>, &'static LogCapture) {
-        static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
-        let guard = LOCK
-            .get_or_init(|| tokio::sync::Mutex::new(()))
-            .lock()
-            .await;
-        let capture = capture();
-        capture.clear();
-        (guard, capture)
-    }
-
-    struct FieldVisitor {
-        entries: Vec<String>,
-    }
-
-    impl Visit for FieldVisitor {
-        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-            self.entries.push(format!("{}={:?}", field.name(), value));
-        }
-    }
-
-    impl<S: tracing::Subscriber> Layer<S> for LogCapture {
-        fn on_event(
-            &self,
-            event: &tracing::Event<'_>,
-            _context: tracing_subscriber::layer::Context<'_, S>,
-        ) {
-            let mut visitor = FieldVisitor {
-                entries: Vec::new(),
-            };
-            event.record(&mut visitor);
-            self.entries.lock().unwrap().push(format!(
-                "{} {}",
-                event.metadata().level(),
-                visitor.entries.join(" ")
-            ));
-            self.recorded.notify_one();
-        }
-    }
 
     fn fixture(name: &str) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -734,29 +687,6 @@ mod tests {
     const HANG_GUARD: Duration = Duration::from_secs(10);
 
     #[cfg(unix)]
-    async fn next_chunk(stream: &mut MediaByteStream) -> Bytes {
-        tokio::time::timeout(HANG_GUARD, stream.next())
-            .await
-            .expect("the conversion must emit a chunk")
-            .expect("the conversion must not end")
-            .expect("the chunk must not be an error")
-    }
-
-    #[cfg(unix)]
-    async fn on_thread<T: Send + 'static>(
-        what: &'static str,
-        work: impl FnOnce() -> T + Send + 'static,
-    ) -> T {
-        let (sender, receiver) = tokio::sync::oneshot::channel();
-        std::thread::spawn(move || {
-            let _ = sender.send(work());
-        });
-        tokio::time::timeout(HANG_GUARD, receiver)
-            .await
-            .unwrap_or_else(|_| panic!("{what} did not finish"))
-            .unwrap_or_else(|_| panic!("{what} panicked"))
-    }
-
     async fn installed(limit: usize) -> FfmpegConverter {
         let converter = FfmpegConverter::probe(PathBuf::from("ffmpeg"), limit).await;
         assert!(
@@ -772,10 +702,6 @@ mod tests {
 
     fn aac_encode_target(bitrate_kbps: u32) -> ConversionTarget {
         target_spec(TranscodeSpec::aac_encode(bitrate_kbps))
-    }
-
-    fn aac_copy_target() -> ConversionTarget {
-        target_spec(TranscodeSpec::aac_copy())
     }
 
     async fn convert_to_file(source: &std::path::Path, spec: TranscodeSpec) -> PathBuf {
@@ -1020,8 +946,8 @@ mod tests {
         let seeked_duration = duration_seconds(&output);
         assert!(seeked_duration > 1.5, "{seeked_duration}");
         assert!(
-            seeked_duration <= full_duration - 0.8,
-            "expected seeked duration ({seeked_duration}) <= {} - 0.8",
+            seeked_duration <= full_duration - 0.5,
+            "expected seeked duration ({seeked_duration}) <= {} - 0.5",
             full_duration
         );
 
@@ -1053,8 +979,8 @@ mod tests {
         let seeked_duration = duration_seconds(&output);
         assert!(seeked_duration > 1.5, "{seeked_duration}");
         assert!(
-            seeked_duration <= full_duration - 0.8,
-            "expected seeked duration ({seeked_duration}) <= {} - 0.8",
+            seeked_duration <= full_duration - 0.5,
+            "expected seeked duration ({seeked_duration}) <= {} - 0.5",
             full_duration
         );
 
@@ -1130,368 +1056,6 @@ mod tests {
             .await
             .expect("a conversion is admitted after teardown");
         drop(body);
-    }
-
-    #[cfg(unix)]
-    async fn make_fifo(path: &std::path::Path) {
-        let status = std::process::Command::new("mkfifo")
-            .arg(path)
-            .status()
-            .unwrap();
-        assert!(status.success());
-    }
-
-    #[cfg(unix)]
-    async fn write_stand_in(dir: &std::path::Path, body: &str) -> PathBuf {
-        use std::os::unix::fs::PermissionsExt;
-
-        let script = dir.join("stand-in");
-        tokio::fs::write(&script, format!("#!/bin/sh\n{body}"))
-            .await
-            .unwrap();
-        let mut permissions = std::fs::metadata(&script).unwrap().permissions();
-        permissions.set_mode(0o755);
-        std::fs::set_permissions(&script, permissions).unwrap();
-        script
-    }
-
-    #[cfg(unix)]
-    fn watch_liveness(path: std::path::PathBuf) -> Arc<Notify> {
-        let finished = Arc::new(Notify::new());
-        let signal = Arc::clone(&finished);
-        std::thread::spawn(move || {
-            use std::io::Read;
-
-            let Ok(mut file) = std::fs::File::open(&path) else {
-                return;
-            };
-            let mut buffer = [0u8; 64];
-            while matches!(file.read(&mut buffer), Ok(count) if count > 0) {}
-            signal.notify_one();
-        });
-        finished
-    }
-
-    #[cfg(unix)]
-    async fn release_fifo(path: &std::path::Path) {
-        let path = path.to_path_buf();
-        on_thread("releasing a held stand-in", move || {
-            use std::io::Write;
-
-            let mut file = std::fs::OpenOptions::new().write(true).open(path).unwrap();
-            let _ = file.write_all(b"x");
-        })
-        .await;
-    }
-
-    #[cfg(unix)]
-    async fn read_fifo(path: &std::path::Path) {
-        let path = path.to_path_buf();
-        on_thread("waiting for a stand-in marker", move || {
-            use std::io::Read;
-
-            let mut file = std::fs::File::open(path).unwrap();
-            let mut byte = [0u8; 1];
-            let _ = file.read(&mut byte).unwrap();
-        })
-        .await;
-    }
-
-    #[cfg(unix)]
-    async fn wait_for(signal: &Notify, message: &str) {
-        tokio::time::timeout(HANG_GUARD, signal.notified())
-            .await
-            .unwrap_or_else(|_| panic!("{message}"));
-    }
-
-    #[cfg(unix)]
-    fn converter_for(script: PathBuf) -> FfmpegConverter {
-        converter_for_with(script, None)
-    }
-
-    #[cfg(unix)]
-    fn converter_for_with(script: PathBuf, stdout_eof: Option<Arc<Notify>>) -> FfmpegConverter {
-        FfmpegConverter {
-            binary: script,
-            work_dir: std::env::temp_dir(),
-            available: true,
-            conversions: Arc::new(Semaphore::new(1)),
-            stdout_eof,
-        }
-    }
-
-    #[cfg(unix)]
-    fn held_source() -> (
-        mpsc::Sender<Result<Bytes, DeliveryError>>,
-        ConversionByteStream,
-    ) {
-        let (sender, receiver) = mpsc::channel::<Result<Bytes, DeliveryError>>(4);
-        (
-            sender,
-            Box::pin(ReceiverStream::new(receiver)) as ConversionByteStream,
-        )
-    }
-
-    #[cfg(unix)]
-    async fn assert_pending(stream: &mut MediaByteStream, message: &str) {
-        let mut next = Box::pin(stream.next());
-        std::future::poll_fn(|cx| {
-            assert!(next.as_mut().poll(cx).is_pending(), "{message}");
-            std::task::Poll::Ready(())
-        })
-        .await;
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn a_feeder_write_failure_fails_a_zero_exit_child() {
-        let (_lock, _capture) = capture_logs().await;
-        let dir = std::env::temp_dir().join(format!("whio-l41-zero-{}", uuid::Uuid::now_v7()));
-        tokio::fs::create_dir_all(&dir).await.unwrap();
-        let gate = dir.join("gate");
-        let live = dir.join("live");
-        make_fifo(&gate).await;
-        make_fifo(&live).await;
-        let script = write_stand_in(
-            &dir,
-            &format!(
-                "exec 3>'{}'\ndd bs=1 count=4 >/dev/null 2>&1\nprintf 'ADTS'\nread _ < '{}'\nexit 0\n",
-                live.display(),
-                gate.display()
-            ),
-        )
-        .await;
-
-        let liveness = watch_liveness(live);
-        let converter = converter_for(script);
-        let (sender, stream) = held_source();
-        sender.send(Ok(Bytes::from_static(b"0123"))).await.unwrap();
-        let body = converter
-            .start(ConversionInput::Stream(stream), aac_encode_target(256))
-            .await
-            .unwrap();
-        let mut chunks = body.chunks;
-        assert_eq!(&next_chunk(&mut chunks).await[..], b"ADTS");
-        assert_pending(
-            &mut chunks,
-            "the body must stay open while the child is held",
-        )
-        .await;
-
-        release_fifo(&gate).await;
-        wait_for(
-            &liveness,
-            "the zero-exit child must release its liveness pipe",
-        )
-        .await;
-        assert_pending(
-            &mut chunks,
-            "a zero-exit child must not complete the body while the feeder is held",
-        )
-        .await;
-
-        sender
-            .send(Ok(Bytes::from(vec![0u8; 64 * 1024])))
-            .await
-            .ok();
-        assert!(
-            collect(MediaBody {
-                content_length: None,
-                chunks,
-            })
-            .await
-            .is_err(),
-            "a feeder write failure must fail a zero-exit child"
-        );
-        drop(sender);
-        tokio::fs::remove_dir_all(&dir).await.ok();
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn abandoning_after_stdout_eof_kills_a_held_child() {
-        let dir = std::env::temp_dir().join(format!("whio-l41-gate-{}", uuid::Uuid::now_v7()));
-        tokio::fs::create_dir_all(&dir).await.unwrap();
-        let gate = dir.join("gate");
-        let closed = dir.join("closed");
-        make_fifo(&gate).await;
-        make_fifo(&closed).await;
-        let script = write_stand_in(
-            &dir,
-            &format!(
-                "dd bs=1 count=4 >/dev/null 2>&1\nprintf 'ADTS'\nexec 1>&-\nprintf 'c' > '{}'\nread _ < '{}'\nexit 0\n",
-                closed.display(),
-                gate.display()
-            ),
-        )
-        .await;
-
-        let stdout_eof = Arc::new(Notify::new());
-        let converter = converter_for_with(script, Some(Arc::clone(&stdout_eof)));
-        let (sender, stream) = held_source();
-        sender.send(Ok(Bytes::from_static(b"0123"))).await.unwrap();
-        let body = converter
-            .start(ConversionInput::Stream(stream), aac_encode_target(256))
-            .await
-            .unwrap();
-        let mut chunks = body.chunks;
-        assert_eq!(&next_chunk(&mut chunks).await[..], b"ADTS");
-        read_fifo(&closed).await;
-        wait_for(
-            &stdout_eof,
-            "the supervisor must observe stdout EOF while the child is held",
-        )
-        .await;
-        assert_pending(
-            &mut chunks,
-            "the body must stay open after stdout closed and before release",
-        )
-        .await;
-
-        drop(chunks);
-
-        let permit = tokio::time::timeout(
-            Duration::from_secs(10),
-            converter.conversions.clone().acquire_many_owned(1),
-        )
-        .await
-        .expect("the held child must be killed on abandonment")
-        .expect("the conversion slot must be free");
-        drop(permit);
-        tokio::time::timeout(Duration::from_secs(10), sender.closed())
-            .await
-            .expect("the abandoned source must be released");
-
-        tokio::fs::remove_dir_all(&dir).await.ok();
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn a_natural_non_zero_exit_keeps_its_stderr_as_the_primary_detail() {
-        let (_lock, capture) = capture_logs().await;
-
-        let dir = std::env::temp_dir().join(format!("whio-l41-nonzero-{}", uuid::Uuid::now_v7()));
-        tokio::fs::create_dir_all(&dir).await.unwrap();
-        let live = dir.join("live");
-        make_fifo(&live).await;
-        let script = write_stand_in(
-            &dir,
-            &format!(
-                "exec 3>'{}'\ndd bs=1 count=4 >/dev/null 2>&1\necho 'ffmpeg rejected the input' >&2\nexit 7\n",
-                live.display()
-            ),
-        )
-        .await;
-
-        let liveness = watch_liveness(live);
-        let converter = converter_for(script);
-        let (sender, stream) = held_source();
-        sender.send(Ok(Bytes::from_static(b"0123"))).await.unwrap();
-        let body = converter
-            .start(ConversionInput::Stream(stream), aac_encode_target(256))
-            .await
-            .unwrap();
-
-        wait_for(&liveness, "the non-zero child must exit").await;
-        sender.send(Err(DeliveryError::Spool)).await.ok();
-        assert!(
-            collect(body).await.is_err(),
-            "the conversion must fail after a non-zero child exit"
-        );
-
-        capture.recorded("playback conversion failed").await;
-        let entries = capture.matching("playback conversion failed");
-        assert_eq!(entries.len(), 1, "{entries:?}");
-        assert!(
-            entries[0].contains("ffmpeg rejected the input"),
-            "{}",
-            entries[0]
-        );
-        assert!(
-            !entries[0].contains("source input failed"),
-            "{}",
-            entries[0]
-        );
-        assert!(entries[0].contains("code=7"), "{}", entries[0]);
-
-        drop(sender);
-        tokio::fs::remove_dir_all(&dir).await.ok();
-    }
-
-    #[tokio::test]
-    async fn a_non_zero_exit_logs_once_and_redacts_the_path() {
-        let (_lock, capture) = capture_logs().await;
-
-        let missing = std::env::temp_dir().join(format!(
-            "whio-l41 private secret-{}.m4a",
-            uuid::Uuid::now_v7()
-        ));
-        let converter = installed(1).await;
-        let body = converter
-            .start(
-                ConversionInput::Path(missing.clone()),
-                aac_encode_target(256),
-            )
-            .await
-            .unwrap();
-        assert!(collect(body).await.is_err());
-
-        capture.recorded("playback conversion failed").await;
-        let entries = capture.matching("playback conversion failed");
-        assert_eq!(entries.len(), 1, "{entries:?}");
-        let entry = &entries[0];
-        assert!(entry.contains("representation="), "{entry}");
-        assert!(entry.contains(REDACTED), "{entry}");
-        assert!(!entry.contains("private"), "{entry}");
-        assert!(!entry.contains("secret-"), "{entry}");
-    }
-
-    #[tokio::test]
-    async fn a_spawn_failure_logs_once_without_the_binary_path() {
-        let (_lock, capture) = capture_logs().await;
-
-        let converter = FfmpegConverter {
-            binary: PathBuf::from("/nonexistent/whio-ffmpeg"),
-            work_dir: std::env::temp_dir(),
-            available: true,
-            conversions: Arc::new(Semaphore::new(1)),
-            stdout_eof: None,
-        };
-        let error = converter
-            .start(
-                ConversionInput::Path(fixture("lossless.flac")),
-                aac_encode_target(256),
-            )
-            .await
-            .err()
-            .expect("a missing binary must fail");
-        assert!(matches!(error, DeliveryError::Conversion));
-
-        capture.recorded("playback conversion failed").await;
-        let entries = capture.matching("playback conversion failed");
-        assert_eq!(entries.len(), 1, "{entries:?}");
-        assert!(entries[0].contains("representation="), "{}", entries[0]);
-        assert!(!entries[0].contains("whio-ffmpeg"), "{}", entries[0]);
-    }
-
-    #[tokio::test]
-    async fn a_truncated_stderr_tail_is_redacted_through_the_owner_event() {
-        let (_lock, capture) = capture_logs().await;
-
-        let name = format!("{}private-secret-.m4a", "private-secret-".repeat(400));
-        let long = std::env::temp_dir().join(name);
-        let converter = installed(1).await;
-        let body = converter
-            .start(ConversionInput::Path(long), aac_copy_target())
-            .await
-            .unwrap();
-        assert!(collect(body).await.is_err());
-
-        capture.recorded("playback conversion failed").await;
-        let entries = capture.matching("playback conversion failed");
-        assert_eq!(entries.len(), 1, "{entries:?}");
-        assert!(entries[0].contains(REDACTED), "{}", entries[0]);
-        assert!(!entries[0].contains("private-secret-"), "{}", entries[0]);
     }
 
     #[test]

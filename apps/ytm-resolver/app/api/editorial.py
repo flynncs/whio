@@ -1,8 +1,8 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from ytmusicapi import YTMusic
 
+from app.api.catalogue import get_ytmusic
 from app.generated.resolver_v1 import (
     CapabilityId,
     CatalogueCandidatesResponse,
@@ -31,7 +31,7 @@ editorial_router = APIRouter(prefix="/v1/catalogue")
 
 
 def get_editorial() -> YouTubeMusicEditorial:
-    return YouTubeMusicEditorial(YTMusic())
+    return YouTubeMusicEditorial(get_ytmusic())
 
 
 Editorial = Annotated[YouTubeMusicEditorial, Depends(get_editorial)]

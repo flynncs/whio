@@ -136,6 +136,31 @@ impl HlsManager {
         Ok(session)
     }
 
+    pub(super) async fn ready_init(&self, key: &SourceKey, spec: TranscodeSpec) -> Option<Vec<u8>> {
+        let session = self.existing_session(key, spec)?;
+        let bytes = read_ready_file(&session.dir.join("init.mp4")).await?;
+        session.touch(self.clock.now());
+        Some(bytes)
+    }
+
+    pub(super) async fn ready_segment(
+        &self,
+        key: &SourceKey,
+        spec: TranscodeSpec,
+        segment_index: u32,
+    ) -> Option<Vec<u8>> {
+        let session = self.existing_session(key, spec)?;
+        let path = session.dir.join(format!("seg_{segment_index:05}.m4s"));
+        let bytes = read_ready_file(&path).await?;
+        session.touch(self.clock.now());
+        Some(bytes)
+    }
+
+    fn existing_session(&self, key: &SourceKey, spec: TranscodeSpec) -> Option<Arc<HlsSession>> {
+        let lookup = (key.clone(), spec);
+        self.sessions.lock().get(&lookup).map(Arc::clone)
+    }
+
     pub(super) async fn serve_init<F, Fut>(
         &self,
         key: &SourceKey,
@@ -160,9 +185,11 @@ impl HlsManager {
             }
             if let Some(existing) = active.as_ref()
                 && existing.run.state() != HlsRunState::Failed
+                && existing.writes_init
             {
                 existing.run.subscribe()
             } else {
+                stop_run(active.take()).await;
                 let input = open_input().await?;
                 let run_id = Uuid::now_v7();
                 let run = segmenter
@@ -181,6 +208,8 @@ impl HlsManager {
                 let sub = run.subscribe();
                 *active = Some(ActiveHlsRun {
                     start_segment: 0,
+                    last_served: 0,
+                    writes_init: true,
                     run,
                 });
                 sub
@@ -226,20 +255,25 @@ impl HlsManager {
                     && existing.start_segment <= segment_index
                     && segment_index
                         <= existing
-                            .start_segment
+                            .last_served
                             .saturating_add(HLS_REUSE_WINDOW_SEGMENTS)
             });
 
             if reusable {
-                active.as_ref().expect("reusable checked").run.subscribe()
+                let existing = active.as_mut().expect("reusable checked");
+                existing.last_served = existing.last_served.max(segment_index);
+                existing.run.subscribe()
             } else {
-                // Drop previous run before starting a re-anchored run so the
-                // ffmpeg concurrency permit is freed first.
-                *active = None;
+                // Wait for previous run to exit so the ffmpeg permit is freed first.
+                stop_run(active.take()).await;
 
                 let input = open_input().await?;
                 let run_id = Uuid::now_v7();
-                let init_filename = if segment_index == 0 {
+                let writes_init = segment_index == 0
+                    || read_ready_file(&session.dir.join("init.mp4"))
+                        .await
+                        .is_none();
+                let init_filename = if writes_init {
                     "init.mp4".to_owned()
                 } else {
                     format!("init_{run_id}.mp4")
@@ -260,6 +294,8 @@ impl HlsManager {
                 let sub = run.subscribe();
                 *active = Some(ActiveHlsRun {
                     start_segment: segment_index,
+                    last_served: segment_index,
+                    writes_init,
                     run,
                 });
                 sub
@@ -272,8 +308,18 @@ impl HlsManager {
     }
 }
 
+async fn stop_run(active: Option<ActiveHlsRun>) {
+    if let Some(run_holder) = active {
+        let mut sub = run_holder.run.subscribe();
+        drop(run_holder);
+        while sub.changed().await.is_ok() {}
+    }
+}
+
 struct ActiveHlsRun {
     start_segment: u32,
+    last_served: u32,
+    writes_init: bool,
     run: HlsSegmentRun,
 }
 

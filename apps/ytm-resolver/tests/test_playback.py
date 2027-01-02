@@ -73,7 +73,7 @@ class YouTubeMusicPlaybackTest(unittest.TestCase):
                         )
                     )
 
-    @patch("app.youtube.playback.requests.get")
+    @patch("app.youtube.playback._HTTP_SESSION.get")
     @patch("app.youtube.playback.subprocess.run")
     def test_resolve_calls_yt_dlp_and_maps_the_contract(self, run, get) -> None:
         def resolve_format(*args, **kwargs):
@@ -132,63 +132,8 @@ class YouTubeMusicPlaybackTest(unittest.TestCase):
             },
         )
 
-    @patch("app.youtube.playback._AUDIO_FORMATS", ("slow", "fast"))
-    @patch("app.youtube.playback._resolve_candidate")
-    def test_resolve_returns_when_the_first_candidate_succeeds(
-        self,
-        resolve_candidate,
-    ) -> None:
-        slow_started = threading.Event()
-        release_slow = threading.Event()
-        slow_finished = threading.Event()
-        resolution_finished = threading.Event()
-        result = []
-        failures = []
-
-        payload = YtDlpAudioPayload(
-            url="https://media.example.test/audio",
-            acodec="opus",
-        )
-
-        def resolve_format(video_id, audio_format, use_cookies=False):
-            if audio_format == "slow":
-                slow_started.set()
-                release_slow.wait(timeout=1)
-                slow_finished.set()
-            return payload, 206
-
-        def resolve() -> None:
-            try:
-                result.append(
-                    YouTubeMusicPlayback().resolve(
-                        SourceIdentity(
-                            provider_id="youtube_music",
-                            external_id="abc123",
-                        )
-                    )
-                )
-            except BaseException as error:
-                failures.append(error)
-            finally:
-                resolution_finished.set()
-
-        resolve_candidate.side_effect = resolve_format
-        resolver_thread = threading.Thread(target=resolve)
-        resolver_thread.start()
-
-        try:
-            self.assertTrue(slow_started.wait(timeout=1))
-            self.assertTrue(resolution_finished.wait(timeout=1))
-            self.assertEqual(len(failures), 0)
-            self.assertEqual(str(result[0].url), "https://media.example.test/audio")
-        finally:
-            release_slow.set()
-            self.assertTrue(slow_finished.wait(timeout=1))
-            resolver_thread.join(timeout=1)
-            self.assertFalse(resolver_thread.is_alive())
-
     @patch("app.youtube.playback._AUDIO_FORMATS", ("opus", "aac"))
-    @patch("app.youtube.playback.requests.get")
+    @patch("app.youtube.playback._HTTP_SESSION.get")
     @patch("app.youtube.playback.subprocess.run")
     def test_resolve_falls_back_when_the_first_url_is_rejected(
         self,
@@ -236,7 +181,7 @@ class YouTubeMusicPlaybackTest(unittest.TestCase):
 
     @patch("app.youtube.playback._AUDIO_FORMATS", ("bestaudio",))
     @patch("app.youtube.playback.time.sleep")
-    @patch("app.youtube.playback.requests.get")
+    @patch("app.youtube.playback._HTTP_SESSION.get")
     @patch("app.youtube.playback.subprocess.run")
     def test_resolve_retries_with_fresh_urls_after_a_rejected_pass(
         self,
@@ -273,7 +218,7 @@ class YouTubeMusicPlaybackTest(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         sleep.assert_called_once_with(0.2)
 
-    @patch("app.youtube.playback.requests.get")
+    @patch("app.youtube.playback._HTTP_SESSION.get")
     @patch("app.youtube.playback.subprocess.run")
     def test_resolve_attaches_and_detaches_cookies_around_botgate(
         self,
@@ -419,7 +364,7 @@ class YouTubeMusicPlaybackTest(unittest.TestCase):
         )
 
     @patch("app.youtube.playback._PLAYBACK_SEMAPHORE", threading.BoundedSemaphore(1))
-    @patch("app.youtube.playback.requests.get")
+    @patch("app.youtube.playback._HTTP_SESSION.get")
     @patch("app.youtube.playback.subprocess.run")
     def test_resolve_respects_playback_concurrency_semaphore(
         self,
@@ -504,7 +449,7 @@ class YouTubeMusicPlaybackTest(unittest.TestCase):
 
     @patch("app.youtube.playback.time.sleep")
     @patch("app.youtube.playback.time.time", return_value=1000.0)
-    @patch("app.youtube.playback.requests.get")
+    @patch("app.youtube.playback._HTTP_SESSION.get")
     @patch("app.youtube.playback.subprocess.run")
     def test_resolve_waits_until_available_at_before_probing(
         self,

@@ -1,6 +1,13 @@
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use async_trait::async_trait;
+use chrono::Utc;
+use parking_lot::Mutex;
+use tokio::sync::OnceCell;
 use uuid::Uuid;
 use whio_resolver_api::{
     apis::{
@@ -11,18 +18,75 @@ use whio_resolver_api::{
 
 use whio_library::domain::ProviderKind;
 use whio_platform::request::RequestContext;
-use whio_playback::{PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError};
+use whio_playback::{
+    PlayableMedia, PlaybackProvider, PlaybackSource, ResolvedPlayback, providers::ProviderError,
+};
+
+const DEFAULT_CACHE_TTL: Duration = Duration::from_secs(10 * 60);
+const MAX_CACHE_TTL: Duration = Duration::from_secs(20 * 60);
+const EXPIRY_MARGIN: Duration = Duration::from_secs(60);
+const MAX_CACHE_ENTRIES: usize = 256;
+
+struct CachedMedia {
+    media: PlayableMedia,
+    expires_at: Instant,
+}
+
+type CacheSlot = Arc<OnceCell<CachedMedia>>;
 
 pub struct YtmPlayback {
     transport: Option<Arc<Configuration>>,
+    cache: Mutex<HashMap<String, CacheSlot>>,
 }
 
 impl YtmPlayback {
     pub fn new(transport: Option<Arc<Configuration>>) -> Self {
-        Self { transport }
+        Self {
+            transport,
+            cache: Mutex::new(HashMap::new()),
+        }
     }
+
     pub fn disabled() -> Self {
-        Self { transport: None }
+        Self::new(None)
+    }
+
+    fn cache_ttl(media: &PlayableMedia) -> Duration {
+        let Some(expires_at) = media.expires_at() else {
+            return DEFAULT_CACHE_TTL;
+        };
+        let Ok(remaining) = (expires_at - Utc::now()).to_std() else {
+            return Duration::ZERO;
+        };
+        remaining.saturating_sub(EXPIRY_MARGIN).min(MAX_CACHE_TTL)
+    }
+
+    fn get_or_insert_slot(&self, key: &str) -> CacheSlot {
+        let now = Instant::now();
+        let mut cache = self.cache.lock();
+        if let Some(slot) = cache.get(key) {
+            let expired = slot.get().is_some_and(|entry| entry.expires_at <= now);
+            if !expired {
+                return Arc::clone(slot);
+            }
+            cache.remove(key);
+        }
+        if cache.len() >= MAX_CACHE_ENTRIES {
+            cache.retain(|_, slot| slot.get().is_none_or(|entry| entry.expires_at > now));
+            if cache.len() >= MAX_CACHE_ENTRIES {
+                cache.clear();
+            }
+        }
+        let slot = Arc::new(OnceCell::new());
+        cache.insert(key.to_owned(), Arc::clone(&slot));
+        slot
+    }
+
+    fn remove_slot(&self, key: &str, slot: &CacheSlot) {
+        let mut cache = self.cache.lock();
+        if cache.get(key).is_some_and(|cur| Arc::ptr_eq(cur, slot)) {
+            cache.remove(key);
+        }
     }
 }
 
@@ -44,20 +108,49 @@ impl PlaybackProvider for YtmPlayback {
         let Some(transport) = self.transport.as_ref() else {
             return Err(ProviderError::Disabled);
         };
-        let dto = SourceIdentityDto::new(
-            source.identity().provider_id().as_str().to_owned(),
-            source.identity().external_id().to_owned(),
-        );
-        let response = whio_resolver_api::apis::default_api::resolve_playback(
-            transport,
-            PlaybackResolveRequest::new(dto),
-            Some(context.request_id().as_str()),
-        )
-        .await
-        .map_err(map_playback_error)?;
-        let media =
-            mapping::media_from_dto(response).map_err(ProviderError::InvalidPlaybackData)?;
-        Ok(Some(ResolvedPlayback::Remote(media)))
+        let key = source.identity().external_id();
+        let slot = self.get_or_insert_slot(key);
+        let result = slot
+            .get_or_try_init(|| async {
+                let dto = SourceIdentityDto::new(
+                    source.identity().provider_id().as_str().to_owned(),
+                    key.to_owned(),
+                );
+                let response = whio_resolver_api::apis::default_api::resolve_playback(
+                    transport,
+                    PlaybackResolveRequest::new(dto),
+                    Some(context.request_id().as_str()),
+                )
+                .await
+                .map_err(map_playback_error)?;
+                let media = mapping::media_from_dto(response)
+                    .map_err(ProviderError::InvalidPlaybackData)?;
+                let ttl = Self::cache_ttl(&media);
+                Ok(CachedMedia {
+                    media,
+                    expires_at: Instant::now() + ttl,
+                })
+            })
+            .await;
+
+        match result {
+            Ok(cached) => {
+                if cached.expires_at <= Instant::now() {
+                    self.remove_slot(key, &slot);
+                }
+                Ok(Some(ResolvedPlayback::Remote(cached.media.clone())))
+            }
+            Err(error) => {
+                self.remove_slot(key, &slot);
+                Err(error)
+            }
+        }
+    }
+
+    fn invalidate(&self, source: &PlaybackSource) {
+        if let PlaybackSource::Youtube(source) = source {
+            self.cache.lock().remove(source.identity().external_id());
+        }
     }
 }
 
