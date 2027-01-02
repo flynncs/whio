@@ -1,31 +1,26 @@
-//! discovery: similar artists, top songs and the artist info page, built
-//! from the library, listen history and enrichment metadata.
+//! Discovery: similar artists and top tracks built from Postgres library/listen
+//! tables and enrichment metadata.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
+use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::library::domain::{
-    Artist, ArtistCredit, ArtistId, ArtistSummary, EnrichmentSubject, IdSet, MatchRecord,
-    MatchStatus, PageLimit, ProviderId, RecordingIndex, SourceIdentity, SourceScope, Track,
-    TrackHit, TrackId, TrackListFilter, TrackListScope, TrackOrder,
+    ArtistId, EnrichmentSubject, MatchRecord, MatchStatus, PageLimit, ProviderId, RecordingIndex,
+    SourceIdentity, SourceScope, TrackHit, TrackId,
 };
-use crate::library::storage::contracts::{
-    LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
-};
-use crate::listens::PostgresListenStore;
-use crate::listens::{ListenExtent, ListenOrder, ListenQuery, ListenWindow};
+use crate::library::storage::contracts::{LibraryRead, TrackRepositoryError};
+use crate::listens::{ListenExtent, ListenWindow};
 use crate::metadata::domain::{
     AbsenceReason, CandidateItem, FieldId, FieldValue, Freshness, Presence,
 };
 use crate::metadata::{MetadataError, MetadataProfile, MetadataService};
 
-const MUSICBRAINZ_PROVIDER: &str = "musicbrainz";
 const LISTENBRAINZ_PROVIDER: &str = "listenbrainz";
-const LISTEN_SCAN_LIMIT: u32 = 500;
-const TRACK_SCAN_LIMIT: u32 = 500;
+const SCAN_LIMIT: u32 = 500;
 const METADATA_LANGUAGE: &str = "en";
 const PERSONAL_WINDOW_SCOPE: &str = "personal listen window";
 const LIBRARY_SCOPE: &str = "shared server facts, no time dimension";
@@ -68,23 +63,16 @@ pub enum DiscoverySeed {
 }
 
 impl DiscoverySeed {
-    pub fn artist_id(&self) -> Option<&ArtistId> {
-        match self {
-            Self::Artist(artist_id) => Some(artist_id),
-            Self::Track(_) => None,
-        }
-    }
-
     pub fn track_id(&self) -> Option<&TrackId> {
         match self {
-            Self::Track(track_id) => Some(track_id),
+            Self::Track(id) => Some(id),
             Self::Artist(_) => None,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RelatedRequest {
+pub struct DiscoveryRequest {
     pub seed: DiscoverySeed,
     pub basis: DiscoveryBasis,
     pub window: Option<ListenWindow>,
@@ -92,14 +80,9 @@ pub struct RelatedRequest {
     pub user: Option<Uuid>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TopRequest {
-    pub seed: DiscoverySeed,
-    pub basis: DiscoveryBasis,
-    pub window: Option<ListenWindow>,
-    pub limit: PageLimit,
-    pub user: Option<Uuid>,
-}
+pub type RelatedRequest = DiscoveryRequest;
+pub type TopRequest = DiscoveryRequest;
+pub type SimilarTracksRequest = DiscoveryRequest;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RelatedItem {
@@ -111,15 +94,6 @@ pub struct RelatedItem {
     pub score: Option<f64>,
     pub rank_in_basis: u32,
     pub ranking_scope: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SimilarTracksRequest {
-    pub seed: DiscoverySeed,
-    pub basis: DiscoveryBasis,
-    pub window: Option<ListenWindow>,
-    pub limit: PageLimit,
-    pub user: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -177,6 +151,52 @@ pub struct DiscoveryResult<T> {
     pub items: Vec<T>,
 }
 
+impl<T> DiscoveryResult<T> {
+    fn build(
+        basis: DiscoveryBasis,
+        window: Option<ListenExtent>,
+        coverage_since: Option<DateTime<Utc>>,
+        scope: &str,
+        items: Vec<T>,
+        empty_reason: FallbackReason,
+    ) -> Self {
+        let fallback = items.is_empty();
+        Self {
+            basis,
+            window,
+            coverage_since,
+            ranking_scope: Some(scope.to_owned()),
+            fallback,
+            fallback_reason: fallback.then_some(empty_reason),
+            items,
+        }
+    }
+
+    fn external(scope: String, items: Vec<T>) -> Self {
+        Self {
+            basis: DiscoveryBasis::External,
+            window: None,
+            coverage_since: None,
+            ranking_scope: Some(scope),
+            fallback: false,
+            fallback_reason: None,
+            items,
+        }
+    }
+
+    fn fallback_to_library(reason: FallbackReason, items: Vec<T>) -> Self {
+        Self {
+            basis: DiscoveryBasis::Library,
+            window: None,
+            coverage_since: None,
+            ranking_scope: Some(LIBRARY_SCOPE.to_owned()),
+            fallback: true,
+            fallback_reason: Some(reason),
+            items,
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum DiscoveryError {
     #[error("basis `{basis}` is not offered")]
@@ -190,26 +210,17 @@ pub enum DiscoveryError {
 }
 
 pub struct DiscoveryService {
+    pool: PgPool,
     library: Arc<dyn LibraryRead>,
-    sources: Arc<dyn SourceLookup>,
-    _state: Arc<dyn StateStore>,
-    listens: Arc<PostgresListenStore>,
     metadata: Option<Arc<MetadataService>>,
     now: DateTime<Utc>,
 }
 
 impl DiscoveryService {
-    pub fn new(
-        library: Arc<dyn LibraryRead>,
-        sources: Arc<dyn SourceLookup>,
-        state: Arc<dyn StateStore>,
-        listens: Arc<PostgresListenStore>,
-    ) -> Self {
+    pub fn new(pool: PgPool, library: Arc<dyn LibraryRead>) -> Self {
         Self {
+            pool,
             library,
-            sources,
-            _state: state,
-            listens,
             metadata: None,
             now: Utc::now(),
         }
@@ -227,615 +238,334 @@ impl DiscoveryService {
 
     pub async fn related(
         &self,
-        request: RelatedRequest,
+        req: RelatedRequest,
     ) -> Result<DiscoveryResult<RelatedItem>, DiscoveryError> {
-        let seed = self.seed_artist(&request.seed).await?;
-        let excluded = seed.id().clone();
-
-        match request.basis {
-            DiscoveryBasis::Library => self.library_related(&seed, &excluded, &request).await,
-            DiscoveryBasis::Personal => self.personal_related(&seed, &excluded, &request).await,
-            DiscoveryBasis::External => self.external_related(&seed, &excluded, &request).await,
+        let seed = self.seed_artist(&req.seed).await?;
+        match req.basis {
+            DiscoveryBasis::Library => {
+                let items = self.query_library_related(seed.0, req.limit.get()).await?;
+                Ok(DiscoveryResult::build(
+                    DiscoveryBasis::Library,
+                    None,
+                    None,
+                    TRACK_CREDIT_PEERS_SCOPE,
+                    items,
+                    FallbackReason::NoLocalBasis,
+                ))
+            }
+            DiscoveryBasis::Personal => self.personal_related(seed.0, &req).await,
+            DiscoveryBasis::External => self.external_related(&seed, &req).await,
         }
     }
 
-    pub async fn top(
-        &self,
-        request: TopRequest,
-    ) -> Result<DiscoveryResult<TopItem>, DiscoveryError> {
-        let seed = self.seed_artist(&request.seed).await?;
-
-        match request.basis {
+    pub async fn top(&self, req: TopRequest) -> Result<DiscoveryResult<TopItem>, DiscoveryError> {
+        let seed = self.seed_artist(&req.seed).await?;
+        match req.basis {
             DiscoveryBasis::Library => {
-                let items = self.library_top(&seed, &request.seed, &request).await?;
-                let mut result = DiscoveryResult {
-                    basis: DiscoveryBasis::Library,
-                    window: None,
-                    coverage_since: None,
-                    ranking_scope: Some(LIBRARY_TITLE_ORDER_SCOPE.to_owned()),
-                    fallback: false,
-                    fallback_reason: None,
+                let items = self
+                    .query_library_top(
+                        seed.0,
+                        req.seed.track_id().map(|t| *t.as_uuid()),
+                        req.limit.get(),
+                    )
+                    .await?;
+                Ok(DiscoveryResult::build(
+                    DiscoveryBasis::Library,
+                    None,
+                    None,
+                    LIBRARY_TITLE_ORDER_SCOPE,
                     items,
-                };
-                if result.items.is_empty() {
-                    result.fallback = true;
-                    result.fallback_reason = Some(FallbackReason::NoLocalBasis);
-                }
-
-                Ok(result)
+                    FallbackReason::NoLocalBasis,
+                ))
             }
-            DiscoveryBasis::Personal => self.personal_top(&seed, &request.seed, &request).await,
-            DiscoveryBasis::External => self.external_top(&seed, &request.seed, &request).await,
+            DiscoveryBasis::Personal => self.personal_top(seed.0, &req).await,
+            DiscoveryBasis::External => self.external_top(&seed, &req).await,
         }
     }
 
     pub async fn similar_tracks(
         &self,
-        request: SimilarTracksRequest,
+        req: SimilarTracksRequest,
     ) -> Result<DiscoveryResult<TopItem>, DiscoveryError> {
-        let seed = self.seed_artist(&request.seed).await?;
-        let excluded = seed.id().clone();
-        let related_request = RelatedRequest {
-            seed: request.seed.clone(),
-            basis: request.basis,
-            window: request.window,
-            limit: request.limit,
-            user: request.user,
-        };
-        let related = match request.basis {
-            DiscoveryBasis::Library => {
-                self.library_related(&seed, &excluded, &related_request)
-                    .await?
-            }
-            DiscoveryBasis::Personal => {
-                self.personal_related(&seed, &excluded, &related_request)
-                    .await?
-            }
+        let seed = self.seed_artist(&req.seed).await?;
+        let related = match req.basis {
+            DiscoveryBasis::Library => DiscoveryResult::build(
+                DiscoveryBasis::Library,
+                None,
+                None,
+                TRACK_CREDIT_PEERS_SCOPE,
+                self.query_library_related(seed.0, req.limit.get()).await?,
+                FallbackReason::NoLocalBasis,
+            ),
+            DiscoveryBasis::Personal => self.personal_related(seed.0, &req).await?,
             DiscoveryBasis::External => {
-                return Err(Self::unsupported_basis(request.basis.as_str()));
+                return Err(DiscoveryError::UnsupportedBasis {
+                    basis: req.basis.as_str(),
+                });
             }
         };
-        let related_basis = related.basis;
-        let related_window = related.window;
-        let related_coverage = related.coverage_since;
-        let related_reason = related.fallback_reason;
 
-        let top = TopRequest {
-            seed: request.seed.clone(),
-            basis: request.basis,
-            window: request.window,
-            limit: request.limit,
-            user: request.user,
-        };
-        let mut items = self.similar_track_items(related.items, &top).await?;
-        finalise(&mut items, request.limit);
-
-        let mut result = DiscoveryResult {
-            basis: related_basis,
-            window: related_window,
-            coverage_since: related_coverage,
-            ranking_scope: Some(SIMILAR_TRACKS_SCOPE.to_owned()),
-            fallback: false,
-            fallback_reason: None,
-            items,
-        };
-        if result.items.is_empty() {
-            result.fallback = true;
-            result.fallback_reason = Some(related_reason.unwrap_or(FallbackReason::NoLocalBasis));
-        }
-
-        Ok(result)
-    }
-
-    async fn similar_track_items(
-        &self,
-        related: Vec<RelatedItem>,
-        top: &TopRequest,
-    ) -> Result<Vec<TopItem>, DiscoveryError> {
-        let limit = usize::try_from(top.limit.get()).unwrap_or(usize::MAX);
+        let limit = req.limit.get() as usize;
+        let excluded = req.seed.track_id().map(|t| *t.as_uuid());
         let mut items = Vec::new();
-        let mut emitted = HashSet::new();
-        for candidate in related {
+        let mut seen = HashSet::new();
+        for cand in related.items {
             if items.len() >= limit {
                 break;
             }
-            let Some(artist_id) = candidate.canonical else {
+            let Some(artist_id) = cand.canonical else {
                 continue;
             };
-            let Some(artist) = self
-                .library
-                .find_artist(&artist_id, None)
-                .await
-                .map_err(map_error)?
-            else {
-                continue;
-            };
-            for mut item in self.library_top(&artist, &top.seed, top).await? {
+            for mut item in self
+                .query_library_top(*artist_id.as_uuid(), excluded, req.limit.get())
+                .await?
+            {
                 if items.len() >= limit {
                     break;
                 }
-                let Some(track_id) = item.canonical.clone() else {
-                    continue;
-                };
-                if !emitted.insert(track_id) {
+                if item.canonical.clone().is_none_or(|id| !seen.insert(id)) {
                     continue;
                 }
+                item.rank_in_basis = items.len() as u32;
                 item.ranking_scope = Some(SIMILAR_TRACKS_SCOPE.to_owned());
                 items.push(item);
             }
         }
-
-        Ok(items)
-    }
-
-    async fn seed_artist(&self, seed: &DiscoverySeed) -> Result<Artist, DiscoveryError> {
-        let artist_id = match seed {
-            DiscoverySeed::Artist(artist_id) => artist_id.clone(),
-            DiscoverySeed::Track(track_id) => {
-                let Some(track) = self.library.find_track(track_id).await.map_err(map_error)?
-                else {
-                    return Err(DiscoveryError::UnknownSeed);
-                };
-                let credit = track
-                    .metadata()
-                    .credits()
-                    .first()
-                    .and_then(|credit| credit.musicbrainz_artist_id())
-                    .and_then(musicbrainz_source);
-                let Some(source) = credit else {
-                    return Err(DiscoveryError::UnknownSeed);
-                };
-                let Some(artist) = self
-                    .sources
-                    .find_artist_by_source(&source)
-                    .await
-                    .map_err(map_error)?
-                else {
-                    return Err(DiscoveryError::UnknownSeed);
-                };
-
-                artist.id().clone()
-            }
-        };
-
-        self.library
-            .find_artist(&artist_id, None)
-            .await
-            .map_err(map_error)?
-            .ok_or(DiscoveryError::UnknownSeed)
-    }
-
-    async fn seed_tracks(&self, artist: &Artist) -> Result<Vec<TrackId>, DiscoveryError> {
-        let page = self
-            .library
-            .page_tracks(
-                0,
-                TRACK_SCAN_LIMIT,
-                TrackOrder::Id,
-                &TrackListFilter::new()
-                    .with_scope(TrackListScope::Owned)
-                    .with_artists_id(Some(id_set(vec![artist.id().clone()]))),
-                None,
-            )
-            .await
-            .map_err(map_error)?;
-
-        Ok(page
-            .items()
-            .iter()
-            .map(|hit| hit.track().id().clone())
-            .collect())
-    }
-
-    async fn credit_peers(&self, tracks: &[TrackId]) -> Result<Vec<ArtistId>, DiscoveryError> {
-        let mut artists = HashSet::new();
-        for view in self
-            .library
-            .track_views(tracks, None)
-            .await
-            .map_err(map_error)?
-        {
-            for credit in view.track().metadata().credits() {
-                if let Some(artist_id) = self.credit_artist(credit).await? {
-                    artists.insert(artist_id);
-                }
-            }
-        }
-
-        Ok(artists.into_iter().collect())
-    }
-
-    async fn credit_artist(
-        &self,
-        credit: &ArtistCredit,
-    ) -> Result<Option<ArtistId>, DiscoveryError> {
-        let Some(source) = credit.musicbrainz_artist_id().and_then(musicbrainz_source) else {
-            return Ok(None);
-        };
-
-        self.sources
-            .find_artist_by_source(&source)
-            .await
-            .map(|artist| artist.map(|artist| artist.id().clone()))
-            .map_err(map_error)
-    }
-
-    async fn library_candidates(
-        &self,
-        artist: &Artist,
-    ) -> Result<Vec<(ArtistId, i64)>, DiscoveryError> {
-        let counts = self.credit_relation(artist).await?;
-
-        Ok(ranked(counts))
-    }
-
-    async fn credit_relation(
-        &self,
-        artist: &Artist,
-    ) -> Result<HashMap<ArtistId, i64>, DiscoveryError> {
-        let tracks = self.seed_tracks(artist).await?;
-        let credits = self
-            .credited_tracks(std::slice::from_ref(artist.id()))
-            .await?;
-        let mut all = tracks;
-        for track_id in credits {
-            if !all.contains(&track_id) {
-                all.push(track_id);
-            }
-        }
-        let mut counts: HashMap<ArtistId, i64> = HashMap::new();
-        for peer in self.credit_peers(&all).await? {
-            *counts.entry(peer).or_default() += 1;
-        }
-
-        Ok(counts)
-    }
-
-    async fn credited_tracks(
-        &self,
-        artist_ids: &[ArtistId],
-    ) -> Result<Vec<TrackId>, DiscoveryError> {
-        self.library
-            .tracks_credited_to(artist_ids)
-            .await
-            .map_err(map_error)
-    }
-
-    async fn library_related(
-        &self,
-        artist: &Artist,
-        excluded: &ArtistId,
-        request: &RelatedRequest,
-    ) -> Result<DiscoveryResult<RelatedItem>, DiscoveryError> {
-        let mut items = Vec::new();
-        for (artist_id, _) in self.library_candidates(artist).await? {
-            if &artist_id == excluded {
-                continue;
-            }
-            let Some(candidate) = self.artist_summary(&artist_id).await? else {
-                continue;
-            };
-            items.push(RelatedItem {
-                canonical: Some(artist_id),
-                name: candidate.artist().name().to_owned(),
-                provider: None,
-                external_id: None,
-                retrieved_at: None,
-                score: None,
-                rank_in_basis: 0,
-                ranking_scope: Some(TRACK_CREDIT_PEERS_SCOPE.to_owned()),
-            });
-        }
-        finalise(&mut items, request.limit);
-
-        let mut result = DiscoveryResult {
-            basis: DiscoveryBasis::Library,
-            window: None,
-            coverage_since: None,
-            ranking_scope: Some(TRACK_CREDIT_PEERS_SCOPE.to_owned()),
-            fallback: false,
-            fallback_reason: None,
+        Ok(DiscoveryResult::build(
+            related.basis,
+            related.window,
+            related.coverage_since,
+            SIMILAR_TRACKS_SCOPE,
             items,
-        };
-        if result.items.is_empty() {
-            result.fallback = true;
-            result.fallback_reason = Some(FallbackReason::NoLocalBasis);
-        }
-
-        Ok(result)
+            related
+                .fallback_reason
+                .unwrap_or(FallbackReason::NoLocalBasis),
+        ))
     }
 
-    async fn library_top(
+    async fn seed_artist(
         &self,
-        artist: &Artist,
-        excluded: &DiscoverySeed,
-        request: &TopRequest,
-    ) -> Result<Vec<TopItem>, DiscoveryError> {
-        let page = self
-            .library
-            .page_tracks(
-                0,
-                TRACK_SCAN_LIMIT,
-                TrackOrder::Title,
-                &TrackListFilter::new()
-                    .with_scope(TrackListScope::Owned)
-                    .with_artists_id(Some(id_set(vec![artist.id().clone()]))),
-                None,
-            )
-            .await
-            .map_err(map_error)?;
-        let views = self
-            .library
-            .track_views(
-                &page
-                    .items()
-                    .iter()
-                    .map(|hit| hit.track().id().clone())
-                    .collect::<Vec<_>>(),
-                None,
-            )
-            .await
-            .map_err(map_error)?;
-        let mut items = Vec::new();
-        for view in views {
-            if excluded.track_id() == Some(view.track().id()) {
-                continue;
+        seed: &DiscoverySeed,
+    ) -> Result<(Uuid, String, Option<String>), DiscoveryError> {
+        let row: Option<(Uuid, String, Option<String>)> = match seed {
+            DiscoverySeed::Artist(id) => {
+                sqlx::query_as("SELECT id, name, musicbrainz_artist_id FROM artists WHERE id = $1")
+                    .bind(*id.as_uuid())
+                    .fetch_optional(&self.pool)
+                    .await
+                    .map_err(|_| DiscoveryError::Unavailable)?
             }
-            items.push(top_item(
-                view.track().id().clone(),
-                view.track().title().to_owned(),
-                artist_names(view.track()),
-                LIBRARY_TITLE_ORDER_SCOPE,
-            ));
-        }
-        finalise(&mut items, request.limit);
+            DiscoverySeed::Track(track_id) => sqlx::query_as(
+                "SELECT a.id, a.name, a.musicbrainz_artist_id \
+                 FROM track_artist_credits c \
+                 JOIN artists a ON a.id = c.artist_id \
+                 WHERE c.track_id = $1 \
+                 ORDER BY c.position ASC LIMIT 1",
+            )
+            .bind(*track_id.as_uuid())
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|_| DiscoveryError::Unavailable)?,
+        };
+        row.ok_or(DiscoveryError::UnknownSeed)
+    }
 
-        Ok(items)
+    async fn query_library_related(
+        &self,
+        artist_id: Uuid,
+        limit: u32,
+    ) -> Result<Vec<RelatedItem>, DiscoveryError> {
+        let rows: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT a.id, a.name \
+             FROM track_artist_credits c1 \
+             JOIN track_artist_credits c2 ON c2.track_id = c1.track_id \
+               AND c2.artist_id IS NOT NULL AND c2.artist_id <> $1 \
+             JOIN artists a ON a.id = c2.artist_id \
+             WHERE c1.artist_id = $1 \
+             GROUP BY a.id, a.name \
+             ORDER BY COUNT(DISTINCT c1.track_id) DESC, a.id::text ASC \
+             LIMIT $2",
+        )
+        .bind(artist_id)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|_| DiscoveryError::Unavailable)?;
+        Ok(related_rows(rows, TRACK_CREDIT_PEERS_SCOPE))
     }
 
     async fn personal_related(
         &self,
-        artist: &Artist,
-        excluded: &ArtistId,
-        request: &RelatedRequest,
+        artist_id: Uuid,
+        req: &RelatedRequest,
     ) -> Result<DiscoveryResult<RelatedItem>, DiscoveryError> {
-        let Some(user) = request.user else {
-            return self.personal_unavailable(request);
+        let extent = listening_window(req.window, self.now);
+        let Some(user) = req.user else {
+            return Ok(DiscoveryResult::build(
+                DiscoveryBasis::Personal,
+                extent,
+                None,
+                PERSONAL_WINDOW_SCOPE,
+                Vec::new(),
+                FallbackReason::NoLocalBasis,
+            ));
         };
-        let played = self.played_tracks(user, request.window).await?;
-        if played.is_empty() {
-            return self.personal_unavailable(request);
-        }
-        let seed_credits = self
-            .credited_tracks(std::slice::from_ref(artist.id()))
-            .await?;
-        let seed_plays = played
-            .iter()
-            .filter(|track_id| seed_credits.contains(track_id))
-            .cloned()
-            .collect::<Vec<_>>();
-        if seed_plays.is_empty() {
-            return self.personal_unavailable(request);
-        }
+        let window = req.window.unwrap_or_else(ListenWindow::unbounded);
+        let rows: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT a.id, a.name \
+             FROM listens l \
+             JOIN track_artist_credits c1 ON c1.track_id = l.track_id AND c1.artist_id = $2 \
+             JOIN track_artist_credits c2 ON c2.track_id = l.track_id \
+               AND c2.artist_id IS NOT NULL AND c2.artist_id <> $2 \
+             JOIN artists a ON a.id = c2.artist_id \
+             WHERE l.user_id = $1 \
+               AND ($3::timestamptz IS NULL OR l.listen_at >= $3) \
+               AND ($4::timestamptz IS NULL OR l.listen_at <= $4) \
+             GROUP BY a.id, a.name \
+             ORDER BY COUNT(DISTINCT l.track_id) DESC, a.id::text ASC \
+             LIMIT $5",
+        )
+        .bind(user)
+        .bind(artist_id)
+        .bind(window.since())
+        .bind(window.until())
+        .bind(i64::from(req.limit.get()))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|_| DiscoveryError::Unavailable)?;
 
-        let mut counts: HashMap<ArtistId, i64> = HashMap::new();
-        for peer in self.credit_peers(&seed_plays).await? {
-            *counts.entry(peer).or_default() += 1;
-        }
-
-        let mut items = Vec::new();
-        for (artist_id, _) in ranked(counts) {
-            if &artist_id == excluded {
-                continue;
-            }
-            let Some(candidate) = self.artist_summary(&artist_id).await? else {
-                continue;
-            };
-            items.push(RelatedItem {
-                canonical: Some(artist_id),
-                name: candidate.artist().name().to_owned(),
-                provider: None,
-                external_id: None,
-                retrieved_at: None,
-                score: None,
-                rank_in_basis: 0,
-                ranking_scope: Some(PERSONAL_WINDOW_SCOPE.to_owned()),
-            });
-        }
-        finalise(&mut items, request.limit);
-
-        let mut result = DiscoveryResult {
-            basis: DiscoveryBasis::Personal,
-            window: listening_window(request.window, self.now),
-            coverage_since: self.coverage(user, request.window).await?,
-            ranking_scope: Some(PERSONAL_WINDOW_SCOPE.to_owned()),
-            fallback: false,
-            fallback_reason: None,
+        let items = related_rows(rows, PERSONAL_WINDOW_SCOPE);
+        let cov = if items.is_empty() {
+            None
+        } else {
+            self.coverage(user, req.window).await?
+        };
+        Ok(DiscoveryResult::build(
+            DiscoveryBasis::Personal,
+            extent,
+            cov,
+            PERSONAL_WINDOW_SCOPE,
             items,
-        };
-        if result.items.is_empty() {
-            result.fallback = true;
-            result.fallback_reason = Some(FallbackReason::NoLocalBasis);
-        }
-
-        Ok(result)
+            FallbackReason::NoLocalBasis,
+        ))
     }
 
-    fn personal_unavailable<T>(
+    async fn query_library_top(
         &self,
-        request: &RelatedRequest,
-    ) -> Result<DiscoveryResult<T>, DiscoveryError> {
-        Ok(DiscoveryResult {
-            basis: DiscoveryBasis::Personal,
-            window: listening_window(request.window, self.now),
-            coverage_since: None,
-            ranking_scope: Some(PERSONAL_WINDOW_SCOPE.to_owned()),
-            fallback: true,
-            fallback_reason: Some(FallbackReason::NoLocalBasis),
-            items: Vec::new(),
-        })
+        artist_id: Uuid,
+        excluded: Option<Uuid>,
+        limit: u32,
+    ) -> Result<Vec<TopItem>, DiscoveryError> {
+        let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT t.id, t.title, COALESCE(STRING_AGG(c.name, ', ' ORDER BY c.position), '') \
+             FROM tracks t \
+             JOIN track_artist_credits c ON c.track_id = t.id \
+             WHERE EXISTS (SELECT 1 FROM track_artist_credits mc WHERE mc.track_id = t.id AND mc.artist_id = $1) \
+               AND EXISTS (SELECT 1 FROM track_sources s WHERE s.track_id = t.id AND s.provider_id = 'local') \
+               AND ($2::uuid IS NULL OR t.id <> $2) \
+             GROUP BY t.id, t.title \
+             ORDER BY lower(t.title) ASC, t.id ASC \
+             LIMIT $3",
+        )
+        .bind(artist_id)
+        .bind(excluded)
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|_| DiscoveryError::Unavailable)?;
+
+        Ok(top_rows(
+            rows.into_iter().map(|(id, t, a)| (id, t, a, None)),
+            LIBRARY_TITLE_ORDER_SCOPE,
+        ))
     }
 
     async fn personal_top(
         &self,
-        artist: &Artist,
-        excluded: &DiscoverySeed,
-        request: &TopRequest,
+        artist_id: Uuid,
+        req: &TopRequest,
     ) -> Result<DiscoveryResult<TopItem>, DiscoveryError> {
-        let Some(user) = request.user else {
-            return Ok(DiscoveryResult {
-                basis: DiscoveryBasis::Personal,
-                window: listening_window(request.window, self.now),
-                coverage_since: None,
-                ranking_scope: Some(PERSONAL_WINDOW_SCOPE.to_owned()),
-                fallback: true,
-                fallback_reason: Some(FallbackReason::NoLocalBasis),
-                items: Vec::new(),
-            });
-        };
-        let window = request.window.unwrap_or_else(ListenWindow::unbounded);
-        let (counts, scope, listen_extent) = if window.is_unbounded() {
-            (
-                self.all_time_counts(user, artist).await?,
-                ALL_TIME_SCOPE,
+        let Some(user) = req.user else {
+            return Ok(DiscoveryResult::build(
+                DiscoveryBasis::Personal,
+                listening_window(req.window, self.now),
                 None,
-            )
-        } else {
-            let counts = self.window_counts(user, artist, window).await?;
-            (
-                counts,
                 PERSONAL_WINDOW_SCOPE,
-                listening_window(request.window, self.now),
-            )
+                Vec::new(),
+                FallbackReason::NoLocalBasis,
+            ));
         };
-
-        let mut items = Vec::new();
-        for (track_id, count) in counts {
-            if excluded.track_id() == Some(&track_id) {
-                continue;
-            }
-            let Some(track) = self
-                .library
-                .find_track(&track_id)
+        let window = req.window.unwrap_or_else(ListenWindow::unbounded);
+        let excluded = req.seed.track_id().map(|t| *t.as_uuid());
+        let (rows, scope, extent): (Vec<ScoredTrackRow>, &str, Option<ListenExtent>) = if window
+            .is_unbounded()
+        {
+            let rows = sqlx::query_as(
+                    "SELECT t.id, t.title, COALESCE(STRING_AGG(c.name, ', ' ORDER BY c.position), ''), p.play_count::bigint \
+                     FROM track_play_stats p \
+                     JOIN tracks t ON t.id = p.track_id \
+                     JOIN track_artist_credits c ON c.track_id = t.id \
+                     WHERE p.user_id = $1 AND p.play_count > 0 \
+                       AND EXISTS (SELECT 1 FROM track_artist_credits mc WHERE mc.track_id = t.id AND mc.artist_id = $2) \
+                       AND EXISTS (SELECT 1 FROM track_sources s WHERE s.track_id = t.id AND s.provider_id = 'local') \
+                       AND ($3::uuid IS NULL OR t.id <> $3) \
+                     GROUP BY t.id, t.title, p.play_count \
+                     ORDER BY p.play_count DESC, t.id::text ASC \
+                     LIMIT $4",
+                )
+                .bind(user)
+                .bind(artist_id)
+                .bind(excluded)
+                .bind(i64::from(req.limit.get()))
+                .fetch_all(&self.pool)
                 .await
-                .map_err(map_error)?
-            else {
-                continue;
-            };
-            let mut item = top_item(
-                track_id,
-                track.title().to_owned(),
-                artist_names(&track),
-                scope,
-            );
-            item.score = Some(count as f64);
-            items.push(item);
-        }
-        finalise(&mut items, request.limit);
-
-        let mut result = DiscoveryResult {
-            basis: DiscoveryBasis::Personal,
-            window: listen_extent,
-            coverage_since: self.coverage(user, request.window).await?,
-            ranking_scope: Some(scope.to_owned()),
-            fallback: false,
-            fallback_reason: None,
-            items,
-        };
-        if result.items.is_empty() {
-            result.fallback = true;
-            result.fallback_reason = Some(FallbackReason::NoLocalBasis);
-        }
-
-        Ok(result)
-    }
-
-    async fn played_tracks(
-        &self,
-        user: Uuid,
-        window: Option<ListenWindow>,
-    ) -> Result<Vec<TrackId>, DiscoveryError> {
-        let window = window.unwrap_or_else(ListenWindow::unbounded);
-        let query = ListenQuery::new(window, ListenOrder::NewestFirst, scan_limit(), 0);
-        let page = self
-            .listens
-            .listen_history(user, &query)
-            .await
-            .map_err(map_error)?;
-
-        Ok(page
-            .entries()
-            .iter()
-            .map(|record| record.track_id().clone())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect())
-    }
-
-    async fn window_counts(
-        &self,
-        user: Uuid,
-        artist: &Artist,
-        window: ListenWindow,
-    ) -> Result<Vec<(TrackId, u64)>, DiscoveryError> {
-        let owned = self.owned_tracks(artist).await?;
-        let query = ListenQuery::new(window, ListenOrder::NewestFirst, scan_limit(), 0);
-        let page = self
-            .listens
-            .listen_history(user, &query)
-            .await
-            .map_err(map_error)?;
-        let mut counts: HashMap<TrackId, u64> = HashMap::new();
-        for record in page.entries() {
-            if owned.contains(record.track_id()) {
-                *counts.entry(record.track_id().clone()).or_default() += 1;
-            }
-        }
-
-        Ok(ranked_counts(counts))
-    }
-
-    async fn all_time_counts(
-        &self,
-        user: Uuid,
-        artist: &Artist,
-    ) -> Result<Vec<(TrackId, u64)>, DiscoveryError> {
-        let views = self
-            .library
-            .track_views(&self.owned_tracks(artist).await?, Some(user))
-            .await
-            .map_err(map_error)?;
-        let mut counts = HashMap::new();
-        for view in views {
-            let count = u64::from(view.state().play_count());
-            if count > 0 {
-                counts.insert(view.track().id().clone(), count);
-            }
-        }
-
-        Ok(ranked_counts(counts))
-    }
-
-    async fn owned_tracks(&self, artist: &Artist) -> Result<Vec<TrackId>, DiscoveryError> {
-        let page = self
-            .library
-            .page_tracks(
-                0,
-                TRACK_SCAN_LIMIT,
-                TrackOrder::Id,
-                &TrackListFilter::new()
-                    .with_scope(TrackListScope::Owned)
-                    .with_artists_id(Some(id_set(vec![artist.id().clone()]))),
-                None,
+                .map_err(|_| DiscoveryError::Unavailable)?;
+            (rows, ALL_TIME_SCOPE, None)
+        } else {
+            let rows = sqlx::query_as(
+                    "SELECT t.id, t.title, COALESCE(STRING_AGG(c.name, ', ' ORDER BY c.position), ''), COUNT(*)::bigint AS cnt \
+                     FROM listens l \
+                     JOIN tracks t ON t.id = l.track_id \
+                     JOIN track_artist_credits c ON c.track_id = t.id \
+                     WHERE l.user_id = $1 \
+                       AND ($4::timestamptz IS NULL OR l.listen_at >= $4) \
+                       AND ($5::timestamptz IS NULL OR l.listen_at <= $5) \
+                       AND EXISTS (SELECT 1 FROM track_artist_credits mc WHERE mc.track_id = t.id AND mc.artist_id = $2) \
+                       AND EXISTS (SELECT 1 FROM track_sources s WHERE s.track_id = t.id AND s.provider_id = 'local') \
+                       AND ($3::uuid IS NULL OR t.id <> $3) \
+                     GROUP BY t.id, t.title \
+                     ORDER BY cnt DESC, t.id::text ASC \
+                     LIMIT $6",
+                )
+                .bind(user)
+                .bind(artist_id)
+                .bind(excluded)
+                .bind(window.since())
+                .bind(window.until())
+                .bind(i64::from(req.limit.get()))
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|_| DiscoveryError::Unavailable)?;
+            (
+                rows,
+                PERSONAL_WINDOW_SCOPE,
+                listening_window(req.window, self.now),
             )
-            .await
-            .map_err(map_error)?;
+        };
 
-        Ok(page
-            .items()
-            .iter()
-            .map(|hit| hit.track().id().clone())
-            .collect())
+        let items = top_rows(
+            rows.into_iter()
+                .map(|(id, t, a, s)| (id, t, a, Some(s as f64))),
+            scope,
+        );
+        Ok(DiscoveryResult::build(
+            DiscoveryBasis::Personal,
+            extent,
+            self.coverage(user, req.window).await?,
+            scope,
+            items,
+            FallbackReason::NoLocalBasis,
+        ))
     }
 
     async fn coverage(
@@ -843,14 +573,12 @@ impl DiscoveryService {
         user: Uuid,
         window: Option<ListenWindow>,
     ) -> Result<Option<DateTime<Utc>>, DiscoveryError> {
-        let marker = self
-            .listens
-            .listen_count(user, ListenWindow::unbounded(), None)
-            .await
-            .map_err(map_error)?
-            .coverage()
-            .since();
-
+        let marker: Option<DateTime<Utc>> =
+            sqlx::query_scalar("SELECT started_at FROM listen_marks WHERE user_id = $1")
+                .bind(user)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|_| DiscoveryError::Unavailable)?;
         Ok(window
             .unwrap_or_else(ListenWindow::unbounded)
             .covered_start(marker))
@@ -858,183 +586,149 @@ impl DiscoveryService {
 
     async fn external_related(
         &self,
-        artist: &Artist,
-        excluded: &ArtistId,
-        request: &RelatedRequest,
+        artist: &(Uuid, String, Option<String>),
+        req: &RelatedRequest,
     ) -> Result<DiscoveryResult<RelatedItem>, DiscoveryError> {
-        let read = self.provider_candidates(artist, FieldId::Similar).await?;
-        let facts = match read {
-            ProviderRead::Facts(facts) => facts,
-            ProviderRead::Fallback(reason) => {
+        let facts = match self.provider_candidates(artist, FieldId::Similar).await? {
+            Ok(facts) => facts,
+            Err(reason) => {
                 let items = self
-                    .library_related_items(artist, excluded, request.limit)
+                    .query_library_related(artist.0, req.limit.get())
                     .await?;
-
-                return Ok(DiscoveryResult {
-                    basis: DiscoveryBasis::Library,
-                    window: None,
-                    coverage_since: None,
-                    ranking_scope: Some(LIBRARY_SCOPE.to_owned()),
-                    fallback: true,
-                    fallback_reason: Some(reason),
-                    items,
-                });
+                return Ok(DiscoveryResult::fallback_to_library(reason, items));
             }
         };
-        let ProviderFacts {
-            candidates,
-            provider,
-            scope,
-            retrieved_at,
-        } = facts;
 
         let mut items = Vec::new();
-        for (rank, candidate) in candidates.into_iter().enumerate() {
-            let canonical = match candidate
-                .external_id
-                .as_deref()
-                .and_then(|external_id| identity(&provider, external_id))
-            {
-                Some(source) => self
-                    .sources
-                    .find_artist_by_source(&source)
-                    .await
-                    .map(|artist| artist.map(|artist| artist.id().clone()))
-                    .map_err(map_error)?,
+        for (rank, cand) in facts.candidates.into_iter().enumerate() {
+            let found: Option<Uuid> = match cand.external_id.as_deref() {
+                Some(ext) => sqlx::query_scalar(
+                    "SELECT artist_id FROM artist_sources \
+                     WHERE provider_id = $1 AND source_scope = 'global' AND external_id = $2",
+                )
+                .bind(&facts.provider)
+                .bind(ext)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|_| DiscoveryError::Unavailable)?,
                 None => None,
             };
-            let canonical = match canonical {
-                Some(artist_id) if &artist_id != excluded => {
-                    match self.artist_summary(&artist_id).await? {
-                        Some(_) => Some(artist_id),
-                        None => continue,
-                    }
-                }
+            let canonical = match found {
+                Some(id) if id != artist.0 => Some(ArtistId::from_uuid(id)),
                 Some(_) => continue,
                 None => None,
             };
             items.push(RelatedItem {
                 canonical,
-                name: candidate.name.clone(),
-                provider: Some(provider.clone()),
-                external_id: candidate.external_id,
-                retrieved_at: Some(retrieved_at),
-                score: candidate.score,
-                rank_in_basis: u32::try_from(rank).unwrap_or(u32::MAX),
-                ranking_scope: Some(scope.clone()),
+                name: cand.name,
+                provider: Some(facts.provider.clone()),
+                external_id: cand.external_id,
+                retrieved_at: Some(facts.retrieved_at),
+                score: cand.score,
+                rank_in_basis: rank as u32,
+                ranking_scope: Some(facts.scope.clone()),
             });
         }
-        items.truncate(usize::try_from(request.limit.get()).unwrap_or(usize::MAX));
+        items.truncate(req.limit.get() as usize);
 
-        Ok(DiscoveryResult {
-            basis: DiscoveryBasis::External,
-            window: None,
-            coverage_since: None,
-            ranking_scope: Some(scope),
-            fallback: false,
-            fallback_reason: None,
-            items,
-        })
+        Ok(DiscoveryResult::external(facts.scope, items))
     }
 
     async fn external_top(
         &self,
-        artist: &Artist,
-        excluded: &DiscoverySeed,
-        request: &TopRequest,
+        artist: &(Uuid, String, Option<String>),
+        req: &TopRequest,
     ) -> Result<DiscoveryResult<TopItem>, DiscoveryError> {
-        let read = self.provider_candidates(artist, FieldId::TopTracks).await?;
-        let facts = match read {
-            ProviderRead::Facts(facts) => facts,
-            ProviderRead::Fallback(reason) => {
-                let mut local = self.library_top(artist, excluded, request).await?;
-                finalise(&mut local, request.limit);
-
-                return Ok(DiscoveryResult {
-                    basis: DiscoveryBasis::Library,
-                    window: None,
-                    coverage_since: None,
-                    ranking_scope: Some(LIBRARY_SCOPE.to_owned()),
-                    fallback: true,
-                    fallback_reason: Some(reason),
-                    items: local,
-                });
+        let facts = match self.provider_candidates(artist, FieldId::TopTracks).await? {
+            Ok(facts) => facts,
+            Err(reason) => {
+                let items = self
+                    .query_library_top(
+                        artist.0,
+                        req.seed.track_id().map(|t| *t.as_uuid()),
+                        req.limit.get(),
+                    )
+                    .await?;
+                return Ok(DiscoveryResult::fallback_to_library(reason, items));
             }
         };
-        let ProviderFacts {
-            candidates,
-            provider,
-            scope,
-            retrieved_at,
-        } = facts;
 
-        let records = candidates
-            .iter()
-            .filter_map(remote_record)
-            .collect::<Vec<_>>();
-        let keys = records
+        let records: Vec<MatchRecord> = facts.candidates.iter().filter_map(remote_record).collect();
+        let keys: Vec<String> = records
             .iter()
             .map(MatchRecord::retrieval_key)
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .collect::<Vec<_>>();
+            .collect();
         let local = self
             .library
-            .dedup_candidates(&keys, TRACK_SCAN_LIMIT)
+            .dedup_candidates(&keys, SCAN_LIMIT)
             .await
             .map_err(map_error)?;
         let index = RecordingIndex::new(local.iter().map(local_record).collect());
         let now = self.now.timestamp();
         let mut items = Vec::new();
-        for (rank, candidate) in candidates.into_iter().enumerate() {
-            let external_id = candidate.external_id.clone();
-            let canonical = external_id
+        for (rank, cand) in facts.candidates.into_iter().enumerate() {
+            let ext = cand.external_id.clone();
+            let canonical = ext
                 .as_deref()
-                .and_then(|id| records.iter().find(|record| record.id() == id))
-                .map(|record| index.match_record(record, now))
-                .filter(|decision| decision.status() == MatchStatus::Verified)
-                .and_then(|decision| {
-                    decision
-                        .target()
-                        .and_then(|target| target.parse::<TrackId>().ok())
-                });
-            if canonical.is_some() && canonical.as_ref() == excluded.track_id() {
+                .and_then(|id| records.iter().find(|r| r.id() == id))
+                .map(|r| index.match_record(r, now))
+                .filter(|d| d.status() == MatchStatus::Verified)
+                .and_then(|d| d.target().and_then(|t| t.parse::<TrackId>().ok()));
+            if canonical.is_some() && canonical.as_ref() == req.seed.track_id() {
                 continue;
             }
             items.push(TopItem {
                 canonical,
-                title: candidate.name,
-                artist: candidate.artists.join(", "),
-                provider: Some(provider.clone()),
-                external_id,
-                retrieved_at: Some(retrieved_at),
-                score: candidate.score,
-                rank_in_basis: u32::try_from(rank).unwrap_or(u32::MAX),
-                ranking_scope: Some(scope.clone()),
+                title: cand.name,
+                artist: cand.artists.join(", "),
+                provider: Some(facts.provider.clone()),
+                external_id: ext,
+                retrieved_at: Some(facts.retrieved_at),
+                score: cand.score,
+                rank_in_basis: rank as u32,
+                ranking_scope: Some(facts.scope.clone()),
             });
         }
-        items.truncate(usize::try_from(request.limit.get()).unwrap_or(usize::MAX));
+        items.truncate(req.limit.get() as usize);
 
-        Ok(DiscoveryResult {
-            basis: DiscoveryBasis::External,
-            window: None,
-            coverage_since: None,
-            ranking_scope: Some(scope),
-            fallback: false,
-            fallback_reason: None,
-            items,
-        })
+        Ok(DiscoveryResult::external(facts.scope, items))
     }
 
     async fn provider_candidates(
         &self,
-        artist: &Artist,
+        artist: &(Uuid, String, Option<String>),
         field: FieldId,
-    ) -> Result<ProviderRead, DiscoveryError> {
+    ) -> Result<Result<ProviderFacts, FallbackReason>, DiscoveryError> {
         let Some(metadata) = self.metadata.as_ref() else {
-            return Ok(ProviderRead::Fallback(FallbackReason::NoProviderFacts));
+            return Ok(Err(FallbackReason::NoProviderFacts));
         };
-        let subject = self.subject(artist).await?;
+        let src_rows: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT provider_id, source_scope, external_id FROM artist_sources WHERE artist_id = $1",
+        )
+        .bind(artist.0)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|_| DiscoveryError::Unavailable)?;
+        let identities = src_rows
+            .into_iter()
+            .filter_map(|(p, s, e)| {
+                let pid = ProviderId::new(p).ok()?;
+                let scope = if s == "global" {
+                    SourceScope::Global
+                } else {
+                    SourceScope::Named(s)
+                };
+                SourceIdentity::new(pid, scope, e).ok()
+            })
+            .collect();
+        let subject = EnrichmentSubject::new(
+            ArtistId::from_uuid(artist.0),
+            artist.1.clone(),
+            artist.2.clone(),
+            identities,
+        );
         let record = match metadata
             .read_artist(
                 &subject,
@@ -1046,140 +740,64 @@ impl DiscoveryService {
         {
             Ok(record) => record,
             Err(MetadataError::Disabled | MetadataError::DisabledSource) => {
-                return Ok(ProviderRead::Fallback(FallbackReason::ProviderNotLicensed));
+                return Ok(Err(FallbackReason::ProviderNotLicensed));
             }
             Err(MetadataError::ProviderUnavailable) => {
-                return Ok(ProviderRead::Fallback(FallbackReason::ProviderFailed));
+                return Ok(Err(FallbackReason::ProviderFailed));
             }
             Err(MetadataError::Unavailable | MetadataError::InvalidData) => {
                 return Err(DiscoveryError::Unavailable);
             }
         };
-        let Some(entry) = record.fields.iter().find(|entry| entry.field == field) else {
-            return Ok(ProviderRead::Fallback(FallbackReason::NoProviderFacts));
+        let Some(entry) = record.fields.iter().find(|e| e.field == field) else {
+            return Ok(Err(FallbackReason::NoProviderFacts));
         };
-
         if entry.presence == Presence::Absent {
-            return Ok(ProviderRead::Fallback(absence_reason(entry.absence)));
+            return Ok(Err(absence_reason(entry.absence)));
         }
         match entry.freshness {
-            Freshness::Failed(_) => {
-                return Ok(ProviderRead::Fallback(FallbackReason::ProviderFailed));
-            }
-            Freshness::Stale => return Ok(ProviderRead::Fallback(FallbackReason::ProviderStale)),
+            Freshness::Failed(_) => return Ok(Err(FallbackReason::ProviderFailed)),
+            Freshness::Stale => return Ok(Err(FallbackReason::ProviderStale)),
             Freshness::Fresh | Freshness::Unrequested => {}
         }
-
         let candidates = match entry.value.as_ref() {
-            Some(FieldValue::Candidates(candidates)) => candidates.clone(),
-            _ => Vec::new(),
+            Some(FieldValue::Candidates(c)) if !c.is_empty() => c.clone(),
+            _ => return Ok(Err(FallbackReason::NoProviderFacts)),
         };
-        if candidates.is_empty() {
-            return Ok(ProviderRead::Fallback(FallbackReason::NoProviderFacts));
-        }
         let provider = entry
             .source
             .as_ref()
-            .map(|source| source.provider_id.clone())
+            .map(|s| s.provider_id.clone())
             .unwrap_or_default();
         if provider.is_empty() {
-            return Ok(ProviderRead::Fallback(FallbackReason::NoProviderFacts));
+            return Ok(Err(FallbackReason::NoProviderFacts));
         }
         if provider == LISTENBRAINZ_PROVIDER
             && !entry
                 .licence
                 .as_ref()
-                .is_some_and(|terms| terms.redistribution_allowed)
+                .is_some_and(|t| t.redistribution_allowed)
         {
-            return Ok(ProviderRead::Fallback(FallbackReason::ProviderNotLicensed));
+            return Ok(Err(FallbackReason::ProviderNotLicensed));
         }
-        let scope = candidates
+        let Some(scope) = candidates
             .iter()
-            .filter_map(|candidate| candidate.ranking_scope.as_deref())
-            .find(|scope| !scope.is_empty())
-            .map(str::to_owned);
-        let Some(scope) = scope else {
-            return Ok(ProviderRead::Fallback(FallbackReason::ProviderScopeUnnamed));
+            .filter_map(|c| c.ranking_scope.as_deref())
+            .find(|s| !s.is_empty())
+            .map(str::to_owned)
+        else {
+            return Ok(Err(FallbackReason::ProviderScopeUnnamed));
         };
-
-        Ok(ProviderRead::Facts(ProviderFacts {
+        Ok(Ok(ProviderFacts {
             candidates,
             provider,
             scope,
             retrieved_at: entry.retrieved_at.unwrap_or(self.now),
         }))
     }
-
-    async fn subject(&self, artist: &Artist) -> Result<EnrichmentSubject, DiscoveryError> {
-        let identities = self
-            .sources
-            .find_artist_sources(artist.id())
-            .await
-            .map_err(map_error)?;
-
-        Ok(EnrichmentSubject::new(
-            artist.id().clone(),
-            artist.name().to_owned(),
-            artist.musicbrainz_artist_id().map(str::to_owned),
-            identities,
-        ))
-    }
-
-    async fn artist_summary(
-        &self,
-        artist_id: &ArtistId,
-    ) -> Result<Option<ArtistSummary>, DiscoveryError> {
-        self.library
-            .find_artist(artist_id, None)
-            .await
-            .map_err(map_error)
-            .map(|artist| artist.map(|artist| ArtistSummary::new(artist, 0)))
-    }
-
-    async fn library_related_items(
-        &self,
-        artist: &Artist,
-        excluded: &ArtistId,
-        limit: PageLimit,
-    ) -> Result<Vec<RelatedItem>, DiscoveryError> {
-        let mut items = Vec::new();
-        for (artist_id, _) in self.library_candidates(artist).await? {
-            if &artist_id == excluded {
-                continue;
-            }
-            let Some(candidate) = self.artist_summary(&artist_id).await? else {
-                continue;
-            };
-            items.push(RelatedItem {
-                canonical: Some(artist_id),
-                name: candidate.artist().name().to_owned(),
-                provider: None,
-                external_id: None,
-                retrieved_at: None,
-                score: None,
-                rank_in_basis: 0,
-                ranking_scope: Some(TRACK_CREDIT_PEERS_SCOPE.to_owned()),
-            });
-            if items.len() >= usize::try_from(limit.get()).unwrap_or(usize::MAX) {
-                break;
-            }
-        }
-        finalise(&mut items, limit);
-
-        Ok(items)
-    }
 }
 
-impl DiscoveryService {
-    pub fn unsupported_basis(basis: &'static str) -> DiscoveryError {
-        DiscoveryError::UnsupportedBasis { basis }
-    }
-}
-
-enum ProviderRead {
-    Facts(ProviderFacts),
-    Fallback(FallbackReason),
-}
+type ScoredTrackRow = (Uuid, String, String, i64);
 
 struct ProviderFacts {
     candidates: Vec<CandidateItem>,
@@ -1188,69 +806,51 @@ struct ProviderFacts {
     retrieved_at: DateTime<Utc>,
 }
 
-fn top_item(track_id: TrackId, title: String, artist: String, scope: &str) -> TopItem {
-    TopItem {
-        canonical: Some(track_id),
-        title,
-        artist,
-        provider: None,
-        external_id: None,
-        retrieved_at: None,
-        score: None,
-        rank_in_basis: 0,
-        ranking_scope: Some(scope.to_owned()),
-    }
+fn top_rows(
+    rows: impl Iterator<Item = (Uuid, String, String, Option<f64>)>,
+    scope: &str,
+) -> Vec<TopItem> {
+    rows.enumerate()
+        .map(|(rank, (id, title, artist, score))| TopItem {
+            canonical: Some(TrackId::from_uuid(id)),
+            title,
+            artist,
+            provider: None,
+            external_id: None,
+            retrieved_at: None,
+            score,
+            rank_in_basis: rank as u32,
+            ranking_scope: Some(scope.to_owned()),
+        })
+        .collect()
 }
 
-fn artist_names(track: &Track) -> String {
-    track
-        .artists()
-        .iter()
-        .map(|artist| artist.name())
-        .collect::<Vec<_>>()
-        .join(", ")
+fn related_rows(rows: Vec<(Uuid, String)>, scope: &str) -> Vec<RelatedItem> {
+    rows.into_iter()
+        .enumerate()
+        .map(|(rank, (id, name))| RelatedItem {
+            canonical: Some(ArtistId::from_uuid(id)),
+            name,
+            provider: None,
+            external_id: None,
+            retrieved_at: None,
+            score: None,
+            rank_in_basis: rank as u32,
+            ranking_scope: Some(scope.to_owned()),
+        })
+        .collect()
 }
 
-fn finalise<T>(items: &mut Vec<T>, limit: PageLimit)
-where
-    T: Ranked,
-{
-    items.truncate(usize::try_from(limit.get()).unwrap_or(usize::MAX));
-    for (rank, item) in items.iter_mut().enumerate() {
-        item.set_rank(u32::try_from(rank).unwrap_or(u32::MAX));
-    }
-}
-
-trait Ranked {
-    fn set_rank(&mut self, rank: u32);
-}
-
-impl Ranked for RelatedItem {
-    fn set_rank(&mut self, rank: u32) {
-        self.rank_in_basis = rank;
-    }
-}
-
-impl Ranked for TopItem {
-    fn set_rank(&mut self, rank: u32) {
-        self.rank_in_basis = rank;
-    }
-}
-
-fn remote_record(candidate: &CandidateItem) -> Option<MatchRecord> {
-    let external_id = candidate.external_id.as_ref()?;
-
+fn remote_record(c: &CandidateItem) -> Option<MatchRecord> {
+    let ext = c.external_id.as_ref()?;
     Some(MatchRecord::new(
-        external_id.clone(),
-        candidate.name.clone(),
-        candidate.artists.clone(),
-        candidate.duration_ms,
-        candidate.release_name.clone().unwrap_or_default(),
-        candidate
-            .recording_id
-            .clone()
-            .or_else(|| candidate.external_id.clone()),
-        candidate.isrc.clone(),
+        ext.clone(),
+        c.name.clone(),
+        c.artists.clone(),
+        c.duration_ms,
+        c.release_name.clone().unwrap_or_default(),
+        c.recording_id.clone().or_else(|| c.external_id.clone()),
+        c.isrc.clone(),
         None,
         true,
     ))
@@ -1263,11 +863,11 @@ fn local_record(hit: &TrackHit) -> MatchRecord {
         hit.track()
             .artists()
             .iter()
-            .map(|artist| artist.name().to_owned())
+            .map(|a| a.name().to_owned())
             .collect(),
         hit.track().duration_ms(),
         hit.album()
-            .map(|album| album.title().to_owned())
+            .map(|a| a.title().to_owned())
             .unwrap_or_default(),
         hit.track().musicbrainz_recording_id().map(str::to_owned),
         hit.track().isrc().map(str::to_owned),
@@ -1287,60 +887,22 @@ pub fn absence_reason(absence: Option<AbsenceReason>) -> FallbackReason {
     }
 }
 
-fn ranked(counts: HashMap<ArtistId, i64>) -> Vec<(ArtistId, i64)> {
-    let mut ranked = counts.into_iter().collect::<Vec<_>>();
-    ranked.sort_by(|(left_id, left), (right_id, right)| {
-        right
-            .cmp(left)
-            .then_with(|| left_id.to_string().cmp(&right_id.to_string()))
-    });
-
-    ranked
-}
-
-fn ranked_counts(counts: HashMap<TrackId, u64>) -> Vec<(TrackId, u64)> {
-    let mut ranked = counts.into_iter().collect::<Vec<_>>();
-    ranked.sort_by(|(left_id, left), (right_id, right)| {
-        right
-            .cmp(left)
-            .then_with(|| left_id.to_string().cmp(&right_id.to_string()))
-    });
-
-    ranked
-}
-
 fn listening_window(window: Option<ListenWindow>, now: DateTime<Utc>) -> Option<ListenExtent> {
     let window = window?;
     if window.is_unbounded() {
         return None;
     }
-    let since = window.since().unwrap_or(now);
-    let until = window.until().unwrap_or(now);
-    let span = until.signed_duration_since(since).num_milliseconds().max(0);
-
+    let span = window
+        .until()
+        .unwrap_or(now)
+        .signed_duration_since(window.since().unwrap_or(now))
+        .num_milliseconds()
+        .max(0);
     Some(ListenExtent::new(
         0,
         u64::try_from(span).unwrap_or_default(),
         true,
     ))
-}
-
-fn scan_limit() -> PageLimit {
-    PageLimit::new(LISTEN_SCAN_LIMIT).expect("the listen scan limit is valid")
-}
-
-fn id_set<T: Clone + Eq + std::hash::Hash>(values: Vec<T>) -> IdSet<T> {
-    IdSet::new(values).expect("a non-empty selector set")
-}
-
-fn musicbrainz_source(identifier: &str) -> Option<SourceIdentity> {
-    identity(MUSICBRAINZ_PROVIDER, identifier)
-}
-
-fn identity(provider: &str, external_id: &str) -> Option<SourceIdentity> {
-    let provider = ProviderId::new(provider.to_owned()).ok()?;
-
-    SourceIdentity::new(provider, SourceScope::Global, external_id.to_owned()).ok()
 }
 
 fn map_error(error: TrackRepositoryError) -> DiscoveryError {

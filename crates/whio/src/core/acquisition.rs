@@ -1,61 +1,15 @@
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use sqlx::PgPool;
 
-use crate::acquisition::ports::{
-    AcquisitionTarget, CandidateSearch, LibraryOwnership, MusicBrainzLookup, OwnershipError,
-    RemoteTransfer,
-};
-use crate::acquisition::service::{AcquisitionPorts, AcquisitionService};
-use crate::acquisition::storage::PostgresAcquisitionStore;
+use crate::acquisition::service::AcquisitionService;
 use crate::core::config::Config;
 use crate::integrations::beets::Beets;
 use crate::integrations::musicbrainz::client::MusicBrainzClient;
 use crate::integrations::slskd::Slskd;
-use crate::library::TrackRepositoryError;
-use crate::library::catalogue::{CatalogueError, CompletionService, LibraryService};
+use crate::library::catalogue::{CompletionService, LibraryService};
 use crate::platform::clock::Clock;
 use crate::playback::providers::ProviderError;
-
-struct OwnershipLibrary {
-    library: Arc<LibraryService>,
-}
-
-impl OwnershipLibrary {
-    fn new(library: Arc<LibraryService>) -> Self {
-        Self { library }
-    }
-}
-
-#[async_trait]
-impl LibraryOwnership for OwnershipLibrary {
-    #[tracing::instrument(skip_all, fields(kind = target.kind()))]
-    async fn owns(&self, target: &AcquisitionTarget) -> Result<bool, OwnershipError> {
-        let owned = match target {
-            AcquisitionTarget::Release(id) => self.library.owns_release(&id.to_string()).await,
-            AcquisitionTarget::Recording(id) => self.library.owns_recording(&id.to_string()).await,
-        };
-
-        owned.map_err(map_ownership)
-    }
-}
-
-fn map_ownership(error: CatalogueError) -> OwnershipError {
-    match error {
-        CatalogueError::Repository(TrackRepositoryError::Unavailable) => {
-            OwnershipError::Unavailable
-        }
-        CatalogueError::Provider(
-            crate::library::catalogue::ProviderError::Disabled
-            | crate::library::catalogue::ProviderError::ProviderUnavailable
-            | crate::library::catalogue::ProviderError::Request(_),
-        ) => OwnershipError::Unavailable,
-        CatalogueError::Invalid(_)
-        | CatalogueError::Provider(_)
-        | CatalogueError::Repository(_) => OwnershipError::Failed,
-    }
-}
 
 pub fn build(
     config: &Config,
@@ -87,17 +41,12 @@ pub fn build(
         .ok_or_else(|| missing("WHIO_ACQUISITION_LIBRARY_DIR"))?
         .to_path_buf();
 
-    let slskd = Arc::new(Slskd::new(slskd).map_err(ProviderError::request)?);
-    let search: Arc<dyn CandidateSearch> = Arc::clone(&slskd) as Arc<dyn CandidateSearch>;
-    let transfer: Arc<dyn RemoteTransfer> = Arc::clone(&slskd) as Arc<dyn RemoteTransfer>;
-    let lookup: Arc<dyn MusicBrainzLookup> = lookup as Arc<dyn MusicBrainzLookup>;
-    let importer = Arc::new(Beets::new(beets, library_dir));
-    let ownership = Arc::new(OwnershipLibrary::new(Arc::clone(&library)));
-    let ports = AcquisitionPorts::new(search, transfer, lookup, importer, ownership, completion);
-
     Ok(Some(Arc::new(AcquisitionService::new(
-        Arc::new(PostgresAcquisitionStore::new(pool)),
-        ports,
+        pool,
+        Arc::new(Slskd::new(slskd).map_err(ProviderError::request)?),
+        lookup,
+        Arc::new(Beets::new(beets, library_dir)),
+        completion,
         library,
         acquisition.clone(),
         Clock::system(),

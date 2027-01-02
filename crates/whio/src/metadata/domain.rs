@@ -1,14 +1,27 @@
-use std::{str::FromStr, time::Duration};
+use std::{
+    str::FromStr,
+    sync::OnceLock,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::metadata::licences::LicenceTerms;
+pub const DESCRIPTIVE_TTL: Duration = Duration::from_secs(14 * 86_400);
+pub const RELATIONSHIP_TTL: Duration = Duration::from_secs(90 * 86_400);
+pub const DISCOVERY_TTL: Duration = Duration::from_secs(86_400);
+pub const NEGATIVE_TTL: Duration = Duration::from_secs(7 * 86_400);
+pub const FAILURE_FLOOR: Duration = Duration::from_secs(3_600);
+pub const JITTER_PERCENT: u32 = 20;
 
-pub const DESCRIPTIVE_TTL: Duration = Duration::from_secs(14 * 24 * 60 * 60);
-pub const RELATIONSHIP_TTL: Duration = Duration::from_secs(90 * 24 * 60 * 60);
-pub const DISCOVERY_TTL: Duration = Duration::from_secs(24 * 60 * 60);
-pub const NEGATIVE_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+pub const YOUTUBE_MUSIC: &str = "youtube_music";
+pub const THEAUDIODB: &str = "theaudiodb";
+pub const MUSICBRAINZ: &str = "musicbrainz";
+pub const WIKIPEDIA: &str = "wikipedia";
+pub const COMMONS: &str = "commons";
+pub const LISTENBRAINZ: &str = "listenbrainz";
+pub const LASTFM: &str = "lastfm";
+pub const LOCAL: &str = "local";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MetadataEntityKind {
@@ -143,28 +156,14 @@ impl FieldId {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown metadata field `{name}`")]
-pub struct UnknownField {
-    name: String,
-}
-
-impl UnknownField {
-    fn new(name: &str) -> Self {
-        Self {
-            name: name.to_owned(),
-        }
-    }
-
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-}
+#[error("unknown metadata field `{0}`")]
+pub struct UnknownField(String);
 
 impl FromStr for FieldId {
     type Err = UnknownField;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        Self::parse(value).ok_or_else(|| UnknownField::new(value))
+        Self::parse(value).ok_or_else(|| UnknownField(value.to_owned()))
     }
 }
 
@@ -317,15 +316,6 @@ pub struct AttemptError {
     pub message: String,
 }
 
-impl AttemptError {
-    pub fn store_budget_exceeded() -> Self {
-        Self {
-            class: AbsenceReason::StoreBudgetExceeded.as_str().to_owned(),
-            message: "the metadata store budget was exceeded".to_owned(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubjectKey {
     pub entity_kind: MetadataEntityKind,
@@ -335,47 +325,6 @@ pub struct SubjectKey {
     pub adapter_version: String,
 }
 
-impl SubjectKey {
-    pub fn new(
-        entity_kind: MetadataEntityKind,
-        entity_id: Uuid,
-        identity_revision: String,
-        language: String,
-        adapter_version: String,
-    ) -> Self {
-        Self {
-            entity_kind,
-            entity_id,
-            identity_revision,
-            language,
-            adapter_version,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct FieldWrite {
-    pub field: FieldId,
-    pub source_provider_id: String,
-    pub source_external_id: String,
-    pub adapter_version: String,
-    pub language: String,
-    pub value: Option<FieldValue>,
-    pub licence_id: Option<String>,
-    pub licence_revision: Option<u32>,
-    pub attribution: Option<Attribution>,
-    pub source_url: Option<String>,
-    pub match_basis: MatchBasis,
-    pub operation: String,
-    pub terms_basis: Option<String>,
-    pub uncertainty: bool,
-    pub image: Option<ImageFact>,
-    pub metric: Option<MetricFact>,
-    pub rank: Option<u32>,
-    pub score: Option<f64>,
-    pub fetched_at: DateTime<Utc>,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct StoredFact {
     pub field: FieldId,
@@ -383,16 +332,11 @@ pub struct StoredFact {
     pub value: FieldValue,
     pub licence: LicenceTerms,
     pub attribution: Option<Attribution>,
-    pub source_url: Option<String>,
     pub operation: String,
-    pub terms_basis: Option<String>,
-    pub uncertainty: bool,
-    pub image: Option<ImageFact>,
     pub metric: Option<MetricFact>,
     pub rank: Option<u32>,
     pub score: Option<f64>,
     pub bytes: Option<BytesState>,
-    pub stored_bytes: u64,
     pub fetched_at: DateTime<Utc>,
 }
 
@@ -452,138 +396,414 @@ pub struct MetadataRecord {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SubjectFacts {
-    pub key: SubjectKey,
     pub facts: Vec<StoredFact>,
     pub attempts: Vec<StoredAttempt>,
-    pub disagreements: Vec<Disagreement>,
-}
-
-impl SubjectFacts {
-    pub fn new(key: SubjectKey, facts: Vec<StoredFact>, attempts: Vec<StoredAttempt>) -> Self {
-        let disagreements = disagreements(&facts);
-
-        Self {
-            key,
-            facts,
-            attempts,
-            disagreements,
-        }
-    }
-
-    pub fn entry(&self, field: FieldId, now: DateTime<Utc>) -> FieldEntry {
-        let facts = self
-            .facts
-            .iter()
-            .filter(|fact| fact.field == field)
-            .cloned()
-            .collect::<Vec<_>>();
-        let attempt = self
-            .attempts
-            .iter()
-            .filter(|attempt| attempt.field == field)
-            .max_by_key(|attempt| attempt.attempted_at)
-            .cloned();
-        let latest_success = facts
-            .iter()
-            .map(|fact| fact.fetched_at)
-            .chain(attempt.iter().filter_map(|attempt| attempt.fetched_at))
-            .max();
-        let failure = attempt.as_ref().and_then(|attempt| {
-            attempt
-                .error
-                .as_ref()
-                .map(|error| (attempt.attempted_at, error.message.clone()))
-        });
-        let failed = failure.filter(|(attempted_at, _)| {
-            latest_success.is_none_or(|success| *attempted_at > success)
-        });
-        let freshness = match (&failed, latest_success) {
-            (Some((_, message)), _) => Freshness::Failed(message.clone()),
-            (None, Some(success)) => {
-                let ttl = if facts.is_empty() {
-                    NEGATIVE_TTL
-                } else {
-                    field.ttl()
-                };
-                let age = now.signed_duration_since(success).num_seconds();
-
-                if age < ttl.as_secs() as i64 {
-                    Freshness::Fresh
-                } else {
-                    Freshness::Stale
-                }
-            }
-            (None, None) => Freshness::Unrequested,
-        };
-        let absence = if !facts.is_empty() {
-            None
-        } else {
-            match attempt.as_ref().and_then(|attempt| attempt.fetched_at) {
-                Some(fetched_at) if failed.is_none() => {
-                    let age = now.signed_duration_since(fetched_at).num_seconds();
-
-                    if age >= NEGATIVE_TTL.as_secs() as i64 {
-                        Some(AbsenceReason::StaleAbsent)
-                    } else {
-                        Some(AbsenceReason::ProviderReportedNone)
-                    }
-                }
-                _ => None,
-            }
-        };
-        let single = if facts.len() == 1 {
-            facts.first()
-        } else {
-            None
-        };
-
-        FieldEntry {
-            field,
-            presence: if facts.is_empty() {
-                Presence::Absent
-            } else {
-                Presence::Present
-            },
-            value: single.map(|fact| fact.value.clone()),
-            source: single.map(|fact| fact.source.clone()),
-            licence: single.map(|fact| fact.licence.clone()),
-            attribution: single.and_then(|fact| fact.attribution.clone()),
-            bytes: single.and_then(|fact| fact.bytes),
-            facts,
-            attempt,
-            retrieved_at: latest_success,
-            freshness,
-            absence,
-        }
-    }
 }
 
 pub fn bytes_state(field: FieldId, licence: &LicenceTerms) -> Option<BytesState> {
-    match field {
-        FieldId::ImagePortrait | FieldId::ImageWide => Some(if licence.redistribution_allowed {
+    matches!(field, FieldId::ImagePortrait | FieldId::ImageWide).then_some(
+        if licence.redistribution_allowed {
             BytesState::Servable
         } else if licence.cache_allowed {
             BytesState::ReferenceOnly
         } else {
             BytesState::Unavailable
-        }),
-        _ => None,
-    }
+        },
+    )
 }
 
-fn disagreements(facts: &[StoredFact]) -> Vec<Disagreement> {
-    let mut grouped: Vec<(FieldId, Vec<FactSource>)> = Vec::new();
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct FieldOrder {
+    orders: Vec<(FieldId, Vec<String>)>,
+}
 
-    for fact in facts {
-        match grouped.iter_mut().find(|(field, _)| *field == fact.field) {
-            Some((_, sources)) => sources.push(fact.source.clone()),
-            None => grouped.push((fact.field, vec![fact.source.clone()])),
+impl FieldOrder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set(&mut self, field: FieldId, sources: Vec<String>) {
+        match self.orders.iter_mut().find(|(entry, _)| *entry == field) {
+            Some((_, current)) => *current = sources,
+            None => self.orders.push((field, sources)),
         }
     }
 
-    grouped
+    pub fn sources(&self, field: FieldId) -> &[String] {
+        self.orders
+            .iter()
+            .find(|(entry, _)| *entry == field)
+            .map(|(_, s)| s.as_slice())
+            .unwrap_or(&[])
+    }
+
+    pub fn defaults() -> Self {
+        let s = |list: &[&str]| list.iter().map(|v| (*v).to_owned()).collect();
+        Self {
+            orders: vec![
+                (FieldId::IdentityName, s(&[MUSICBRAINZ, LOCAL])),
+                (FieldId::IdentityMbid, s(&[LOCAL, MUSICBRAINZ])),
+                (FieldId::IdentityDescription, s(&[WIKIPEDIA])),
+                (
+                    FieldId::BiographyContent,
+                    s(&[YOUTUBE_MUSIC, THEAUDIODB, WIKIPEDIA, LASTFM]),
+                ),
+                (FieldId::BiographySummary, s(&[WIKIPEDIA])),
+                (FieldId::BiographyLanguage, s(&[])),
+                (FieldId::ImagePortrait, s(&[THEAUDIODB, COMMONS])),
+                (FieldId::ImageWide, s(&[THEAUDIODB, YOUTUBE_MUSIC, COMMONS])),
+                (FieldId::PageUrl, s(&[MUSICBRAINZ])),
+                (FieldId::Tag, s(&[MUSICBRAINZ, LISTENBRAINZ])),
+                (FieldId::Similar, s(&[YOUTUBE_MUSIC, LISTENBRAINZ, LOCAL])),
+                (FieldId::TopTracks, s(&[YOUTUBE_MUSIC, LISTENBRAINZ, LOCAL])),
+                (FieldId::MetricListeners, s(&[LASTFM])),
+                (FieldId::MetricPlays, s(&[LASTFM])),
+                (FieldId::MetricListen, s(&[LISTENBRAINZ])),
+                (FieldId::MetricListener, s(&[LISTENBRAINZ])),
+            ],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Selection<'a> {
+    pub winner: Option<&'a StoredFact>,
+    pub disagreements: Vec<&'a StoredFact>,
+}
+
+pub fn select<'a>(facts: &'a [StoredFact], order: &FieldOrder) -> Selection<'a> {
+    let Some(field) = facts.first().map(|f| f.field) else {
+        return Selection {
+            winner: None,
+            disagreements: Vec::new(),
+        };
+    };
+    let configured = order.sources(field);
+    if configured.is_empty() {
+        return Selection {
+            winner: None,
+            disagreements: Vec::new(),
+        };
+    }
+    let mut ranked = configured
+        .iter()
+        .flat_map(|pid| facts.iter().filter(move |f| f.source.provider_id == *pid));
+    Selection {
+        winner: ranked.next(),
+        disagreements: ranked.collect(),
+    }
+}
+
+fn jittered(ttl: Duration, use_jitter: bool) -> Duration {
+    if !use_jitter {
+        return ttl;
+    }
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    let factor = (f64::from(nanos) / 1_000_000_000.0) * 2.0 - 1.0;
+    let bound = ttl.as_secs_f64() * f64::from(JITTER_PERCENT) / 100.0;
+    Duration::from_millis(((ttl.as_secs_f64() + bound * factor).max(0.0) * 1000.0).round() as u64)
+}
+
+fn success_and_failure(
+    latest_fact_at: Option<DateTime<Utc>>,
+    latest_attempt: Option<&StoredAttempt>,
+) -> (Option<DateTime<Utc>>, Option<String>) {
+    let success = latest_fact_at
         .into_iter()
-        .filter(|(_, sources)| sources.len() > 1)
-        .map(|(field, sources)| Disagreement { field, sources })
+        .chain(latest_attempt.and_then(|a| a.fetched_at))
+        .max();
+    let failure = latest_attempt
+        .filter(|a| a.error.is_some() && success.is_none_or(|s| a.attempted_at > s))
+        .and_then(|a| a.error.as_ref())
+        .map(|e| e.message.clone());
+    (success, failure)
+}
+
+pub fn freshness(
+    latest_fact_at: Option<DateTime<Utc>>,
+    latest_attempt: Option<&StoredAttempt>,
+    ttl: Duration,
+    now: DateTime<Utc>,
+) -> Freshness {
+    let (success, failure) = success_and_failure(latest_fact_at, latest_attempt);
+    if let Some(msg) = failure {
+        return Freshness::Failed(msg);
+    }
+    let Some(s) = success else {
+        return Freshness::Unrequested;
+    };
+    let eff = if latest_fact_at.is_none() {
+        NEGATIVE_TTL
+    } else {
+        ttl
+    };
+    if now < s || now.signed_duration_since(s).num_seconds() < eff.as_secs() as i64 {
+        Freshness::Fresh
+    } else {
+        Freshness::Stale
+    }
+}
+
+pub fn absence(
+    facts: &[StoredFact],
+    attempts: &[StoredAttempt],
+    ttl: Duration,
+    now: DateTime<Utc>,
+) -> Option<AbsenceReason> {
+    let latest = attempts.iter().max_by_key(|a| a.attempted_at);
+    let (success, failure) = success_and_failure(facts.iter().map(|f| f.fetched_at).max(), latest);
+    if failure.is_some() {
+        return None;
+    }
+    let Some(s) = success else {
+        return Some(AbsenceReason::Unrequested);
+    };
+    let eff = if facts.is_empty() { NEGATIVE_TTL } else { ttl };
+    if now.signed_duration_since(s).num_seconds() >= eff.as_secs() as i64 {
+        Some(AbsenceReason::StaleAbsent)
+    } else {
+        Some(AbsenceReason::ProviderReportedNone)
+    }
+}
+
+pub fn is_due(
+    facts: &[StoredFact],
+    attempts: &[StoredAttempt],
+    ttl: Duration,
+    use_jitter: bool,
+    now: DateTime<Utc>,
+) -> bool {
+    let latest = attempts.iter().max_by_key(|a| a.attempted_at);
+    let (success, failure) = success_and_failure(facts.iter().map(|f| f.fetched_at).max(), latest);
+    if failure.is_some()
+        && let Some(at) = latest.map(|a| a.attempted_at)
+    {
+        let floor = at + chrono::Duration::from_std(FAILURE_FLOOR).unwrap_or_default();
+        let win = at
+            + chrono::Duration::from_std(jittered(FAILURE_FLOOR, use_jitter)).unwrap_or_default();
+        return now >= floor.max(win);
+    }
+    let eff = jittered(
+        if facts.is_empty() { NEGATIVE_TTL } else { ttl },
+        use_jitter,
+    );
+    success.is_none_or(|s| now.signed_duration_since(s).num_seconds() >= eff.as_secs() as i64)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LicenceTerms {
+    pub id: String,
+    pub revision: u32,
+    pub name: String,
+    pub url: Option<String>,
+    pub attribution_required: bool,
+    pub redistribution_allowed: bool,
+    pub cache_allowed: bool,
+    pub share_alike: bool,
+    pub non_commercial: bool,
+    pub storage_cap_bytes: Option<u64>,
+    pub terms_basis: Option<String>,
+    pub uncertainty: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LicenceAssertion {
+    pub id: String,
+    pub url: Option<String>,
+    pub attribution_required: bool,
+    pub redistribution_allowed: bool,
+    pub cache_allowed: bool,
+    pub share_alike: bool,
+    pub non_commercial: bool,
+    pub storage_cap_bytes: Option<u64>,
+}
+
+pub fn registry() -> &'static [LicenceTerms] {
+    static REGISTRY: OnceLock<Vec<LicenceTerms>> = OnceLock::new();
+    REGISTRY.get_or_init(builtin).as_slice()
+}
+
+pub fn commons_short_name(id: &str) -> Option<&str> {
+    id.strip_prefix("commons:").filter(|s| !s.is_empty())
+}
+
+pub fn licence_terms(id: &str, revision: u32) -> Option<LicenceTerms> {
+    if let Some(short) = commons_short_name(id) {
+        if revision != 0 {
+            return None;
+        }
+        let u = short.to_ascii_uppercase();
+        let pd = u == "CC0"
+            || u.starts_with("CC0 ")
+            || u.starts_with("PD")
+            || u.starts_with("PUBLIC DOMAIN");
+        return Some(LicenceTerms {
+            id: id.to_owned(),
+            revision: 0,
+            name: short.to_owned(),
+            url: None,
+            attribution_required: !pd,
+            redistribution_allowed: true,
+            cache_allowed: true,
+            share_alike: u.contains("SA"),
+            non_commercial: false,
+            storage_cap_bytes: None,
+            terms_basis: Some(format!(
+                "commons {short}: per-file licence from extmetadata"
+            )),
+            uncertainty: false,
+        });
+    }
+    registry()
+        .iter()
+        .find(|t| t.id == id && t.revision == revision)
+        .cloned()
+}
+
+pub fn resolve_licence(
+    assertion: &LicenceAssertion,
+    registry: &[LicenceTerms],
+) -> Option<LicenceTerms> {
+    if let Some(short) = commons_short_name(&assertion.id) {
+        let base = registry.iter().find(|t| t.id == COMMONS)?;
+        if !assertion.redistribution_allowed
+            || assertion.cache_allowed != base.cache_allowed
+            || assertion.non_commercial != base.non_commercial
+            || assertion.storage_cap_bytes != base.storage_cap_bytes
+        {
+            return None;
+        }
+        return Some(LicenceTerms {
+            id: assertion.id.clone(),
+            revision: 0,
+            name: short.to_owned(),
+            url: assertion.url.clone(),
+            attribution_required: assertion.attribution_required,
+            redistribution_allowed: true,
+            cache_allowed: base.cache_allowed,
+            share_alike: assertion.share_alike,
+            non_commercial: base.non_commercial,
+            storage_cap_bytes: base.storage_cap_bytes,
+            terms_basis: Some(format!(
+                "commons {short}: per-file licence from extmetadata"
+            )),
+            uncertainty: false,
+        });
+    }
+    let t = registry.iter().find(|t| t.id == assertion.id)?;
+    let matches = assertion.attribution_required == t.attribution_required
+        && assertion.redistribution_allowed == t.redistribution_allowed
+        && assertion.cache_allowed == t.cache_allowed
+        && assertion.share_alike == t.share_alike
+        && assertion.non_commercial == t.non_commercial
+        && assertion.storage_cap_bytes == t.storage_cap_bytes;
+    matches.then(|| t.clone())
+}
+
+type BuiltinLicence = (
+    &'static str,
+    &'static str,
+    &'static str,
+    [bool; 5],
+    Option<u64>,
+    &'static str,
+    bool,
+);
+
+fn builtin() -> Vec<LicenceTerms> {
+    let entries: &[BuiltinLicence] = &[
+        (
+            COMMONS,
+            "Wikimedia Commons",
+            "https://commons.wikimedia.org/",
+            [true, true, true, false, false],
+            None,
+            "commons extmetadata: attribution and share-alike per file",
+            false,
+        ),
+        (
+            MUSICBRAINZ,
+            "CC0 1.0 Universal",
+            "https://creativecommons.org/publicdomain/zero/1.0/",
+            [false, true, true, false, false],
+            None,
+            "CC0 1.0 Universal: core data, released into the public domain",
+            false,
+        ),
+        (
+            "musicbrainz.supplementary",
+            "CC BY-NC-SA 3.0",
+            "https://creativecommons.org/licenses/by-nc-sa/3.0/",
+            [true, true, true, true, true],
+            None,
+            "CC BY-NC-SA 3.0: supplementary data, attributed and non-commercial",
+            false,
+        ),
+        (
+            WIKIPEDIA,
+            "CC BY-SA 4.0",
+            "https://creativecommons.org/licenses/by-sa/4.0/",
+            [true, true, true, true, false],
+            None,
+            "CC BY-SA 4.0 and GFDL: attribution and a link back required",
+            false,
+        ),
+        (
+            YOUTUBE_MUSIC,
+            "YouTube Terms of Service",
+            "https://www.youtube.com/t/terms",
+            [false, true, true, false, false],
+            None,
+            "YouTube Terms of Service: no redistribution granted",
+            true,
+        ),
+        (
+            THEAUDIODB,
+            "TheAudioDB Terms",
+            "https://www.theaudiodb.com/terms",
+            [true, false, true, false, false],
+            None,
+            "TheAudioDB terms grant copying of API content but not the photographs",
+            false,
+        ),
+        (
+            LISTENBRAINZ,
+            "ListenBrainz Terms",
+            "https://listenbrainz.org/terms/",
+            [true, false, true, false, false],
+            None,
+            "ListenBrainz output licence is not stated on a primary page",
+            true,
+        ),
+        (
+            LASTFM,
+            "Last.fm API Terms of Service",
+            "https://www.last.fm/api/tos",
+            [true, true, true, false, true],
+            Some(100 * 1024 * 1024),
+            "Last.fm API ToS 4.1 with 3.1 non-commercial and 4.3.4 100 MB cap",
+            false,
+        ),
+    ];
+    entries
+        .iter()
+        .map(
+            |&(id, name, url, flags, cap, basis, uncertainty)| LicenceTerms {
+                id: id.to_owned(),
+                revision: 1,
+                name: name.to_owned(),
+                url: Some(url.to_owned()),
+                attribution_required: flags[0],
+                redistribution_allowed: flags[1],
+                cache_allowed: flags[2],
+                share_alike: flags[3],
+                non_commercial: flags[4],
+                storage_cap_bytes: cap,
+                terms_basis: Some(basis.to_owned()),
+                uncertainty,
+            },
+        )
         .collect()
 }

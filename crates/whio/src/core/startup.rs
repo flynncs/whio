@@ -11,7 +11,7 @@ use crate::library::{
     library::LibraryRegistrationError,
 };
 use crate::listens::destinations::DestinationValidator;
-use crate::metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore};
+use crate::metadata::METADATA_ADAPTER_VERSION;
 use crate::playback::{TrackDurationError, TrackDurations, providers::ProviderError};
 
 pub async fn shutdown_signal() {
@@ -75,7 +75,7 @@ pub fn dunce_path(path: std::path::PathBuf) -> std::path::PathBuf {
 
 pub struct WorkerState {
     pub metadata: Arc<crate::metadata::MetadataService>,
-    pub subjects: Option<Arc<dyn crate::metadata::SubjectSource>>,
+    pub library: Arc<crate::library::catalogue::LibraryService>,
     pub delivery: Option<Arc<crate::listens::delivery::DeliveryService>>,
     pub acquisition: Option<Arc<crate::acquisition::service::AcquisitionService>>,
     pub playlists: Option<Arc<crate::core::playlists::PlaylistJobs>>,
@@ -157,7 +157,7 @@ pub fn worker_state(config: &Config, pool: sqlx::PgPool) -> Result<WorkerState, 
 
     Ok(WorkerState {
         metadata: music.metadata.ok_or_else(missing_metadata)?,
-        subjects: Some(music.subjects),
+        library: music.library,
         delivery: music.delivery,
         acquisition,
         playlists,
@@ -286,31 +286,22 @@ pub fn build_w4(
     let documents = Arc::new(
         crate::metadata::DocumentProviders::new(providers).map_err(ProviderError::request)?,
     );
-    let capability_source: Arc<dyn crate::metadata::CapabilitySource> =
-        Arc::clone(&documents) as Arc<dyn crate::metadata::CapabilitySource>;
     let capabilities = Arc::new(crate::metadata::CapabilitySnapshot::new(
-        capability_source,
+        Arc::clone(&documents),
         crate::metadata::capabilities::CAPABILITY_TTL,
     ));
     spawn_capability_warmer(Arc::clone(&capabilities));
 
-    let guard: Arc<dyn EnrichmentGuard> = Arc::new(PostgresTrackRepository::new(pool.clone()));
-    let metadata = {
-        let store = Arc::new(PostgresMetadataStore::new(
-            pool.clone(),
-            Arc::clone(&guard),
-            config.metadata_store_budget_bytes,
-        ));
-
-        Some(crate::core::music::MetadataWiring {
-            store,
-            documents,
-            capabilities,
-            order: config.metadata_source_order.clone(),
-            adapter_version: METADATA_ADAPTER_VERSION.to_owned(),
-            jitter: Arc::new(crate::metadata::freshness::SystemJitter::new()),
-        })
-    };
+    let guard: Arc<dyn EnrichmentGuard> = Arc::new(PostgresTrackRepository::new(pool));
+    let metadata = Some(crate::core::music::MetadataWiring {
+        guard,
+        max_stored_bytes: config.metadata_store_budget_bytes,
+        documents,
+        capabilities,
+        order: config.metadata_source_order.clone(),
+        adapter_version: METADATA_ADAPTER_VERSION.to_owned(),
+        use_jitter: true,
+    });
 
     let sender: Arc<dyn crate::listens::delivery::ListenSender> = listen_sender(listenbrainz);
 
@@ -337,25 +328,44 @@ pub async fn register_then_scan<T>(
 mod tests {
     use super::*;
     use crate::library::test_support::TrackRepositoryError;
-    use crate::metadata::{CapabilityError, CapabilitySource, Snapshot};
+    use crate::metadata::{
+        CapabilityError, DocumentError, DocumentOutcome, DocumentProvider, DocumentProviders,
+        MetadataProfile,
+    };
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    struct CountingCapabilities(Arc<AtomicUsize>);
+    struct CountingProvider(Arc<AtomicUsize>);
 
     #[async_trait::async_trait]
-    impl CapabilitySource for CountingCapabilities {
-        async fn fetch(&self) -> Result<Snapshot, CapabilityError> {
-            self.0.fetch_add(1, Ordering::SeqCst);
+    impl DocumentProvider for CountingProvider {
+        fn provider_id(&self) -> &str {
+            "counting"
+        }
 
-            Ok(Snapshot::new(Vec::new()))
+        async fn advertised(&self) -> Result<bool, CapabilityError> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(true)
+        }
+
+        async fn fetch(
+            &self,
+            _source: &crate::library::domain::SourceIdentity,
+            _profile: &MetadataProfile,
+            _language: &str,
+            _fields: &[crate::metadata::domain::FieldId],
+        ) -> Result<DocumentOutcome, DocumentError> {
+            Err(DocumentError::Unsupported)
         }
     }
 
     #[tokio::test]
     async fn the_capability_warmer_holds_an_advertisement_before_any_read() {
         let calls = Arc::new(AtomicUsize::new(0));
+        let providers = Arc::new(
+            DocumentProviders::new(vec![Arc::new(CountingProvider(Arc::clone(&calls)))]).unwrap(),
+        );
         let snapshot = Arc::new(crate::metadata::CapabilitySnapshot::new(
-            Arc::new(CountingCapabilities(Arc::clone(&calls))),
+            providers,
             crate::metadata::capabilities::CAPABILITY_TTL,
         ));
 

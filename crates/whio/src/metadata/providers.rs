@@ -1,14 +1,54 @@
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 
 use crate::library::domain::SourceIdentity;
 use crate::metadata::{
-    capabilities::{CapabilityError, CapabilitySource, Snapshot},
     domain::FieldId,
-    refresh::{DocumentError, DocumentOutcome, MetadataDocuments},
-    service::MetadataProfile,
+    service::{DocumentError, DocumentOutcome, MetadataProfile},
 };
+
+pub const CAPABILITY_TTL: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CapabilityError {
+    #[error("the resolver is not configured")]
+    Disabled,
+    #[error("the resolver could not be reached")]
+    Unavailable,
+    #[error("the resolver answered malformed capabilities")]
+    InvalidData,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Snapshot {
+    providers: BTreeSet<String>,
+}
+
+impl Snapshot {
+    pub fn new(providers: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            providers: providers.into_iter().collect(),
+        }
+    }
+
+    pub fn advertised(&self, provider_id: &str) -> bool {
+        self.providers.contains(provider_id)
+    }
+
+    pub fn enabled_sources(&self, order: &[String]) -> Vec<String> {
+        order
+            .iter()
+            .filter(|id| self.advertised(id))
+            .cloned()
+            .collect()
+    }
+}
 
 #[async_trait]
 pub trait DocumentProvider: Send + Sync {
@@ -44,29 +84,22 @@ impl DocumentProviders {
             providers: registered,
         })
     }
-}
 
-#[async_trait]
-impl MetadataDocuments for DocumentProviders {
-    async fn fetch(
+    pub async fn fetch(
         &self,
         source: &SourceIdentity,
         profile: &MetadataProfile,
         language: &str,
         fields: &[FieldId],
     ) -> Result<DocumentOutcome, DocumentError> {
-        let id = source.provider_id().as_str();
         self.providers
-            .get(id)
+            .get(source.provider_id().as_str())
             .ok_or(DocumentError::Unsupported)?
             .fetch(source, profile, language, fields)
             .await
     }
-}
 
-#[async_trait]
-impl CapabilitySource for DocumentProviders {
-    async fn fetch(&self) -> Result<Snapshot, CapabilityError> {
+    pub async fn advertised_snapshot(&self) -> Result<Snapshot, CapabilityError> {
         if self.providers.is_empty() {
             return Err(CapabilityError::Disabled);
         }
@@ -87,5 +120,52 @@ impl CapabilitySource for DocumentProviders {
         } else {
             Err(CapabilityError::Unavailable)
         }
+    }
+}
+
+pub struct CapabilitySnapshot {
+    providers: Arc<DocumentProviders>,
+    ttl: Duration,
+    held: Mutex<Option<(DateTime<Utc>, Snapshot)>>,
+}
+
+impl CapabilitySnapshot {
+    pub fn new(providers: Arc<DocumentProviders>, ttl: Duration) -> Self {
+        Self {
+            providers,
+            ttl,
+            held: Mutex::new(None),
+        }
+    }
+
+    pub fn held(&self, now: DateTime<Utc>) -> Option<Snapshot> {
+        let guard = self.held.lock().ok()?;
+        let (fetched_at, snapshot) = guard.as_ref()?;
+        let age = now.signed_duration_since(*fetched_at).num_seconds();
+        (age >= 0 && age < self.ttl.as_secs() as i64).then(|| snapshot.clone())
+    }
+
+    pub async fn current(&self, now: DateTime<Utc>) -> Result<Snapshot, CapabilityError> {
+        if let Some(snapshot) = self.held(now) {
+            return Ok(snapshot);
+        }
+        let snapshot = self.providers.advertised_snapshot().await?;
+        if let Ok(mut guard) = self.held.lock() {
+            *guard = Some((now, snapshot.clone()));
+        }
+        Ok(snapshot)
+    }
+
+    pub async fn advertised(&self, provider_id: &str, now: DateTime<Utc>) -> bool {
+        self.current(now)
+            .await
+            .is_ok_and(|s| s.advertised(provider_id))
+    }
+
+    pub async fn enabled_sources(&self, order: &[String], now: DateTime<Utc>) -> Vec<String> {
+        self.current(now)
+            .await
+            .map(|s| s.enabled_sources(order))
+            .unwrap_or_default()
     }
 }

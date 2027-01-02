@@ -29,10 +29,15 @@ def main() -> int:
     problems = []
     for mod, allowed in ALLOWED.items():
         mod_dir = WHIO_SRC / mod
-        if not mod_dir.is_dir():
+        mod_file = WHIO_SRC / f"{mod}.rs"
+        if mod_dir.is_dir():
+            files = sorted(mod_dir.rglob("*.rs"))
+        elif mod_file.is_file():
+            files = [mod_file]
+        else:
             problems.append(f"missing domain module: {mod_dir.relative_to(ROOT)}")
             continue
-        for rs in sorted(mod_dir.rglob("*.rs")):
+        for rs in files:
             text = rs.read_text()
             for match in IMPORT_RE.finditer(text):
                 other = match.group(1)

@@ -112,13 +112,6 @@ struct BatchFailure {
     filename: String,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ServerState {
-    #[serde(default)]
-    is_logged_in: bool,
-}
-
 impl Slskd {
     pub(super) async fn create_search(
         &self,
@@ -290,17 +283,6 @@ impl Slskd {
 
         match response.status() {
             StatusCode::NO_CONTENT | StatusCode::NOT_FOUND => Ok(()),
-            _ => Err(TransferError::Internal),
-        }
-    }
-
-    pub(super) async fn logged_in(&self) -> Result<bool, TransferError> {
-        let response = self
-            .send(self.client.get(self.url("api/v0/server")?))
-            .await?;
-
-        match response.status() {
-            StatusCode::OK => Ok(read::<ServerState>(response).await?.is_logged_in),
             _ => Err(TransferError::Internal),
         }
     }

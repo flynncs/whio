@@ -24,8 +24,7 @@ use crate::listens::delivery::{DeliveryService, ListenSender};
 use crate::listens::destinations::DestinationService;
 use crate::listens::{ListenService, PostgresListenStore};
 use crate::metadata::{
-    MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
-    selection::FieldOrder, storage::MetadataStore,
+    CapabilitySnapshot, DocumentProviders, MetadataService, selection::FieldOrder,
 };
 use crate::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
 use crate::queue::RestoreQueueService;
@@ -48,12 +47,13 @@ pub struct W4Dependencies {
 }
 
 pub struct MetadataWiring {
-    pub store: Arc<dyn MetadataStore>,
-    pub documents: Arc<dyn MetadataDocuments>,
+    pub guard: Arc<dyn crate::library::EnrichmentGuard>,
+    pub max_stored_bytes: u64,
+    pub documents: Arc<DocumentProviders>,
     pub capabilities: Arc<CapabilitySnapshot>,
     pub order: FieldOrder,
     pub adapter_version: String,
-    pub jitter: Arc<dyn Jitter>,
+    pub use_jitter: bool,
 }
 
 pub struct DeliveryWiring {
@@ -77,7 +77,6 @@ pub struct MusicServices {
     pub discovery: Arc<DiscoveryService>,
     pub delivery: Option<Arc<DeliveryService>>,
     pub metadata: Option<Arc<MetadataService>>,
-    pub subjects: Arc<dyn crate::metadata::SubjectSource>,
 }
 
 pub fn construct(wiring: LibraryWiring) -> MusicServices {
@@ -119,12 +118,13 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
     let metadata = w4.metadata.map(|wiring| {
         Arc::new(MetadataService::new(
             pool,
-            wiring.store,
+            wiring.guard,
+            wiring.max_stored_bytes,
             wiring.documents,
             wiring.capabilities,
             wiring.order,
             wiring.adapter_version,
-            wiring.jitter,
+            wiring.use_jitter,
         ))
     });
 
@@ -186,18 +186,11 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Arc::clone(&state),
         Arc::clone(&library),
     ));
-    let discovery = DiscoveryService::new(
-        Arc::clone(&library),
-        Arc::clone(&sources),
-        Arc::clone(&state),
-        Arc::clone(&listens),
-    );
+    let discovery = DiscoveryService::new(store_pool, Arc::clone(&library));
     let discovery = match metadata.as_ref() {
         Some(metadata) => discovery.with_metadata(Arc::clone(metadata)),
         None => discovery,
     };
-    let subjects: Arc<dyn crate::metadata::SubjectSource> =
-        Arc::new(LibrarySubjects::new(Arc::clone(&library_service)));
 
     MusicServices {
         search,
@@ -215,40 +208,5 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         discovery: Arc::new(discovery),
         delivery,
         metadata,
-        subjects,
-    }
-}
-
-struct LibrarySubjects {
-    library: Arc<LibraryService>,
-}
-
-impl LibrarySubjects {
-    fn new(library: Arc<LibraryService>) -> Self {
-        Self { library }
-    }
-}
-
-#[async_trait::async_trait]
-impl crate::metadata::SubjectSource for LibrarySubjects {
-    async fn enrichment_subject(
-        &self,
-        kind: crate::metadata::domain::MetadataEntityKind,
-        id: uuid::Uuid,
-    ) -> Result<Option<crate::library::domain::EnrichmentSubject>, crate::metadata::MetadataError>
-    {
-        if kind != crate::metadata::domain::MetadataEntityKind::Artist {
-            return Ok(None);
-        }
-
-        self.library
-            .enrichment_subject(&crate::library::domain::ArtistId::from_uuid(id))
-            .await
-            .map_err(|error| match error {
-                crate::library::catalogue::CatalogueError::Repository(_) => {
-                    crate::metadata::MetadataError::Unavailable
-                }
-                _ => crate::metadata::MetadataError::InvalidData,
-            })
     }
 }

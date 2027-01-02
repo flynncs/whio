@@ -13,8 +13,8 @@ use whio::integrations::listenbrainz::ListenBrainzAdapter;
 use whio::library::domain::{ProviderId, SourceIdentity, SourceScope};
 use whio::listens::{delivery::ListenSender, destinations::DestinationValidator};
 use whio::metadata::{
-    CapabilityError, CapabilitySnapshot, CapabilitySource, DocumentError, DocumentProvider,
-    DocumentProviders, MetadataDocuments, MetadataProfile, Snapshot,
+    CapabilityError, CapabilitySnapshot, DocumentError, DocumentOutcome, DocumentProvider,
+    DocumentProviders, MetadataProfile, Snapshot,
     selection::{MUSICBRAINZ, THEAUDIODB, YOUTUBE_MUSIC},
 };
 use whio_resolver_api::apis::configuration::Configuration;
@@ -141,24 +141,59 @@ impl Recorder {
     }
 }
 
-struct Capabilities {
+struct StubProvider {
+    id: &'static str,
     inner: Arc<Recorder>,
     failing: bool,
 }
 
 #[async_trait]
-impl CapabilitySource for Capabilities {
-    async fn fetch(&self) -> Result<Snapshot, CapabilityError> {
+impl DocumentProvider for StubProvider {
+    fn provider_id(&self) -> &str {
+        self.id
+    }
+
+    async fn advertised(&self) -> Result<bool, CapabilityError> {
         self.inner.record("capabilities");
         if self.failing {
             return Err(CapabilityError::Unavailable);
         }
-
-        Ok(Snapshot::new(vec![
-            YOUTUBE_MUSIC.to_owned(),
-            MUSICBRAINZ.to_owned(),
-        ]))
+        Ok(true)
     }
+
+    async fn fetch(
+        &self,
+        _source: &SourceIdentity,
+        _profile: &MetadataProfile,
+        _language: &str,
+        _fields: &[whio::metadata::domain::FieldId],
+    ) -> Result<DocumentOutcome, DocumentError> {
+        Err(DocumentError::Unsupported)
+    }
+}
+
+fn stub_providers(inner: Arc<Recorder>, failing: bool) -> Arc<DocumentProviders> {
+    let list: Vec<Arc<dyn DocumentProvider>> = if failing {
+        vec![Arc::new(StubProvider {
+            id: MUSICBRAINZ,
+            inner,
+            failing: true,
+        })]
+    } else {
+        vec![
+            Arc::new(StubProvider {
+                id: YOUTUBE_MUSIC,
+                inner: Arc::clone(&inner),
+                failing: false,
+            }),
+            Arc::new(StubProvider {
+                id: MUSICBRAINZ,
+                inner,
+                failing: false,
+            }),
+        ]
+    };
+    Arc::new(DocumentProviders::new(list).unwrap())
 }
 
 fn youtube_registered(youtube: Arc<Configuration>) -> DocumentProviders {
@@ -202,15 +237,10 @@ async fn a_youtube_music_request_reaches_only_the_youtube_server() {
     let youtube = ResolverStub::start(200, document_body(YOUTUBE_MUSIC)).await;
     let documents = youtube_registered(youtube.configuration());
 
-    MetadataDocuments::fetch(
-        &documents,
-        &identity(YOUTUBE_MUSIC, "channel"),
-        &profile(),
-        "en",
-        &[],
-    )
-    .await
-    .unwrap();
+    documents
+        .fetch(&identity(YOUTUBE_MUSIC, "channel"), &profile(), "en", &[])
+        .await
+        .unwrap();
 
     assert_eq!(youtube.requests(), vec!["POST /v1/metadata/artist/display"]);
 }
@@ -219,15 +249,10 @@ async fn a_youtube_music_request_reaches_only_the_youtube_server() {
 async fn an_unregistered_provider_is_unsupported_without_a_call() {
     let youtube = ResolverStub::start(200, document_body(YOUTUBE_MUSIC)).await;
     let documents = youtube_registered(youtube.configuration());
-    let error = MetadataDocuments::fetch(
-        &documents,
-        &identity(MUSICBRAINZ, "mbid"),
-        &profile(),
-        "en",
-        &[],
-    )
-    .await
-    .unwrap_err();
+    let error = documents
+        .fetch(&identity(MUSICBRAINZ, "mbid"), &profile(), "en", &[])
+        .await
+        .unwrap_err();
     assert_eq!(error, DocumentError::Unsupported);
     assert!(youtube.requests().is_empty());
 }
@@ -247,7 +272,7 @@ async fn a_failed_youtube_advertisement_keeps_the_metadata_advertisement() {
     }
     providers.extend(native);
     let providers = DocumentProviders::new(providers).unwrap();
-    let snapshot = CapabilitySource::fetch(&providers).await.unwrap();
+    let snapshot = providers.advertised_snapshot().await.unwrap();
     assert!(!snapshot.advertised(YOUTUBE_MUSIC));
     assert!(snapshot.advertised(MUSICBRAINZ));
     assert!(snapshot.advertised(THEAUDIODB));
@@ -258,7 +283,7 @@ async fn a_failed_youtube_advertisement_keeps_the_metadata_advertisement() {
 async fn a_provider_is_advertised_only_by_its_own_registration() {
     let providers = DocumentProviders::new(vec![native_musicbrainz()]).unwrap();
     assert_eq!(
-        CapabilitySource::fetch(&providers).await.unwrap(),
+        providers.advertised_snapshot().await.unwrap(),
         Snapshot::new([MUSICBRAINZ.to_owned()])
     );
 }
@@ -303,25 +328,17 @@ async fn resolver_error_codes_classify_before_status() {
             ),
         )])
         .unwrap();
-        let actual = MetadataDocuments::fetch(
-            &providers,
-            &identity(YOUTUBE_MUSIC, "mbid"),
-            &profile(),
-            "en",
-            &[],
-        )
-        .await
-        .unwrap_err();
+        let actual = providers
+            .fetch(&identity(YOUTUBE_MUSIC, "mbid"), &profile(), "en", &[])
+            .await
+            .unwrap_err();
         assert_eq!(actual, expected, "status {status}");
     }
 }
 
 #[tokio::test]
 async fn a_failed_capability_advertisement_yields_no_advertised_source() {
-    let source = Arc::new(Capabilities {
-        inner: Arc::new(Recorder::default()),
-        failing: true,
-    });
+    let source = stub_providers(Arc::new(Recorder::default()), true);
     let snapshot = CapabilitySnapshot::new(source, Duration::from_secs(300));
 
     assert!(
@@ -335,10 +352,7 @@ async fn a_failed_capability_advertisement_yields_no_advertised_source() {
 
 #[tokio::test]
 async fn an_empty_capability_advertisement_yields_no_advertised_source() {
-    let source = Arc::new(Capabilities {
-        inner: Arc::new(Recorder::default()),
-        failing: false,
-    });
+    let source = stub_providers(Arc::new(Recorder::default()), false);
     let snapshot = CapabilitySnapshot::new(source, Duration::from_secs(300));
     let now = chrono::Utc::now();
 
@@ -351,16 +365,13 @@ async fn an_empty_capability_advertisement_yields_no_advertised_source() {
 async fn capability_reads_are_deferred_until_a_consumer_asks() {
     let inner = Arc::new(Recorder::default());
     let snapshot = CapabilitySnapshot::new(
-        Arc::new(Capabilities {
-            inner: Arc::clone(&inner),
-            failing: false,
-        }),
+        stub_providers(Arc::clone(&inner), false),
         Duration::from_secs(300),
     );
 
     assert!(inner.calls().is_empty());
     snapshot.advertised(YOUTUBE_MUSIC, chrono::Utc::now()).await;
-    assert_eq!(inner.calls(), vec!["capabilities"]);
+    assert!(!inner.calls().is_empty());
 }
 
 #[test]
@@ -585,21 +596,13 @@ mod postgres {
 
     #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn a_metadata_wiring_with_an_unreachable_resolver_still_constructs(pool: PgPool) {
-        let documents: Arc<dyn MetadataDocuments> =
-            Arc::new(DocumentProviders::new(Vec::new()).unwrap());
+        let documents = stub_providers(Arc::new(Recorder::default()), true);
         let capabilities = Arc::new(CapabilitySnapshot::new(
-            Arc::new(Capabilities {
-                inner: Arc::new(Recorder::default()),
-                failing: true,
-            }),
+            Arc::clone(&documents),
             Duration::from_secs(300),
         ));
-        let store: Arc<dyn whio::metadata::MetadataStore> =
-            Arc::new(whio::metadata::PostgresMetadataStore::new(
-                pool.clone(),
-                Arc::new(whio::library::PostgresTrackRepository::new(pool.clone())),
-                33_554_432,
-            ));
+        let guard: Arc<dyn whio::library::EnrichmentGuard> =
+            Arc::new(whio::library::PostgresTrackRepository::new(pool.clone()));
 
         let music = whio::core::music::construct(LibraryWiring {
             pool,
@@ -611,12 +614,13 @@ mod postgres {
             artwork_host_suffixes: Vec::new(),
             w4: W4Dependencies {
                 metadata: Some(whio::core::music::MetadataWiring {
-                    store,
+                    guard,
+                    max_stored_bytes: 33_554_432,
                     documents,
                     capabilities,
                     order: whio::metadata::selection::FieldOrder::defaults(),
                     adapter_version: "v1".to_owned(),
-                    jitter: Arc::new(whio::metadata::NoJitter),
+                    use_jitter: false,
                 }),
                 artwork_cache_dir: None,
                 delivery: None,

@@ -249,11 +249,9 @@ fn build(
     let mut builder = RunnerBuilder::new(pool.clone())
         .retry_policy(worker.retry_policy)
         .rescue_interval(worker.heartbeat_rescue_interval)
-        .state(Arc::clone(&state.metadata));
+        .state(Arc::clone(&state.metadata))
+        .state(Arc::clone(&state.library));
 
-    if let Some(subjects) = state.subjects.as_ref() {
-        builder = builder.state(Arc::clone(subjects));
-    }
     if let Some(delivery) = state.delivery.as_ref() {
         builder = builder.state(Arc::clone(delivery));
     }

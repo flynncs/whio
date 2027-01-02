@@ -3,13 +3,12 @@ pub mod config;
 
 use std::time::Duration;
 
-use async_trait::async_trait;
 use reqwest::Url;
 use uuid::Uuid;
 
 use crate::acquisition::ports::{
-    BackendHealth, CandidateLimit, CandidateSearch, ReleaseCandidate, RemoteTransfer, SearchText,
-    Slot, TransferError, TransferHandle, TransferProgress, TransferRequest,
+    CandidateLimit, ReleaseCandidate, SearchText, Slot, TransferError, TransferHandle,
+    TransferProgress, TransferRequest,
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -43,10 +42,9 @@ impl Slskd {
     }
 }
 
-#[async_trait]
-impl CandidateSearch for Slskd {
+impl Slskd {
     #[tracing::instrument(skip_all, fields(backend = "slskd", limit = limit.get()))]
-    async fn search(
+    pub async fn search(
         &self,
         query: &SearchText,
         limit: CandidateLimit,
@@ -84,12 +82,9 @@ impl CandidateSearch for Slskd {
             candidates
         })
     }
-}
 
-#[async_trait]
-impl RemoteTransfer for Slskd {
     #[tracing::instrument(skip_all, fields(backend = "slskd", count = requests.len()))]
-    async fn start(
+    pub async fn start(
         &self,
         requests: &[TransferRequest],
     ) -> Result<Vec<Slot<TransferHandle>>, TransferError> {
@@ -103,7 +98,7 @@ impl RemoteTransfer for Slskd {
     }
 
     #[tracing::instrument(skip_all, fields(backend = "slskd", count = handles.len()))]
-    async fn status(
+    pub async fn status(
         &self,
         handles: &[TransferHandle],
     ) -> Result<Vec<Slot<TransferProgress>>, TransferError> {
@@ -117,16 +112,7 @@ impl RemoteTransfer for Slskd {
     }
 
     #[tracing::instrument(skip_all, fields(backend = "slskd", remove = remove))]
-    async fn cancel(&self, handle: &TransferHandle, remove: bool) -> Result<(), TransferError> {
+    pub async fn cancel(&self, handle: &TransferHandle, remove: bool) -> Result<(), TransferError> {
         self.cancel_transfer(handle, remove).await
-    }
-
-    async fn health(&self) -> BackendHealth {
-        match self.logged_in().await {
-            Ok(true) => BackendHealth::Ready,
-            Ok(false) => BackendHealth::NotLoggedIn,
-            Err(TransferError::CredentialsRejected) => BackendHealth::CredentialsRejected,
-            Err(_) => BackendHealth::Unavailable,
-        }
     }
 }

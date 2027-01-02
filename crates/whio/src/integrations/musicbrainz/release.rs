@@ -1,9 +1,6 @@
-use async_trait::async_trait;
 use serde_json::Value;
 
-use crate::acquisition::ports::{
-    ExpectedTrack, LookupError, MbId, MbRecording, MbRelease, MusicBrainzLookup,
-};
+use crate::acquisition::ports::{ExpectedTrack, LookupError, MbId, MbRecording, MbRelease};
 use crate::metadata::refresh::DocumentError;
 
 use super::client::MusicBrainzClient;
@@ -11,10 +8,9 @@ use super::client::MusicBrainzClient;
 const RELEASE_CANDIDATES: u16 = 5;
 const RECORDING_CANDIDATES: u16 = 10;
 
-#[async_trait]
-impl MusicBrainzLookup for MusicBrainzClient {
+impl MusicBrainzClient {
     #[tracing::instrument(skip_all, fields(backend = "musicbrainz", kind = "release", limit = RELEASE_CANDIDATES))]
-    async fn release_candidates(
+    pub async fn release_candidates(
         &self,
         artist: &str,
         title: &str,
@@ -37,7 +33,7 @@ impl MusicBrainzLookup for MusicBrainzClient {
     }
 
     #[tracing::instrument(skip_all, fields(backend = "musicbrainz", kind = "release"))]
-    async fn release(&self, id: &MbId) -> Result<Option<MbRelease>, LookupError> {
+    pub async fn release(&self, id: &MbId) -> Result<Option<MbRelease>, LookupError> {
         match self.fetch_release(&id.to_string()).await {
             Ok(value) => parse_release(&value).map(Some),
             Err(DocumentError::NotFound) => Ok(None),
@@ -46,7 +42,7 @@ impl MusicBrainzLookup for MusicBrainzClient {
     }
 
     #[tracing::instrument(skip_all, fields(backend = "musicbrainz", kind = "recording", limit = RECORDING_CANDIDATES))]
-    async fn recording_candidates(
+    pub async fn recording_candidates(
         &self,
         artist: &str,
         title: &str,
@@ -68,7 +64,7 @@ impl MusicBrainzLookup for MusicBrainzClient {
     }
 
     #[tracing::instrument(skip_all, fields(backend = "musicbrainz", kind = "recording"))]
-    async fn recording(&self, id: &MbId) -> Result<Option<MbRecording>, LookupError> {
+    pub async fn recording(&self, id: &MbId) -> Result<Option<MbRecording>, LookupError> {
         match self.fetch_recording(&id.to_string()).await {
             Ok(value) => parse_recording(&value).map(Some),
             Err(DocumentError::NotFound) => Ok(None),

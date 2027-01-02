@@ -8,7 +8,6 @@ use std::{
     time::Duration,
 };
 
-use async_trait::async_trait;
 use tokio::{
     io::{AsyncRead, AsyncReadExt},
     process::{Child, Command},
@@ -17,7 +16,7 @@ use tokio::{
 use uuid::Uuid;
 
 use crate::acquisition::ports::{
-    AcquisitionTarget, ImportError, ImportJob, ImportOutcome, ImportedItem, Importer,
+    AcquisitionTarget, ImportError, ImportJob, ImportOutcome, ImportedItem,
 };
 use tokio::time::Instant;
 
@@ -177,10 +176,9 @@ impl Beets {
     }
 }
 
-#[async_trait]
-impl Importer for Beets {
+impl Beets {
     #[tracing::instrument(skip_all, fields(backend = "beets", kind = job.target.kind()))]
-    async fn import(&self, job: &ImportJob) -> Result<ImportOutcome, ImportError> {
+    pub async fn import(&self, job: &ImportJob) -> Result<ImportOutcome, ImportError> {
         let scratch = Scratch::new(
             self.work_root
                 .join(format!("whio-beets-{}", Uuid::now_v7())),

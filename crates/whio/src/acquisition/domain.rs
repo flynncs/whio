@@ -181,22 +181,8 @@ pub struct Request {
     pub state: RequestState,
     pub reason: Option<String>,
     pub attempts: u16,
-    pub(crate) round: Option<Round>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Round {
-    pub attempts: Vec<u16>,
-    pub started_at: DateTime<Utc>,
-    pub winner: Option<u16>,
-    pub won_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Debug, Clone)]
-pub struct NewRequest {
-    pub origin: AcquisitionOrigin,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -214,7 +200,7 @@ impl AttemptFile {
     }
 
     pub fn key(&self) -> Uuid {
-        Uuid::parse_str(&self.key).expect("an attempt key is a stored uuid")
+        Uuid::parse_str(&self.key).expect("stored attempt key is a uuid")
     }
 
     pub fn input(&self) -> &TransferInput {
@@ -232,31 +218,5 @@ pub struct Attempt {
     pub handles: Vec<Option<String>>,
     pub delivered: Vec<PathBuf>,
     pub imported: Vec<ImportedItem>,
-    pub(crate) finish_intent: Option<FinishIntent>,
     pub created_at: DateTime<Utc>,
-}
-
-impl Attempt {
-    pub fn delivered(&self) -> &[PathBuf] {
-        &self.delivered
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct FinishIntent {
-    pub update: AttemptUpdate,
-    pub request_state: RequestState,
-    pub request_reason: Option<String>,
-    pub cancel: bool,
-    #[serde(default)]
-    pub recover_start: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AttemptUpdate {
-    pub state: AttemptState,
-    pub reason: Option<String>,
-    pub handles: Vec<Option<String>>,
-    pub delivered: Vec<PathBuf>,
-    pub imported: Vec<ImportedItem>,
 }

@@ -12,7 +12,7 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
     vec![
         QueueRegistration {
             name: whio::metadata::jobs::METADATA_REFRESH_QUEUE,
-            kinds: &[whio::metadata::jobs::handler::register],
+            kinds: &[whio::metadata::jobs::register],
         },
         QueueRegistration {
             name: whio::listens::jobs::LISTEN_DELIVERY_QUEUE,
@@ -20,7 +20,7 @@ pub(crate) fn queues() -> Vec<QueueRegistration> {
         },
         QueueRegistration {
             name: whio::acquisition::jobs::ACQUISITION_QUEUE,
-            kinds: &[whio::acquisition::jobs::handler::register],
+            kinds: &[whio::acquisition::jobs::register],
         },
         QueueRegistration {
             name: whio::playlists::jobs::PLAYLISTS_QUEUE,
