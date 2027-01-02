@@ -7,7 +7,8 @@ use axum::{
 
 use uuid::Uuid;
 
-use crate::facades::navidrome::state::{NavidromeQueueState, NavidromeState};
+use crate::AppState as NavidromeState;
+use crate::AppState as NavidromeQueueState;
 use whio::library::{
     domain::{
         AlbumId, AlbumListFilter, ArtistId, ArtistListFilter, FullTextSelector, IdSet,
@@ -48,7 +49,7 @@ pub(crate) async fn song_list(
     match service::song_list(
         state.completion(),
         Some(state.playlists()),
-        state.credential(),
+        state.facades(),
         &token.0,
         request,
         state.source_tags(),
@@ -69,7 +70,7 @@ pub(crate) async fn song_detail(
 ) -> Response {
     match service::song_detail(
         state.library(),
-        state.credential(),
+        state.facades(),
         &id,
         &token.0,
         state.source_tags(),
@@ -359,7 +360,7 @@ pub(crate) async fn album_list(
 
     match service::album_list(
         state.completion(),
-        state.credential(),
+        state.facades(),
         &token.0,
         service::AlbumListRequest {
             order,
@@ -425,7 +426,7 @@ pub(crate) async fn album_detail(
     token: NdToken,
     Path(id): Path<String>,
 ) -> Response {
-    match service::album_detail(state.completion(), state.credential(), &token.0, &id).await {
+    match service::album_detail(state.completion(), state.facades(), &token.0, &id).await {
         Ok(album) => Json(album).into_response(),
         Err(error) => song_error(error, &context),
     }
@@ -452,7 +453,7 @@ pub(crate) async fn artist_list(
 
     match service::artist_list(
         state.completion(),
-        state.credential(),
+        state.facades(),
         &token.0,
         service::ArtistListRequest {
             sort,
@@ -475,7 +476,7 @@ pub(crate) async fn artist_detail(
     token: NdToken,
     Path(id): Path<String>,
 ) -> Response {
-    match service::artist_detail(state.completion(), state.credential(), &token.0, &id).await {
+    match service::artist_detail(state.completion(), state.facades(), &token.0, &id).await {
         Ok(artist) => Json(artist).into_response(),
         Err(error) => song_error(error, &context),
     }
@@ -486,7 +487,7 @@ pub(crate) async fn genre_list(
     Extension(context): Extension<RequestContext>,
     token: NdToken,
 ) -> Response {
-    match service::genre_list(state.library(), state.credential(), &token.0).await {
+    match service::genre_list(state.library(), state.facades(), &token.0).await {
         Ok(genres) => Json(genres).into_response(),
         Err(error) => song_error(error, &context),
     }
@@ -734,7 +735,7 @@ pub(crate) async fn radio_list(
     Extension(context): Extension<RequestContext>,
     token: NdToken,
 ) -> Response {
-    match service::authorize_token(state.credential(), &token.0).await {
+    match service::authorize_token(state.facades(), &token.0).await {
         Ok(()) => list_response::<serde_json::Value>(&[], 0),
         Err(error) => song_error(error, &context),
     }
@@ -757,7 +758,7 @@ pub(crate) async fn playlist_list(
 
     match service::playlist_list(
         state.playlists(),
-        state.credential(),
+        state.facades(),
         &token.0,
         service::PlaylistListQuery {
             search: params.search,
@@ -798,7 +799,7 @@ pub(crate) async fn playlist_create(
         Err(error) => return song_error(error, &context),
     };
 
-    match service::playlist_create(state.playlists(), state.credential(), &token.0, request).await {
+    match service::playlist_create(state.playlists(), state.facades(), &token.0, request).await {
         Ok(id) => Json(PlaylistCreated { id }).into_response(),
         Err(error) => song_error(error, &context),
     }
@@ -817,7 +818,7 @@ pub(crate) async fn playlist_detail(
 
     match service::playlist_detail(
         state.playlists(),
-        state.credential(),
+        state.facades(),
         &token.0,
         &id,
         state.source_tags(),
@@ -852,7 +853,7 @@ pub(crate) async fn playlist_update(
 
     match service::playlist_edit(
         state.playlists(),
-        state.credential(),
+        state.facades(),
         &token.0,
         &id,
         owner_id,
@@ -879,7 +880,7 @@ pub(crate) async fn playlist_delete(
         return song_error(error, &context);
     }
 
-    match service::playlist_delete(state.playlists(), state.credential(), &token.0, &id).await {
+    match service::playlist_delete(state.playlists(), state.facades(), &token.0, &id).await {
         Ok(()) => Json(()).into_response(),
         Err(error) => song_error(error, &context),
     }
@@ -902,7 +903,7 @@ pub(crate) async fn playlist_tracks(
 
     match service::playlist_tracks(
         state.playlists(),
-        state.credential(),
+        state.facades(),
         &token.0,
         &id,
         start,
@@ -939,7 +940,7 @@ pub(crate) async fn playlist_add_tracks(
 
     match service::playlist_edit(
         state.playlists(),
-        state.credential(),
+        state.facades(),
         &token.0,
         &id,
         None,
@@ -983,7 +984,7 @@ pub(crate) async fn playlist_remove_tracks(
 
     match service::playlist_edit(
         state.playlists(),
-        state.credential(),
+        state.facades(),
         &token.0,
         &id,
         None,
@@ -1026,7 +1027,7 @@ pub(crate) async fn playlist_move_track(
 
     match service::playlist_move(
         state.playlists(),
-        state.credential(),
+        state.facades(),
         &token.0,
         &id,
         OccurrenceSelector::Index(index),
@@ -1048,11 +1049,11 @@ pub(crate) async fn queue_read(
     token: NdToken,
 ) -> Response {
     match service::queue_read(
-        state.navidrome().library(),
-        state.navidrome().credential(),
+        state.library(),
+        state.facades(),
         &token.0,
         state.queue(),
-        state.navidrome().source_tags(),
+        state.source_tags(),
     )
     .await
     {
@@ -1072,14 +1073,7 @@ pub(crate) async fn queue_save(
         Err(_) => return song_error(SongError::InvalidRequest, &context),
     };
 
-    match service::queue_save(
-        state.navidrome().credential(),
-        &token.0,
-        state.queue(),
-        body,
-    )
-    .await
-    {
+    match service::queue_save(state.facades(), &token.0, state.queue(), body).await {
         Ok(()) => Json(()).into_response(),
         Err(error) => song_error(error, &context),
     }

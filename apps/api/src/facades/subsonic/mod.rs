@@ -4,7 +4,6 @@ mod mapping;
 mod payload;
 mod query_auth;
 mod service;
-pub(crate) mod state;
 mod transcode;
 
 use axum::{
@@ -17,6 +16,7 @@ use axum::{
 };
 pub(crate) mod models;
 
+use crate::AppState as SubsonicState;
 pub(crate) use auth::SubsonicAuth;
 use auth::SubsonicError;
 pub(crate) use envelope::{SubsonicFailure, failed_response};
@@ -33,7 +33,6 @@ use envelope::{
     user_envelope,
 };
 use payload::PayloadContext;
-use state::SubsonicState;
 use whio::auth::{
     app_logins::FacadePrincipal,
     users::{
@@ -206,7 +205,7 @@ pub(crate) async fn get_user(
     if !name.eq_ignore_ascii_case(&account.username) {
         return failed_response(models::error::Code::Variant70, "User not found.").into_response();
     }
-    match state.credential().user(account.user_id).await {
+    match state.directory().user(account.user_id).await {
         Ok(Some(mut user)) => {
             user.username = account.username;
             user.role = UserRole::Member;
@@ -1631,7 +1630,7 @@ pub(crate) async fn get_now_playing(
     match service::now_playing(
         state.activity(),
         state.library(),
-        state.credential(),
+        state.directory(),
         &principal,
         payload_context(&state, &query),
         state.activity().now(),
@@ -1693,7 +1692,7 @@ pub(crate) async fn get_play_queue(
     .await
     {
         Ok(Some(view)) => Json(play_queue_envelope(mapping::play_queue(view))).into_response(),
-        Ok(None) => match service::queue_owner_name(state.credential(), &principal).await {
+        Ok(None) => match service::queue_owner_name(state.directory(), &principal).await {
             Ok(Some(username)) => {
                 Json(play_queue_envelope(mapping::empty_play_queue(&username))).into_response()
             }
@@ -1728,7 +1727,7 @@ pub(crate) async fn get_play_queue_by_index(
             view,
         )))
         .into_response(),
-        Ok(None) => match service::queue_owner_name(state.credential(), &principal).await {
+        Ok(None) => match service::queue_owner_name(state.directory(), &principal).await {
             Ok(Some(username)) => Json(play_queue_by_index_envelope(
                 mapping::empty_play_queue_by_index(&username),
             ))

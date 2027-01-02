@@ -1,4 +1,4 @@
-use std::{collections::HashMap, sync::Arc};
+use std::collections::HashMap;
 
 const BOUND_MESSAGE: &str = "The restore queue holds at most 1000 entries";
 
@@ -12,13 +12,16 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::http::native::{
-    auth::AuthenticatedPrincipal,
-    errors::ApiError,
-    library::{TrackPageItem, offset, page_limit, reject_unknown},
+use crate::{
+    AppState,
+    http::native::{
+        auth::AuthenticatedPrincipal,
+        errors::ApiError,
+        library::{TrackPageItem, offset, page_limit, reject_unknown},
+    },
 };
 use whio::library::{
-    catalogue::{CatalogueError, LibraryService, ValidationError},
+    catalogue::{CatalogueError, ValidationError},
     domain::{TrackId, TrackView},
     storage::TrackRepositoryError,
 };
@@ -28,15 +31,9 @@ use whio::platform::{
     request::RequestContext,
 };
 use whio::queue::{
-    RestoreQueueEntry, RestoreQueueError, RestoreQueueSave, RestoreQueueService,
-    RestoreQueueSnapshot, RestoreQueueValidationError,
+    RestoreQueueEntry, RestoreQueueError, RestoreQueueSave, RestoreQueueSnapshot,
+    RestoreQueueValidationError,
 };
-
-#[derive(Clone)]
-pub(crate) struct QueueState {
-    pub(crate) queue: Arc<RestoreQueueService>,
-    pub(crate) library: Arc<LibraryService>,
-}
 
 const READ_PARAMETERS: &[&str] = &["limit", "offset"];
 
@@ -166,7 +163,7 @@ pub(crate) struct QueueResponse {
 }
 
 async fn items(
-    state: &QueueState,
+    state: &AppState,
     context: &RequestContext,
     user: &Uuid,
     entries: &[&RestoreQueueEntry],
@@ -287,7 +284,7 @@ impl SaveRequest {
     ),
 )]
 pub(crate) async fn read(
-    State(state): State<QueueState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -327,7 +324,7 @@ pub(crate) async fn read(
     ),
 )]
 pub(crate) async fn save(
-    State(state): State<QueueState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -359,7 +356,7 @@ pub(crate) async fn save(
     ),
 )]
 pub(crate) async fn clear(
-    State(state): State<QueueState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::http;
 use whio::core::database;
 
-use axum::{Router, extract::FromRef};
+use axum::Router;
 
 use crate::facades::{PlaylistNaming, SourceTags};
 use whio::auth::sessions::OidcLogin;
@@ -207,12 +207,6 @@ impl AppState {
         self
     }
 
-    pub(crate) fn acquisition(
-        &self,
-    ) -> Option<Arc<whio::acquisition::service::AcquisitionService>> {
-        self.acquisition.clone()
-    }
-
     pub fn with_scanner(mut self, scanner: Arc<ScanService>) -> Self {
         self.scanner = scanner;
         self
@@ -333,136 +327,66 @@ impl AppState {
     }
 }
 
-impl FromRef<AppState> for crate::http::native::library::NativeState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            search: Arc::clone(&state.search),
-            library: Arc::clone(&state.library),
-            artwork: Arc::clone(&state.artwork),
-        }
+impl AppState {
+    pub(crate) fn directory(&self) -> &whio::auth::users::service::UserDirectory {
+        &self.access.directory
     }
-}
-
-impl FromRef<AppState> for crate::http::native::playlists::PlaylistsState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            playlists: Arc::clone(&state.playlists),
-            library: Arc::clone(&state.library),
-            managed: state.managed_playlists.clone(),
-        }
+    pub(crate) fn facades(&self) -> &whio::auth::app_logins::FacadeCredentialService {
+        &self.access.facades
     }
-}
-
-impl FromRef<AppState> for crate::http::native::queue::QueueState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            queue: Arc::clone(&state.queue),
-            library: Arc::clone(&state.library),
-        }
+    pub(crate) fn search(&self) -> &SearchService {
+        &self.search
     }
-}
-
-impl FromRef<AppState> for crate::http::native::listens::HistoryState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            listen: Arc::clone(&state.listen),
-            playback_activity: Arc::clone(&state.playback_activity),
-            library: Arc::clone(&state.library),
-        }
+    pub(crate) fn library(&self) -> &LibraryService {
+        &self.library
     }
-}
-
-impl FromRef<AppState> for crate::http::native::playback::NativeState {
-    fn from_ref(state: &AppState) -> Self {
-        Self(Arc::clone(&state.streaming))
+    pub(crate) fn libraries(&self) -> &LibraryRegistry {
+        &self.library_registry
     }
-}
-
-impl FromRef<AppState> for crate::http::native::auth::NativeState {
-    fn from_ref(state: &AppState) -> Self {
-        Self::from(&state.access())
+    pub(crate) fn completion(&self) -> &CompletionService {
+        &self.completion
     }
-}
-
-impl FromRef<AppState> for crate::http::native::sessions::WebAuthState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            login: state.oidc_login.clone(),
-            auth: Arc::clone(&state.access.native),
-            directory: Arc::clone(&state.access.directory),
-        }
+    pub(crate) fn playlists(&self) -> &PlaylistService {
+        &self.playlists
     }
-}
-
-impl FromRef<AppState> for crate::http::native::app_logins::FacadeAccountsState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            provisioning: state.facade_accounts.clone(),
-            facades: Arc::clone(&state.access.facades),
-        }
+    pub(crate) fn queue(&self) -> &RestoreQueueService {
+        &self.queue
     }
-}
-
-impl FromRef<AppState> for crate::http::native::acquisition::AcquisitionState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            service: state.acquisition(),
-            credential: state.access(),
-        }
+    pub(crate) fn artwork(&self) -> &ArtworkService {
+        &self.artwork
     }
-}
-
-impl FromRef<AppState> for crate::facades::subsonic::state::SubsonicState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            credential: Arc::clone(&state.access.directory),
-            facades: Arc::clone(&state.access.facades),
-            search: Arc::clone(&state.search),
-            library: Arc::clone(&state.library),
-            libraries: Arc::clone(&state.library_registry),
-            completion: Arc::clone(&state.completion),
-            playlists: Arc::clone(&state.playlists),
-            queue: Arc::clone(&state.queue),
-            artwork: Arc::clone(&state.artwork),
-            library_state: Arc::clone(&state.library_state),
-            activity: Arc::clone(&state.playback_activity),
-            scanner: Arc::clone(&state.scanner),
-            streaming: Arc::clone(&state.streaming),
-            discovery: state.discovery.clone(),
-            metadata: state.metadata.clone(),
-            source_tags: state.source_tags,
-            playlist_naming: state.playlist_naming,
-            client_formats: state.client_formats.clone(),
-            transcode_signer: Arc::clone(&state.transcode_signer),
-        }
+    pub(crate) fn library_state(&self) -> &LibraryStateService {
+        &self.library_state
     }
-}
-
-impl FromRef<AppState> for crate::facades::navidrome::state::NavidromeState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            directory: Arc::clone(&state.access.directory),
-            credential: Arc::clone(&state.access.facades),
-            library: Arc::clone(&state.library),
-            libraries: Arc::clone(&state.library_registry),
-            completion: Arc::clone(&state.completion),
-            playlists: Arc::clone(&state.playlists),
-            editorial: state.editorial.clone(),
-            source_tags: state.source_tags,
-            playlist_naming: state.playlist_naming,
-        }
+    pub(crate) fn activity(&self) -> &PlaybackActivityService {
+        &self.playback_activity
     }
-}
-
-impl FromRef<AppState> for crate::facades::navidrome::state::NavidromeQueueState {
-    fn from_ref(state: &AppState) -> Self {
-        Self {
-            navidrome:
-                <crate::facades::navidrome::state::NavidromeState as FromRef<AppState>>::from_ref(
-                    state,
-                ),
-            queue: Arc::clone(&state.queue),
-        }
+    pub(crate) fn scanner(&self) -> &ScanService {
+        &self.scanner
+    }
+    pub(crate) fn streaming(&self) -> &StreamingService {
+        &self.streaming
+    }
+    pub(crate) fn source_tags(&self) -> SourceTags {
+        self.source_tags
+    }
+    pub(crate) fn playlist_naming(&self) -> PlaylistNaming {
+        self.playlist_naming
+    }
+    pub(crate) fn client_formats(&self) -> &whio::playback::ClientFormats {
+        &self.client_formats
+    }
+    pub(crate) fn transcode_signer(&self) -> &whio::playback::TranscodeSigner {
+        &self.transcode_signer
+    }
+    pub(crate) fn discovery(&self) -> Option<&Arc<DiscoveryService>> {
+        self.discovery.as_ref()
+    }
+    pub(crate) fn metadata(&self) -> Option<&MetadataService> {
+        self.metadata.as_deref()
+    }
+    pub(crate) fn editorial(&self) -> Option<&dyn EditorialCatalogue> {
+        self.editorial.as_deref()
     }
 }
 

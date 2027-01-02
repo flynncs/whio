@@ -1,7 +1,5 @@
 //! `/api/v1/me/facade-accounts`: a signed-in user manages their own app logins.
 
-use std::sync::Arc;
-
 use axum::{
     Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
@@ -13,19 +11,16 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::http::native::sessions::{SignedIn, internal};
+use crate::{
+    AppState,
+    http::native::sessions::{SignedIn, internal},
+};
 use whio::auth::app_logins::{
-    Facade, FacadeAccountId, FacadeCredentialService,
-    provisioning::{FacadeProvisioningError, FacadeProvisioningService, OwnedFacadeAccount},
+    Facade, FacadeAccountId,
+    provisioning::{FacadeProvisioningError, OwnedFacadeAccount},
 };
 use whio::platform::http_response::{ErrorBody, error_response, invalid_request_response};
 use whio::platform::request::RequestContext;
-
-#[derive(Clone)]
-pub(crate) struct FacadeAccountsState {
-    pub(crate) provisioning: Option<Arc<FacadeProvisioningService>>,
-    pub(crate) facades: Arc<FacadeCredentialService>,
-}
 
 /// Which app API an account opens.
 #[derive(Serialize, Deserialize, ToSchema, Clone, Copy)]
@@ -114,11 +109,11 @@ pub(crate) struct NewPassword {
     ),
 )]
 pub(crate) async fn list(
-    State(state): State<FacadeAccountsState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     signed_in: SignedIn,
 ) -> Response {
-    let Some(provisioning) = state.provisioning else {
+    let Some(provisioning) = state.facade_accounts else {
         return unavailable(context);
     };
     match provisioning.accounts_of(signed_in.principal.user_id).await {
@@ -147,12 +142,12 @@ pub(crate) async fn list(
     ),
 )]
 pub(crate) async fn create(
-    State(state): State<FacadeAccountsState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     signed_in: SignedIn,
     body: Result<Json<NewFacadeAccount>, JsonRejection>,
 ) -> Response {
-    let Some(provisioning) = state.provisioning else {
+    let Some(provisioning) = state.facade_accounts else {
         return unavailable(context);
     };
     let Ok(Json(body)) = body else {
@@ -161,7 +156,7 @@ pub(crate) async fn create(
     let label = body.label.as_deref().unwrap_or(&body.username);
     match provisioning
         .create_account_for(
-            state.facades.key(),
+            state.access.facades.key(),
             signed_in.principal.user_id,
             body.facade.into(),
             &body.username,
@@ -195,17 +190,17 @@ pub(crate) async fn create(
     ),
 )]
 pub(crate) async fn rotate_password(
-    State(state): State<FacadeAccountsState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     signed_in: SignedIn,
     Path(id): Path<Uuid>,
 ) -> Response {
-    let Some(provisioning) = state.provisioning else {
+    let Some(provisioning) = state.facade_accounts else {
         return unavailable(context);
     };
     match provisioning
         .rotate_password_for(
-            state.facades.key(),
+            state.access.facades.key(),
             signed_in.principal.user_id,
             FacadeAccountId::from_uuid(id),
         )
@@ -233,12 +228,12 @@ pub(crate) async fn rotate_password(
     ),
 )]
 pub(crate) async fn revoke(
-    State(state): State<FacadeAccountsState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     signed_in: SignedIn,
     Path(id): Path<Uuid>,
 ) -> Response {
-    let Some(provisioning) = state.provisioning else {
+    let Some(provisioning) = state.facade_accounts else {
         return unavailable(context);
     };
     match provisioning

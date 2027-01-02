@@ -26,7 +26,6 @@ use whio::playback::{
 use super::{
     SubsonicAuth, SubsonicError,
     envelope::{failed_response, transcode_decision_envelope},
-    state::SubsonicState,
 };
 
 #[derive(Debug, Default, Deserialize)]
@@ -77,7 +76,7 @@ struct LimitationInput {
 }
 
 pub(super) async fn get_transcode_decision(
-    State(state): State<SubsonicState>,
+    State(state): State<crate::AppState>,
     Extension(context): Extension<RequestContext>,
     auth: SubsonicAuth,
     query: RawQuery,
@@ -163,7 +162,7 @@ struct VerifiedStream {
 }
 
 async fn verify_stream_request(
-    state: &SubsonicState,
+    state: &crate::AppState,
     context: &RequestContext,
     auth: SubsonicAuth,
     query: &RawQuery,
@@ -209,7 +208,7 @@ async fn verify_stream_request(
 }
 
 pub(super) async fn get_transcode_stream(
-    State(state): State<SubsonicState>,
+    State(state): State<crate::AppState>,
     Extension(context): Extension<RequestContext>,
     auth: SubsonicAuth,
     query: RawQuery,
@@ -273,7 +272,7 @@ pub(super) async fn get_transcode_stream(
 }
 
 pub(super) async fn get_transcode_hls_init(
-    State(state): State<SubsonicState>,
+    State(state): State<crate::AppState>,
     Extension(context): Extension<RequestContext>,
     auth: SubsonicAuth,
     query: RawQuery,
@@ -300,7 +299,7 @@ pub(super) async fn get_transcode_hls_init(
 }
 
 pub(super) async fn get_transcode_hls_segment(
-    State(state): State<SubsonicState>,
+    State(state): State<crate::AppState>,
     Extension(context): Extension<RequestContext>,
     auth: SubsonicAuth,
     Path(raw_segment): Path<String>,
@@ -329,7 +328,7 @@ pub(super) async fn get_transcode_hls_segment(
 }
 
 async fn serve_hls_subsonic(
-    state: &SubsonicState,
+    state: &crate::AppState,
     context: &RequestContext,
     query: &RawQuery,
     track_id: &TrackId,
@@ -381,7 +380,7 @@ async fn serve_hls_subsonic(
 }
 
 async fn serve_hls_init(
-    state: &SubsonicState,
+    state: &crate::AppState,
     context: &RequestContext,
     track_id: &TrackId,
     claims: &whio::playback::TranscodeTokenClaims,
@@ -404,7 +403,7 @@ async fn serve_hls_init(
 }
 
 async fn serve_hls_segment_by_name(
-    state: &SubsonicState,
+    state: &crate::AppState,
     context: &RequestContext,
     track_id: &TrackId,
     claims: &whio::playback::TranscodeTokenClaims,

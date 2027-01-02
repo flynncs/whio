@@ -1,10 +1,8 @@
 //! `/auth/*` sign-in routes, the session cookie, and `/api/v1/me`.
 
-use std::sync::Arc;
-
 use axum::{
     Extension, Json,
-    extract::{FromRef, FromRequestParts, Path, Query, State},
+    extract::{FromRequestParts, Path, Query, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header, request::Parts},
     response::{Html, IntoResponse, Response},
 };
@@ -13,29 +11,21 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use crate::AppState;
 use whio::auth::sessions::NativeAuthService;
 use whio::auth::sessions::domain::{ActiveSession, SessionToken};
 use whio::auth::sessions::login::{LoginError, OidcLogin, STATE_TTL_SECS};
 use whio::auth::users::domain::Principal;
-use whio::auth::users::service::UserDirectory;
 use whio::platform::http_response::{ErrorBody, error_response};
 use whio::platform::request::{RequestContext, RequestId};
 
 pub(crate) const SESSION_COOKIE: &str = "whio_session";
 
-#[derive(Clone)]
-pub(crate) struct WebAuthState {
-    pub(crate) login: Option<Arc<OidcLogin>>,
-    pub(crate) auth: Arc<NativeAuthService>,
-    pub(crate) directory: Arc<UserDirectory>,
-}
-
-impl WebAuthState {
-    fn secure(&self) -> bool {
-        self.login
-            .as_ref()
-            .is_some_and(|login| login.secure_cookies())
-    }
+fn secure_cookies(state: &AppState) -> bool {
+    state
+        .oidc_login
+        .as_ref()
+        .is_some_and(|login| login.secure_cookies())
 }
 
 /// The value of cookie `name`, across every `Cookie` header.
@@ -127,11 +117,11 @@ pub(crate) struct LoginQuery {
     ),
 )]
 pub(crate) async fn login(
-    State(state): State<WebAuthState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     Query(query): Query<LoginQuery>,
 ) -> Response {
-    let Some(login) = state.login.as_ref() else {
+    let Some(login) = state.oidc_login.as_ref() else {
         return not_configured(context);
     };
     match login.begin(query.return_to.as_deref()).await {
@@ -143,7 +133,7 @@ pub(crate) async fn login(
                     &redirect_to.state_cookie_name,
                     &redirect_to.state_cookie,
                     STATE_TTL_SECS,
-                    state.secure(),
+                    secure_cookies(&state),
                 ),
             );
             response
@@ -160,15 +150,15 @@ pub(crate) struct CallbackQuery {
 }
 
 pub(crate) async fn callback(
-    State(state): State<WebAuthState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     headers: HeaderMap,
     Query(query): Query<CallbackQuery>,
 ) -> Response {
-    let Some(login) = state.login.as_ref() else {
+    let Some(login) = state.oidc_login.as_ref() else {
         return not_configured(context);
     };
-    let secure = state.secure();
+    let secure = secure_cookies(&state);
     let (Some(code), Some(flow_state), None) = (query.code, query.state, query.error) else {
         return page(
             StatusCode::UNAUTHORIZED,
@@ -184,7 +174,7 @@ pub(crate) async fn callback(
     let mut response = match result {
         Ok(completed) => {
             if let Some(previous) = session_token(&headers)
-                && let Err(error) = state.auth.end_session(&previous).await
+                && let Err(error) = state.access.native.end_session(&previous).await
             {
                 tracing::warn!(%error, "could not end the session a sign-in replaced");
             }
@@ -194,7 +184,7 @@ pub(crate) async fn callback(
                 cookie(
                     SESSION_COOKIE,
                     completed.token.expose(),
-                    state.auth.policy().absolute.as_secs() as i64,
+                    state.access.native.policy().absolute.as_secs() as i64,
                     secure,
                 ),
             );
@@ -219,24 +209,25 @@ pub(crate) async fn callback(
     ),
 )]
 pub(crate) async fn logout(
-    State(state): State<WebAuthState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     method: Method,
     headers: HeaderMap,
 ) -> Response {
-    if !same_origin_write(&method, &headers, state.auth.trusted_origin()) {
+    if !same_origin_write(&method, &headers, state.access.native.trusted_origin()) {
         return SessionRejection::CrossOrigin.into_response(context);
     }
     if let Some(token) = session_token(&headers)
-        && let Err(storage) = state.auth.end_session(&token).await
+        && let Err(storage) = state.access.native.end_session(&token).await
     {
         tracing::error!(error = %storage, "could not end a session at logout");
         return internal(context);
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response
-        .headers_mut()
-        .append(header::SET_COOKIE, clear(SESSION_COOKIE, state.secure()));
+    response.headers_mut().append(
+        header::SET_COOKIE,
+        clear(SESSION_COOKIE, secure_cookies(&state)),
+    );
     response
 }
 
@@ -267,11 +258,11 @@ pub(crate) enum Role {
     ),
 )]
 pub(crate) async fn me(
-    State(state): State<WebAuthState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     signed_in: SignedIn,
 ) -> Response {
-    match state.directory.user(signed_in.principal.user_id).await {
+    match state.directory().user(signed_in.principal.user_id).await {
         Ok(Some(user)) => Json(Me {
             id: user.id.as_uuid(),
             username: user.username,
@@ -313,11 +304,16 @@ pub(crate) struct Session {
     ),
 )]
 pub(crate) async fn sessions(
-    State(state): State<WebAuthState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     signed_in: SignedIn,
 ) -> Response {
-    match state.auth.sessions_of(signed_in.principal.user_id).await {
+    match state
+        .access
+        .native
+        .sessions_of(signed_in.principal.user_id)
+        .await
+    {
         Ok(sessions) => Json(
             sessions
                 .into_iter()
@@ -351,22 +347,24 @@ pub(crate) async fn sessions(
     ),
 )]
 pub(crate) async fn end_session(
-    State(state): State<WebAuthState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     signed_in: SignedIn,
     Path(id): Path<Uuid>,
 ) -> Response {
     match state
-        .auth
+        .access
+        .native
         .end_session_of(signed_in.principal.user_id, id)
         .await
     {
         Ok(true) => {
             let mut response = StatusCode::NO_CONTENT.into_response();
             if id == signed_in.session_id {
-                response
-                    .headers_mut()
-                    .append(header::SET_COOKIE, clear(SESSION_COOKIE, state.secure()));
+                response.headers_mut().append(
+                    header::SET_COOKIE,
+                    clear(SESSION_COOKIE, secure_cookies(&state)),
+                );
             }
             response
         }
@@ -396,12 +394,13 @@ pub(crate) struct Ended {
     ),
 )]
 pub(crate) async fn end_other_sessions(
-    State(state): State<WebAuthState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     signed_in: SignedIn,
 ) -> Response {
     match state
-        .auth
+        .access
+        .native
         .end_other_sessions(signed_in.principal.user_id, signed_in.session_id)
         .await
     {
@@ -467,21 +466,19 @@ pub(crate) fn request_context(parts: &Parts) -> RequestContext {
         .unwrap_or_else(|| RequestContext::new(RequestId::generate()))
 }
 
-impl<S> FromRequestParts<S> for SignedIn
-where
-    S: Send + Sync,
-    WebAuthState: FromRef<S>,
-{
+impl FromRequestParts<AppState> for SignedIn {
     type Rejection = Response;
 
-    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        let state = WebAuthState::from_ref(state);
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let context = request_context(parts);
-        let session = session_from_parts(parts, &state.auth)
+        let session = session_from_parts(parts, &state.access.native)
             .await
             .map_err(|rejection| rejection.into_response(context.clone()))?
             .ok_or_else(|| unauthorized(context.clone()))?;
-        match state.directory.user(session.user_id).await {
+        match state.access.directory.user(session.user_id).await {
             Ok(Some(user)) => Ok(Self {
                 principal: Principal {
                     user_id: user.id,

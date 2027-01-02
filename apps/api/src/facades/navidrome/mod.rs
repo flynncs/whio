@@ -4,7 +4,6 @@ mod errors;
 mod routes;
 mod service;
 mod session;
-pub(crate) mod state;
 
 use axum::{
     Router,
@@ -15,8 +14,7 @@ use axum::{
 pub(crate) fn router<S>() -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
-    state::NavidromeState: FromRef<S>,
-    state::NavidromeQueueState: FromRef<S>,
+    crate::AppState: FromRef<S>,
 {
     Router::new()
         .route("/auth/login", post(auth::login))
@@ -55,7 +53,7 @@ where
 pub(crate) fn queue_router<S>() -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
-    state::NavidromeQueueState: FromRef<S>,
+    crate::AppState: FromRef<S>,
 {
     Router::new()
         .route("/api/queue", get(routes::queue_read))

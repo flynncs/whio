@@ -8,11 +8,13 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::hash::Hash;
 use std::str::FromStr;
-use std::sync::Arc;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::http::native::{auth::AuthenticatedPrincipal, errors::ApiError};
+use crate::{
+    AppState,
+    http::native::{auth::AuthenticatedPrincipal, errors::ApiError},
+};
 use whio::library::{
     catalogue::{
         AlbumListFilter, AlbumListScope, AlbumOrder, ArtistListFilter, ArtistSort, MAX_PAGE_LIMIT,
@@ -27,13 +29,6 @@ use whio::library::{
     library::LibraryId,
 };
 use whio::platform::{http_response::ErrorBody, raw_query::RawQuery, request::RequestContext};
-
-#[derive(Clone)]
-pub(crate) struct NativeState {
-    pub(crate) search: Arc<whio::library::catalogue::SearchService>,
-    pub(crate) library: Arc<whio::library::catalogue::LibraryService>,
-    pub(crate) artwork: Arc<whio::library::artwork::ArtworkService>,
-}
 
 #[derive(Deserialize, ToSchema)]
 pub(crate) struct SearchRequest {
@@ -132,7 +127,7 @@ impl TrackResponse {
     ),
 )]
 pub(crate) async fn search(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     payload: Result<Json<SearchRequest>, JsonRejection>,
@@ -195,7 +190,7 @@ pub(crate) async fn search(
     ),
 )]
 pub(crate) async fn artwork(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     _principal: AuthenticatedPrincipal,
     axum::extract::Path(cover_id): axum::extract::Path<String>,
@@ -992,7 +987,7 @@ impl ArtistPageItem {
     ),
 )]
 pub(crate) async fn library_tracks(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -1065,7 +1060,7 @@ pub(crate) async fn library_tracks(
     ),
 )]
 pub(crate) async fn library_albums(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -1132,7 +1127,7 @@ pub(crate) async fn library_albums(
     ),
 )]
 pub(crate) async fn library_artists(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -1196,7 +1191,7 @@ fn catalogue(
     ),
 )]
 pub(crate) async fn album(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     axum::extract::Path(raw_id): axum::extract::Path<String>,
@@ -1249,7 +1244,7 @@ pub(crate) async fn album(
     ),
 )]
 pub(crate) async fn artist(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     axum::extract::Path(raw_id): axum::extract::Path<String>,

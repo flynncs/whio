@@ -14,22 +14,6 @@ use crate::{AppState, facades};
 use axum::{Extension, middleware::from_fn};
 use whio::auth::app_logins::Facade;
 
-struct UnconstructedValidator;
-
-#[async_trait::async_trait]
-impl whio::listens::destinations::DestinationValidator for UnconstructedValidator {
-    async fn validate(
-        &self,
-        _provider_id: &whio::listens::destinations::DestinationProvider,
-        _token: &str,
-    ) -> Result<
-        whio::listens::destinations::ValidatedDestination,
-        whio::listens::destinations::ValidationError,
-    > {
-        Err(whio::listens::destinations::ValidationError::Unavailable)
-    }
-}
-
 pub(crate) fn router(state: AppState) -> Router {
     Router::new()
         .route("/health/live", get(routes::health::live))
@@ -195,44 +179,11 @@ pub(crate) fn router(state: AppState) -> Router {
             "/compat/navidrome",
             facades::navidrome::router::<AppState>().layer(from_fn(facades::cors)),
         )
-        .merge(crate::http::native::playlist_admin::routes().with_state(
-            crate::http::native::playlist_admin::AdminState {
-                playlists: std::sync::Arc::clone(&state.playlists),
-                credential: state.access(),
-            },
-        ))
-        .merge(crate::http::native::acquisition::routes().with_state(
-            crate::http::native::acquisition::AcquisitionState {
-                service: state.acquisition(),
-                credential: state.access(),
-            },
-        ))
-        .merge(crate::http::native::artist_info::routes().with_state(
-            crate::http::native::artist_info::ArtistInfoState::with_defaults(
-                std::sync::Arc::clone(&state.library),
-                state.access(),
-                state.metadata_profile().clone(),
-                state.metadata_language().to_owned(),
-                state.discovery_service(),
-                state.metadata_service(),
-            ),
-        ))
-        .merge(native::listens::delivery_routes().with_state(
-            native::listens::ListenDeliveryState {
-                delivery: state.delivery(),
-                credential: state.access(),
-            },
-        ))
-        .merge(crate::http::native::destinations::routes().with_state(
-            crate::http::native::destinations::DestinationState::new(
-                state.destinations().unwrap_or_else(|| {
-                    std::sync::Arc::new(whio::listens::destinations::disabled(std::sync::Arc::new(
-                        UnconstructedValidator,
-                    )))
-                }),
-                state.access(),
-            ),
-        ))
+        .merge(native::playlist_admin::routes())
+        .merge(native::acquisition::routes())
+        .merge(native::artist_info::routes())
+        .merge(native::listens::delivery_routes())
+        .merge(native::destinations::routes())
         .fallback(web::fallback)
         .layer(axum::middleware::from_fn_with_state(
             std::sync::Arc::clone(&state.client_ip_policy),

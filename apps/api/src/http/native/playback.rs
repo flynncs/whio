@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use axum::{
     Extension,
     extract::{Path, State},
@@ -7,13 +5,13 @@ use axum::{
     response::Response,
 };
 
-use crate::http::native::{auth::AuthenticatedPrincipal, playback_errors::ApiError};
+use crate::{
+    AppState,
+    http::native::{auth::AuthenticatedPrincipal, playback_errors::ApiError},
+};
 use whio::library::domain::TrackId;
 use whio::platform::{http_response::ErrorBody, raw_query::RawQuery, request::RequestContext};
 use whio::playback::{PlaybackError, StreamRequest};
-
-#[derive(Clone)]
-pub(crate) struct NativeState(pub(crate) Arc<whio::playback::StreamingService>);
 
 pub(crate) enum StreamFailure {
     InvalidId(uuid::Error),
@@ -21,7 +19,7 @@ pub(crate) enum StreamFailure {
 }
 
 pub(crate) async fn stream_response(
-    state: &NativeState,
+    state: &AppState,
     context: &RequestContext,
     raw_id: &str,
     query: &RawQuery,
@@ -56,7 +54,7 @@ pub(crate) async fn stream_response(
     };
 
     state
-        .0
+        .streaming
         .stream(&track_id, Some(&user_uuid), context, request, client_range)
         .await
         .map(into_response)
@@ -83,7 +81,7 @@ pub(crate) async fn stream_response(
     ),
 )]
 pub(crate) async fn stream(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     principal: AuthenticatedPrincipal,
     Path(track_id): Path<String>,

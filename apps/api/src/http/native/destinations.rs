@@ -1,15 +1,13 @@
-use std::sync::Arc;
-
 use axum::{
     Extension, Json, Router,
-    extract::{FromRef, Path, State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
 use serde::Deserialize;
 
-use crate::http::native::auth::{AuthenticatedPrincipal, NativeState};
+use crate::{AppState, http::native::auth::AuthenticatedPrincipal};
 use whio::auth::users::domain::Principal;
 use whio::listens::destinations::{DestinationError, DestinationService, DestinationStatus};
 use whio::platform::{
@@ -18,25 +16,14 @@ use whio::platform::{
     request::RequestContext,
 };
 
-#[derive(Clone)]
-pub struct DestinationState {
-    pub(crate) destinations: Arc<DestinationService>,
-    pub(crate) credential: whio::auth::Access,
-}
-
-impl DestinationState {
-    pub fn new(destinations: Arc<DestinationService>, credential: whio::auth::Access) -> Self {
-        Self {
-            destinations,
-            credential,
-        }
-    }
-}
-
-impl FromRef<DestinationState> for NativeState {
-    fn from_ref(state: &DestinationState) -> Self {
-        NativeState::from(&state.credential)
-    }
+fn destinations<'a>(
+    state: &'a AppState,
+    context: &RequestContext,
+) -> Result<&'a DestinationService, DestinationApiError> {
+    state
+        .destinations
+        .as_deref()
+        .ok_or_else(|| DestinationApiError::Native(DestinationError::Disabled, context.clone()))
 }
 
 #[derive(Deserialize)]
@@ -118,7 +105,7 @@ fn reject_unknown(query: &RawQuery, context: &RequestContext) -> Result<(), Dest
 }
 
 pub(crate) async fn connect(
-    State(state): State<DestinationState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -127,8 +114,7 @@ pub(crate) async fn connect(
     reject_unknown(&query, &context)?;
     let Json(request) = payload.map_err(|_| DestinationApiError::Malformed(context.clone()))?;
 
-    state
-        .destinations
+    destinations(&state, &context)?
         .connect(&principal, &request.provider_id, &request.token)
         .await
         .map(Json)
@@ -136,15 +122,14 @@ pub(crate) async fn connect(
 }
 
 pub(crate) async fn list(
-    State(state): State<DestinationState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
 ) -> Result<Json<Vec<DestinationStatus>>, DestinationApiError> {
     reject_unknown(&query, &context)?;
 
-    state
-        .destinations
+    destinations(&state, &context)?
         .status(&principal)
         .await
         .map(Json)
@@ -152,7 +137,7 @@ pub(crate) async fn list(
 }
 
 pub(crate) async fn enable(
-    State(state): State<DestinationState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(provider_id): Path<String>,
@@ -162,7 +147,7 @@ pub(crate) async fn enable(
 }
 
 pub(crate) async fn disable(
-    State(state): State<DestinationState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(provider_id): Path<String>,
@@ -172,7 +157,7 @@ pub(crate) async fn disable(
 }
 
 async fn set_enabled(
-    state: DestinationState,
+    state: AppState,
     context: RequestContext,
     principal: Principal,
     provider_id: String,
@@ -181,8 +166,7 @@ async fn set_enabled(
 ) -> Result<Json<DestinationStatus>, DestinationApiError> {
     reject_unknown(query, &context)?;
 
-    state
-        .destinations
+    destinations(&state, &context)?
         .set_enabled(&principal, &provider_id, enabled)
         .await
         .map(Json)
@@ -190,7 +174,7 @@ async fn set_enabled(
 }
 
 pub(crate) async fn disconnect(
-    State(state): State<DestinationState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(provider_id): Path<String>,
@@ -198,15 +182,14 @@ pub(crate) async fn disconnect(
 ) -> Result<StatusCode, DestinationApiError> {
     reject_unknown(&query, &context)?;
 
-    state
-        .destinations
+    destinations(&state, &context)?
         .disconnect(&principal, &provider_id)
         .await
         .map(|()| StatusCode::NO_CONTENT)
         .map_err(|error| DestinationApiError::Native(error, context))
 }
 
-pub fn routes() -> Router<DestinationState> {
+pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/identity/destinations", get(list).post(connect))
         .route(

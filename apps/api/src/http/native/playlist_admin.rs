@@ -1,19 +1,20 @@
-use std::sync::Arc;
-
 use axum::{
     Extension, Json, Router,
-    extract::{FromRef, Path, State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{patch, put},
 };
 use serde::Deserialize;
 
-use crate::http::native::{
-    auth::{AuthenticatedPrincipal, NativeState},
-    errors::ApiError,
-    library::rejected,
-    playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
+use crate::{
+    AppState,
+    http::native::{
+        auth::AuthenticatedPrincipal,
+        errors::ApiError,
+        library::rejected,
+        playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
+    },
 };
 use whio::auth::users::domain::Principal;
 use whio::library::{
@@ -21,23 +22,10 @@ use whio::library::{
     domain::{PlaylistId, TrackId},
 };
 use whio::platform::{http_response::error_response, request::RequestContext};
-use whio::playlists::PlaylistService;
 use whio::playlists::{
     CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryId,
     PlaylistMetadataPatch,
 };
-
-#[derive(Clone)]
-pub(crate) struct AdminState {
-    pub(crate) playlists: Arc<PlaylistService>,
-    pub(crate) credential: whio::auth::Access,
-}
-
-impl FromRef<AdminState> for NativeState {
-    fn from_ref(state: &AdminState) -> Self {
-        NativeState::from(&state.credential)
-    }
-}
 
 pub(crate) enum AdminApiError {
     Playlist(PlaylistApiError),
@@ -179,7 +167,7 @@ fn playlist_id(raw: &str, context: &RequestContext) -> Result<PlaylistId, AdminA
 }
 
 async fn refusal(
-    state: &AdminState,
+    state: &AppState,
     caller: &Principal,
     playlist_id: &PlaylistId,
     context: &RequestContext,
@@ -196,7 +184,7 @@ async fn refusal(
 }
 
 pub(crate) async fn transfer_owner(
-    State(state): State<AdminState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(raw_id): Path<String>,
@@ -210,7 +198,7 @@ pub(crate) async fn transfer_owner(
     }
 
     let Some(owner) = state
-        .credential
+        .access
         .directory
         .visible_user(&principal, username)
         .await
@@ -237,7 +225,7 @@ pub(crate) async fn transfer_owner(
 }
 
 pub(crate) async fn edit(
-    State(state): State<AdminState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(raw_id): Path<String>,
@@ -265,7 +253,7 @@ pub(crate) async fn edit(
     }
 }
 
-pub(crate) fn routes() -> Router<AdminState> {
+pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/admin/playlists/{id}/owner", put(transfer_owner))
         .route("/api/v1/admin/playlists/{id}", patch(edit))

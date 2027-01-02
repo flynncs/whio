@@ -10,7 +10,6 @@ use md5::{Digest, Md5};
 use whio::auth::{app_logins::Facade, users::service::AuthError};
 use whio::platform::request::RequestContext;
 
-use super::state::NavidromeState;
 use super::{
     dto::{AuthPayload, LoginBody},
     errors, session,
@@ -36,12 +35,12 @@ impl<S: Send + Sync> FromRequestParts<S> for NdToken {
 }
 
 pub(crate) async fn login(
-    State(state): State<NavidromeState>,
+    State(state): State<crate::AppState>,
     Extension(context): Extension<RequestContext>,
     Json(body): Json<LoginBody>,
 ) -> Response {
     let result = state
-        .credential()
+        .facades()
         .authenticate_password(Facade::Navidrome, &body.username, &body.password, &context)
         .await;
 
@@ -77,7 +76,7 @@ pub(crate) async fn login(
                 username: principal.username,
                 // facade logins never carry admin rights
                 is_admin: false,
-                token: session::mint(principal.user_id, credential_id, state.credential().key()),
+                token: session::mint(principal.user_id, credential_id, state.facades().key()),
                 subsonic_salt: salt,
                 subsonic_token: token,
             })

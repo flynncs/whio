@@ -1,8 +1,6 @@
-use std::sync::Arc;
-
 use axum::{
     Extension, Json, Router,
-    extract::{FromRef, State, rejection::JsonRejection},
+    extract::{State, rejection::JsonRejection},
     http::{HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     routing::get,
@@ -13,10 +11,13 @@ use std::collections::HashMap;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use crate::http::native::{
-    auth::{AuthenticatedPrincipal, NativeState},
-    errors::ApiError,
-    library::{PageResponse, TrackPageItem, offset, page_limit, page_response, reject_unknown},
+use crate::{
+    AppState,
+    http::native::{
+        auth::AuthenticatedPrincipal,
+        errors::ApiError,
+        library::{PageResponse, TrackPageItem, offset, page_limit, page_response, reject_unknown},
+    },
 };
 use whio::library::{
     catalogue::{CatalogueError, LibraryService, ValidationError},
@@ -27,8 +28,8 @@ use whio::listens::{
     ListenRecord, ListenSessionId, ListenSubmission, ListenWindow,
 };
 use whio::listens::{
-    ListenError, ListenService,
-    delivery::{DeliveryError, DeliveryService, DeliveryState},
+    ListenError,
+    delivery::{DeliveryError, DeliveryState},
 };
 use whio::platform::{
     http_response::{ErrorBody, error_response},
@@ -36,16 +37,8 @@ use whio::platform::{
     request::RequestContext,
 };
 use whio::playback::{
-    ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
-    PlaybackReport, PlaybackState,
+    ActivityError, ActivitySession, PlaybackClient, PlaybackRate, PlaybackReport, PlaybackState,
 };
-
-#[derive(Clone)]
-pub(crate) struct HistoryState {
-    pub(crate) listen: Arc<ListenService>,
-    pub(crate) playback_activity: Arc<PlaybackActivityService>,
-    pub(crate) library: Arc<LibraryService>,
-}
 
 const SUBMISSION_PARAMETERS: &[&str] = &[];
 const ACTIVITY_PARAMETERS: &[&str] = &[];
@@ -463,7 +456,7 @@ impl ReportRequest {
     ),
 )]
 pub(crate) async fn submit(
-    State(state): State<HistoryState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -503,7 +496,7 @@ pub(crate) async fn submit(
     ),
 )]
 pub(crate) async fn read(
-    State(state): State<HistoryState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -575,19 +568,7 @@ async fn tracks(
     }
 }
 
-#[derive(Clone)]
-pub struct ListenDeliveryState {
-    pub delivery: Option<Arc<DeliveryService>>,
-    pub credential: whio::auth::Access,
-}
-
-impl FromRef<ListenDeliveryState> for NativeState {
-    fn from_ref(state: &ListenDeliveryState) -> Self {
-        NativeState::from(&state.credential)
-    }
-}
-
-pub fn delivery_routes() -> Router<ListenDeliveryState> {
+pub fn delivery_routes() -> Router<AppState> {
     Router::new().route("/api/v1/library/listen-deliveries", get(delivery_status))
 }
 
@@ -620,7 +601,7 @@ fn delivery_state(
 }
 
 pub(crate) async fn delivery_status(
-    State(state): State<ListenDeliveryState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -652,7 +633,7 @@ pub(crate) async fn delivery_status(
     ),
 )]
 pub(crate) async fn activity(
-    State(state): State<HistoryState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -684,7 +665,7 @@ pub(crate) async fn activity(
     ),
 )]
 pub(crate) async fn report(
-    State(state): State<HistoryState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,

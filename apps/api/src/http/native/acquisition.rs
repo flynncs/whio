@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use axum::{
     Extension, Json, Router,
-    extract::{FromRef, Path, State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
 };
 use serde::Serialize;
 
-use crate::http::native::auth::{AuthenticatedPrincipal, NativeState};
+use crate::{AppState, http::native::auth::AuthenticatedPrincipal};
 use whio::acquisition::domain::{AcquisitionOrigin, OriginKind, Request};
 use whio::acquisition::ports::{AcquisitionTarget, MbId};
 use whio::acquisition::service::{AcquisitionError, AcquisitionService};
@@ -23,18 +23,6 @@ fn unknown_query(query: &RawQuery, allowed: &[&str]) -> bool {
     query
         .names()
         .any(|name| !IDENTITY_PARAMETERS.contains(&name) && !allowed.contains(&name))
-}
-
-#[derive(Clone)]
-pub(crate) struct AcquisitionState {
-    pub(crate) service: Option<Arc<AcquisitionService>>,
-    pub(crate) credential: whio::auth::Access,
-}
-
-impl FromRef<AcquisitionState> for NativeState {
-    fn from_ref(state: &AcquisitionState) -> Self {
-        NativeState::from(&state.credential)
-    }
 }
 
 pub(crate) enum AcquisitionApiError {
@@ -104,11 +92,11 @@ fn failure(context: &RequestContext, error: AcquisitionError) -> AcquisitionApiE
 }
 
 fn service(
-    state: &AcquisitionState,
+    state: &AppState,
     context: &RequestContext,
 ) -> Result<Arc<AcquisitionService>, AcquisitionApiError> {
     state
-        .service
+        .acquisition
         .clone()
         .ok_or_else(|| AcquisitionApiError::Disabled(context.clone()))
 }
@@ -212,14 +200,14 @@ impl From<&Request> for RequestBody {
     }
 }
 
-pub(crate) fn routes() -> Router<AcquisitionState> {
+pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/acquisition/requests", post(create).get(list))
         .route("/api/v1/acquisition/requests/{id}", get(detail))
 }
 
 pub(crate) async fn create(
-    State(state): State<AcquisitionState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     payload: Result<Json<serde_json::Value>, JsonRejection>,
@@ -243,7 +231,7 @@ pub(crate) async fn create(
 }
 
 pub(crate) async fn list(
-    State(state): State<AcquisitionState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     query: RawQuery,
@@ -280,7 +268,7 @@ pub(crate) async fn list(
 }
 
 pub(crate) async fn detail(
-    State(state): State<AcquisitionState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(raw_id): Path<String>,

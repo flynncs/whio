@@ -1,40 +1,20 @@
-use std::sync::Arc;
-
 use axum::{
     Json,
-    extract::{FromRef, FromRequestParts},
+    extract::FromRequestParts,
     http::{StatusCode, request::Parts},
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
 
-use crate::http::native::query_auth;
+use crate::{AppState, http::native::query_auth};
 use whio::auth::{
-    app_logins::{Facade, FacadeCredentialService},
-    sessions::NativeAuthService,
+    app_logins::Facade,
     users::{domain::Principal, service::AuthError},
 };
 use whio::platform::{
     raw_query::RawQuery,
     request::{RequestContext, RequestId},
 };
-
-#[derive(Clone)]
-pub(crate) struct NativeState {
-    pub(crate) directory: Arc<whio::auth::users::service::UserDirectory>,
-    pub(crate) native: Arc<NativeAuthService>,
-    pub(crate) facades: Arc<FacadeCredentialService>,
-}
-
-impl From<&whio::auth::Access> for NativeState {
-    fn from(access: &whio::auth::Access) -> Self {
-        Self {
-            directory: Arc::clone(&access.directory),
-            native: Arc::clone(&access.native),
-            facades: Arc::clone(&access.facades),
-        }
-    }
-}
 
 /// The caller of a native route: the user behind a live web session cookie,
 /// with that user's current role.
@@ -52,21 +32,20 @@ struct AuthErrorResponse {
     request_id: String,
 }
 
-impl<S> FromRequestParts<S> for AuthenticatedPrincipal
-where
-    S: Send + Sync,
-    NativeState: FromRef<S>,
-{
+impl FromRequestParts<AppState> for AuthenticatedPrincipal {
     type Rejection = Response;
 
-    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let context = parts.extensions.get::<RequestContext>().cloned();
         let request_id = context
             .as_ref()
             .map(|context| context.request_id().as_str().to_owned())
             .unwrap_or_else(|| RequestId::generate().into_string());
 
-        let native = NativeState::from_ref(state);
+        let native = &state.access;
         let session = crate::http::native::sessions::session_from_parts(parts, &native.native)
             .await
             .map_err(|rejection| {

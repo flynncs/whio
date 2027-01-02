@@ -9,8 +9,9 @@ use axum::{
     response::Response,
 };
 
-use crate::http::native::{
-    auth::AuthenticatedPrincipal, playback::NativeState, playback_errors::ApiError,
+use crate::{
+    AppState,
+    http::native::{auth::AuthenticatedPrincipal, playback_errors::ApiError},
 };
 use whio::library::domain::TrackId;
 use whio::platform::{
@@ -46,7 +47,7 @@ use whio::playback::{
     ),
 )]
 pub(crate) async fn playlist(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     principal: AuthenticatedPrincipal,
     Path(raw_id): Path<String>,
@@ -64,7 +65,7 @@ pub(crate) async fn playlist(
 
     let user_uuid = principal.0.user_id.as_uuid();
     let duration_ms = state
-        .0
+        .streaming
         .hls_duration_ms(&track_id, None, Some(&user_uuid), &context)
         .await
         .map_err(|error| ApiError::PlaybackStream {
@@ -104,7 +105,7 @@ pub(crate) async fn playlist(
     ),
 )]
 pub(crate) async fn init(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     principal: AuthenticatedPrincipal,
     Path(raw_id): Path<String>,
@@ -122,7 +123,7 @@ pub(crate) async fn init(
 
     let user_uuid = principal.0.user_id.as_uuid();
     let bytes = state
-        .0
+        .streaming
         .hls_init(&track_id, None, spec, Some(&user_uuid), &context)
         .await
         .map_err(|error| ApiError::PlaybackStream {
@@ -154,7 +155,7 @@ pub(crate) async fn init(
     ),
 )]
 pub(crate) async fn segment(
-    State(state): State<NativeState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     principal: AuthenticatedPrincipal,
     Path((raw_id, raw_index)): Path<(String, String)>,
@@ -177,7 +178,7 @@ pub(crate) async fn segment(
 
     let user_uuid = principal.0.user_id.as_uuid();
     let bytes = state
-        .0
+        .streaming
         .hls_segment(&track_id, None, spec, index, Some(&user_uuid), &context)
         .await
         .map_err(|error| ApiError::PlaybackStream {

@@ -1,8 +1,6 @@
-use std::sync::Arc;
-
 use axum::{
     Extension, Json, Router,
-    extract::{FromRef, Path, State},
+    extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::get,
@@ -11,22 +9,23 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::http::native::{
-    auth::{AuthenticatedPrincipal, NativeState},
-    errors::ApiError,
-    library::{page_limit, reject_unknown},
+use crate::{
+    AppState,
+    http::native::{
+        auth::AuthenticatedPrincipal,
+        errors::ApiError,
+        library::{page_limit, reject_unknown},
+    },
 };
 use whio::discovery::{
     DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
     FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
 };
 use whio::library::{
-    catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
+    catalogue::{CatalogueError, ProviderError, ValidationError},
     domain::ArtistId,
 };
-use whio::metadata::{
-    ArtistInformation, MetadataService, RefreshDemand, RefreshStatus, artist_information,
-};
+use whio::metadata::{ArtistInformation, RefreshDemand, RefreshStatus, artist_information};
 use whio::metadata::{
     MetadataProfile, RefreshOutcome, RefreshPhase,
     domain::{
@@ -36,42 +35,6 @@ use whio::metadata::{
     licences::LicenceTerms,
 };
 use whio::platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
-
-#[derive(Clone)]
-pub(crate) struct ArtistInfoState {
-    pub(crate) library: Arc<LibraryService>,
-    pub(crate) credential: whio::auth::Access,
-    pub(crate) profile: MetadataProfile,
-    pub(crate) language: String,
-    pub(crate) discovery: Option<Arc<DiscoveryService>>,
-    pub(crate) metadata: Option<Arc<MetadataService>>,
-}
-
-impl ArtistInfoState {
-    pub(crate) fn with_defaults(
-        library: Arc<LibraryService>,
-        credential: whio::auth::Access,
-        profile: MetadataProfile,
-        language: String,
-        discovery: Option<Arc<DiscoveryService>>,
-        metadata: Option<Arc<MetadataService>>,
-    ) -> Self {
-        Self {
-            library,
-            credential,
-            profile,
-            language,
-            discovery,
-            metadata,
-        }
-    }
-}
-
-impl FromRef<ArtistInfoState> for NativeState {
-    fn from_ref(state: &ArtistInfoState) -> Self {
-        NativeState::from(&state.credential)
-    }
-}
 
 const INFO_PARAMETERS: &[&str] = &["language", "profile"];
 const REFRESH_PARAMETERS: &[&str] = &[];
@@ -182,7 +145,7 @@ fn discovery_error(context: &RequestContext, error: DiscoveryError) -> ArtistInf
 }
 
 fn discovery<'a>(
-    state: &'a ArtistInfoState,
+    state: &'a AppState,
     context: &RequestContext,
 ) -> Result<&'a DiscoveryService, ArtistInfoApiError> {
     state
@@ -192,25 +155,25 @@ fn discovery<'a>(
 }
 
 fn profile(
-    state: &ArtistInfoState,
+    state: &AppState,
     query: &RawQuery,
     context: &RequestContext,
 ) -> Result<MetadataProfile, ArtistInfoApiError> {
     match query.get("profile") {
         Some(raw) => MetadataProfile::parse(raw).ok_or_else(|| invalid_field(context, "profile")),
-        None => Ok(state.profile.clone()),
+        None => Ok(state.metadata_profile.clone()),
     }
 }
 
 fn language(
-    state: &ArtistInfoState,
+    state: &AppState,
     query: &RawQuery,
     context: &RequestContext,
 ) -> Result<String, ArtistInfoApiError> {
     match query.get("language") {
         Some(raw) if valid_language(raw) => Ok(raw.to_owned()),
         Some(_) => Err(invalid_field(context, "language")),
-        None => Ok(state.language.clone()),
+        None => Ok(state.metadata_language.clone()),
     }
 }
 
@@ -237,7 +200,7 @@ fn requested_basis(
 }
 
 async fn load_information(
-    state: &ArtistInfoState,
+    state: &AppState,
     artist_id: &ArtistId,
     user: Option<&Uuid>,
     profile: &MetadataProfile,
@@ -263,7 +226,7 @@ async fn load_information(
 }
 
 async fn require_artist(
-    state: &ArtistInfoState,
+    state: &AppState,
     artist_id: &ArtistId,
     user: Option<&Uuid>,
     context: &RequestContext,
@@ -634,7 +597,7 @@ impl TopItemBody {
 }
 
 pub(crate) async fn info(
-    State(state): State<ArtistInfoState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(raw_id): Path<String>,
@@ -660,15 +623,15 @@ pub(crate) async fn info(
 }
 
 pub(crate) async fn refresh(
-    State(state): State<ArtistInfoState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(raw_id): Path<String>,
     query: RawQuery,
 ) -> Result<Json<RefreshBody>, ArtistInfoApiError> {
     reject_unknown(&query, REFRESH_PARAMETERS).map_err(|error| invalid(&context, error))?;
-    let profile = state.profile.clone();
-    let language = state.language.clone();
+    let profile = state.metadata_profile.clone();
+    let language = state.metadata_language.clone();
     let artist_id = artist_id(&raw_id, &context)?;
     let user = principal.user_id.as_uuid();
     let information = load_information(
@@ -686,15 +649,15 @@ pub(crate) async fn refresh(
 }
 
 pub(crate) async fn request_refresh(
-    State(state): State<ArtistInfoState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(raw_id): Path<String>,
     query: RawQuery,
 ) -> Result<Json<RefreshOutcomeBody>, ArtistInfoApiError> {
     reject_unknown(&query, REFRESH_PARAMETERS).map_err(|error| invalid(&context, error))?;
-    let profile = state.profile.clone();
-    let language = state.language.clone();
+    let profile = state.metadata_profile.clone();
+    let language = state.metadata_language.clone();
     let artist_id = artist_id(&raw_id, &context)?;
     let user = principal.user_id.as_uuid();
     let information = load_information(
@@ -718,7 +681,7 @@ pub(crate) async fn request_refresh(
 }
 
 pub(crate) async fn related(
-    State(state): State<ArtistInfoState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(raw_id): Path<String>,
@@ -746,7 +709,7 @@ pub(crate) async fn related(
 }
 
 pub(crate) async fn top(
-    State(state): State<ArtistInfoState>,
+    State(state): State<AppState>,
     Extension(context): Extension<RequestContext>,
     AuthenticatedPrincipal(principal): AuthenticatedPrincipal,
     Path(raw_id): Path<String>,
@@ -774,7 +737,7 @@ pub(crate) async fn top(
     Ok(Json(TopBody::from_result(result)))
 }
 
-pub(crate) fn routes() -> Router<ArtistInfoState> {
+pub(crate) fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/library/artists/{id}/info", get(info))
         .route(
