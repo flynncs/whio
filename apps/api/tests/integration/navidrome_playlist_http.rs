@@ -13,8 +13,8 @@ use base64::engine::general_purpose::STANDARD_NO_PAD;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
-use whio_auth::users::secrets::CredentialKey;
-use whio_library::{
+use whio::auth::users::secrets::CredentialKey;
+use whio::library::{
     catalogue::{LibraryService, SearchService},
     domain::{
         AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope, TrackId,
@@ -22,8 +22,8 @@ use whio_library::{
     },
     test_support::CatalogueWrite,
 };
-use whio_playlists::PlaylistService;
-use whio_playlists::PlaylistStore;
+use whio::playlists::PlaylistService;
+use whio::playlists::PlaylistStore;
 
 use support::{StorePorts, router_with_playlists};
 
@@ -55,21 +55,29 @@ fn source(external_id: &str) -> SourceIdentity {
 
 async fn fixture(pool: PgPool) -> Fixture {
     let key = credential_key();
-    let provisioning = whio_auth::users::provision(pool.clone());
+    let provisioning = whio::auth::users::provision(pool.clone());
     let owner_id = provisioning.create_user("flynn", "Flynn").await.unwrap();
     let stranger_id = provisioning.create_user("other", "Other").await.unwrap();
-    let (_, owner_secret) =
-        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
-            .await
-            .unwrap();
-    let (_, stranger_secret) =
-        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "other", "integration")
-            .await
-            .unwrap();
-    let credential = whio_auth::app_logins::test_support::database_access(
+    let (_, owner_secret) = whio::auth::app_logins::test_support::mint_app_password(
+        &pool,
+        &key,
+        "flynn",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let (_, stranger_secret) = whio::auth::app_logins::test_support::mint_app_password(
+        &pool,
+        &key,
+        "other",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let credential = whio::auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_auth::users::LoginThrottleConfig::default(),
+        whio::auth::users::LoginThrottleConfig::default(),
     );
     let ports = StorePorts::new(pool);
     let library = Arc::new(LibraryService::new(
@@ -84,7 +92,7 @@ async fn fixture(pool: PgPool) -> Fixture {
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_playlists::PostgresPlaylistStore::new(
+        Arc::new(whio::playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),
@@ -364,7 +372,7 @@ async fn four_tracks(ports: &StorePorts) -> Vec<TrackId> {
     tracks
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn navidrome_playlist_list_and_detail_report_the_real_owner(pool: PgPool) {
     let fixture = fixture(pool).await;
     let first = track(&fixture.ports, "path-a", "First").await;
@@ -535,7 +543,7 @@ async fn navidrome_playlist_list_and_detail_report_the_real_owner(pool: PgPool) 
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn navidrome_playlist_create_replaces_and_preserves_metadata(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -621,7 +629,7 @@ async fn navidrome_playlist_create_replaces_and_preserves_metadata(pool: PgPool)
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn navidrome_playlist_songs_preserve_known_album_membership(pool: PgPool) {
     let fixture = fixture(pool).await;
     let source_id = source("membership-track");
@@ -695,7 +703,7 @@ async fn navidrome_playlist_songs_preserve_known_album_membership(pool: PgPool) 
     }
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn navidrome_playlist_repeated_tracks_are_distinct_occurrences(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -748,7 +756,7 @@ async fn navidrome_playlist_repeated_tracks_are_distinct_occurrences(pool: PgPoo
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn navidrome_playlist_move_uses_the_reference_base(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -819,7 +827,7 @@ async fn navidrome_playlist_move_uses_the_reference_base(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn navidrome_playlist_update_applies_only_present_fields(pool: PgPool) {
     let fixture = fixture(pool).await;
     let id = create(
@@ -909,7 +917,7 @@ async fn navidrome_playlist_update_applies_only_present_fields(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn navidrome_playlist_stale_position_is_a_client_error(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -954,7 +962,7 @@ async fn navidrome_playlist_stale_position_is_a_client_error(pool: PgPool) {
     assert_eq!(titles(&after), titles(&before));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn navidrome_playlist_track_window_is_end_exclusive(pool: PgPool) {
     let fixture = fixture(pool).await;
     let tracks = four_tracks(&fixture.ports).await;
@@ -1047,7 +1055,7 @@ async fn navidrome_playlist_track_window_is_end_exclusive(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn existing_navidrome_cases_still_pass(pool: PgPool) {
     let fixture = fixture(pool).await;
     let first = track(&fixture.ports, "path-a", "First").await;
@@ -1078,7 +1086,7 @@ async fn existing_navidrome_cases_still_pass(pool: PgPool) {
     assert_eq!(body_of(response).await["title"], json!("First"));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn playlist_list_accepts_the_clients_default_sort_and_order(pool: PgPool) {
     let fixture = fixture(pool).await;
     let bravo = create(&fixture.app, &fixture.owner, json!({ "name": "Bravo" })).await;
@@ -1102,7 +1110,7 @@ async fn playlist_list_accepts_the_clients_default_sort_and_order(pool: PgPool) 
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn playlist_sorts_are_applied_before_the_window(pool: PgPool) {
     let fixture = fixture(pool).await;
     let mut created = Vec::new();
@@ -1133,7 +1141,7 @@ async fn playlist_sorts_are_applied_before_the_window(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn playlist_list_supports_all_consumed_sort_fields(pool: PgPool) {
     let fixture = fixture(pool).await;
     let charlie = create(
@@ -1280,7 +1288,7 @@ async fn playlist_list_supports_all_consumed_sort_fields(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn an_unsupported_playlist_sort_is_refused_not_defaulted(pool: PgPool) {
     let fixture = fixture(pool).await;
     let id = create(&fixture.app, &fixture.owner, json!({ "name": "Sorted" })).await;
@@ -1312,10 +1320,10 @@ async fn an_unsupported_playlist_sort_is_refused_not_defaulted(pool: PgPool) {
     assert_eq!(ids_of(&body), vec![id]);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeout(pool: PgPool) {
-    use whio_library::catalogue::ProviderError;
-    use whio_playlists::managed::editorial::{
+    use whio::library::catalogue::ProviderError;
+    use whio::playlists::managed::editorial::{
         ChartCountry, Charts, EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks,
         EditorialTrack, MoodParams, MoodSection, PlaylistSearch as EdSearch, PlaylistTrackLimit,
         WatchRadioLimit,
@@ -1328,27 +1336,27 @@ async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeou
         async fn charts(
             &self,
             _country: &ChartCountry,
-            _context: &whio_platform::request::RequestContext,
+            _context: &whio::platform::request::RequestContext,
         ) -> Result<Charts, ProviderError> {
             unreachable!()
         }
         async fn mood_categories(
             &self,
-            _context: &whio_platform::request::RequestContext,
+            _context: &whio::platform::request::RequestContext,
         ) -> Result<Vec<MoodSection>, ProviderError> {
             unreachable!()
         }
         async fn mood_playlists(
             &self,
             _params: &MoodParams,
-            _context: &whio_platform::request::RequestContext,
+            _context: &whio::platform::request::RequestContext,
         ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
             unreachable!()
         }
         async fn search_playlists(
             &self,
             _search: &EdSearch,
-            _context: &whio_platform::request::RequestContext,
+            _context: &whio::platform::request::RequestContext,
         ) -> Result<Vec<EditorialPlaylist>, ProviderError> {
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
             Ok(Vec::new())
@@ -1357,7 +1365,7 @@ async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeou
             &self,
             _source: &SourceIdentity,
             _limit: PlaylistTrackLimit,
-            _context: &whio_platform::request::RequestContext,
+            _context: &whio::platform::request::RequestContext,
         ) -> Result<EditorialPlaylistTracks, ProviderError> {
             unreachable!()
         }
@@ -1365,23 +1373,27 @@ async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeou
             &self,
             _seed: &SourceIdentity,
             _limit: WatchRadioLimit,
-            _context: &whio_platform::request::RequestContext,
+            _context: &whio::platform::request::RequestContext,
         ) -> Result<Vec<EditorialTrack>, ProviderError> {
             unreachable!()
         }
     }
 
     let key = credential_key();
-    let provisioning = whio_auth::users::provision(pool.clone());
+    let provisioning = whio::auth::users::provision(pool.clone());
     provisioning.create_user("flynn", "Flynn").await.unwrap();
-    let (_, owner_secret) =
-        whio_auth::app_logins::test_support::mint_app_password(&pool, &key, "flynn", "integration")
-            .await
-            .unwrap();
-    let credential = whio_auth::app_logins::test_support::database_access(
+    let (_, owner_secret) = whio::auth::app_logins::test_support::mint_app_password(
+        &pool,
+        &key,
+        "flynn",
+        "integration",
+    )
+    .await
+    .unwrap();
+    let credential = whio::auth::app_logins::test_support::database_access(
         pool.clone(),
         key,
-        whio_auth::users::LoginThrottleConfig::default(),
+        whio::auth::users::LoginThrottleConfig::default(),
     );
     let ports = StorePorts::new(pool);
     let library = Arc::new(LibraryService::new(
@@ -1396,7 +1408,7 @@ async fn navidrome_playlist_search_degrades_to_empty_within_budget_on_ytm_timeou
         ports.state(),
     ));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::new(whio_playlists::PostgresPlaylistStore::new(
+        Arc::new(whio::playlists::PostgresPlaylistStore::new(
             ports.store.pool().clone(),
         )) as Arc<dyn PlaylistStore>,
         Arc::clone(&library),

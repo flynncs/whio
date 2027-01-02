@@ -19,7 +19,7 @@ mod native_library {
     use std::collections::HashSet;
     use tower::ServiceExt;
     use uuid::Uuid;
-    use whio_library::{
+    use whio::library::{
         domain::{
             AlbumId, AlbumListFilter, AlbumListScope, AlbumMetadata, AlbumTrack, ArtistCredit,
             ArtistId, ArtistListFilter, CreditRole, ProviderId, RoleSelector, RoleSet,
@@ -77,7 +77,7 @@ mod native_library {
             .collect()
     }
 
-    fn router_for(pool: PgPool, credential: whio_auth::Access) -> Router {
+    fn router_for(pool: PgPool, credential: whio::auth::Access) -> Router {
         let (search, library, playback) = services(pool, vec![]);
 
         router(credential, search, library, playback)
@@ -96,7 +96,7 @@ mod native_library {
             .unwrap();
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_track_page_requires_authentication(pool: PgPool) {
         let response = app(pool, vec![])
             .oneshot(request("/api/v1/library/tracks"))
@@ -109,7 +109,7 @@ mod native_library {
         assert_eq!(body["request_id"], support::TEST_REQUEST_ID);
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn album_and_artist_detail_carry_their_tracks_and_albums(pool: PgPool) {
         let ports = StorePorts::new(pool.clone());
         let catalogue = ports.catalogue();
@@ -183,7 +183,7 @@ mod native_library {
         }
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_track_page_returns_items_total_and_matching_header(pool: PgPool) {
         let ports = StorePorts::new(pool.clone());
         let catalogue = ports.catalogue();
@@ -306,7 +306,7 @@ mod native_library {
         assert_eq!(items[1]["play_count"], json!(0));
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_track_page_rejects_bad_limit_order_and_scope(pool: PgPool) {
         for parameter in [
             "limit=0",
@@ -342,7 +342,7 @@ mod native_library {
         }
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_owned_recently_added_returns_only_owned_newest_first(pool: PgPool) {
         let (credential, secret) = database_credential_service(pool.clone()).await;
         let user: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE lower(username) = 'flynn'")
@@ -431,7 +431,7 @@ mod native_library {
         );
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_deep_page_beyond_1000_tracks_returns_the_remainder(pool: PgPool) {
         let repository = PostgresTrackRepository::new(pool.clone());
         let mut fixture = Vec::new();
@@ -516,7 +516,7 @@ mod native_library {
         );
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_unrated_track_omits_rating(pool: PgPool) {
         let (credential, secret) = database_credential_service(pool.clone()).await;
         let user: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE lower(username) = 'flynn'")
@@ -941,7 +941,7 @@ mod native_library {
         }
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_track_page_exposes_every_selector(pool: PgPool) {
         let library = Library::new(pool.clone()).await;
         let fixture = selector_fixture(&pool).await;
@@ -1201,7 +1201,7 @@ mod native_library {
         assert_eq!(item["availability"], json!("owned"));
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_unknown_parameter_is_rejected(pool: PgPool) {
         let library = Library::new(pool.clone()).await;
         let catalogue = StorePorts::new(pool.clone()).catalogue();
@@ -1254,7 +1254,7 @@ mod native_library {
         assert_eq!(lacks["total"], json!(0));
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_random_order_echoes_the_effective_seed(pool: PgPool) {
         let library = Library::new(pool.clone()).await;
         let catalogue = StorePorts::new(pool.clone()).catalogue();
@@ -1335,7 +1335,7 @@ mod native_library {
         );
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_album_page_matches_the_count_and_the_scope(pool: PgPool) {
         let library = Library::new(pool.clone()).await;
         let user = user_id(&pool).await;
@@ -1640,7 +1640,7 @@ mod native_library {
         assert_eq!(explicit["seed"], json!(42));
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_artist_page_is_role_scoped(pool: PgPool) {
         let library = Library::new(pool.clone()).await;
         let user = user_id(&pool).await;
@@ -1830,7 +1830,7 @@ mod native_library {
         library.rejected("artists", "seed=7").await;
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_library_selector_rejects_an_unregistered_library(pool: PgPool) {
         let library = Library::new(pool.clone()).await;
         let unregistered = Uuid::now_v7();
@@ -1842,7 +1842,7 @@ mod native_library {
         }
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_library_selector_keeps_a_registered_library(pool: PgPool) {
         let library = Library::new(pool.clone()).await;
         let fixture = selector_fixture(&pool).await;
@@ -1892,7 +1892,7 @@ mod native_library {
         assert_eq!(other["total"], json!(1));
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_library_store_failure_is_not_a_client_error(pool: PgPool) {
         let library = Library::new(pool.clone()).await;
         let fixture = selector_fixture(&pool).await;
@@ -1921,7 +1921,7 @@ mod native_library {
         }
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn native_direction_overrides_the_natural_order(pool: PgPool) {
         let library = Library::new(pool.clone()).await;
         let user = user_id(&pool).await;

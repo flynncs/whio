@@ -1,7 +1,7 @@
 use whio_subsonic_api::models;
 
 use crate::facades::PlaylistNaming;
-use whio_library::{
+use whio::library::{
     artwork::CoverArtTarget,
     catalogue::{AlbumDetail, ArtistDetail},
     domain::{
@@ -10,11 +10,11 @@ use whio_library::{
     },
     library::Library,
 };
-use whio_metadata::ArtistInformation;
-use whio_metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence};
-use whio_playback::{ActivitySession, PlaybackState};
-use whio_playlists::Playlist;
-use whio_playlists::{PlaylistDetail, PlaylistEntry};
+use whio::metadata::ArtistInformation;
+use whio::metadata::domain::{Attribution, FieldEntry, FieldId, FieldValue, Presence};
+use whio::playback::{ActivitySession, PlaybackState};
+use whio::playlists::Playlist;
+use whio::playlists::{PlaylistDetail, PlaylistEntry};
 
 use super::payload::PayloadContext;
 use super::service::PlayQueueView;
@@ -773,18 +773,18 @@ fn no_queue_changed() -> chrono::DateTime<chrono::FixedOffset> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use whio_library::domain::{
+    use whio::library::domain::{
         Album, AlbumId, Artist, ArtistId, ProviderId, SourceIdentity, SourceRepresentationFacts,
         SourceScope, Track, TrackId, TrackMetadata,
     };
-    use whio_metadata::RefreshStatus;
-    use whio_metadata::domain::{
+    use whio::metadata::RefreshStatus;
+    use whio::metadata::domain::{
         EntityKey, FactSource, FieldValue, Freshness, MatchBasis, MetadataEntityKind,
         MetadataRecord,
     };
-    use whio_metadata::licences::{LicenceTerms, licence_terms};
-    use whio_playlists::PlaylistEntryId;
-    use whio_queue::MAX_RESTORE_QUEUE_ENTRIES;
+    use whio::metadata::licences::{LicenceTerms, licence_terms};
+    use whio::playlists::PlaylistEntryId;
+    use whio::queue::MAX_RESTORE_QUEUE_ENTRIES;
 
     fn track(artists: &[&str]) -> Track {
         Track::new(
@@ -1084,7 +1084,7 @@ mod tests {
     fn information(artist: Artist, fields: Vec<FieldEntry>) -> ArtistInformation {
         ArtistInformation {
             cover_art: CoverArtTarget::artist(artist.id()).encode(),
-            artist: whio_library::catalogue::ArtistDetail {
+            artist: whio::library::catalogue::ArtistDetail {
                 artist: ArtistSummary::new(artist, 2),
                 albums: Vec::new(),
             },
@@ -1098,8 +1098,8 @@ mod tests {
                 generated_at: chrono::Utc::now(),
             },
             refresh: RefreshStatus {
-                state: whio_metadata::RefreshState {
-                    phase: whio_metadata::RefreshPhase::Idle,
+                state: whio::metadata::RefreshState {
+                    phase: whio::metadata::RefreshPhase::Idle,
                     identity_revision: "revision".to_owned(),
                     job_id: None,
                 },

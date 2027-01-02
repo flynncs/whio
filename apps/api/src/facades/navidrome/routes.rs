@@ -8,7 +8,7 @@ use axum::{
 use uuid::Uuid;
 
 use crate::facades::navidrome::state::{NavidromeQueueState, NavidromeState};
-use whio_library::{
+use whio::library::{
     domain::{
         AlbumId, AlbumListFilter, ArtistId, ArtistListFilter, FullTextSelector, IdSet,
         MAX_PAGE_LIMIT, PageLimit, Range, RoleSelector, RoleSet, SelectorText, SortDirection,
@@ -16,13 +16,13 @@ use whio_library::{
     },
     library::{LibraryId, LibraryRegistry},
 };
-use whio_platform::{raw_query::RawQuery, request::RequestContext};
-use whio_playlists::PlaylistError;
-use whio_playlists::{
+use whio::platform::{raw_query::RawQuery, request::RequestContext};
+use whio::playlists::PlaylistError;
+use whio::playlists::{
     CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryError,
     PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch,
 };
-use whio_queue::RestoreQueueError;
+use whio::queue::RestoreQueueError;
 
 use super::{
     auth::NdToken,

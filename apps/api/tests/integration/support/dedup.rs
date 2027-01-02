@@ -1,4 +1,4 @@
-use whio_library::domain::MatchRecord;
+use whio::library::domain::MatchRecord;
 
 pub fn from_ytm(raw: &serde_json::Value) -> MatchRecord {
     let artists = raw

@@ -16,18 +16,18 @@ use crate::http::native::{
     errors::ApiError,
     library::{page_limit, reject_unknown},
 };
-use whio_discovery::{
+use whio::discovery::{
     DiscoveryBasis, DiscoveryError, DiscoveryResult, DiscoverySeed, DiscoveryService,
     FallbackReason, RelatedItem, RelatedRequest, TopItem, TopRequest,
 };
-use whio_library::{
+use whio::library::{
     catalogue::{CatalogueError, LibraryService, ProviderError, ValidationError},
     domain::ArtistId,
 };
-use whio_metadata::{
+use whio::metadata::{
     ArtistInformation, MetadataService, RefreshDemand, RefreshStatus, artist_information,
 };
-use whio_metadata::{
+use whio::metadata::{
     MetadataProfile, RefreshOutcome, RefreshPhase,
     domain::{
         AbsenceReason, Attribution, BytesState, CandidateItem, Disagreement, FieldEntry,
@@ -35,12 +35,12 @@ use whio_metadata::{
     },
     licences::LicenceTerms,
 };
-use whio_platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
+use whio::platform::{http_response::error_response, raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct ArtistInfoState {
     pub(crate) library: Arc<LibraryService>,
-    pub(crate) credential: whio_auth::Access,
+    pub(crate) credential: whio::auth::Access,
     pub(crate) profile: MetadataProfile,
     pub(crate) language: String,
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
@@ -50,7 +50,7 @@ pub(crate) struct ArtistInfoState {
 impl ArtistInfoState {
     pub(crate) fn with_defaults(
         library: Arc<LibraryService>,
-        credential: whio_auth::Access,
+        credential: whio::auth::Access,
         profile: MetadataProfile,
         language: String,
         discovery: Option<Arc<DiscoveryService>>,

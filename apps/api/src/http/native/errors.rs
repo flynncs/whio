@@ -3,11 +3,11 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use whio_library::{
+use whio::library::{
     artwork::ArtworkError,
     catalogue::{CatalogueError, ProviderError as CatalogueProviderError, ValidationError},
 };
-use whio_platform::{
+use whio::platform::{
     http_response::{error_response, invalid_request_response},
     request::RequestContext,
 };
@@ -114,10 +114,10 @@ impl IntoResponse for ApiError {
 }
 
 fn artwork_error_details(
-    error: &whio_library::artwork::ArtworkError,
+    error: &whio::library::artwork::ArtworkError,
 ) -> (StatusCode, &'static str, &'static str) {
-    use whio_library::artwork::ArtworkError;
-    use whio_platform::http::FetchError;
+    use whio::library::artwork::ArtworkError;
+    use whio::platform::http::FetchError;
 
     match error {
         ArtworkError::Fetch(FetchError::Request(_)) => (

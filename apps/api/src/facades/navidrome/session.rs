@@ -1,9 +1,9 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
-use whio_auth::app_logins::Facade;
-use whio_auth::users::domain::UserId;
-use whio_auth::users::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
+use whio::auth::app_logins::Facade;
+use whio::auth::users::domain::UserId;
+use whio::auth::users::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
 
 const TTL_SECS: u64 = 48 * 3600;
 
@@ -43,9 +43,9 @@ pub(crate) fn verify(token: &str, key: &CredentialKey) -> Option<(UserId, uuid::
 /// The user behind a session token whose credential is still an active
 /// app password of an active navidrome-bound facade account.
 pub(crate) async fn authorize(
-    credential: &whio_auth::app_logins::FacadeCredentialService,
+    credential: &whio::auth::app_logins::FacadeCredentialService,
     token: &str,
-) -> Result<Option<UserId>, whio_auth::users::service::AuthError> {
+) -> Result<Option<UserId>, whio::auth::users::service::AuthError> {
     let Some((user, credential_id)) = verify(token, credential.key()) else {
         return Ok(None);
     };
@@ -63,11 +63,11 @@ mod tests {
     use async_trait::async_trait;
     use std::sync::Arc;
     use uuid::Uuid;
-    use whio_auth::app_logins::{
+    use whio::auth::app_logins::{
         FacadeAccount, FacadeAccountId,
         test_support::{CredentialStoreError, FacadeAccountRepository, StoredAppPassword},
     };
-    use whio_auth::users::{domain::UserId, service::AuthError};
+    use whio::auth::users::{domain::UserId, service::AuthError};
 
     fn key() -> CredentialKey {
         CredentialKey::from_base64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").unwrap()
@@ -103,7 +103,7 @@ mod tests {
         use base64::Engine;
         let body = format!("{}:{}", Uuid::now_v7(), 9_999_999_999u64,);
         let blob =
-            whio_auth::users::secrets::encrypt_secret(&key(), body.as_bytes(), b"nd-session")
+            whio::auth::users::secrets::encrypt_secret(&key(), body.as_bytes(), b"nd-session")
                 .unwrap();
         let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(blob);
         assert_eq!(verify(&token, &key()), None);
@@ -154,10 +154,10 @@ mod tests {
         let user = UserId::from_uuid(Uuid::now_v7());
         let credential_id = Uuid::now_v7();
         let key = key();
-        let credential = whio_auth::app_logins::FacadeCredentialService::new(
+        let credential = whio::auth::app_logins::FacadeCredentialService::new(
             Arc::new(UnavailableCredentialStore),
             key.clone(),
-            whio_auth::users::LoginThrottleConfig::default(),
+            whio::auth::users::LoginThrottleConfig::default(),
         );
         let token = mint(user, credential_id, &key);
 

@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::http::native::{auth::AuthenticatedPrincipal, errors::ApiError};
-use whio_library::{
+use whio::library::{
     catalogue::{
         AlbumListFilter, AlbumListScope, AlbumOrder, ArtistListFilter, ArtistSort, MAX_PAGE_LIMIT,
         PageLimit, SearchHit, SearchLimit, SearchOffset, SearchQuery, SearchWindow,
@@ -26,13 +26,13 @@ use whio_library::{
     },
     library::LibraryId,
 };
-use whio_platform::{http_response::ErrorBody, raw_query::RawQuery, request::RequestContext};
+use whio::platform::{http_response::ErrorBody, raw_query::RawQuery, request::RequestContext};
 
 #[derive(Clone)]
 pub(crate) struct NativeState {
-    pub(crate) search: Arc<whio_library::catalogue::SearchService>,
-    pub(crate) library: Arc<whio_library::catalogue::LibraryService>,
-    pub(crate) artwork: Arc<whio_library::artwork::ArtworkService>,
+    pub(crate) search: Arc<whio::library::catalogue::SearchService>,
+    pub(crate) library: Arc<whio::library::catalogue::LibraryService>,
+    pub(crate) artwork: Arc<whio::library::artwork::ArtworkService>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -200,10 +200,10 @@ pub(crate) async fn artwork(
     _principal: AuthenticatedPrincipal,
     axum::extract::Path(cover_id): axum::extract::Path<String>,
     headers: axum::http::HeaderMap,
-    query: whio_platform::raw_query::RawQuery,
+    query: whio::platform::raw_query::RawQuery,
 ) -> Result<axum::response::Response, ApiError> {
     use axum::http::header::IF_NONE_MATCH;
-    use whio_library::artwork::{
+    use whio::library::artwork::{
         ArtworkOutcome, CoverArtTarget,
         response::{found_response, not_modified_response, requested_size},
     };
@@ -334,10 +334,10 @@ pub(crate) fn reject_unknown(query: &RawQuery, allowed: &[&str]) -> Result<(), V
 }
 
 pub(crate) fn rejected(
-    error: whio_library::domain::ValidationError,
+    error: whio::library::domain::ValidationError,
     field: &'static str,
 ) -> ValidationError {
-    use whio_library::domain::ValidationError as DomainError;
+    use whio::library::domain::ValidationError as DomainError;
 
     match error {
         DomainError::Empty { .. } => ValidationError::Empty { field },
@@ -1175,7 +1175,7 @@ pub(crate) async fn library_artists(
 
 fn catalogue(
     context: &RequestContext,
-) -> impl Fn(whio_library::catalogue::CatalogueError) -> ApiError {
+) -> impl Fn(whio::library::catalogue::CatalogueError) -> ApiError {
     let context = context.clone();
     move |error| ApiError::Catalogue {
         context: context.clone(),

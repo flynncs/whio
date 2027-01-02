@@ -1,17 +1,17 @@
 use std::sync::Arc;
 
 use crate::facades::{PlaylistNaming, SourceTags};
-use whio_auth::{app_logins::FacadeCredentialService, users::service::UserDirectory};
-use whio_discovery::DiscoveryService;
-use whio_library::{
+use whio::auth::{app_logins::FacadeCredentialService, users::service::UserDirectory};
+use whio::discovery::DiscoveryService;
+use whio::library::{
     artwork::ArtworkService,
     catalogue::{CompletionService, LibraryService, SearchService},
     library::{LibraryRegistry, ScanService},
     library_state::LibraryStateService,
 };
-use whio_playback::{ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner};
-use whio_playlists::PlaylistService;
-use whio_queue::RestoreQueueService;
+use whio::playback::{ClientFormats, PlaybackActivityService, StreamingService, TranscodeSigner};
+use whio::playlists::PlaylistService;
+use whio::queue::RestoreQueueService;
 
 /// Only public application operations needed by the Subsonic protocol.
 #[derive(Clone)]
@@ -30,7 +30,7 @@ pub struct SubsonicState {
     pub(crate) scanner: Arc<ScanService>,
     pub(crate) streaming: Arc<StreamingService>,
     pub(crate) discovery: Option<Arc<DiscoveryService>>,
-    pub(crate) metadata: Option<Arc<whio_metadata::MetadataService>>,
+    pub(crate) metadata: Option<Arc<whio::metadata::MetadataService>>,
     pub(crate) source_tags: SourceTags,
     pub(crate) playlist_naming: PlaylistNaming,
     pub(crate) client_formats: ClientFormats,
@@ -92,7 +92,7 @@ impl SubsonicState {
     pub fn discovery(&self) -> Option<&Arc<DiscoveryService>> {
         self.discovery.as_ref()
     }
-    pub(crate) fn metadata(&self) -> Option<&whio_metadata::MetadataService> {
+    pub(crate) fn metadata(&self) -> Option<&whio::metadata::MetadataService> {
         self.metadata.as_deref()
     }
 }

@@ -55,7 +55,7 @@ async fn get(app: &Router, uri: &str) -> (StatusCode, Option<String>, Option<Str
     )
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn the_web_app_is_served_with_a_spa_fallback(pool: PgPool) {
     let dir = web_dir();
     let app = app_with_web(pool, Some(dir.0.clone()));
@@ -97,7 +97,7 @@ async fn the_web_app_is_served_with_a_spa_fallback(pool: PgPool) {
     assert_eq!(content_type.as_deref(), Some("application/json"));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn without_a_web_dir_unknown_paths_are_404(pool: PgPool) {
     let app = app_with_web(pool, None);
     let (status, _, _, _) = get(&app, "/").await;

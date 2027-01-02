@@ -17,17 +17,17 @@ use crate::http::native::{
     errors::ApiError,
     library::{TrackPageItem, offset, page_limit, reject_unknown},
 };
-use whio_library::{
+use whio::library::{
     catalogue::{CatalogueError, LibraryService, ValidationError},
     domain::{TrackId, TrackView},
     storage::contracts::TrackRepositoryError,
 };
-use whio_platform::{
+use whio::platform::{
     http_response::{ErrorBody, error_response},
     raw_query::RawQuery,
     request::RequestContext,
 };
-use whio_queue::{
+use whio::queue::{
     RestoreQueueEntry, RestoreQueueError, RestoreQueueSave, RestoreQueueService,
     RestoreQueueSnapshot, RestoreQueueValidationError,
 };
@@ -381,7 +381,7 @@ pub(crate) async fn clear(
 #[cfg(test)]
 mod tests {
     use super::BOUND_MESSAGE;
-    use whio_queue::MAX_RESTORE_QUEUE_ENTRIES;
+    use whio::queue::MAX_RESTORE_QUEUE_ENTRIES;
 
     #[test]
     fn the_bound_message_names_the_configured_bound() {

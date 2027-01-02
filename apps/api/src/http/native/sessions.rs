@@ -13,13 +13,13 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-use whio_auth::sessions::domain::{ActiveSession, SessionToken};
-use whio_auth::sessions::login::{LoginError, OidcLogin, STATE_TTL_SECS};
-use whio_auth::sessions::service::NativeAuthService;
-use whio_auth::users::domain::Principal;
-use whio_auth::users::service::UserDirectory;
-use whio_platform::http_response::{ErrorBody, error_response};
-use whio_platform::request::{RequestContext, RequestId};
+use whio::auth::sessions::domain::{ActiveSession, SessionToken};
+use whio::auth::sessions::login::{LoginError, OidcLogin, STATE_TTL_SECS};
+use whio::auth::sessions::service::NativeAuthService;
+use whio::auth::users::domain::Principal;
+use whio::auth::users::service::UserDirectory;
+use whio::platform::http_response::{ErrorBody, error_response};
+use whio::platform::request::{RequestContext, RequestId};
 
 pub(crate) const SESSION_COOKIE: &str = "whio_session";
 
@@ -277,8 +277,8 @@ pub(crate) async fn me(
             username: user.username,
             display_name: user.display_name,
             role: match user.role {
-                whio_auth::users::domain::UserRole::Member => Role::Member,
-                whio_auth::users::domain::UserRole::Admin => Role::Admin,
+                whio::auth::users::domain::UserRole::Member => Role::Member,
+                whio::auth::users::domain::UserRole::Admin => Role::Admin,
             },
         })
         .into_response(),
@@ -629,10 +629,10 @@ mod tests {
     fn cookies_are_found_across_headers_and_pairs() {
         let map = headers(&[
             ("cookie", "a=1; whio_session=abc"),
-            ("cookie", "whio_oidc=\"xyz\""),
+            ("cookie", "whio::oidc=\"xyz\""),
         ]);
         assert_eq!(read_cookie(&map, SESSION_COOKIE), Some("abc"));
-        assert_eq!(read_cookie(&map, "whio_oidc"), Some("xyz"));
+        assert_eq!(read_cookie(&map, "whio::oidc"), Some("xyz"));
         assert_eq!(read_cookie(&map, "missing"), None);
         assert_eq!(
             read_cookie(&headers(&[("cookie", "whio_session=")]), SESSION_COOKIE),

@@ -1,0 +1,15 @@
+pub mod acquisition;
+pub mod auth;
+pub mod core;
+pub mod db;
+pub mod discovery;
+pub mod integrations;
+pub mod library;
+pub mod listens;
+pub mod llm;
+pub mod metadata;
+pub mod oidc;
+pub mod platform;
+pub mod playback;
+pub mod playlists;
+pub mod queue;

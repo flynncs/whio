@@ -17,15 +17,15 @@ use crate::{
     AppState,
     http::native::sessions::{SignedIn, internal},
 };
-use whio_library::{
+use whio::library::{
     catalogue::ProviderError,
     domain::{PlaylistId, ProviderId, SourceIdentity, SourceScope, YOUTUBE_MUSIC_PROVIDER_ID},
 };
-use whio_platform::{
+use whio::platform::{
     http_response::{ErrorBody, error_response, invalid_request_response},
     request::RequestContext,
 };
-use whio_playlists::managed::{
+use whio::playlists::managed::{
     control::{
         CreateManagedPlaylistInput, CreateManagedSource, ManagedControlError,
         ManagedPlaylistSummary, UpdateManagedPlaylistPatch,
@@ -132,11 +132,11 @@ impl From<ManagedPlaylistSummary> for ManagedPlaylistDto {
             comment: s.comment,
             kind: s.kind.as_str().to_owned(),
             curation_mode: match s.curation_mode {
-                whio_playlists::managed::control::CurationMode::Llm => CurationModeDto::Llm,
-                whio_playlists::managed::control::CurationMode::YtmEditorial => {
+                whio::playlists::managed::control::CurationMode::Llm => CurationModeDto::Llm,
+                whio::playlists::managed::control::CurationMode::YtmEditorial => {
                     CurationModeDto::YtmEditorial
                 }
-                whio_playlists::managed::control::CurationMode::LocalStats => {
+                whio::playlists::managed::control::CurationMode::LocalStats => {
                     CurationModeDto::LocalStats
                 }
             },

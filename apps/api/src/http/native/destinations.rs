@@ -10,9 +10,9 @@ use axum::{
 use serde::Deserialize;
 
 use crate::http::native::auth::{AuthenticatedPrincipal, NativeState};
-use whio_auth::users::domain::Principal;
-use whio_listens::destinations::{DestinationError, DestinationService, DestinationStatus};
-use whio_platform::{
+use whio::auth::users::domain::Principal;
+use whio::listens::destinations::{DestinationError, DestinationService, DestinationStatus};
+use whio::platform::{
     http_response::{error_response, invalid_request_response},
     raw_query::RawQuery,
     request::RequestContext,
@@ -21,11 +21,11 @@ use whio_platform::{
 #[derive(Clone)]
 pub struct DestinationState {
     pub(crate) destinations: Arc<DestinationService>,
-    pub(crate) credential: whio_auth::Access,
+    pub(crate) credential: whio::auth::Access,
 }
 
 impl DestinationState {
-    pub fn new(destinations: Arc<DestinationService>, credential: whio_auth::Access) -> Self {
+    pub fn new(destinations: Arc<DestinationService>, credential: whio::auth::Access) -> Self {
         Self {
             destinations,
             credential,

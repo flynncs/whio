@@ -13,16 +13,16 @@ use axum::{
     routing::{get, post},
 };
 use serde_json::json;
-use whio_integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback};
-use whio_library::{
+use whio::integrations::ytm::{catalogue::YtmCatalogue, playback::YtmPlayback};
+use whio::library::{
     catalogue::{
         CatalogueProvider, CatalogueSearch, ProviderError as CatalogueProviderError, SearchLimit,
         SearchQuery,
     },
     domain::{ProviderId, SourceIdentity, SourceScope, ValidationError as TrackValidationError},
 };
-use whio_platform::request::{RequestContext, RequestId};
-use whio_playback::{
+use whio::platform::request::{RequestContext, RequestId};
+use whio::playback::{
     PlaybackProvider, PlaybackSource, ValidationError as PlaybackValidationError,
     providers::ProviderError,
 };
@@ -109,7 +109,7 @@ fn playback_source() -> PlaybackSource {
 #[test]
 fn valid_candidate_dto_maps_to_domain_candidate() {
     let candidate =
-        whio_integrations::ytm::catalogue::mapping::candidate_from_dto(candidate_dto()).unwrap();
+        whio::integrations::ytm::catalogue::mapping::candidate_from_dto(candidate_dto()).unwrap();
 
     assert_eq!(candidate.source().provider_id().as_str(), "example_music");
     assert_eq!(candidate.source().external_id(), "example-source-id");
@@ -146,7 +146,7 @@ fn invalid_candidate_dto_is_rejected() {
     dto.duration_ms = Some(Some(-1));
 
     assert!(matches!(
-        whio_integrations::ytm::catalogue::mapping::candidate_from_dto(dto),
+        whio::integrations::ytm::catalogue::mapping::candidate_from_dto(dto),
         Err(TrackValidationError::InvalidDuration)
     ));
 }
@@ -154,7 +154,7 @@ fn invalid_candidate_dto_is_rejected() {
 #[test]
 fn valid_playback_dto_maps_to_domain_media() {
     let playback =
-        whio_integrations::ytm::playback::mapping::media_from_dto(playback_dto()).unwrap();
+        whio::integrations::ytm::playback::mapping::media_from_dto(playback_dto()).unwrap();
     let (url, headers, expires_at, metadata) = playback.into_parts();
 
     assert_eq!(url.as_url().as_str(), "https://media.example.test/audio");
@@ -172,7 +172,7 @@ fn invalid_playback_dto_is_rejected() {
     dto.media.duration_ms = Some(Some(-1));
 
     assert!(matches!(
-        whio_integrations::ytm::playback::mapping::media_from_dto(dto),
+        whio::integrations::ytm::playback::mapping::media_from_dto(dto),
         Err(PlaybackValidationError::InvalidDuration)
     ));
 }

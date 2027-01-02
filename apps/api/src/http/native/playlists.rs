@@ -17,20 +17,20 @@ use crate::http::native::{
         PageResponse, TrackPageItem, offset, page_limit, page_response, reject_unknown, rejected,
     },
 };
-use whio_library::{
+use whio::library::{
     catalogue::{CatalogueError, LibraryService, ValidationError},
     domain::{PlaylistId, TrackId},
 };
-use whio_platform::{
+use whio::platform::{
     http_response::{ErrorBody, error_response},
     raw_query::RawQuery,
     request::RequestContext,
 };
-use whio_playlists::{
+use whio::playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
     PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch,
 };
-use whio_playlists::{
+use whio::playlists::{
     PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
     managed::{
         ManagedPlaylistKind,
@@ -864,7 +864,7 @@ pub(crate) async fn unsubscribe(
 async fn set_subscription(
     state: PlaylistsState,
     context: RequestContext,
-    principal: whio_auth::users::domain::Principal,
+    principal: whio::auth::users::domain::Principal,
     raw_id: String,
     subscribed: bool,
 ) -> Result<Json<SubscriptionResponse>, PlaylistApiError> {

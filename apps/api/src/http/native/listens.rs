@@ -18,24 +18,24 @@ use crate::http::native::{
     errors::ApiError,
     library::{PageResponse, TrackPageItem, offset, page_limit, page_response, reject_unknown},
 };
-use whio_library::{
+use whio::library::{
     catalogue::{CatalogueError, LibraryService, ValidationError},
     domain::{TrackId, TrackView},
 };
-use whio_listens::{
+use whio::listens::{
     ListenCoverage, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenQuery,
     ListenRecord, ListenSessionId, ListenSubmission, ListenWindow,
 };
-use whio_listens::{
+use whio::listens::{
     ListenError, ListenService,
     delivery::{DeliveryError, DeliveryService, DeliveryState},
 };
-use whio_platform::{
+use whio::platform::{
     http_response::{ErrorBody, error_response},
     raw_query::RawQuery,
     request::RequestContext,
 };
-use whio_playback::{
+use whio::playback::{
     ActivityError, ActivitySession, PlaybackActivityService, PlaybackClient, PlaybackRate,
     PlaybackReport, PlaybackState,
 };
@@ -578,7 +578,7 @@ async fn tracks(
 #[derive(Clone)]
 pub struct ListenDeliveryState {
     pub delivery: Option<Arc<DeliveryService>>,
-    pub credential: whio_auth::Access,
+    pub credential: whio::auth::Access,
 }
 
 impl FromRef<ListenDeliveryState> for NativeState {

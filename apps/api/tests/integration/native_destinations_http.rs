@@ -20,17 +20,17 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_api::AppState;
-use whio_auth::users::{
+use whio::auth::users::{
     domain::{User, UserId, UserRole},
     secrets::CredentialKey,
 };
-use whio_integrations::listenbrainz::{ListenBrainzAdapter, SUBMIT_PATH, VALIDATE_PATH};
-use whio_listens::destinations::{
+use whio::integrations::listenbrainz::{ListenBrainzAdapter, SUBMIT_PATH, VALIDATE_PATH};
+use whio::listens::destinations::{
     DestinationProvider, DestinationService, DestinationValidator, ValidatedDestination,
     ValidationError,
 };
-use whio_platform::pacing::CallLimiter;
+use whio::platform::pacing::CallLimiter;
+use whio_api::AppState;
 
 const PASSWORD: &str = "whio-test-password";
 const TOKEN: &str = "secret-destination-token";
@@ -40,7 +40,7 @@ fn credential_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")
 }
 
-fn credential_service(users: &[(Uuid, &str)]) -> whio_auth::Access {
+fn credential_service(users: &[(Uuid, &str)]) -> whio::auth::Access {
     let key = credential_key();
     let store = Arc::new(support::credentials::MemoryCredentialStore::new());
 
@@ -57,7 +57,7 @@ fn credential_service(users: &[(Uuid, &str)]) -> whio_auth::Access {
     support::credentials::memory_access(
         store,
         key,
-        whio_auth::users::LoginThrottleConfig::default(),
+        whio::auth::users::LoginThrottleConfig::default(),
     )
 }
 
@@ -120,7 +120,7 @@ impl DestinationValidator for FakeValidator {
 }
 
 fn service(pool: &PgPool, validator: Arc<dyn DestinationValidator>) -> Arc<DestinationService> {
-    Arc::new(whio_listens::destinations::service(
+    Arc::new(whio::listens::destinations::service(
         pool.clone(),
         Some(credential_key()),
         validator,
@@ -258,7 +258,7 @@ fn adapter(address: SocketAddr) -> Arc<dyn DestinationValidator> {
     )
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn the_connect_route_stores_ciphertext_and_reports_no_secret(pool: PgPool) {
     let principal = Uuid::now_v7();
     insert_user(&pool, principal, "flynn").await;
@@ -315,7 +315,7 @@ async fn the_connect_route_stores_ciphertext_and_reports_no_secret(pool: PgPool)
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn each_principal_owns_one_ciphertext_and_cannot_read_the_other(pool: PgPool) {
     let flynn = Uuid::now_v7();
     let sabine = Uuid::now_v7();
@@ -437,7 +437,7 @@ async fn each_principal_owns_one_ciphertext_and_cannot_read_the_other(pool: PgPo
     assert_eq!(sabine_status[0]["enabled"], json!(true));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_two_hundred_valid_false_and_a_401_both_store_nothing(pool: PgPool) {
     let principal = Uuid::now_v7();
     insert_user(&pool, principal, "flynn").await;
@@ -489,7 +489,7 @@ async fn a_two_hundred_valid_false_and_a_401_both_store_nothing(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_transient_validator_failure_answers_503_and_stores_nothing(pool: PgPool) {
     let principal = Uuid::now_v7();
     insert_user(&pool, principal, "flynn").await;
@@ -512,7 +512,7 @@ async fn a_transient_validator_failure_answers_503_and_stores_nothing(pool: PgPo
     assert_eq!(validator.calls().len(), 1);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn disabling_re_enabling_and_revoking_change_the_credential_read(pool: PgPool) {
     let principal = Uuid::now_v7();
     insert_user(&pool, principal, "flynn").await;
@@ -629,7 +629,7 @@ async fn disabling_re_enabling_and_revoking_change_the_credential_read(pool: PgP
     assert_eq!(account_rows(&pool).await, 1);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn the_credential_read_round_trips_and_a_rewritten_row_id_fails_closed(pool: PgPool) {
     let principal = Uuid::now_v7();
     insert_user(&pool, principal, "flynn").await;
@@ -678,7 +678,7 @@ async fn the_credential_read_round_trips_and_a_rewritten_row_id_fails_closed(poo
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn the_other_routes_map_their_statuses_and_never_call_the_validator(pool: PgPool) {
     let principal = Uuid::now_v7();
     insert_user(&pool, principal, "flynn").await;
@@ -807,7 +807,7 @@ async fn the_other_routes_map_their_statuses_and_never_call_the_validator(pool: 
     assert_eq!(validator.calls().len(), 2);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn an_absent_credential_key_answers_503_without_a_detail_leak(pool: PgPool) {
     let app = support::app(pool.clone(), Vec::new());
     let expected = json!({

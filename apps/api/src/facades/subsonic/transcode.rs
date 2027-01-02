@@ -11,9 +11,9 @@ use axum::{
 use serde::Deserialize;
 use whio_subsonic_api::models;
 
-use whio_library::domain::TrackId;
-use whio_platform::{raw_query::RawQuery, request::RequestContext};
-use whio_playback::{
+use whio::library::domain::TrackId;
+use whio::platform::{raw_query::RawQuery, request::RequestContext};
+use whio::playback::{
     ClientCapabilities, CodecLimitation, CodecProfileRule, DeliveryProtocol, DirectPlayProfileRule,
     LimitationComparison, LimitationName, StreamInfo, TranscodingProfileRule,
     delivery::{
@@ -159,7 +159,7 @@ pub(super) async fn get_transcode_decision(
 struct VerifiedStream {
     user_uuid: uuid::Uuid,
     track_id: TrackId,
-    claims: whio_playback::TranscodeTokenClaims,
+    claims: whio::playback::TranscodeTokenClaims,
 }
 
 async fn verify_stream_request(
@@ -333,7 +333,7 @@ async fn serve_hls_subsonic(
     context: &RequestContext,
     query: &RawQuery,
     track_id: &TrackId,
-    claims: &whio_playback::TranscodeTokenClaims,
+    claims: &whio::playback::TranscodeTokenClaims,
     user_uuid: uuid::Uuid,
 ) -> Response {
     match query.get("segment") {
@@ -384,7 +384,7 @@ async fn serve_hls_init(
     state: &SubsonicState,
     context: &RequestContext,
     track_id: &TrackId,
-    claims: &whio_playback::TranscodeTokenClaims,
+    claims: &whio::playback::TranscodeTokenClaims,
     user_uuid: uuid::Uuid,
 ) -> Response {
     match state
@@ -407,7 +407,7 @@ async fn serve_hls_segment_by_name(
     state: &SubsonicState,
     context: &RequestContext,
     track_id: &TrackId,
-    claims: &whio_playback::TranscodeTokenClaims,
+    claims: &whio::playback::TranscodeTokenClaims,
     user_uuid: uuid::Uuid,
     raw: &str,
 ) -> Response {
@@ -595,7 +595,7 @@ fn map_stream_details(info: StreamInfo) -> models::StreamDetails {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use whio_playback::{AudioCodec, Container, SourceAudio, TranscodeSpec};
+    use whio::playback::{AudioCodec, Container, SourceAudio, TranscodeSpec};
 
     #[test]
     fn normalizes_bps_and_kbps_limits() {

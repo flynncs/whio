@@ -9,10 +9,10 @@ use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
 };
-use whio_integrations::listenbrainz::ListenBrainzAdapter;
-use whio_library::domain::{ProviderId, SourceIdentity, SourceScope};
-use whio_listens::{delivery::ListenSender, destinations::DestinationValidator};
-use whio_metadata::{
+use whio::integrations::listenbrainz::ListenBrainzAdapter;
+use whio::library::domain::{ProviderId, SourceIdentity, SourceScope};
+use whio::listens::{delivery::ListenSender, destinations::DestinationValidator};
+use whio::metadata::{
     CapabilityError, CapabilitySnapshot, CapabilitySource, DocumentError, DocumentProvider,
     DocumentProviders, MetadataDocuments, MetadataProfile, Snapshot,
     selection::{MUSICBRAINZ, THEAUDIODB, YOUTUBE_MUSIC},
@@ -163,7 +163,7 @@ impl CapabilitySource for Capabilities {
 
 fn youtube_registered(youtube: Arc<Configuration>) -> DocumentProviders {
     DocumentProviders::new(vec![Arc::new(
-        whio_integrations::ytm::documents::ResolverDocuments::new(
+        whio::integrations::ytm::documents::ResolverDocuments::new(
             YOUTUBE_MUSIC.to_owned(),
             youtube,
         ),
@@ -173,8 +173,8 @@ fn youtube_registered(youtube: Arc<Configuration>) -> DocumentProviders {
 
 fn native_musicbrainz() -> Arc<dyn DocumentProvider> {
     Arc::new(
-        whio_integrations::musicbrainz::artist::MusicBrainzDocuments::new(
-            &whio_integrations::musicbrainz::config::Config {
+        whio::integrations::musicbrainz::artist::MusicBrainzDocuments::new(
+            &whio::integrations::musicbrainz::config::Config {
                 user_agent: "app-wiring-test".to_owned(),
                 wikimedia_user_agent: "app-wiring-test".to_owned(),
             },
@@ -187,8 +187,8 @@ fn native_metadata_providers() -> Vec<Arc<dyn DocumentProvider>> {
     vec![
         native_musicbrainz(),
         Arc::new(
-            whio_integrations::audiodb::AudioDbDocuments::new(
-                &whio_integrations::audiodb::config::Config {
+            whio::integrations::audiodb::AudioDbDocuments::new(
+                &whio::integrations::audiodb::config::Config {
                     key: "app-wiring-test-key".to_owned(),
                 },
             )
@@ -236,7 +236,7 @@ async fn an_unregistered_provider_is_unsupported_without_a_call() {
 async fn a_failed_youtube_advertisement_keeps_the_metadata_advertisement() {
     let youtube = ResolverStub::start(503, String::new()).await;
     let mut providers: Vec<Arc<dyn DocumentProvider>> = vec![Arc::new(
-        whio_integrations::ytm::documents::ResolverDocuments::new(
+        whio::integrations::ytm::documents::ResolverDocuments::new(
             YOUTUBE_MUSIC.to_owned(),
             youtube.configuration(),
         ),
@@ -297,7 +297,7 @@ async fn resolver_error_codes_classify_before_status() {
     for (status, body, expected) in cases {
         let resolver = ResolverStub::start(status, body.to_owned()).await;
         let providers = DocumentProviders::new(vec![Arc::new(
-            whio_integrations::ytm::documents::ResolverDocuments::new(
+            whio::integrations::ytm::documents::ResolverDocuments::new(
                 YOUTUBE_MUSIC.to_owned(),
                 resolver.configuration(),
             ),
@@ -414,7 +414,7 @@ mod routes {
         serde_json::from_slice(&bytes).unwrap()
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn the_e10_and_e11_routes_are_mounted_and_answer_their_typed_status(pool: PgPool) {
         let (search, library, playback) = support::services(pool, Vec::new());
         let app = support::router(support::credential_service(), search, library, playback);
@@ -468,35 +468,35 @@ mod postgres {
     use super::*;
 
     use sqlx::PgPool;
-    use whio_core::music::{LibraryWiring, W4Dependencies};
-    use whio_library::catalogue::DedupMode;
-    use whio_listens::DeliveryStore;
-    use whio_listens::delivery::{DeliveryService, ListenSource};
+    use whio::core::music::{LibraryWiring, W4Dependencies};
+    use whio::library::catalogue::DedupMode;
+    use whio::listens::DeliveryStore;
+    use whio::listens::delivery::{DeliveryService, ListenSource};
 
     struct UnusedSender;
 
     #[async_trait]
-    impl whio_listens::delivery::ListenSender for UnusedSender {
+    impl whio::listens::delivery::ListenSender for UnusedSender {
         async fn submit(
             &self,
             _credential: &str,
-            _listen: &whio_listens::delivery::ScrobbleListen,
+            _listen: &whio::listens::delivery::ScrobbleListen,
         ) -> Result<
-            whio_listens::delivery::SubmissionOutcome,
-            whio_listens::delivery::SubmissionError,
+            whio::listens::delivery::SubmissionOutcome,
+            whio::listens::delivery::SubmissionError,
         > {
-            Err(whio_listens::delivery::SubmissionError::Unavailable)
+            Err(whio::listens::delivery::SubmissionError::Unavailable)
         }
     }
 
     struct UnusedDestinations;
 
     #[async_trait]
-    impl whio_listens::delivery::DeliveryDestinations for UnusedDestinations {
+    impl whio::listens::delivery::DeliveryDestinations for UnusedDestinations {
         async fn enabled_destinations(
             &self,
             _user_id: uuid::Uuid,
-        ) -> Result<Vec<(uuid::Uuid, String)>, whio_listens::delivery::DeliveryError> {
+        ) -> Result<Vec<(uuid::Uuid, String)>, whio::listens::delivery::DeliveryError> {
             Ok(Vec::new())
         }
 
@@ -505,8 +505,8 @@ mod postgres {
             _user_id: uuid::Uuid,
             _provider_id: &str,
         ) -> Result<
-            Option<whio_listens::destinations::DestinationCredential>,
-            whio_listens::delivery::DeliveryError,
+            Option<whio::listens::destinations::DestinationCredential>,
+            whio::listens::delivery::DeliveryError,
         > {
             Ok(None)
         }
@@ -514,16 +514,16 @@ mod postgres {
 
     fn delivery_dependencies(pool: PgPool) -> W4Dependencies {
         let store: Arc<dyn DeliveryStore> =
-            Arc::new(whio_listens::PostgresDeliveryStore::new(pool.clone()));
+            Arc::new(whio::listens::PostgresDeliveryStore::new(pool.clone()));
         let source: Arc<dyn ListenSource> =
-            Arc::new(whio_listens::delivery::LibraryListenSource::new(Arc::new(
-                whio_library::PostgresTrackRepository::new(pool.clone()),
+            Arc::new(whio::listens::delivery::LibraryListenSource::new(Arc::new(
+                whio::library::PostgresTrackRepository::new(pool.clone()),
             )));
 
         W4Dependencies {
             metadata: None,
             artwork_cache_dir: None,
-            delivery: Some(whio_core::music::DeliveryWiring {
+            delivery: Some(whio::core::music::DeliveryWiring {
                 store,
                 source,
                 sender: Arc::new(UnusedSender),
@@ -545,9 +545,9 @@ mod postgres {
         }
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn construction_without_any_w4_dependency_leaves_every_consumer_disabled(pool: PgPool) {
-        let music = whio_core::music::construct(wiring(
+        let music = whio::core::music::construct(wiring(
             pool,
             W4Dependencies {
                 metadata: None,
@@ -560,10 +560,10 @@ mod postgres {
         assert!(music.metadata.is_none());
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn a_constructed_delivery_service_is_reachable_through_the_services(pool: PgPool) {
         let w4 = delivery_dependencies(pool.clone());
-        let music = whio_core::music::construct(wiring(pool, w4));
+        let music = whio::core::music::construct(wiring(pool, w4));
 
         let delivery: &Arc<DeliveryService> = music.delivery.as_ref().expect("a delivery service");
 
@@ -575,10 +575,10 @@ mod postgres {
         );
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn the_delivery_service_never_holds_the_store_that_holds_it(pool: PgPool) {
         let w4 = delivery_dependencies(pool.clone());
-        let music = whio_core::music::construct(wiring(pool, w4));
+        let music = whio::core::music::construct(wiring(pool, w4));
 
         let delivery = Arc::clone(music.delivery.as_ref().expect("a delivery service"));
         drop(music);
@@ -590,7 +590,7 @@ mod postgres {
         );
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn a_metadata_wiring_with_an_unreachable_resolver_still_constructs(pool: PgPool) {
         let documents: Arc<dyn MetadataDocuments> =
             Arc::new(DocumentProviders::new(Vec::new()).unwrap());
@@ -601,14 +601,14 @@ mod postgres {
             }),
             Duration::from_secs(300),
         ));
-        let store: Arc<dyn whio_metadata::MetadataStore> =
-            Arc::new(whio_metadata::PostgresMetadataStore::new(
+        let store: Arc<dyn whio::metadata::MetadataStore> =
+            Arc::new(whio::metadata::PostgresMetadataStore::new(
                 pool.clone(),
-                Arc::new(whio_library::PostgresTrackRepository::new(pool.clone())),
+                Arc::new(whio::library::PostgresTrackRepository::new(pool.clone())),
                 33_554_432,
             ));
 
-        let music = whio_core::music::construct(LibraryWiring {
+        let music = whio::core::music::construct(LibraryWiring {
             pool,
             providers: Vec::new(),
             enabled_providers: Vec::new(),
@@ -617,13 +617,13 @@ mod postgres {
             media_roots: Vec::new(),
             artwork_host_suffixes: Vec::new(),
             w4: W4Dependencies {
-                metadata: Some(whio_core::music::MetadataWiring {
+                metadata: Some(whio::core::music::MetadataWiring {
                     store,
                     documents,
                     capabilities,
-                    order: whio_metadata::selection::FieldOrder::defaults(),
+                    order: whio::metadata::selection::FieldOrder::defaults(),
                     adapter_version: "v1".to_owned(),
-                    jitter: Arc::new(whio_metadata::NoJitter),
+                    jitter: Arc::new(whio::metadata::NoJitter),
                 }),
                 artwork_cache_dir: None,
                 delivery: None,

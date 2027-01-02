@@ -8,12 +8,12 @@ use axum::{
 };
 
 use crate::http::native::{auth::AuthenticatedPrincipal, playback_errors::ApiError};
-use whio_library::domain::TrackId;
-use whio_platform::{http_response::ErrorBody, raw_query::RawQuery, request::RequestContext};
-use whio_playback::{PlaybackError, StreamRequest};
+use whio::library::domain::TrackId;
+use whio::platform::{http_response::ErrorBody, raw_query::RawQuery, request::RequestContext};
+use whio::playback::{PlaybackError, StreamRequest};
 
 #[derive(Clone)]
-pub(crate) struct NativeState(pub(crate) Arc<whio_playback::StreamingService>);
+pub(crate) struct NativeState(pub(crate) Arc<whio::playback::StreamingService>);
 
 pub(crate) enum StreamFailure {
     InvalidId(uuid::Error),
@@ -28,7 +28,7 @@ pub(crate) async fn stream_response(
     headers: &HeaderMap,
     principal: &AuthenticatedPrincipal,
 ) -> Result<Response, StreamFailure> {
-    use whio_playback::delivery::into_response;
+    use whio::playback::delivery::into_response;
 
     let track_id = raw_id
         .parse::<TrackId>()

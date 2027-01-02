@@ -7,8 +7,8 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use crate::facades::{PlaylistNaming, SourceTags};
-use whio_auth::{app_logins::FacadeCredentialService, users::service::AuthError};
-use whio_library::{
+use whio::auth::{app_logins::FacadeCredentialService, users::service::AuthError};
+use whio::library::{
     artwork::CoverArtTarget,
     catalogue::{CatalogueError, CompletionService, LibraryService},
     domain::{
@@ -18,19 +18,19 @@ use whio_library::{
     },
     library::{LibraryId, LibraryRegistrationError, LibraryRegistry},
 };
-use whio_platform::request::RequestContext;
-use whio_playlists::{
+use whio::platform::request::RequestContext;
+use whio::playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist as PlaylistRecord, PlaylistEntryChange,
     PlaylistMetadataPatch, PlaylistOrder, PlaylistSearch,
 };
-use whio_playlists::{
+use whio::playlists::{
     PlaylistDetail, PlaylistEntry, PlaylistError, PlaylistService,
     managed::editorial::{
         EditorialCatalogue, EditorialPlaylist, PlaylistSearch as EditorialPlaylistSearch,
         PlaylistSearchScope,
     },
 };
-use whio_queue::{RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueSnapshot};
+use whio::queue::{RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueSnapshot};
 
 use super::{
     dto::{Album, AlbumTags, Artist, Genre, Playlist, PlaylistSong, Queue, QueueSaveBody, Song},

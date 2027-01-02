@@ -12,21 +12,21 @@ use axum::{
 use crate::http::native::app_logins as facade_accounts;
 use crate::{AppState, facades};
 use axum::{Extension, middleware::from_fn};
-use whio_auth::app_logins::Facade;
+use whio::auth::app_logins::Facade;
 
 struct UnconstructedValidator;
 
 #[async_trait::async_trait]
-impl whio_listens::destinations::DestinationValidator for UnconstructedValidator {
+impl whio::listens::destinations::DestinationValidator for UnconstructedValidator {
     async fn validate(
         &self,
-        _provider_id: &whio_listens::destinations::DestinationProvider,
+        _provider_id: &whio::listens::destinations::DestinationProvider,
         _token: &str,
     ) -> Result<
-        whio_listens::destinations::ValidatedDestination,
-        whio_listens::destinations::ValidationError,
+        whio::listens::destinations::ValidatedDestination,
+        whio::listens::destinations::ValidationError,
     > {
-        Err(whio_listens::destinations::ValidationError::Unavailable)
+        Err(whio::listens::destinations::ValidationError::Unavailable)
     }
 }
 
@@ -226,7 +226,7 @@ pub(crate) fn router(state: AppState) -> Router {
         .merge(crate::http::native::destinations::routes().with_state(
             crate::http::native::destinations::DestinationState::new(
                 state.destinations().unwrap_or_else(|| {
-                    std::sync::Arc::new(whio_listens::destinations::disabled(std::sync::Arc::new(
+                    std::sync::Arc::new(whio::listens::destinations::disabled(std::sync::Arc::new(
                         UnconstructedValidator,
                     )))
                 }),

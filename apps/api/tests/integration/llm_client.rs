@@ -20,7 +20,7 @@ use axum::{
     routing::post,
 };
 use serde_json::{Value, json};
-use whio_llm::{
+use whio::llm::{
     ChatMessage, ChatRequest, Config, LlmApiKey, LlmChatClient, LlmError, OpenAiCompatClient,
     TokenUsage, ToolChoice, ToolDefinition,
 };

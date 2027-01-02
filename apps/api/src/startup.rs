@@ -1,17 +1,17 @@
 use crate::AppState;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::net::TcpListener;
-use whio_auth::users;
-use whio_core::config::Config;
-use whio_core::database::Database;
-use whio_core::startup::*;
-use whio_integrations::ytm::{
+use whio::auth::users;
+use whio::core::config::Config;
+use whio::core::database::Database;
+use whio::core::startup::*;
+use whio::integrations::ytm::{
     catalogue::YtmCatalogue,
     editorial::{DEFAULT_EDITORIAL_CONCURRENCY, YtmEditorial},
     playback::YtmPlayback,
 };
-use whio_library::{catalogue::CatalogueProvider, domain::YOUTUBE_MUSIC_PROVIDER_ID};
-use whio_playback::{
+use whio::library::{catalogue::CatalogueProvider, domain::YOUTUBE_MUSIC_PROVIDER_ID};
+use whio::playback::{
     CatalogueNextTracks, PlaybackProvider, StreamingService,
     activity::PlaybackActivityService,
     delivery::StreamDelivery,
@@ -22,10 +22,11 @@ use whio_playback::{
 pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
 
-    whio_platform::telemetry::init(&config.telemetry);
+    whio::platform::telemetry::init(&config.telemetry);
 
     let database = Arc::new(Database::connect(&config.database_url).await?);
-    let _spool_directory = whio_playback::delivery::SpoolDirectory::open(&config.spool_dir).await?;
+    let _spool_directory =
+        whio::playback::delivery::SpoolDirectory::open(&config.spool_dir).await?;
     let state = build_state(&config, database.clone()).await?;
     let listener = TcpListener::bind(config.bind_address).await?;
 
@@ -34,7 +35,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let scanner = state.scanner_handle();
     register_then_scan(state.library_registry().register(&config.libraries), || {
         scanner.start();
-        scanner.trigger(whio_library::library::ScanMode::Incremental);
+        scanner.trigger(whio::library::library::ScanMode::Incremental);
     })
     .await?;
 
@@ -42,7 +43,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _watcher = if media_roots.is_empty() {
         None
     } else {
-        match whio_library::library::watch(&media_roots, Arc::clone(&scanner)) {
+        match whio::library::library::watch(&media_roots, Arc::clone(&scanner)) {
             Ok(watcher) => Some(watcher),
             Err(error) => {
                 tracing::warn!(%error, "media watcher could not start");
@@ -66,15 +67,15 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     let ytm_playback = Arc::new(YtmPlayback::new(transport.clone()));
     let ytm_catalogue = Arc::new(YtmCatalogue::new(transport.clone()));
 
-    let access = whio_auth::Access {
+    let access = whio::auth::Access {
         directory: Arc::new(users::directory(database.pool())),
         native: Arc::new(match &config.oidc {
             Some(oidc) => {
-                whio_auth::sessions::service(database.pool()).with_trusted_origin(&oidc.public_url)
+                whio::auth::sessions::service(database.pool()).with_trusted_origin(&oidc.public_url)
             }
-            None => whio_auth::sessions::service(database.pool()),
+            None => whio::auth::sessions::service(database.pool()),
         }),
-        facades: Arc::new(whio_auth::app_logins::credentials(
+        facades: Arc::new(whio::auth::app_logins::credentials(
             database.pool(),
             config.credential_key.clone(),
             config.auth_failure_throttle,
@@ -93,11 +94,11 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
     };
 
     let listenbrainz = Arc::new(
-        whio_integrations::listenbrainz::ListenBrainzAdapter::new()
+        whio::integrations::listenbrainz::ListenBrainzAdapter::new()
             .map_err(ProviderError::request)?,
     );
     let musicbrainz = musicbrainz_client(config)?;
-    let destinations = Arc::new(whio_listens::destinations::service(
+    let destinations = Arc::new(whio::listens::destinations::service(
         database.pool(),
         Some(config.credential_key.clone()),
         destination_validator(&listenbrainz),
@@ -112,7 +113,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         musicbrainz.as_ref(),
     )?;
 
-    let music = whio_core::music::construct(whio_core::music::LibraryWiring {
+    let music = whio::core::music::construct(whio::core::music::LibraryWiring {
         pool: database.pool(),
         providers: catalogue_providers,
         enabled_providers,
@@ -131,7 +132,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         youtube_media_suffixes,
     ));
     let converter = Arc::new(
-        whio_playback::media::FfmpegConverter::probe(
+        whio::playback::media::FfmpegConverter::probe(
             config.ffmpeg_binary.clone(),
             config.max_playback_conversions,
         )
@@ -180,14 +181,14 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         Arc::clone(&music.listen),
         Arc::clone(&music.library),
     ));
-    let acquisition = whio_core::acquisition::build(
+    let acquisition = whio::core::acquisition::build(
         config,
         database.pool(),
         Arc::clone(&music.library),
         Arc::clone(&music.completion),
         musicbrainz.as_ref(),
     )?;
-    let transcode_signer = Arc::new(whio_playback::TranscodeSigner::from_key(
+    let transcode_signer = Arc::new(whio::playback::TranscodeSigner::from_key(
         config
             .credential_key
             .derive_subkey(b"whio-transcode-token-v1"),
@@ -215,7 +216,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
             .with_transcode_signer(transcode_signer)
             .with_acquisition(acquisition)
             .with_web_dir(config.web_dir.clone())
-            .with_client_ip_policy(whio_platform::client_ip::ClientIpPolicy {
+            .with_client_ip_policy(whio::platform::client_ip::ClientIpPolicy {
                 trusted_proxies: config.trusted_proxies.clone(),
             });
 
@@ -226,11 +227,11 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
         state = state.with_metadata_service(Arc::clone(metadata));
     }
     if let Some(oidc) = &config.oidc {
-        let login = whio_auth::sessions::OidcLogin::new(
-            whio_oidc::OidcClient::new(oidc.clone()),
+        let login = whio::auth::sessions::OidcLogin::new(
+            whio::oidc::OidcClient::new(oidc.clone()),
             config.credential_key.clone(),
             state.access().native,
-            whio_platform::clock::Clock::system(),
+            whio::platform::clock::Clock::system(),
         );
         state = state.with_oidc_login(Arc::new(login));
     }
@@ -250,7 +251,7 @@ async fn build_state(config: &Config, database: Arc<Database>) -> Result<AppStat
 async fn media_cache(
     config: &Config,
     pool: sqlx::PgPool,
-) -> Option<Arc<whio_playback::cache::MediaCache>> {
+) -> Option<Arc<whio::playback::cache::MediaCache>> {
     let settings = config.playback_cache.as_ref()?;
     let root = match prepare_cache_dir(&settings.dir).await {
         Ok(root) => root,
@@ -269,8 +270,8 @@ async fn media_cache(
         ttl_days = settings.ttl.as_secs() / 86_400,
         "playback cache enabled"
     );
-    Some(Arc::new(whio_playback::cache::MediaCache::new(
+    Some(Arc::new(whio::playback::cache::MediaCache::new(
         root,
-        Arc::new(whio_playback::cache::PgPlaybackCacheStore::new(pool)),
+        Arc::new(whio::playback::cache::PgPlaybackCacheStore::new(pool)),
     )))
 }

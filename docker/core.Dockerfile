@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 WORKDIR /workspace
 
-CMD ["cargo", "watch", "--poll", "--why", "-w", "crates", "-w", "apps/api", "-w", "apps/worker", "-w", "apps/cli", "-w", "Cargo.toml", "-x", "run -p whio-api"]
+CMD ["cargo", "watch", "--poll", "--why", "-w", "crates", "-w", "apps/api", "-w", "Cargo.toml", "-x", "run -p whio-api --bin whio-api"]
 
 # every crate's manifest and nothing else, so dependency builds cache until a
 # Cargo.toml or the lockfile changes
@@ -22,8 +22,6 @@ FROM rust-base AS manifests
 
 COPY crates ./crates
 COPY apps/api ./apps/api
-COPY apps/worker ./apps/worker
-COPY apps/cli ./apps/cli
 RUN find crates apps -type f ! -name Cargo.toml ! -name Cargo.lock -delete \
     && find crates apps -type d -empty -delete
 
@@ -45,20 +43,18 @@ RUN for manifest in crates/*/Cargo.toml apps/*/Cargo.toml; do \
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo build --release --locked -p whio-api -p whio-worker -p whio-cli
+    cargo build --release --locked -p whio-api
 
 FROM deps AS builder
 
 COPY crates ./crates
 COPY apps/api ./apps/api
-COPY apps/worker ./apps/worker
-COPY apps/cli ./apps/cli
 
 RUN find crates apps -type f -name '*.rs' -exec touch {} +
 
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    cargo build --release --locked -p whio-api -p whio-worker -p whio-cli
+    cargo build --release --locked -p whio-api
 
 # the web app, served by whio-api from WHIO_WEB_DIR
 FROM node:22-bookworm-slim AS web

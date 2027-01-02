@@ -7,8 +7,8 @@ use axum::{
 };
 use md5::{Digest, Md5};
 
-use whio_auth::{app_logins::Facade, users::service::AuthError};
-use whio_platform::request::RequestContext;
+use whio::auth::{app_logins::Facade, users::service::AuthError};
+use whio::platform::request::RequestContext;
 
 use super::state::NavidromeState;
 use super::{

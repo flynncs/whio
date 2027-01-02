@@ -34,21 +34,21 @@ use envelope::{
 };
 use payload::PayloadContext;
 use state::SubsonicState;
-use whio_auth::{
+use whio::auth::{
     app_logins::FacadePrincipal,
     users::{
         domain::{Principal, UserRole},
         service::AuthError,
     },
 };
-use whio_library::{
+use whio::library::{
     catalogue::{SearchLimit, SearchOffset, SearchWindow, SearchWindows},
     domain::{RandomSeed, Resource},
     library::{ScanMode, ScanRequestError},
 };
-use whio_platform::{http::FetchError, raw_query::RawQuery, request::RequestContext};
-use whio_playback::{DeliveryError, PlaybackError, StreamRequest};
-use whio_playlists::PlaylistError;
+use whio::platform::{http::FetchError, raw_query::RawQuery, request::RequestContext};
+use whio::playback::{DeliveryError, PlaybackError, StreamRequest};
+use whio::playlists::PlaylistError;
 
 fn payload_context(state: &SubsonicState, query: &RawQuery) -> PayloadContext {
     PayloadContext::new(state.source_tags(), query.get("c"), state.client_formats())
@@ -844,8 +844,8 @@ pub(crate) async fn stream(
     query: RawQuery,
     headers: HeaderMap,
 ) -> Response {
-    use whio_library::domain::TrackId;
-    use whio_playback::delivery::into_response;
+    use whio::library::domain::TrackId;
+    use whio::playback::delivery::into_response;
 
     let principal = match authenticate(&state, &context, auth).await {
         Ok(principal) => principal,
@@ -916,7 +916,7 @@ pub(crate) async fn get_cover_art(
     headers: HeaderMap,
 ) -> Response {
     use axum::http::header::IF_NONE_MATCH;
-    use whio_library::artwork::{ArtworkOutcome, CoverArtTarget, response};
+    use whio::library::artwork::{ArtworkOutcome, CoverArtTarget, response};
 
     if let Err(response) = authenticate(&state, &context, auth).await {
         return response;

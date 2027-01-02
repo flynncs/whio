@@ -11,7 +11,7 @@ use axum::{
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
-use whio_library::domain::{ArtistCredit, ArtistId};
+use whio::library::domain::{ArtistCredit, ArtistId};
 
 fn client(pool: PgPool) -> (Router, String) {
     let (credential, secret) = credential_service_with_known_app_password();
@@ -85,7 +85,7 @@ async fn artist(pool: &PgPool, name: &str, mbid: &str) -> ArtistId {
         .clone()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn artist_info_reports_a_missing_and_an_unknown_id(pool: PgPool) {
     let (app, secret) = client(pool);
     let auth = auth_query(&secret);
@@ -119,7 +119,7 @@ async fn artist_info_reports_a_missing_and_an_unknown_id(pool: PgPool) {
     assert_eq!(body(response).await, failure(NOT_FOUND));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn artist_info_rejects_a_bad_count_or_flag(pool: PgPool) {
     let (app, secret) = client(pool);
     let auth = auth_query(&secret);
@@ -139,7 +139,7 @@ async fn artist_info_rejects_a_bad_count_or_flag(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn artist_info_records_a_disabled_metadata_feature_without_breaking_the_artist_routes(
     pool: PgPool,
 ) {
@@ -180,7 +180,7 @@ async fn artist_info_records_a_disabled_metadata_feature_without_breaking_the_ar
     assert_eq!(body(response).await["subsonic-response"]["status"], "ok");
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn artist_info_needs_a_known_principal(pool: PgPool) {
     let (app, _secret) = client(pool);
 
@@ -198,23 +198,23 @@ mod subsonic_discovery {
     use std::sync::Arc;
 
     use async_trait::async_trait;
-    use whio_api::AppState;
-    use whio_discovery::DiscoveryService;
-    use whio_library::EnrichmentGuard;
-    use whio_library::catalogue::LibraryService;
-    use whio_library::domain::{
+    use whio::discovery::DiscoveryService;
+    use whio::library::EnrichmentGuard;
+    use whio::library::catalogue::LibraryService;
+    use whio::library::domain::{
         AlbumId, AlbumMetadata, AlbumTrack, ArtistCredit, CreditRole, ProviderId, SourceIdentity,
         SourceScope, TrackId, TrackMetadata,
     };
-    use whio_metadata::capabilities::{
+    use whio::metadata::capabilities::{
         CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
     };
-    use whio_metadata::domain::FieldId;
-    use whio_metadata::freshness::NoJitter;
-    use whio_metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
-    use whio_metadata::selection::{FieldOrder, YOUTUBE_MUSIC};
-    use whio_metadata::service::{MetadataProfile, MetadataService};
-    use whio_metadata::{MetadataStore, PostgresMetadataStore};
+    use whio::metadata::domain::FieldId;
+    use whio::metadata::freshness::NoJitter;
+    use whio::metadata::refresh::{DocumentError, DocumentOutcome, MetadataDocuments};
+    use whio::metadata::selection::{FieldOrder, YOUTUBE_MUSIC};
+    use whio::metadata::service::{MetadataProfile, MetadataService};
+    use whio::metadata::{MetadataStore, PostgresMetadataStore};
+    use whio_api::AppState;
 
     const SEED_MBID: &str = "mbid-http-seed";
     const PEER_MBID: &str = "mbid-http-peer";
@@ -445,7 +445,7 @@ mod subsonic_discovery {
             .collect()
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn top_songs_returns_the_local_tracks_of_an_exact_name_capped_at_count(pool: PgPool) {
         let data = seed(&pool).await;
         let (app, secret) = client_with_discovery(pool);
@@ -477,7 +477,7 @@ mod subsonic_discovery {
         assert_eq!(song_ids(&body(response).await, "topSongs").len(), 1);
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn top_songs_maps_a_missing_and_an_unmatched_artist(pool: PgPool) {
         let data = seed(&pool).await;
         let (app, secret) = client_with_discovery(pool);
@@ -518,7 +518,7 @@ mod subsonic_discovery {
         assert_eq!(body(response).await, failure(INVALID_REQUEST));
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn similar_songs_serve_the_local_relations_and_declare_an_empty_list(pool: PgPool) {
         let data = seed(&pool).await;
         let (app, secret) = client_with_discovery(pool);
@@ -602,7 +602,7 @@ mod subsonic_discovery {
         assert_eq!(body(response).await, failure(MISSING_PARAMETER));
     }
 
-    #[sqlx::test(migrator = "whio_db::MIGRATOR")]
+    #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn similar_artist_carries_the_canonical_peer_and_include_not_present_adds_nothing(
         pool: PgPool,
     ) {

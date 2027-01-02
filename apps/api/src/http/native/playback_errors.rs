@@ -2,11 +2,11 @@ use axum::{
     http::{HeaderValue, StatusCode, header::CONTENT_RANGE},
     response::{IntoResponse, Response},
 };
-use whio_platform::{
+use whio::platform::{
     http_response::{error_response, invalid_request_response},
     request::RequestContext,
 };
-use whio_playback::{DeliveryError, PlaybackError};
+use whio::playback::{DeliveryError, PlaybackError};
 
 pub(crate) enum ApiError {
     InvalidTrackId {
@@ -137,21 +137,21 @@ fn playback_error_details(error: &PlaybackError) -> (StatusCode, &'static str, &
 }
 
 fn media_error_details(
-    error: &whio_playback::media::MediaFetchError,
+    error: &whio::playback::media::MediaFetchError,
 ) -> (StatusCode, &'static str, &'static str) {
     match error {
-        whio_playback::media::MediaFetchError::Request(_) => (
+        whio::playback::media::MediaFetchError::Request(_) => (
             StatusCode::SERVICE_UNAVAILABLE,
             "stream_unavailable",
             "The stream is temporarily unavailable",
         ),
-        whio_playback::media::MediaFetchError::UnexpectedStatus(_)
-        | whio_playback::media::MediaFetchError::DisallowedDestination
-        | whio_playback::media::MediaFetchError::MissingContentLength
-        | whio_playback::media::MediaFetchError::InvalidContentRange
-        | whio_playback::media::MediaFetchError::ResponseTooLarge
-        | whio_playback::media::MediaFetchError::Conversion
-        | whio_playback::media::MediaFetchError::RangesUnsupported => (
+        whio::playback::media::MediaFetchError::UnexpectedStatus(_)
+        | whio::playback::media::MediaFetchError::DisallowedDestination
+        | whio::playback::media::MediaFetchError::MissingContentLength
+        | whio::playback::media::MediaFetchError::InvalidContentRange
+        | whio::playback::media::MediaFetchError::ResponseTooLarge
+        | whio::playback::media::MediaFetchError::Conversion
+        | whio::playback::media::MediaFetchError::RangesUnsupported => (
             StatusCode::BAD_GATEWAY,
             "stream_failure",
             "The upstream media response was invalid",
@@ -165,9 +165,9 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use whio_library::sources::SourceQueryError;
-    use whio_platform::request::RequestId;
-    use whio_playback::TrackDurationError;
+    use whio::library::sources::SourceQueryError;
+    use whio::platform::request::RequestId;
+    use whio::playback::TrackDurationError;
 
     fn context() -> RequestContext {
         RequestContext::new(RequestId::new("request-123".to_owned()).unwrap())

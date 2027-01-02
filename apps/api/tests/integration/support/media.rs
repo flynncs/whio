@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use bytes::Bytes;
-use whio_playback::{
+use whio::playback::{
     PlayableMedia,
     delivery::StreamDelivery,
     media::{MediaBody, MediaFetchError, MediaFetcher, MediaInfo},
@@ -71,6 +71,6 @@ pub fn delivery() -> Arc<StreamDelivery> {
     Arc::new(StreamDelivery::new(
         Arc::new(StubMediaFetcher),
         std::env::temp_dir(),
-        whio_playback::delivery::DEFAULT_MAX_SESSIONS,
+        whio::playback::delivery::DEFAULT_MAX_SESSIONS,
     ))
 }

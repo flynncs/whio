@@ -1,7 +1,7 @@
 use sqlx::PgPool;
 use std::path::PathBuf;
 use std::sync::Arc;
-use whio_library::test_support::PostgresTrackRepository;
+use whio::library::test_support::PostgresTrackRepository;
 
 use crate::support;
 
@@ -16,11 +16,11 @@ use uuid::Uuid;
 
 use support::credentials::{MemoryCredentialStore, TEST_PASSWORD};
 use support::{NATIVE_AUTH_QUERY, StorePorts, router_with_artwork};
-use whio_auth::users::{
+use whio::auth::users::{
     domain::{User, UserId, UserRole},
     secrets::CredentialKey,
 };
-use whio_library::{
+use whio::library::{
     artwork::ArtworkService,
     domain::{ArtworkRef, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
 };
@@ -29,7 +29,7 @@ fn credential_key() -> CredentialKey {
     CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")
 }
 
-fn credentials() -> (whio_auth::Access, Uuid, CredentialKey) {
+fn credentials() -> (whio::auth::Access, Uuid, CredentialKey) {
     let key = credential_key();
     let store = Arc::new(MemoryCredentialStore::new());
     let user_id = UserId::from_uuid(Uuid::now_v7());
@@ -46,7 +46,7 @@ fn credentials() -> (whio_auth::Access, Uuid, CredentialKey) {
         support::credentials::memory_access(
             store,
             key.clone(),
-            whio_auth::users::LoginThrottleConfig::default(),
+            whio::auth::users::LoginThrottleConfig::default(),
         ),
         user_uuid,
         key,
@@ -71,7 +71,7 @@ async fn image_server(bytes: &'static [u8]) -> String {
 }
 
 async fn public_app(pool: PgPool, url: &str) -> (axum::Router, String) {
-    use whio_library::test_support::{CatalogueWrite, SourceLookup};
+    use whio::library::test_support::{CatalogueWrite, SourceLookup};
 
     let (credential, _user, _key) = credentials();
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
@@ -96,7 +96,7 @@ async fn public_app(pool: PgPool, url: &str) -> (axum::Router, String) {
     let artwork = Arc::new(ArtworkService::new(
         ports.library(),
         ports.sources(),
-        whio_library::artwork::default_host_suffixes(),
+        whio::library::artwork::default_host_suffixes(),
     ));
     let playback = ports.streaming(Vec::new());
 
@@ -117,7 +117,7 @@ fn artwork_request(track_id: &str) -> Request<Body> {
         .unwrap()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn unknown_and_malformed_track_ids_do_not_serve_artwork(pool: PgPool) {
     let base = image_server(b"cover-bytes").await;
     let (app, _track_id) = public_app(pool.clone(), &format!("{base}/cover.jpg")).await;
@@ -136,7 +136,7 @@ async fn unknown_and_malformed_track_ids_do_not_serve_artwork(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn public_artwork_outside_the_allowed_hosts_is_not_fetched(pool: PgPool) {
     let base = image_server(b"cover-bytes").await;
     let (app, track_id) = public_app(pool.clone(), &format!("{base}/cover.jpg")).await;
@@ -149,8 +149,8 @@ async fn public_artwork_outside_the_allowed_hosts_is_not_fetched(pool: PgPool) {
 }
 
 async fn pictured_app(pool: PgPool) -> (axum::Router, String, String, String) {
-    use whio_library::domain::{AlbumMetadata, AlbumTrack, ArtistCredit};
-    use whio_library::test_support::{CatalogueWrite, SourceFileFacts};
+    use whio::library::domain::{AlbumMetadata, AlbumTrack, ArtistCredit};
+    use whio::library::test_support::{CatalogueWrite, SourceFileFacts};
 
     let (credential, _user, _key) = credentials();
     let root = std::env::temp_dir().join(format!("whio-http-art-{}", Uuid::now_v7()));
@@ -216,7 +216,7 @@ async fn pictured_app(pool: PgPool) -> (axum::Router, String, String, String) {
     let artwork = Arc::new(ArtworkService::new(
         ports.library(),
         ports.sources(),
-        whio_library::artwork::default_host_suffixes(),
+        whio::library::artwork::default_host_suffixes(),
     ));
     let playback = ports.streaming(Vec::new());
 
@@ -232,8 +232,8 @@ async fn album_borrowing_app(
     pool: PgPool,
     with_picture: bool,
 ) -> (axum::Router, String, String, PathBuf) {
-    use whio_library::domain::{AlbumId, AlbumTrack, TrackId};
-    use whio_library::test_support::{CatalogueWrite, SourceLookup};
+    use whio::library::domain::{AlbumId, AlbumTrack, TrackId};
+    use whio::library::test_support::{CatalogueWrite, SourceLookup};
 
     let (app, album_id, _, pictured_id) = pictured_app(pool.clone()).await;
     let repository = PostgresTrackRepository::new(pool);
@@ -276,7 +276,7 @@ async fn album_borrowing_app(
     (app, track.id().to_string(), album_id, root)
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_track_borrows_album_art_through_native_and_subsonic(pool: PgPool) {
     let (app, track_id, album_id, root) = album_borrowing_app(pool, true).await;
     let album = app
@@ -308,7 +308,7 @@ async fn a_track_borrows_album_art_through_native_and_subsonic(pool: PgPool) {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_track_without_own_or_album_art_is_404_through_native_and_subsonic(pool: PgPool) {
     let (app, track_id, _, root) = album_borrowing_app(pool, false).await;
 
@@ -334,7 +334,7 @@ fn subsonic_cover_art_request(id: &str) -> Request<Body> {
         .unwrap()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn album_and_artist_ids_serve_embedded_art_with_validators(pool: PgPool) {
     let (app, album_id, artist_id, track_id) = pictured_app(pool.clone()).await;
 
@@ -380,7 +380,7 @@ async fn album_and_artist_ids_serve_embedded_art_with_validators(pool: PgPool) {
     }
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn unknown_albums_and_malformed_ids_do_not_serve_artwork(pool: PgPool) {
     let (app, _, _, _) = pictured_app(pool.clone()).await;
 
@@ -401,12 +401,12 @@ async fn unknown_albums_and_malformed_ids_do_not_serve_artwork(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn provider_only_album_prefers_its_own_stored_cover_and_ytm_artist_falls_back_to_album_cover(
     pool: PgPool,
 ) {
-    use whio_library::domain::{AlbumMetadata, AlbumTrack, ArtistCredit};
-    use whio_library::test_support::{CatalogueWrite, SourceLookup};
+    use whio::library::domain::{AlbumMetadata, AlbumTrack, ArtistCredit};
+    use whio::library::test_support::{CatalogueWrite, SourceLookup};
 
     let (app, owned_album_id, _artist_art_id, track_id) = pictured_app(pool.clone()).await;
     let repository = Arc::new(PostgresTrackRepository::new(pool));

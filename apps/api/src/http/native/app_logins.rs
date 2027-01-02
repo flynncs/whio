@@ -14,12 +14,12 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::http::native::sessions::{SignedIn, internal};
-use whio_auth::app_logins::{
+use whio::auth::app_logins::{
     Facade, FacadeAccountId, FacadeCredentialService,
     provisioning::{FacadeProvisioningError, FacadeProvisioningService, OwnedFacadeAccount},
 };
-use whio_platform::http_response::{ErrorBody, error_response, invalid_request_response};
-use whio_platform::request::RequestContext;
+use whio::platform::http_response::{ErrorBody, error_response, invalid_request_response};
+use whio::platform::request::RequestContext;
 
 #[derive(Clone)]
 pub(crate) struct FacadeAccountsState {

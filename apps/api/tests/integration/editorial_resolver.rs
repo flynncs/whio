@@ -17,13 +17,13 @@ use axum::{
     routing::{get, post},
 };
 use serde_json::{Value, json};
-use whio_integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport};
-use whio_library::{
+use whio::integrations::ytm::{catalogue::YtmCatalogue, editorial::YtmEditorial, transport};
+use whio::library::{
     catalogue::{CatalogueProvider, CatalogueSearch, ProviderError, SearchLimit, SearchQuery},
     domain::{ProviderId, SourceIdentity, SourceScope},
 };
-use whio_platform::request::{RequestContext, RequestId};
-use whio_playlists::managed::editorial::{
+use whio::platform::request::{RequestContext, RequestId};
+use whio::playlists::managed::editorial::{
     ChartCountry, EditorialCatalogue, PlaylistSearch, PlaylistSearchScope, PlaylistTrackLimit,
     VideoType, WatchRadioLimit,
 };

@@ -23,15 +23,15 @@ use serde_json::{Value, json};
 use support::{NATIVE_AUTH_QUERY, StorePorts, credential_service, router};
 use tower::ServiceExt;
 use uuid::Uuid;
-use whio_library::{
+use whio::library::{
     catalogue::{
         CatalogueCandidate, CatalogueProvider, CatalogueSearch,
         ProviderError as CatalogueProviderError,
     },
     domain::{ProviderId, ProviderKind, SourceIdentity, SourceScope, TrackId, TrackMetadata},
 };
-use whio_platform::request::RequestContext;
-use whio_playback::{
+use whio::platform::request::RequestContext;
+use whio::playback::{
     ClientFormats, MediaMetadata, PlayableMedia, PlaybackProvider, PlaybackSource, PlaybackUrl,
     ResolvedPlayback, StreamingService,
     delivery::{DEFAULT_MAX_SESSIONS, StreamDelivery},
@@ -231,7 +231,7 @@ fn app_with_upstream_media(
                 content_type,
             }),
             std::env::temp_dir(),
-            whio_playback::delivery::DEFAULT_MAX_SESSIONS,
+            whio::playback::delivery::DEFAULT_MAX_SESSIONS,
         )),
     ));
 
@@ -278,7 +278,7 @@ async fn response_body(response: axum::response::Response) -> Value {
     serde_json::from_slice(&body).unwrap()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn unknown_track_id_returns_not_found(pool: PgPool) {
     let (app, resolver) = app(pool.clone());
     let response = app
@@ -301,7 +301,7 @@ async fn unknown_track_id_returns_not_found(pool: PgPool) {
     assert!(resolver.resolved_source.lock().is_none());
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_requires_authentication(pool: PgPool) {
     let (app, _) = app(pool.clone());
     let response = app
@@ -314,7 +314,7 @@ async fn stream_requires_authentication(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn invalid_track_id_returns_bad_request(pool: PgPool) {
     let (app, resolver) = app(pool.clone());
     let response = app
@@ -353,7 +353,7 @@ async fn searched_track_id(app: &Router) -> String {
         .to_owned()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_returns_full_media_without_a_range(pool: PgPool) {
     let (app, _) = app(pool.clone());
     let track_id = searched_track_id(&app).await;
@@ -375,7 +375,7 @@ async fn stream_returns_full_media_without_a_range(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_returns_requested_partial_media(pool: PgPool) {
     let (app, _) = app(pool.clone());
     let track_id = searched_track_id(&app).await;
@@ -394,7 +394,7 @@ async fn stream_returns_requested_partial_media(pool: PgPool) {
     assert_eq!(to_bytes(response.into_body(), 1024).await.unwrap(), "2345");
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_returns_exact_bytes_for_large_media(pool: PgPool) {
     const TEST_CHUNK_SIZE: usize = 1024 * 1024;
 
@@ -426,7 +426,7 @@ async fn stream_returns_exact_bytes_for_large_media(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_returns_partial_bytes_for_large_media(pool: PgPool) {
     const TEST_CHUNK_SIZE: u64 = 1024 * 1024;
 
@@ -464,7 +464,7 @@ async fn stream_returns_partial_bytes_for_large_media(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_rejects_unsatisfiable_ranges(pool: PgPool) {
     let (app, _) = app(pool.clone());
     let track_id = searched_track_id(&app).await;
@@ -489,7 +489,7 @@ async fn stream_rejects_unsatisfiable_ranges(pool: PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn provider_song_sentinel_does_not_replace_delivered_media_type(pool: PgPool) {
     for content_type in ["audio/webm", "audio/mp4"] {
         let (app, resolver) =
@@ -568,7 +568,7 @@ fn subsonic_stream_request(track_id: &str, client: &str, parameters: &str) -> Re
             .unwrap()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn client_format_rules_decide_the_streamed_representation(pool: PgPool) {
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -612,7 +612,7 @@ async fn client_format_rules_decide_the_streamed_representation(pool: PgPool) {
     assert_eq!(raw.headers()[header::CONTENT_TYPE], "audio/flac");
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn open_subsonic_transcode_decision_and_stream_negotiate_fmp4_aac(pool: PgPool) {
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -730,7 +730,7 @@ async fn open_subsonic_transcode_decision_and_stream_negotiate_fmp4_aac(pool: Pg
     assert_eq!(tampered_json["subsonic-response"]["status"], "failed");
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn open_subsonic_hls_decision_serves_vod_playlist_and_fmp4_segments(pool: PgPool) {
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -886,7 +886,7 @@ fn assert_faststart_non_fragmented_mp4(bytes: &[u8]) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn youtube_dash_mp4_aac_remuxes_to_faststart_mp4_and_reuses_cache_across_ranges(
     pool: PgPool,
 ) {
@@ -1016,9 +1016,9 @@ async fn youtube_dash_mp4_aac_remuxes_to_faststart_mp4_and_reuses_cache_across_r
     assert_eq!(provider.resolve_calls.load(Ordering::SeqCst), 1);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_remuxed_youtube_track_is_replayed_from_the_disk_cache_without_resolving(pool: PgPool) {
-    use whio_playback::cache::{MediaCache, PgPlaybackCacheStore};
+    use whio::playback::cache::{MediaCache, PgPlaybackCacheStore};
 
     let bytes = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

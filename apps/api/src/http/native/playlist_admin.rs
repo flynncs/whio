@@ -15,14 +15,14 @@ use crate::http::native::{
     library::rejected,
     playlists::{PlaylistApiError, PlaylistItem, failure as playlist_failure},
 };
-use whio_auth::users::domain::Principal;
-use whio_library::{
+use whio::auth::users::domain::Principal;
+use whio::library::{
     catalogue::ValidationError,
     domain::{PlaylistId, TrackId},
 };
-use whio_platform::{http_response::error_response, request::RequestContext};
-use whio_playlists::PlaylistService;
-use whio_playlists::{
+use whio::platform::{http_response::error_response, request::RequestContext};
+use whio::playlists::PlaylistService;
+use whio::playlists::{
     CommentPatch, OccurrenceSelector, Playlist, PlaylistEntryChange, PlaylistEntryId,
     PlaylistMetadataPatch,
 };
@@ -30,7 +30,7 @@ use whio_playlists::{
 #[derive(Clone)]
 pub(crate) struct AdminState {
     pub(crate) playlists: Arc<PlaylistService>,
-    pub(crate) credential: whio_auth::Access,
+    pub(crate) credential: whio::auth::Access,
 }
 
 impl FromRef<AdminState> for NativeState {

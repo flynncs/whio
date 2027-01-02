@@ -17,14 +17,14 @@ use std::{
     },
 };
 use uuid::Uuid;
-use whio_auth::users::{
+use whio::auth::users::{
     domain::{Principal, UserId, UserRole},
     secrets::CredentialKey,
 };
-use whio_library::test_support::{
+use whio::library::test_support::{
     CatalogueWrite, LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
-use whio_library::{
+use whio::library::{
     EnrichmentGuard,
     catalogue::{
         CatalogueCandidate, CatalogueProvider, CatalogueSearch, CompletionService, ProviderError,
@@ -37,9 +37,9 @@ use whio_library::{
     library::ScanService,
     test_support::PostgresTrackRepository,
 };
-use whio_listens::ListenService;
-use whio_listens::ListenStore;
-use whio_metadata::{
+use whio::listens::ListenService;
+use whio::listens::ListenStore;
+use whio::metadata::{
     MetadataStore, PostgresMetadataStore,
     capabilities::{
         CAPABILITY_TTL, CapabilityError, CapabilitySnapshot, CapabilitySource, Snapshot,
@@ -50,11 +50,11 @@ use whio_metadata::{
     selection::{FieldOrder, YOUTUBE_MUSIC},
     service::{MetadataProfile, MetadataService},
 };
-use whio_platform::{
+use whio::platform::{
     raw_query::RawQuery,
     request::{RequestContext, RequestId},
 };
-use whio_playback::PlaybackActivityService;
+use whio::playback::PlaybackActivityService;
 
 use super::super::{enumeration_request, search_window};
 
@@ -185,7 +185,7 @@ fn windows(count: Option<&str>, offset: Option<&str>) -> SearchWindows {
     )
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn search_maps_tracks_and_short_circuits_empty(pool: sqlx::PgPool) {
     let service = catalogue(pool.clone(), vec![Ok(vec![candidate()])]);
     let library = library_for_pool(pool.clone());
@@ -236,7 +236,7 @@ fn search_window_treats_a_zero_count_as_suppressed() {
     ));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn paging_caps_slices_and_rejects(pool: sqlx::PgPool) {
     assert!(matches!(
         search_window(Some("many"), None),
@@ -388,8 +388,8 @@ impl CountingLibrary {
 impl LibraryRead for CountingLibrary {
     async fn find_track(
         &self,
-        track_id: &whio_library::domain::TrackId,
-    ) -> Result<Option<whio_library::domain::Track>, TrackRepositoryError> {
+        track_id: &whio::library::domain::TrackId,
+    ) -> Result<Option<whio::library::domain::Track>, TrackRepositoryError> {
         self.inner.find_track(track_id).await
     }
 
@@ -397,7 +397,7 @@ impl LibraryRead for CountingLibrary {
         &self,
         artist_id: &ArtistId,
         user: Option<Uuid>,
-    ) -> Result<Option<whio_library::domain::Artist>, TrackRepositoryError> {
+    ) -> Result<Option<whio::library::domain::Artist>, TrackRepositoryError> {
         self.inner.find_artist(artist_id, user).await
     }
 
@@ -413,7 +413,7 @@ impl LibraryRead for CountingLibrary {
     async fn tracks_credited_to(
         &self,
         artist_ids: &[ArtistId],
-    ) -> Result<Vec<whio_library::domain::TrackId>, TrackRepositoryError> {
+    ) -> Result<Vec<whio::library::domain::TrackId>, TrackRepositoryError> {
         self.note(format!("tracks_credited_to:{}", artist_ids.len()));
 
         self.inner.tracks_credited_to(artist_ids).await
@@ -423,7 +423,7 @@ impl LibraryRead for CountingLibrary {
         &self,
         keys: &[String],
         limit: u32,
-    ) -> Result<Vec<whio_library::domain::TrackHit>, TrackRepositoryError> {
+    ) -> Result<Vec<whio::library::domain::TrackHit>, TrackRepositoryError> {
         self.note(format!("dedup_candidates:{}", keys.len()));
 
         self.inner.dedup_candidates(keys, limit).await
@@ -436,7 +436,7 @@ impl LibraryRead for CountingLibrary {
         order: AlbumOrder,
         filter: AlbumListFilter,
         user: Option<Uuid>,
-    ) -> Result<Vec<whio_library::domain::AlbumSummary>, TrackRepositoryError> {
+    ) -> Result<Vec<whio::library::domain::AlbumSummary>, TrackRepositoryError> {
         self.album_calls.fetch_add(1, Ordering::SeqCst);
 
         self.inner
@@ -451,7 +451,7 @@ impl LibraryRead for CountingLibrary {
         sort: ArtistSort,
         filter: &ArtistListFilter,
         user: Option<Uuid>,
-    ) -> Result<Vec<whio_library::domain::ArtistSummary>, TrackRepositoryError> {
+    ) -> Result<Vec<whio::library::domain::ArtistSummary>, TrackRepositoryError> {
         self.artist_calls.fetch_add(1, Ordering::SeqCst);
 
         self.inner
@@ -466,7 +466,7 @@ impl LibraryRead for CountingLibrary {
         order: TrackOrder,
         filter: &TrackListFilter,
         user: Option<Uuid>,
-    ) -> Result<whio_library::domain::TrackPage, TrackRepositoryError> {
+    ) -> Result<whio::library::domain::TrackPage, TrackRepositoryError> {
         self.track_calls.fetch_add(1, Ordering::SeqCst);
         self.note("page_tracks".to_owned());
 
@@ -477,9 +477,9 @@ impl LibraryRead for CountingLibrary {
 
     async fn track_views(
         &self,
-        track_ids: &[whio_library::domain::TrackId],
+        track_ids: &[whio::library::domain::TrackId],
         user: Option<Uuid>,
-    ) -> Result<Vec<whio_library::domain::TrackView>, TrackRepositoryError> {
+    ) -> Result<Vec<whio::library::domain::TrackView>, TrackRepositoryError> {
         self.note(format!("track_views:{}", track_ids.len()));
 
         self.inner.track_views(track_ids, user).await
@@ -509,7 +509,7 @@ async fn counting_catalogue(
     (library, counting)
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn album_list_maps_types_and_rejects_unknown(pool: sqlx::PgPool) {
     let catalogue = album_catalogue(pool.clone(), &["Discovery", "Homework"]).await;
 
@@ -588,7 +588,7 @@ async fn album_list_maps_types_and_rejects_unknown(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn album_detail_lists_its_tracks_in_order(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album = repository
@@ -673,7 +673,7 @@ async fn album_detail_lists_its_tracks_in_order(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn artists_group_into_indexes(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     for name in ["Daft Punk", "99 Posse"] {
@@ -779,7 +779,7 @@ fn enumeration_windows_accept_counts_above_the_page_limit_up_to_ten_thousand() {
     ));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn enumerate_pages_each_kind_independently(pool: sqlx::PgPool) {
     let library = album_catalogue(
         pool.clone(),
@@ -810,7 +810,7 @@ async fn enumerate_pages_each_kind_independently(pool: sqlx::PgPool) {
     assert_eq!(result.artists[0].name, "Daft Punk");
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn enumerate_fills_a_count_above_the_page_limit_from_several_pages(pool: sqlx::PgPool) {
     let names = (0..MAX_PAGE_LIMIT + 20)
         .map(|index| format!("Album {index:04}"))
@@ -840,7 +840,7 @@ async fn enumerate_fills_a_count_above_the_page_limit_from_several_pages(pool: s
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn enumerate_zero_count_performs_no_work_for_that_kind(pool: sqlx::PgPool) {
     let (library, calls) = counting_catalogue(pool.clone(), &["Discovery", "Homework"]).await;
     let zeroed = EnumerationRequest {
@@ -882,7 +882,7 @@ async fn enumerate_zero_count_performs_no_work_for_that_kind(pool: sqlx::PgPool)
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn enumerate_skips_kinds_with_a_zero_count(pool: sqlx::PgPool) {
     let library = album_catalogue(pool.clone(), &["Discovery", "Homework"]).await;
     let request = EnumerationRequest {
@@ -1138,7 +1138,7 @@ fn discovery_over(repository: &Arc<PostgresTrackRepository>) -> DiscoveryService
         Arc::clone(repository) as Arc<dyn LibraryRead>,
         Arc::clone(repository) as Arc<dyn SourceLookup>,
         Arc::clone(repository) as Arc<dyn StateStore>,
-        Arc::new(whio_listens::listens_over(repository)) as Arc<dyn ListenStore>,
+        Arc::new(whio::listens::listens_over(repository)) as Arc<dyn ListenStore>,
     )
 }
 
@@ -1193,7 +1193,7 @@ fn songs_of(children: &[whio_subsonic_api::models::Child]) -> Vec<String> {
     children.iter().map(|child| child.title.clone()).collect()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn subsonic_songs_by_genre_uses_the_stored_set(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
 
@@ -1314,7 +1314,7 @@ async fn subsonic_songs_by_genre_uses_the_stored_set(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn subsonic_random_songs_is_one_permutation(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
 
@@ -1401,7 +1401,7 @@ async fn subsonic_random_songs_is_one_permutation(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn subsonic_indexes_is_the_artist_index(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
 
@@ -1488,7 +1488,7 @@ async fn subsonic_indexes_is_the_artist_index(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn subsonic_music_directory_walks_entities(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album = repository
@@ -1652,7 +1652,7 @@ async fn subsonic_music_directory_walks_entities(pool: sqlx::PgPool) {
     ));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn subsonic_search3_windows_are_per_type(pool: sqlx::PgPool) {
     seed_three_kinds(&pool).await;
     let library = library_over(&Arc::new(PostgresTrackRepository::new(pool.clone())));
@@ -1702,7 +1702,7 @@ async fn subsonic_search3_windows_are_per_type(pool: sqlx::PgPool) {
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn subsonic_album_and_artist_details_use_the_shared_operations(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let album = repository
@@ -1900,7 +1900,7 @@ async fn reporting_fixture(pool: sqlx::PgPool, duration_ms: Option<u64>) -> Repo
         Arc::clone(&repository) as Arc<dyn StateStore>,
     ));
     let listens = Arc::new(ListenService::new(
-        Arc::new(whio_listens::listens_over(&repository)) as Arc<dyn whio_listens::ListenStore>,
+        Arc::new(whio::listens::listens_over(&repository)) as Arc<dyn whio::listens::ListenStore>,
         Arc::clone(&repository) as Arc<dyn LibraryRead>,
     ));
     let activity = Arc::new(PlaybackActivityService::new(listens, Arc::clone(&library)));
@@ -1917,7 +1917,7 @@ async fn reporting_fixture(pool: sqlx::PgPool, duration_ms: Option<u64>) -> Repo
     ReportingFixture {
         activity,
         library,
-        credential: Arc::new(whio_auth::users::directory(pool.clone())),
+        credential: Arc::new(whio::auth::users::directory(pool.clone())),
         principal: Principal {
             user_id: UserId::from_uuid(user),
             role: UserRole::Member,
@@ -1965,7 +1965,7 @@ fn report_request(
     .expect("a valid report")
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_submission_records_one_qualified_play_and_moves_the_counter(pool: sqlx::PgPool) {
     let fixture = reporting_fixture(pool.clone(), Some(240_000)).await;
     let ids = vec![fixture.track.to_string()];
@@ -1990,7 +1990,7 @@ async fn a_submission_records_one_qualified_play_and_moves_the_counter(pool: sql
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 1);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_scrobble_batch_records_every_entry(pool: sqlx::PgPool) {
     let fixture = reporting_fixture(pool.clone(), Some(240_000)).await;
     let second = fixture.track.to_string();
@@ -2013,7 +2013,7 @@ async fn a_scrobble_batch_records_every_entry(pool: sqlx::PgPool) {
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 2);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_now_playing_notification_records_nothing_and_shows_the_session(pool: sqlx::PgPool) {
     let fixture = reporting_fixture(pool.clone(), Some(240_000)).await;
     let ids = vec![fixture.track.to_string()];
@@ -2064,7 +2064,7 @@ async fn a_now_playing_notification_records_nothing_and_shows_the_session(pool: 
     assert_eq!(entries[0].minutes_ago, 0);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_report_sequence_crossing_the_threshold_records_exactly_one_play(pool: sqlx::PgPool) {
     let fixture = reporting_fixture(pool.clone(), Some(2_000)).await;
     let user = fixture.principal.user_id.as_uuid();
@@ -2100,7 +2100,7 @@ async fn a_report_sequence_crossing_the_threshold_records_exactly_one_play(pool:
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 1);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_report_sequence_below_the_threshold_is_present_and_uncounted(pool: sqlx::PgPool) {
     let fixture = reporting_fixture(pool.clone(), Some(2_000)).await;
     let user = fixture.principal.user_id.as_uuid();
@@ -2154,7 +2154,7 @@ async fn a_report_sequence_below_the_threshold_is_present_and_uncounted(pool: sq
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn an_ignored_scrobble_records_nothing_across_the_sequence(pool: sqlx::PgPool) {
     let fixture = reporting_fixture(pool.clone(), Some(2_000)).await;
     let user = fixture.principal.user_id.as_uuid();
@@ -2193,7 +2193,7 @@ async fn an_ignored_scrobble_records_nothing_across_the_sequence(pool: sqlx::PgP
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 0);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_repeated_scrobble_of_the_same_play_counts_once(pool: sqlx::PgPool) {
     let fixture = reporting_fixture(pool.clone(), Some(240_000)).await;
     let user = fixture.principal.user_id.as_uuid();
@@ -2229,7 +2229,7 @@ async fn a_repeated_scrobble_of_the_same_play_counts_once(pool: sqlx::PgPool) {
     assert_eq!(counted_plays(&fixture.pool, &fixture.track).await, 2);
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn an_unknown_track_is_not_found(pool: sqlx::PgPool) {
     let fixture = reporting_fixture(pool.clone(), Some(240_000)).await;
     let user = fixture.principal.user_id.as_uuid();
@@ -2414,7 +2414,7 @@ fn include_not_present_defaults_false_and_rejects_an_unknown_value() {
     ));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn subsonic_artist_info_reports_a_disabled_metadata_feature(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let artist = repository
@@ -2457,7 +2457,7 @@ async fn subsonic_artist_info_reports_a_disabled_metadata_feature(pool: sqlx::Pg
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn subsonic_artist_info_distinguishes_a_bad_id_from_an_unknown_one(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let library = library_over(&repository);
@@ -2523,7 +2523,7 @@ async fn named_artist(repository: &PostgresTrackRepository, name: &str, mbid: &s
 
 struct SeededDiscovery {
     seed: ArtistId,
-    seed_album: whio_library::domain::AlbumId,
+    seed_album: whio::library::domain::AlbumId,
     peer: ArtistId,
     second_peer: ArtistId,
     quiet: ArtistId,
@@ -2689,7 +2689,7 @@ fn song_ids(songs: &models::TopSongs) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn top_songs_resolves_an_exact_name_and_serves_the_local_tracks_capped_at_count(
     pool: sqlx::PgPool,
 ) {
@@ -2735,7 +2735,7 @@ async fn top_songs_resolves_an_exact_name_and_serves_the_local_tracks_capped_at_
     assert!(expected.contains(&capped_ids[0]));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn top_songs_reports_not_found_for_zero_and_for_several_exact_matches(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let data = seeded_discovery(&repository).await;
@@ -2783,7 +2783,7 @@ async fn top_songs_reports_not_found_for_zero_and_for_several_exact_matches(pool
     ));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn similar_songs_exclude_the_seed_and_honour_count(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let data = seeded_discovery(&repository).await;
@@ -2824,7 +2824,7 @@ fn song_ids_of(songs: Option<&Vec<models::Child>>) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn similar_songs2_serves_the_related_artists_tracks_in_rank_order(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let data = seeded_discovery(&repository).await;
@@ -2870,7 +2870,7 @@ async fn similar_songs2_serves_the_related_artists_tracks_in_rank_order(pool: sq
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn similar_songs_by_album_id_seed_the_album_artist(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let data = seeded_discovery(&repository).await;
@@ -2898,7 +2898,7 @@ async fn similar_songs_by_album_id_seed_the_album_artist(pool: sqlx::PgPool) {
     assert_eq!(ids, expected, "album radio is anchored on the album artist");
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn similar_songs_and_top_songs_declare_an_empty_list_when_nothing_is_available(
     pool: sqlx::PgPool,
 ) {
@@ -2947,7 +2947,7 @@ async fn similar_songs_and_top_songs_declare_an_empty_list_when_nothing_is_avail
     assert_eq!(songs.song, Some(Vec::new()));
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn similar_artists_serve_only_canonical_matches_capped_at_count(pool: sqlx::PgPool) {
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let data = seeded_discovery(&repository).await;
@@ -2985,7 +2985,7 @@ async fn similar_artists_serve_only_canonical_matches_capped_at_count(pool: sqlx
     );
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn similar_artists_and_top_songs_report_not_found_for_an_unmatched_name_or_id(
     pool: sqlx::PgPool,
 ) {
@@ -3119,7 +3119,7 @@ fn discovery_field_order() -> FieldOrder {
     ])
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn a_provider_only_ranking_is_not_served_through_the_subsonic_discovery_lists(
     pool: sqlx::PgPool,
 ) {
@@ -3251,7 +3251,7 @@ async fn shared_composition_catalogue(
         Arc::clone(&counting) as Arc<dyn LibraryRead>,
         Arc::clone(&repository) as Arc<dyn SourceLookup>,
         Arc::clone(&repository) as Arc<dyn StateStore>,
-        Arc::new(whio_listens::listens_over(&repository)) as Arc<dyn whio_listens::ListenStore>,
+        Arc::new(whio::listens::listens_over(&repository)) as Arc<dyn whio::listens::ListenStore>,
     ));
 
     (library, discovery, counting, data)
@@ -3282,17 +3282,17 @@ fn native_item_ids(body: &serde_json::Value, member: &str) -> Vec<String> {
         .collect()
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn the_native_route_and_the_subsonic_facade_observe_the_same_composed_result(
     pool: sqlx::PgPool,
 ) {
     let (library, discovery, counting, data) = shared_composition_catalogue(pool.clone()).await;
     let state = ArtistInfoState::with_defaults(
         Arc::clone(&library),
-        whio_auth::app_logins::test_support::database_access(
+        whio::auth::app_logins::test_support::database_access(
             pool.clone(),
             reporting_key(),
-            whio_auth::users::LoginThrottleConfig::default(),
+            whio::auth::users::LoginThrottleConfig::default(),
         ),
         MetadataProfile::artist_display(),
         "en".to_owned(),
@@ -3372,7 +3372,7 @@ async fn the_native_route_and_the_subsonic_facade_observe_the_same_composed_resu
     assert!(!native_related_log.is_empty(), "the shared operation ran");
 }
 
-#[sqlx::test(migrator = "whio_db::MIGRATOR")]
+#[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn search_with_playlists_boosts_matching_playlist_tracks_without_synthetic_ids(
     pool: sqlx::PgPool,
 ) {
@@ -3418,7 +3418,8 @@ async fn search_with_playlists_boosts_matching_playlist_tracks_without_synthetic
 
     let library = library_for_pool(pool.clone());
     let playlists = PlaylistService::new(
-        Arc::new(whio_playlists::playlists_over(&store)) as Arc<dyn whio_playlists::PlaylistStore>,
+        Arc::new(whio::playlists::playlists_over(&store))
+            as Arc<dyn whio::playlists::PlaylistStore>,
         Arc::clone(&library),
     );
     let created = playlists.create(user, "Gym Music", None).await.unwrap();

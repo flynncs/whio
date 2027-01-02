@@ -8,12 +8,12 @@ use super::payload::PayloadContext;
 
 use uuid::Uuid;
 
-use whio_auth::users::{domain::Principal, service::UserDirectory};
-use whio_discovery::{
+use whio::auth::users::{domain::Principal, service::UserDirectory};
+use whio::discovery::{
     DiscoveryBasis, DiscoveryError, DiscoverySeed, DiscoveryService, RelatedRequest,
     SimilarTracksRequest, TopItem, TopRequest,
 };
-use whio_library::{
+use whio::library::{
     catalogue::{
         CatalogueError, CompletionService, LibraryService, MAX_PAGE_LIMIT, PageLimit,
         ProviderError, SearchHit, SearchQuery, SearchRequest, SearchService, SearchWindows,
@@ -27,16 +27,16 @@ use whio_library::{
     library::{LibraryId, LibraryRegistrationError, LibraryRegistry, ScanService},
     library_state::{LibraryStateError, LibraryStateService},
 };
-use whio_metadata::{ArtistInformation, RefreshDemand};
-use whio_metadata::{MetadataProfile, MetadataService, artist_information};
-use whio_platform::{raw_query::RawQuery, request::RequestContext};
-use whio_playback::{
+use whio::metadata::{ArtistInformation, RefreshDemand};
+use whio::metadata::{MetadataProfile, MetadataService, artist_information};
+use whio::platform::{raw_query::RawQuery, request::RequestContext};
+use whio::playback::{
     ActivityError, PlaybackActivityService, PlaybackClient, PlaybackRate, PlaybackReport,
     PlaybackState,
 };
-use whio_playlists::{Playlist, PlaylistOrder, PlaylistSearch};
-use whio_playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService};
-use whio_queue::{
+use whio::playlists::{Playlist, PlaylistOrder, PlaylistSearch};
+use whio::playlists::{PlaylistDetail, PlaylistEdit, PlaylistError, PlaylistService};
+use whio::queue::{
     RestoreQueueError, RestoreQueueSave, RestoreQueueService, RestoreQueueValidationError,
 };
 
