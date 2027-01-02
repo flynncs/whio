@@ -82,3 +82,69 @@ impl DeliveryError {
         }
     }
 }
+
+use axum::response::Response;
+
+pub fn into_response(delivery: DeliveryResult) -> Response {
+    let mut response = Response::new(delivery.body);
+    *response.status_mut() = delivery.status;
+    *response.headers_mut() = delivery.headers;
+    response
+}
+
+use axum::body::BodyDataStream;
+use std::{
+    pin::Pin,
+    task::{Context, Poll},
+};
+use tokio::sync::OwnedSemaphorePermit;
+use tokio_stream::Stream;
+
+struct SessionStream {
+    inner: BodyDataStream,
+    _permit: OwnedSemaphorePermit,
+}
+
+impl Stream for SessionStream {
+    type Item = Result<bytes::Bytes, axum::Error>;
+
+    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        Pin::new(&mut self.inner).poll_next(cx)
+    }
+}
+
+pub(super) fn hold(body: Body, permit: OwnedSemaphorePermit) -> Body {
+    Body::from_stream(SessionStream {
+        inner: body.into_data_stream(),
+        _permit: permit,
+    })
+}
+
+use std::time::{Duration, Instant};
+
+pub(crate) struct TransferStats {
+    bytes: u64,
+    elapsed: Duration,
+}
+
+impl TransferStats {
+    pub(crate) fn since(bytes: u64, started_at: Instant) -> Self {
+        Self {
+            bytes,
+            elapsed: started_at.elapsed(),
+        }
+    }
+
+    pub(crate) fn elapsed_ms(&self) -> u128 {
+        self.elapsed.as_millis()
+    }
+
+    pub(crate) fn average_mbps(&self) -> f64 {
+        let seconds = self.elapsed.as_secs_f64();
+        if seconds == 0.0 {
+            return 0.0;
+        }
+
+        self.bytes as f64 * 8.0 / seconds / 1_000_000.0
+    }
+}

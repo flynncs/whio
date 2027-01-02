@@ -3,7 +3,6 @@ mod ffmpeg_hls;
 mod ffmpeg_mp4;
 mod http_client;
 mod ports;
-mod range;
 mod resuming_stream;
 
 pub const DEFAULT_YOUTUBE_MEDIA_SUFFIX: &str = "googlevideo.com";
@@ -17,8 +16,8 @@ pub use crate::platform::http::{
 pub use ffmpeg::{DEFAULT_FFMPEG_MAX_CONVERSIONS, FfmpegConverter};
 pub use ffmpeg_hls::FfmpegHlsSegmenter;
 pub use http_client::HttpMediaFetcher;
+pub use ports::ByteRange;
 pub use ports::{
     ConversionByteStream, ConversionInput, ConversionTarget, Converter, HlsRunState,
-    HlsSegmentRequest, HlsSegmentRun, HlsSegmenter, MediaBody, MediaFetcher, MediaInfo,
+    HlsSegmentRequest, HlsSegmentRun, MediaBody, MediaFetcher, MediaInfo,
 };
-pub use range::ByteRange;

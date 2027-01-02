@@ -1,6 +1,7 @@
+#[cfg(test)]
+use async_trait::async_trait;
 use std::{future::Future, sync::Arc, time::Duration};
 
-use async_trait::async_trait;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use super::{
@@ -10,17 +11,18 @@ use super::{
         DEFAULT_EXACT_LENGTH_WAIT_MS, ProgressiveRequest, deliver_converted, deliver_offset,
         needs_length, serve_existing_converted,
     },
-    session, source_audio,
+    source_audio,
     spool::{DEFAULT_SPOOL_IDLE_SECONDS, SpoolStrategy},
     spool_cache::{Cached, SpoolKey},
+    types as session,
 };
 use crate::library::domain::{TrackId, YOUTUBE_MUSIC_PROVIDER_ID};
 use crate::platform::clock::Clock;
 use crate::playback::{
-    ClientFormats, DeliveryError, DeliveryResult, PlaybackDelivery, Representation,
-    ResolvedPlayback, SourceAudio, SourceKey, StreamRequest, TrackDurations,
+    ClientFormats, DeliveryError, DeliveryResult, Representation, ResolvedPlayback, SourceAudio,
+    SourceKey, StreamRequest, TrackDurations,
     cache::{MediaCache, PromotedAudio},
-    media::{ConversionInput, Converter, HlsSegmenter, MediaFetcher},
+    media::{ConversionInput, Converter, MediaFetcher},
     transcode::{TranscodeSpec, request_is_explicit_raw},
 };
 
@@ -33,7 +35,7 @@ pub struct StreamDelivery {
     hls: HlsManager,
     sessions: Arc<Semaphore>,
     converter: Option<Arc<dyn Converter>>,
-    hls_segmenter: Option<Arc<dyn HlsSegmenter>>,
+    hls_segmenter: Option<Arc<crate::playback::media::FfmpegHlsSegmenter>>,
     formats: ClientFormats,
     durations: Option<Arc<dyn TrackDurations>>,
     exact_length_wait: Duration,
@@ -120,7 +122,10 @@ impl StreamDelivery {
         self
     }
 
-    pub fn with_hls_segmenter(mut self, segmenter: Arc<dyn HlsSegmenter>) -> Self {
+    pub fn with_hls_segmenter(
+        mut self,
+        segmenter: Arc<crate::playback::media::FfmpegHlsSegmenter>,
+    ) -> Self {
         self.hls_segmenter = Some(segmenter);
         self
     }
@@ -441,9 +446,8 @@ struct ConversionRequest<'a> {
     input_is_local_disk: bool,
 }
 
-#[async_trait]
-impl PlaybackDelivery for StreamDelivery {
-    async fn deliver(
+impl StreamDelivery {
+    pub async fn deliver(
         &self,
         key: &SourceKey,
         resolved: &ResolvedPlayback,
@@ -461,7 +465,8 @@ impl PlaybackDelivery for StreamDelivery {
         Ok(delivery)
     }
 
-    async fn deliver_spec(
+    #[expect(clippy::too_many_arguments)]
+    pub async fn deliver_spec(
         &self,
         key: &SourceKey,
         resolved: &ResolvedPlayback,
@@ -493,7 +498,7 @@ impl PlaybackDelivery for StreamDelivery {
         Ok(delivery)
     }
 
-    async fn cached_spec(
+    pub async fn cached_spec(
         &self,
         key: &SourceKey,
         spec: crate::playback::TranscodeSpec,
@@ -561,7 +566,7 @@ impl PlaybackDelivery for StreamDelivery {
         None
     }
 
-    async fn cached(
+    pub async fn cached(
         &self,
         key: &SourceKey,
         request: &StreamRequest,
@@ -654,11 +659,11 @@ impl PlaybackDelivery for StreamDelivery {
             .await
     }
 
-    fn is_cached(&self, key: &SourceKey) -> bool {
+    pub fn is_cached(&self, key: &SourceKey) -> bool {
         self.spool.is_cached(key)
     }
 
-    async fn warm(
+    pub async fn warm(
         &self,
         key: &SourceKey,
         resolved: &ResolvedPlayback,
@@ -674,23 +679,23 @@ impl PlaybackDelivery for StreamDelivery {
         }
     }
 
-    fn can_transcode(&self) -> bool {
+    pub fn can_transcode(&self) -> bool {
         self.converter
             .as_ref()
             .is_some_and(|converter| converter.available())
     }
 
-    fn can_hls(&self) -> bool {
+    pub fn can_hls(&self) -> bool {
         self.hls_segmenter
             .as_ref()
             .is_some_and(|segmenter| segmenter.available())
     }
 
-    async fn track_duration_ms(&self, track: &TrackId) -> Result<Option<u64>, DeliveryError> {
+    pub async fn track_duration_ms(&self, track: &TrackId) -> Result<Option<u64>, DeliveryError> {
         self.track_duration(track).await
     }
 
-    async fn hls_ready_init(
+    pub async fn hls_ready_init(
         &self,
         key: &SourceKey,
         spec: crate::playback::TranscodeSpec,
@@ -698,7 +703,7 @@ impl PlaybackDelivery for StreamDelivery {
         self.hls.ready_init(key, spec).await
     }
 
-    async fn hls_ready_segment(
+    pub async fn hls_ready_segment(
         &self,
         key: &SourceKey,
         spec: crate::playback::TranscodeSpec,
@@ -707,7 +712,7 @@ impl PlaybackDelivery for StreamDelivery {
         self.hls.ready_segment(key, spec, segment_index).await
     }
 
-    async fn hls_duration_ms(
+    pub async fn hls_duration_ms(
         &self,
         resolved: &ResolvedPlayback,
         track: &TrackId,
@@ -726,7 +731,7 @@ impl PlaybackDelivery for StreamDelivery {
         }
     }
 
-    async fn hls_init(
+    pub async fn hls_init(
         &self,
         key: &SourceKey,
         resolved: &ResolvedPlayback,
@@ -746,7 +751,7 @@ impl PlaybackDelivery for StreamDelivery {
             .await
     }
 
-    async fn hls_segment(
+    pub async fn hls_segment(
         &self,
         key: &SourceKey,
         resolved: &ResolvedPlayback,
@@ -779,7 +784,6 @@ mod tests {
         },
     };
 
-    use async_trait::async_trait;
     use axum::http::StatusCode;
     use bytes::Bytes;
     use tokio::sync::mpsc;

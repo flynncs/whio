@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::library::{
@@ -8,11 +7,6 @@ use crate::library::{
     domain::{AlbumId, TrackId},
 };
 use crate::queue::{RestoreQueueService, RestoreQueueSnapshot};
-
-#[async_trait]
-pub trait NextTracks: Send + Sync {
-    async fn next(&self, user: Option<Uuid>, track_id: &TrackId, count: usize) -> Vec<TrackId>;
-}
 
 pub struct CatalogueNextTracks {
     queue: Arc<RestoreQueueService>,
@@ -128,9 +122,8 @@ impl CatalogueNextTracks {
     }
 }
 
-#[async_trait]
-impl NextTracks for CatalogueNextTracks {
-    async fn next(&self, user: Option<Uuid>, track_id: &TrackId, count: usize) -> Vec<TrackId> {
+impl CatalogueNextTracks {
+    pub async fn next(&self, user: Option<Uuid>, track_id: &TrackId, count: usize) -> Vec<TrackId> {
         if count == 0 {
             return Vec::new();
         }

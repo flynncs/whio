@@ -5,25 +5,25 @@ use uuid::Uuid;
 
 use crate::library::domain::TrackId;
 use crate::platform::request::RequestContext;
-use crate::playback::{PlaybackDelivery, ResolvedPlayback, SourceKey};
+use crate::playback::{ResolvedPlayback, SourceKey, StreamDelivery};
 
-use super::{next::NextTracks, service::SourceResolver};
+use super::{next::CatalogueNextTracks, service::SourceResolver};
 
 const MAX_IN_FLIGHT: usize = 2;
 
 pub(super) struct Prefetch {
-    next: Arc<dyn NextTracks>,
+    next: Arc<CatalogueNextTracks>,
     resolver: SourceResolver,
-    delivery: Arc<dyn PlaybackDelivery>,
+    delivery: Arc<StreamDelivery>,
     count: usize,
     in_flight: Arc<Semaphore>,
 }
 
 impl Prefetch {
     pub(super) fn new(
-        next: Arc<dyn NextTracks>,
+        next: Arc<CatalogueNextTracks>,
         resolver: SourceResolver,
-        delivery: Arc<dyn PlaybackDelivery>,
+        delivery: Arc<StreamDelivery>,
         count: usize,
     ) -> Self {
         Self {

@@ -20,7 +20,9 @@ use crate::playback::domain::{
     ActivitySession, PlaybackClient, PlaybackReport, PlaybackState, ScrobbleMode,
 };
 
-use super::{MAX_LIVE_SESSIONS_PER_PRINCIPAL, QUALIFICATION_LIMIT_MS, SESSION_IDLE_TTL_MS};
+pub const SESSION_IDLE_TTL_MS: u64 = 10 * 60 * 1000;
+pub const MAX_LIVE_SESSIONS_PER_PRINCIPAL: usize = 16;
+pub const QUALIFICATION_LIMIT_MS: u64 = 240_000;
 
 #[derive(Debug, Error)]
 pub enum ActivityError {

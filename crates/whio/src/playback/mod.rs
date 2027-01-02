@@ -12,13 +12,13 @@ mod source;
 pub mod transcode;
 
 pub use activity::{ActivityError, PlaybackActivityService};
-pub use delivery::{DeliveryError, DeliveryResult};
+pub use delivery::{DeliveryError, DeliveryResult, StreamDelivery};
 pub use domain::{
     ActivityInputError, ActivitySession, LocalMedia, MediaMetadata, PlayableMedia, PlaybackClient,
     PlaybackRate, PlaybackReport, PlaybackState, PlaybackUrl, ValidationError,
 };
-pub use next::{CatalogueNextTracks, NextTracks};
-pub use ports::{PlaybackDelivery, PlaybackProvider, TrackDurationError, TrackDurations};
+pub use next::CatalogueNextTracks;
+pub use ports::{PlaybackProvider, TrackDurationError, TrackDurations};
 pub use service::{PlaybackError, ResolvedPlayback, StreamingService};
 pub use source::{LocalSource, PlaybackSource, SourceKey, YoutubeSource};
 pub use transcode::{

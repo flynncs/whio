@@ -8,12 +8,12 @@ use crate::library::{
 };
 use crate::platform::request::RequestContext;
 use crate::playback::{
-    DeliveryError, DeliveryResult, LocalMedia, PlayableMedia, PlaybackDelivery, PlaybackSource,
-    SourceAudio, SourceKey, StreamRequest, TranscodeSpec, cache::MediaCache,
-    delivery::StreamDelivery, providers::ProviderError,
+    DeliveryError, DeliveryResult, LocalMedia, PlayableMedia, PlaybackSource, SourceAudio,
+    SourceKey, StreamRequest, TranscodeSpec, cache::MediaCache, delivery::StreamDelivery,
+    providers::ProviderError,
 };
 
-use super::{PlaybackProvider, next::NextTracks, prefetch::Prefetch};
+use super::{PlaybackProvider, next::CatalogueNextTracks, prefetch::Prefetch};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PlaybackError {
@@ -142,7 +142,7 @@ impl SourceResolver {
 
 pub struct StreamingService {
     resolver: SourceResolver,
-    delivery: Arc<dyn PlaybackDelivery>,
+    delivery: Arc<StreamDelivery>,
     prefetch: Option<Arc<Prefetch>>,
 }
 
@@ -150,7 +150,7 @@ impl StreamingService {
     pub fn new(
         sources: Arc<SourceQueries>,
         providers: Vec<Arc<dyn PlaybackProvider>>,
-        delivery: Arc<dyn PlaybackDelivery>,
+        delivery: Arc<StreamDelivery>,
     ) -> Self {
         Self {
             resolver: SourceResolver::new(sources, providers),
@@ -170,7 +170,7 @@ impl StreamingService {
         self
     }
 
-    pub fn with_prefetch(mut self, next: Arc<dyn NextTracks>, count: usize) -> Self {
+    pub fn with_prefetch(mut self, next: Arc<CatalogueNextTracks>, count: usize) -> Self {
         self.prefetch = Some(Arc::new(Prefetch::new(
             next,
             self.resolver.clone(),

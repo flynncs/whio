@@ -14,7 +14,7 @@ use uuid::Uuid;
 use crate::platform::clock::Clock;
 use crate::playback::{
     DeliveryError, SourceKey, TranscodeSpec,
-    media::{ConversionInput, HlsRunState, HlsSegmentRequest, HlsSegmentRun, HlsSegmenter},
+    media::{ConversionInput, FfmpegHlsSegmenter, HlsRunState, HlsSegmentRequest, HlsSegmentRun},
 };
 
 pub const DEFAULT_HLS_SEGMENT_SECONDS: u32 = 4;
@@ -165,7 +165,7 @@ impl HlsManager {
         &self,
         key: &SourceKey,
         spec: TranscodeSpec,
-        segmenter: &dyn HlsSegmenter,
+        segmenter: &FfmpegHlsSegmenter,
         open_input: F,
     ) -> Result<Vec<u8>, DeliveryError>
     where
@@ -227,7 +227,7 @@ impl HlsManager {
         spec: TranscodeSpec,
         duration_ms: u64,
         segment_index: u32,
-        segmenter: &dyn HlsSegmenter,
+        segmenter: &FfmpegHlsSegmenter,
         open_input: F,
     ) -> Result<Vec<u8>, DeliveryError>
     where

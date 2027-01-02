@@ -1,6 +1,5 @@
 use std::{path::PathBuf, process::Stdio, sync::Arc};
 
-use async_trait::async_trait;
 use tokio::{
     process::{Child, Command},
     sync::{Notify, OwnedSemaphorePermit, Semaphore, watch},
@@ -13,8 +12,7 @@ use crate::playback::{
 
 use super::ffmpeg::{log_failure, run_ffmpeg_to_completion};
 use super::ports::{
-    ConversionByteStream, ConversionInput, Converter, HlsRunState, HlsSegmentRequest,
-    HlsSegmentRun, HlsSegmenter,
+    ConversionByteStream, ConversionInput, Converter, HlsRunState, HlsSegmentRequest, HlsSegmentRun,
 };
 
 pub struct FfmpegHlsSegmenter {
@@ -137,14 +135,13 @@ impl FfmpegHlsSegmenter {
     }
 }
 
-#[async_trait]
-impl HlsSegmenter for FfmpegHlsSegmenter {
-    fn available(&self) -> bool {
+impl FfmpegHlsSegmenter {
+    pub fn available(&self) -> bool {
         self.available
     }
 
     #[tracing::instrument(skip_all, fields(spec = ?request.spec, start_segment = request.start_segment))]
-    async fn start_hls(
+    pub async fn start_hls(
         &self,
         input: ConversionInput,
         request: HlsSegmentRequest,
