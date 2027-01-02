@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+use whio::auth::sessions::NativeAuthService;
 use whio::auth::sessions::domain::{ActiveSession, SessionToken};
 use whio::auth::sessions::login::{LoginError, OidcLogin, STATE_TTL_SECS};
-use whio::auth::sessions::service::NativeAuthService;
 use whio::auth::users::domain::Principal;
 use whio::auth::users::service::UserDirectory;
 use whio::platform::http_response::{ErrorBody, error_response};

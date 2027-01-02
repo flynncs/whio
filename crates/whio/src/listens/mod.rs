@@ -1,28 +1,104 @@
-//! listens: what each user played, and delivering those plays to scrobbling
-//! destinations like listenbrainz.
+//! Listens: per-user play history and scrobble delivery to external destinations.
 
 pub mod delivery;
-mod delivery_store;
 pub mod destinations;
 pub mod domain;
 pub mod jobs;
 mod postgres;
-mod postgres_delivery;
-mod service;
-mod store;
 
-pub use delivery_store::DeliveryStore;
+use std::sync::Arc;
+
+use thiserror::Error;
+use uuid::Uuid;
+
+use crate::library::{
+    domain::TrackId,
+    storage::contracts::{LibraryRead, TrackRepositoryError},
+};
+
 pub use domain::{
     ListenCount, ListenCoverage, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome,
     ListenPage, ListenQuery, ListenRecord, ListenSessionId, ListenSubmission, ListenWindow,
 };
 pub use postgres::PostgresListenStore;
-pub use postgres_delivery::PostgresDeliveryStore;
-pub use service::{ListenError, ListenService};
-pub use store::ListenStore;
 
-/// a listen store over the same pool as a test's track repository.
-#[cfg(feature = "test-support")]
-pub fn listens_over(repo: &crate::library::PostgresTrackRepository) -> PostgresListenStore {
-    PostgresListenStore::new(repo.pool().clone())
+#[derive(Debug, Error)]
+pub enum ListenError {
+    #[error("listen named an unknown track")]
+    UnknownTrack,
+    #[error("listen repository failed")]
+    Repository(#[source] TrackRepositoryError),
+    #[error("listen storage is not configured")]
+    Disabled,
+}
+
+pub struct ListenService {
+    store: Option<Arc<PostgresListenStore>>,
+    library: Option<Arc<dyn LibraryRead>>,
+}
+
+impl ListenService {
+    pub fn new(store: Arc<PostgresListenStore>, library: Arc<dyn LibraryRead>) -> Self {
+        Self {
+            store: Some(store),
+            library: Some(library),
+        }
+    }
+
+    pub fn disabled() -> Self {
+        Self {
+            store: None,
+            library: None,
+        }
+    }
+
+    pub async fn submit_listen(
+        &self,
+        submission: &ListenSubmission,
+    ) -> Result<ListenOutcome, ListenError> {
+        let known = self
+            .library
+            .as_ref()
+            .ok_or(ListenError::Disabled)?
+            .find_track(submission.track_id())
+            .await
+            .map_err(ListenError::Repository)?
+            .is_some();
+        if !known {
+            return Err(ListenError::UnknownTrack);
+        }
+        self.store
+            .as_ref()
+            .ok_or(ListenError::Disabled)?
+            .submit_listen(submission)
+            .await
+            .map_err(ListenError::Repository)
+    }
+
+    pub async fn history(
+        &self,
+        principal: Uuid,
+        query: &ListenQuery,
+    ) -> Result<ListenPage, ListenError> {
+        self.store
+            .as_ref()
+            .ok_or(ListenError::Disabled)?
+            .listen_history(principal, query)
+            .await
+            .map_err(ListenError::Repository)
+    }
+
+    pub async fn count(
+        &self,
+        principal: Uuid,
+        window: ListenWindow,
+        track: Option<&TrackId>,
+    ) -> Result<ListenCount, ListenError> {
+        self.store
+            .as_ref()
+            .ok_or(ListenError::Disabled)?
+            .listen_count(principal, window, track)
+            .await
+            .map_err(ListenError::Repository)
+    }
 }

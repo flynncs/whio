@@ -20,9 +20,9 @@ use crate::library::{
         postgres::{PostgresLibraryStore, PostgresTrackRepository},
     },
 };
-use crate::listens::ListenService;
-use crate::listens::delivery::{DeliveryDestinations, DeliveryService, ListenSender, ListenSource};
-use crate::listens::{DeliveryStore, ListenStore, PostgresListenStore};
+use crate::listens::delivery::{DeliveryService, ListenSender};
+use crate::listens::destinations::DestinationService;
+use crate::listens::{ListenService, PostgresListenStore};
 use crate::metadata::{
     MetadataDocuments, MetadataService, capabilities::CapabilitySnapshot, freshness::Jitter,
     selection::FieldOrder, storage::MetadataStore,
@@ -57,10 +57,8 @@ pub struct MetadataWiring {
 }
 
 pub struct DeliveryWiring {
-    pub store: Arc<dyn DeliveryStore>,
-    pub source: Arc<dyn ListenSource>,
     pub sender: Arc<dyn ListenSender>,
-    pub destinations: Arc<dyn DeliveryDestinations>,
+    pub destinations: Arc<DestinationService>,
 }
 
 pub struct MusicServices {
@@ -97,8 +95,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
     let registry = ProviderRegistry::with_enabled(enabled_providers);
     let delivery = w4.delivery.map(|delivery| {
         Arc::new(DeliveryService::new(
-            delivery.store,
-            delivery.source,
+            pool.clone(),
             delivery.sender,
             delivery.destinations,
         ))
@@ -117,7 +114,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Some(delivery) => listen_store.with_delivery(Arc::clone(delivery)),
         None => listen_store,
     };
-    let listens: Arc<dyn ListenStore> = Arc::new(listen_store);
+    let listens = Arc::new(listen_store);
 
     let metadata = w4.metadata.map(|wiring| {
         Arc::new(MetadataService::new(

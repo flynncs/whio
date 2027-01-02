@@ -1,22 +1,24 @@
-use std::sync::Arc;
-use std::time::Duration;
+//! Listen delivery ledger & worker execution directly over PostgreSQL.
+
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Serialize, Serializer};
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::library::domain::{Album, ArtistCredit, Track, TrackId};
 use crate::library::storage::contracts::{LibraryRead, TrackRepositoryError};
-use crate::listens::destinations::DestinationCredential;
+use crate::library::storage::postgres::{PostgresTrackRepository, decode::repository_error};
+use crate::listens::destinations::{DestinationError, DestinationService};
 use crate::listens::jobs::{
     LISTEN_DELIVERY_MAX_ATTEMPTS, LISTEN_DELIVERY_PRIORITY, LISTEN_DELIVERY_QUEUE,
     ListeningDeliveryV1,
 };
-
-use super::{DeliveryStore, ListenSubmission};
 use crate::platform::jobs::{JobsError, PendingJob, enqueue};
+
+use super::ListenSubmission;
 
 pub const LISTEN_MINIMUM_TS: i64 = 1_033_430_400;
 pub const PROVIDER_IDEMPOTENCE: &str = "timestamp_only";
@@ -34,15 +36,15 @@ pub struct ListenIdentity {
 }
 
 impl ListenIdentity {
-    pub fn from_submission(submission: &ListenSubmission) -> Self {
+    pub fn from_submission(s: &ListenSubmission) -> Self {
         Self {
-            user_id: submission.principal(),
-            origin: submission.origin().as_str().to_owned(),
-            track_id: *submission.track_id().as_uuid(),
-            listen_at: submission.listen_at(),
-            session_key: submission
+            user_id: s.principal(),
+            origin: s.origin().as_str().to_owned(),
+            track_id: *s.track_id().as_uuid(),
+            listen_at: s.listen_at(),
+            session_key: s
                 .session_id()
-                .map(|session| session.as_str().to_owned())
+                .map(|id| id.as_str().to_owned())
                 .unwrap_or_default(),
         }
     }
@@ -68,7 +70,6 @@ impl DeliveryState {
             Self::Exhausted => "exhausted",
         }
     }
-
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "pending" => Some(Self::Pending),
@@ -79,7 +80,6 @@ impl DeliveryState {
             _ => None,
         }
     }
-
     pub fn is_terminal(self) -> bool {
         !matches!(self, Self::Pending)
     }
@@ -92,66 +92,6 @@ pub enum DeliveryOutcome {
     Retryable,
     Rejected,
     AlreadyTerminal,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeliveryFailure {
-    pub class: &'static str,
-    pub message: String,
-}
-
-impl DeliveryFailure {
-    pub fn new(class: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            class,
-            message: message.into(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeliveryRow {
-    pub id: Uuid,
-    pub user_id: Uuid,
-    pub origin: String,
-    pub track_id: Uuid,
-    pub listen_at: DateTime<Utc>,
-    pub session_key: String,
-    pub destination_id: Uuid,
-    pub provider_id: String,
-    pub state: DeliveryState,
-    pub attempts: i32,
-    pub provider_idempotence: String,
-    pub provider_reference: Option<String>,
-    pub last_error: Option<String>,
-    pub last_error_class: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
-impl DeliveryRow {
-    pub fn pending(listen: &ListenIdentity, destination_id: Uuid, provider_id: String) -> Self {
-        let now = Utc::now();
-
-        Self {
-            id: Uuid::now_v7(),
-            user_id: listen.user_id,
-            origin: listen.origin.clone(),
-            track_id: listen.track_id,
-            listen_at: listen.listen_at,
-            session_key: listen.session_key.clone(),
-            destination_id,
-            provider_id,
-            state: DeliveryState::Pending,
-            attempts: 0,
-            provider_idempotence: PROVIDER_IDEMPOTENCE.to_owned(),
-            provider_reference: None,
-            last_error: None,
-            last_error_class: None,
-            created_at: now,
-            updated_at: now,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -171,25 +111,18 @@ pub struct DeliveryStatus {
 pub enum DeliveryError {
     #[error("the listen destination is disabled")]
     Disabled,
-
     #[error("listen delivery is not configured")]
     Unavailable,
-
     #[error("the accepted listen cannot be delivered as stored")]
     InvalidData,
-
     #[error("the destination credential is not configured")]
     CredentialMissing,
-
     #[error("the destination rejected the credential")]
     CredentialRejected,
-
     #[error("the listen provider is unavailable")]
     ProviderUnavailable,
-
     #[error("the listen provider rate limited the submission")]
     RateLimited { retry_after: Option<Duration> },
-
     #[error("listen delivery storage failed")]
     Repository(#[source] TrackRepositoryError),
 }
@@ -197,6 +130,18 @@ pub enum DeliveryError {
 impl From<JobsError> for DeliveryError {
     fn from(_: JobsError) -> Self {
         Self::Unavailable
+    }
+}
+
+fn map_dest_err(err: DestinationError) -> DeliveryError {
+    match err {
+        DestinationError::Disabled => DeliveryError::Unavailable,
+        DestinationError::Unavailable => DeliveryError::ProviderUnavailable,
+        DestinationError::InvalidCredential => DeliveryError::CredentialRejected,
+        DestinationError::Repository(_)
+        | DestinationError::NotFound
+        | DestinationError::AlreadyConnected
+        | DestinationError::Unsupported => DeliveryError::Disabled,
     }
 }
 
@@ -240,98 +185,36 @@ pub trait ListenSender: Send + Sync {
     ) -> Result<SubmissionOutcome, SubmissionError>;
 }
 
-#[async_trait]
-pub trait DeliveryDestinations: Send + Sync {
-    async fn enabled_destinations(
-        &self,
-        user_id: Uuid,
-    ) -> Result<Vec<(Uuid, String)>, DeliveryError>;
-
-    async fn enabled_credential(
-        &self,
-        user_id: Uuid,
-        provider_id: &str,
-    ) -> Result<Option<DestinationCredential>, DeliveryError>;
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ListenPayload {
-    pub track_name: String,
-    pub artist_name: String,
-    pub recording_mbid: Option<String>,
-    pub release_mbid: Option<String>,
-    pub release_name: Option<String>,
-    pub duration_ms: Option<u64>,
-}
-
-impl ListenPayload {
-    pub fn from_track(track: &Track, album: Option<&Album>) -> Result<Self, DeliveryError> {
-        let artist_name = track
-            .artists()
-            .iter()
-            .map(ArtistCredit::name)
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        if artist_name.is_empty() || track.title().is_empty() {
-            return Err(DeliveryError::InvalidData);
-        }
-
-        Ok(Self {
-            track_name: track.title().to_owned(),
-            artist_name,
-            recording_mbid: track
-                .musicbrainz_recording_id()
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned),
-            release_mbid: album
-                .and_then(Album::musicbrainz_release_id)
-                .filter(|value| !value.is_empty())
-                .map(str::to_owned),
-            release_name: album
-                .map(Album::title)
-                .filter(|title| !title.is_empty())
-                .map(str::to_owned),
-            duration_ms: track.duration_ms().filter(|duration| *duration > 0),
-        })
-    }
-
-    pub fn scrobble(&self, listened_at: i64, client: &str) -> ScrobbleListen {
-        ScrobbleListen {
-            listened_at,
-            artist_name: self.artist_name.clone(),
-            track_name: self.track_name.clone(),
-            recording_mbid: self.recording_mbid.clone(),
-            release_mbid: self.release_mbid.clone(),
-            release_name: self.release_name.clone(),
-            duration_ms: self.duration_ms,
-            client: Some(client.to_owned()),
-        }
-    }
-}
-
-#[async_trait]
-pub trait ListenSource: Send + Sync {
-    async fn listen_payload(&self, track_id: Uuid) -> Result<Option<ListenPayload>, DeliveryError>;
+#[derive(sqlx::FromRow)]
+struct DeliveryRow {
+    id: Uuid,
+    user_id: Uuid,
+    track_id: Uuid,
+    listen_at: DateTime<Utc>,
+    destination_id: Uuid,
+    provider_id: String,
+    state: String,
+    attempts: i32,
+    created_at: DateTime<Utc>,
 }
 
 pub struct DeliveryService {
-    store: Arc<dyn DeliveryStore>,
-    source: Arc<dyn ListenSource>,
+    pool: PgPool,
+    library: Arc<PostgresTrackRepository>,
     sender: Arc<dyn ListenSender>,
-    destinations: Arc<dyn DeliveryDestinations>,
+    destinations: Arc<DestinationService>,
 }
 
 impl DeliveryService {
     pub fn new(
-        store: Arc<dyn DeliveryStore>,
-        source: Arc<dyn ListenSource>,
+        pool: PgPool,
         sender: Arc<dyn ListenSender>,
-        destinations: Arc<dyn DeliveryDestinations>,
+        destinations: Arc<DestinationService>,
     ) -> Self {
+        let library = Arc::new(PostgresTrackRepository::new(pool.clone()));
         Self {
-            store,
-            source,
+            pool,
+            library,
             sender,
             destinations,
         }
@@ -341,7 +224,10 @@ impl DeliveryService {
         &self,
         user_id: Uuid,
     ) -> Result<Vec<(Uuid, String)>, DeliveryError> {
-        self.destinations.enabled_destinations(user_id).await
+        self.destinations
+            .enabled_destinations(user_id)
+            .await
+            .map_err(map_dest_err)
     }
 
     pub async fn record_accepted(
@@ -350,15 +236,30 @@ impl DeliveryService {
         listen: &ListenIdentity,
         destinations: &[(Uuid, String)],
     ) -> Result<usize, DeliveryError> {
-        let mut recorded = 0;
-        for (destination_id, provider_id) in destinations {
-            let row = DeliveryRow::pending(listen, *destination_id, provider_id.clone());
-            self.store
-                .insert_pending(&mut *tx, &row)
-                .await
-                .map_err(DeliveryError::Repository)?;
+        let now = Utc::now();
+        for (dest_id, provider_id) in destinations {
+            let id = Uuid::now_v7();
+            sqlx::query(
+                "INSERT INTO listen_deliveries \
+                 (id, user_id, origin, track_id, listen_at, session_key, destination_id, provider_id, \
+                  state, attempts, provider_idempotence, created_at, updated_at) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 0, $9, $10, $10)",
+            )
+            .bind(id)
+            .bind(listen.user_id)
+            .bind(&listen.origin)
+            .bind(listen.track_id)
+            .bind(listen.listen_at)
+            .bind(&listen.session_key)
+            .bind(dest_id)
+            .bind(provider_id)
+            .bind(PROVIDER_IDEMPOTENCE)
+            .bind(now)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| DeliveryError::Repository(repository_error(e)))?;
 
-            let payload = ListeningDeliveryV1::for_delivery(listen, *destination_id, row.id);
+            let payload = ListeningDeliveryV1::for_delivery(listen, *dest_id, id);
             enqueue(
                 &mut *tx,
                 PendingJob {
@@ -371,120 +272,185 @@ impl DeliveryService {
                 },
             )
             .await?;
-
-            recorded += 1;
         }
-
-        Ok(recorded)
+        Ok(destinations.len())
     }
 
     pub async fn deliver(&self, delivery_id: Uuid) -> Result<DeliveryOutcome, DeliveryError> {
-        let row = self
-            .store
-            .find(delivery_id)
-            .await
-            .map_err(DeliveryError::Repository)?
-            .ok_or(DeliveryError::InvalidData)?;
+        let row = sqlx::query_as::<_, DeliveryRow>(
+            "SELECT id, user_id, track_id, listen_at, destination_id, provider_id, state, attempts, created_at \
+             FROM listen_deliveries WHERE id = $1",
+        )
+        .bind(delivery_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|e| DeliveryError::Repository(repository_error(e)))?
+        .ok_or(DeliveryError::InvalidData)?;
 
-        if row.state.is_terminal() {
+        let state = DeliveryState::parse(&row.state).ok_or(DeliveryError::InvalidData)?;
+        if state.is_terminal() {
             return Ok(DeliveryOutcome::AlreadyTerminal);
         }
 
-        let Some(payload) = self.source.listen_payload(row.track_id).await? else {
+        let track_id = TrackId::from_uuid(row.track_id);
+        let Some(track) = self
+            .library
+            .find_track(&track_id)
+            .await
+            .map_err(DeliveryError::Repository)?
+        else {
             return self
-                .reject(&row, "track_missing", "the listened track no longer exists")
+                .reject(
+                    &row,
+                    state,
+                    "track_missing",
+                    "the listened track no longer exists",
+                )
                 .await;
         };
-
+        let album = self
+            .library
+            .find_album_for_track(&track_id)
+            .await
+            .map_err(DeliveryError::Repository)?;
         let listened_at = row.listen_at.timestamp();
         if listened_at < LISTEN_MINIMUM_TS {
             return self
                 .reject(
                     &row,
+                    state,
                     "before_provider_minimum",
                     "the accepted listen predates the provider minimum timestamp",
                 )
                 .await;
         }
+        let listen = build_scrobble(&track, album.as_ref(), listened_at)?;
 
         let credential = match self
             .destinations
             .enabled_credential(row.user_id, &row.provider_id)
             .await
+            .map_err(map_dest_err)
         {
-            Ok(Some(credential)) => credential,
-            Ok(None) => return Err(DeliveryError::Disabled),
+            Ok(Some(c)) if c.destination_id == row.destination_id => c,
+            Ok(_) => return Err(DeliveryError::Disabled),
             Err(DeliveryError::Disabled) => return Err(DeliveryError::CredentialMissing),
-            Err(error) => return Err(error),
+            Err(e) => return Err(e),
         };
-
-        if credential.destination_id != row.destination_id {
-            return Err(DeliveryError::Disabled);
-        }
-
-        let listen = payload.scrobble(listened_at, SUBMISSION_CLIENT);
 
         match self.sender.submit(&credential.token, &listen).await {
             Ok(SubmissionOutcome::Accepted) => {
-                if !self
-                    .transition(&row, DeliveryState::Delivered, row.attempts + 1, None, None)
-                    .await?
-                {
-                    return Ok(DeliveryOutcome::AlreadyTerminal);
-                }
-
-                Ok(DeliveryOutcome::Delivered)
-            }
-            Ok(SubmissionOutcome::Filtered { message }) => {
-                let failure = DeliveryFailure::new("filtered", message);
-                if !self
+                let changed = self
                     .transition(
-                        &row,
-                        DeliveryState::Ignored,
+                        row.id,
+                        state,
+                        DeliveryState::Delivered,
                         row.attempts + 1,
                         None,
-                        Some(&failure),
                     )
-                    .await?
-                {
-                    return Ok(DeliveryOutcome::AlreadyTerminal);
-                }
-
-                Ok(DeliveryOutcome::Ignored)
+                    .await?;
+                Ok(if changed {
+                    DeliveryOutcome::Delivered
+                } else {
+                    DeliveryOutcome::AlreadyTerminal
+                })
+            }
+            Ok(SubmissionOutcome::Filtered { message }) => {
+                let changed = self
+                    .transition(
+                        row.id,
+                        state,
+                        DeliveryState::Ignored,
+                        row.attempts + 1,
+                        Some(("filtered", &message)),
+                    )
+                    .await?;
+                Ok(if changed {
+                    DeliveryOutcome::Ignored
+                } else {
+                    DeliveryOutcome::AlreadyTerminal
+                })
             }
             Err(SubmissionError::CredentialRejected) => {
-                let failure = DeliveryFailure::new(
-                    "credential_rejected",
-                    "the destination rejected the stored credential",
-                );
                 self.transition(
-                    &row,
+                    row.id,
+                    state,
                     DeliveryState::Rejected,
                     row.attempts + 1,
-                    None,
-                    Some(&failure),
+                    Some((
+                        "credential_rejected",
+                        "the destination rejected the stored credential",
+                    )),
                 )
                 .await?;
-
                 Err(DeliveryError::CredentialRejected)
             }
             Err(SubmissionError::Rejected { message }) => {
-                let failure = DeliveryFailure::new("request_rejected", message);
                 self.transition(
-                    &row,
+                    row.id,
+                    state,
                     DeliveryState::Rejected,
                     row.attempts + 1,
-                    None,
-                    Some(&failure),
+                    Some(("request_rejected", &message)),
                 )
                 .await?;
-
                 Err(DeliveryError::InvalidData)
             }
             Err(SubmissionError::RateLimited { retry_after }) => {
-                self.rate_limited(&row, retry_after).await
+                let delay = retry_after.unwrap_or(RATE_LIMIT_RETRY_AFTER);
+                let deadline = chrono::Duration::from_std(SNOOZE_DEADLINE)
+                    .map_err(|_| DeliveryError::InvalidData)?;
+                if Utc::now().signed_duration_since(row.created_at) >= deadline {
+                    self.transition(
+                        row.id,
+                        state,
+                        DeliveryState::Exhausted,
+                        row.attempts,
+                        Some((
+                            "rate_limited_deadline",
+                            "the provider rate limit outlived the delivery deadline",
+                        )),
+                    )
+                    .await?;
+                    return Ok(DeliveryOutcome::Rejected);
+                }
+                let msg = format!(
+                    "the provider rate limited the submission for {}s",
+                    delay.as_secs()
+                );
+                self.transition(
+                    row.id,
+                    state,
+                    DeliveryState::Pending,
+                    row.attempts,
+                    Some(("rate_limited", &msg)),
+                )
+                .await?;
+                Err(DeliveryError::RateLimited {
+                    retry_after: Some(delay),
+                })
             }
-            Err(SubmissionError::Unavailable) => self.unavailable(&row).await,
+            Err(SubmissionError::Unavailable) => {
+                let attempts = row.attempts + 1;
+                let next_state = if attempts >= i32::from(LISTEN_DELIVERY_MAX_ATTEMPTS) {
+                    DeliveryState::Exhausted
+                } else {
+                    DeliveryState::Pending
+                };
+                self.transition(
+                    row.id,
+                    state,
+                    next_state,
+                    attempts,
+                    Some(("provider_unavailable", "the listen provider did not answer")),
+                )
+                .await?;
+                Ok(if next_state == DeliveryState::Exhausted {
+                    DeliveryOutcome::Rejected
+                } else {
+                    DeliveryOutcome::Retryable
+                })
+            }
         }
     }
 
@@ -494,151 +460,120 @@ impl DeliveryService {
         state: Option<DeliveryState>,
         limit: u32,
     ) -> Result<Vec<DeliveryStatus>, DeliveryError> {
-        self.store
-            .list_for_user(user_id, state, limit)
-            .await
-            .map_err(DeliveryError::Repository)
+        let rows = sqlx::query_as::<
+            _,
+            (Uuid, String, String, i32, String, Option<String>, DateTime<Utc>),
+        >(
+            "SELECT destination_id, provider_id, state, attempts, provider_idempotence, last_error, updated_at \
+             FROM listen_deliveries \
+             WHERE user_id = $1 AND ($2::TEXT IS NULL OR state = $2) \
+             ORDER BY updated_at DESC, id DESC LIMIT $3",
+        )
+        .bind(user_id)
+        .bind(state.map(DeliveryState::as_str))
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| DeliveryError::Repository(repository_error(e)))?;
+
+        rows.into_iter()
+            .map(
+                |(destination_id, provider_id, st, attempts, idemp, last_error, updated_at)| {
+                    Ok(DeliveryStatus {
+                        destination_id,
+                        provider_id,
+                        state: DeliveryState::parse(&st).ok_or(DeliveryError::InvalidData)?,
+                        attempts,
+                        provider_idempotence: idemp,
+                        last_error,
+                        updated_at,
+                    })
+                },
+            )
+            .collect()
     }
 
     async fn reject(
         &self,
         row: &DeliveryRow,
+        state: DeliveryState,
         class: &'static str,
-        message: &'static str,
+        msg: &'static str,
     ) -> Result<DeliveryOutcome, DeliveryError> {
-        let failure = DeliveryFailure::new(class, message);
         self.transition(
-            row,
+            row.id,
+            state,
             DeliveryState::Rejected,
             row.attempts,
-            None,
-            Some(&failure),
+            Some((class, msg)),
         )
         .await?;
-
         Ok(DeliveryOutcome::Rejected)
-    }
-
-    async fn rate_limited(
-        &self,
-        row: &DeliveryRow,
-        retry_after: Option<Duration>,
-    ) -> Result<DeliveryOutcome, DeliveryError> {
-        let delay = retry_after.unwrap_or(RATE_LIMIT_RETRY_AFTER);
-        let elapsed = Utc::now().signed_duration_since(row.created_at);
-        let deadline =
-            chrono::Duration::from_std(SNOOZE_DEADLINE).map_err(|_| DeliveryError::InvalidData)?;
-
-        if elapsed >= deadline {
-            let failure = DeliveryFailure::new(
-                "rate_limited_deadline",
-                "the provider rate limit outlived the delivery deadline",
-            );
-            self.transition(
-                row,
-                DeliveryState::Exhausted,
-                row.attempts,
-                None,
-                Some(&failure),
-            )
-            .await?;
-
-            return Ok(DeliveryOutcome::Rejected);
-        }
-
-        let failure = DeliveryFailure::new(
-            "rate_limited",
-            format!(
-                "the provider rate limited the submission for {}s",
-                delay.as_secs()
-            ),
-        );
-        self.transition(
-            row,
-            DeliveryState::Pending,
-            row.attempts,
-            None,
-            Some(&failure),
-        )
-        .await?;
-
-        Err(DeliveryError::RateLimited {
-            retry_after: Some(delay),
-        })
-    }
-
-    async fn unavailable(&self, row: &DeliveryRow) -> Result<DeliveryOutcome, DeliveryError> {
-        let attempts = row.attempts + 1;
-        let failure =
-            DeliveryFailure::new("provider_unavailable", "the listen provider did not answer");
-
-        if attempts >= i32::from(LISTEN_DELIVERY_MAX_ATTEMPTS) {
-            self.transition(
-                row,
-                DeliveryState::Exhausted,
-                attempts,
-                None,
-                Some(&failure),
-            )
-            .await?;
-
-            return Ok(DeliveryOutcome::Rejected);
-        }
-
-        self.transition(row, DeliveryState::Pending, attempts, None, Some(&failure))
-            .await?;
-
-        Ok(DeliveryOutcome::Retryable)
     }
 
     async fn transition(
         &self,
-        row: &DeliveryRow,
+        id: Uuid,
+        from: DeliveryState,
         to: DeliveryState,
         attempts: i32,
-        provider_reference: Option<&str>,
-        failure: Option<&DeliveryFailure>,
+        failure: Option<(&str, &str)>,
     ) -> Result<bool, DeliveryError> {
-        self.store
-            .transition(row.id, row.state, to, attempts, provider_reference, failure)
-            .await
-            .map_err(DeliveryError::Repository)
+        let rows = sqlx::query(
+            "UPDATE listen_deliveries \
+             SET state = $3, attempts = $4, last_error_class = $5, last_error = $6, \
+                 updated_at = CURRENT_TIMESTAMP \
+             WHERE id = $1 AND state = $2",
+        )
+        .bind(id)
+        .bind(from.as_str())
+        .bind(to.as_str())
+        .bind(attempts)
+        .bind(failure.map(|(c, _)| c))
+        .bind(failure.map(|(_, m)| m))
+        .execute(&self.pool)
+        .await
+        .map_err(|e| DeliveryError::Repository(repository_error(e)))?
+        .rows_affected();
+        Ok(rows == 1)
     }
 }
 
-fn timestamp<S: Serializer>(value: &DateTime<Utc>, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(&value.to_rfc3339())
-}
-
-/// reads the track and album a delivery describes from the library.
-pub struct LibraryListenSource {
-    library: Arc<dyn LibraryRead>,
-}
-
-impl LibraryListenSource {
-    pub fn new(library: Arc<dyn LibraryRead>) -> Self {
-        Self { library }
+fn build_scrobble(
+    track: &Track,
+    album: Option<&Album>,
+    listened_at: i64,
+) -> Result<ScrobbleListen, DeliveryError> {
+    let artist_name = track
+        .artists()
+        .iter()
+        .map(ArtistCredit::name)
+        .collect::<Vec<_>>()
+        .join(", ");
+    if artist_name.is_empty() || track.title().is_empty() {
+        return Err(DeliveryError::InvalidData);
     }
+    Ok(ScrobbleListen {
+        listened_at,
+        artist_name,
+        track_name: track.title().to_owned(),
+        recording_mbid: track
+            .musicbrainz_recording_id()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
+        release_mbid: album
+            .and_then(Album::musicbrainz_release_id)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
+        release_name: album
+            .map(Album::title)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned),
+        duration_ms: track.duration_ms().filter(|d| *d > 0),
+        client: Some(SUBMISSION_CLIENT.to_owned()),
+    })
 }
 
-#[async_trait]
-impl ListenSource for LibraryListenSource {
-    async fn listen_payload(&self, track_id: Uuid) -> Result<Option<ListenPayload>, DeliveryError> {
-        let track_id = TrackId::from_uuid(track_id);
-        let Some(track) = self
-            .library
-            .find_track(&track_id)
-            .await
-            .map_err(DeliveryError::Repository)?
-        else {
-            return Ok(None);
-        };
-        let album = self
-            .library
-            .find_album_for_track(&track_id)
-            .await
-            .map_err(DeliveryError::Repository)?;
-
-        ListenPayload::from_track(&track, album.as_ref()).map(Some)
-    }
+fn timestamp<S: Serializer>(value: &DateTime<Utc>, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&value.to_rfc3339())
 }

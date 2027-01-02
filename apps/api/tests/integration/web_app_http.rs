@@ -7,13 +7,12 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use whio_api::AppState;
 
-use crate::support::{credential_service, services};
+use crate::support::{credentials, services};
 
 fn app_with_web(pool: PgPool, dir: Option<std::path::PathBuf>) -> Router {
+    let access = credentials::access_for_pool(pool.clone(), credentials::test_credential_key());
     let (search, library, playback) = services(pool, vec![]);
-    whio_api::router(
-        AppState::new(credential_service(), search, library, playback).with_web_dir(dir),
-    )
+    whio_api::router(AppState::new(access, search, library, playback).with_web_dir(dir))
 }
 
 struct WebDir(std::path::PathBuf);

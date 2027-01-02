@@ -1,4 +1,3 @@
-use async_trait::async_trait;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -10,7 +9,7 @@ use crate::library::{
 
 use super::{
     ListenCount, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome, ListenPage, ListenQuery,
-    ListenRecord, ListenSessionId, ListenStore, ListenSubmission, ListenWindow,
+    ListenRecord, ListenSessionId, ListenSubmission, ListenWindow,
     delivery::{DeliveryError, DeliveryService, ListenIdentity},
 };
 
@@ -119,9 +118,8 @@ async fn all_time_plays(
     u64::try_from(plays).map_err(|_| TrackRepositoryError::InvalidData)
 }
 
-#[async_trait]
-impl ListenStore for PostgresListenStore {
-    async fn submit_listen(
+impl PostgresListenStore {
+    pub async fn submit_listen(
         &self,
         submission: &ListenSubmission,
     ) -> Result<ListenOutcome, TrackRepositoryError> {
@@ -212,7 +210,7 @@ impl ListenStore for PostgresListenStore {
         Ok(ListenOutcome::Recorded)
     }
 
-    async fn listen_history(
+    pub async fn listen_history(
         &self,
         principal: Uuid,
         query: &ListenQuery,
@@ -249,7 +247,7 @@ impl ListenStore for PostgresListenStore {
         Ok(ListenPage::new(entries, coverage))
     }
 
-    async fn listen_count(
+    pub async fn listen_count(
         &self,
         principal: Uuid,
         window: ListenWindow,

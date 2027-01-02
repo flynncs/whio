@@ -20,7 +20,7 @@ use axum::{
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
-use support::{NATIVE_AUTH_QUERY, StorePorts, credential_service, router};
+use support::{NATIVE_AUTH_QUERY, StorePorts, router};
 use tower::ServiceExt;
 use uuid::Uuid;
 use whio::library::{
@@ -148,8 +148,8 @@ fn playable_media() -> PlayableMedia {
     )
 }
 
-fn app(pool: PgPool) -> (Router, Arc<StubProvider>) {
-    app_with_media_bytes(pool, b"0123456789".to_vec())
+async fn app(pool: PgPool) -> (Router, Arc<StubProvider>) {
+    app_with_media_bytes(pool, b"0123456789".to_vec()).await
 }
 
 fn conversion_media() -> PlayableMedia {
@@ -199,14 +199,19 @@ async fn app_with_conversion(pool: PgPool, bytes: Vec<u8>, formats: &str) -> Rou
         Arc::new(delivery),
     ));
 
-    router(credential_service(), search, library, playback)
+    router(
+        support::credentials::seeded_access(pool.clone()).await.0,
+        search,
+        library,
+        playback,
+    )
 }
 
-fn app_with_media_bytes(pool: PgPool, bytes: Vec<u8>) -> (Router, Arc<StubProvider>) {
-    app_with_upstream_media(pool, bytes, "audio/mpeg")
+async fn app_with_media_bytes(pool: PgPool, bytes: Vec<u8>) -> (Router, Arc<StubProvider>) {
+    app_with_upstream_media(pool, bytes, "audio/mpeg").await
 }
 
-fn app_with_upstream_media(
+async fn app_with_upstream_media(
     pool: PgPool,
     bytes: Vec<u8>,
     content_type: &'static str,
@@ -236,7 +241,12 @@ fn app_with_upstream_media(
     ));
 
     (
-        router(credential_service(), search, library, playback),
+        router(
+            support::credentials::seeded_access(pool.clone()).await.0,
+            search,
+            library,
+            playback,
+        ),
         provider,
     )
 }
@@ -280,7 +290,7 @@ async fn response_body(response: axum::response::Response) -> Value {
 
 #[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn unknown_track_id_returns_not_found(pool: PgPool) {
-    let (app, resolver) = app(pool.clone());
+    let (app, resolver) = app(pool.clone()).await;
     let response = app
         .oneshot(stream_request(
             &format!("/playback/tracks/{}/stream", TrackId::new()),
@@ -303,7 +313,7 @@ async fn unknown_track_id_returns_not_found(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_requires_authentication(pool: PgPool) {
-    let (app, _) = app(pool.clone());
+    let (app, _) = app(pool.clone()).await;
     let response = app
         .oneshot(unauthenticated_stream_request(
             "/playback/tracks/not-a-track-id/stream",
@@ -316,7 +326,7 @@ async fn stream_requires_authentication(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn invalid_track_id_returns_bad_request(pool: PgPool) {
-    let (app, resolver) = app(pool.clone());
+    let (app, resolver) = app(pool.clone()).await;
     let response = app
         .oneshot(stream_request(
             "/playback/tracks/not-a-track-id/stream",
@@ -355,7 +365,7 @@ async fn searched_track_id(app: &Router) -> String {
 
 #[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_returns_full_media_without_a_range(pool: PgPool) {
-    let (app, _) = app(pool.clone());
+    let (app, _) = app(pool.clone()).await;
     let track_id = searched_track_id(&app).await;
 
     let response = app
@@ -377,7 +387,7 @@ async fn stream_returns_full_media_without_a_range(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_returns_requested_partial_media(pool: PgPool) {
-    let (app, _) = app(pool.clone());
+    let (app, _) = app(pool.clone()).await;
     let track_id = searched_track_id(&app).await;
 
     let response = app
@@ -402,7 +412,7 @@ async fn stream_returns_exact_bytes_for_large_media(pool: PgPool) {
         .map(|index| (index % 251) as u8)
         .collect::<Vec<_>>();
     let expected = bytes.clone();
-    let (app, _) = app_with_media_bytes(pool.clone(), bytes);
+    let (app, _) = app_with_media_bytes(pool.clone(), bytes).await;
     let track_id = searched_track_id(&app).await;
 
     let response = app
@@ -436,7 +446,7 @@ async fn stream_returns_partial_bytes_for_large_media(pool: PgPool) {
     let start = TEST_CHUNK_SIZE - 5;
     let end = TEST_CHUNK_SIZE + 10;
     let expected = bytes[start as usize..=end as usize].to_vec();
-    let (app, _) = app_with_media_bytes(pool.clone(), bytes.clone());
+    let (app, _) = app_with_media_bytes(pool.clone(), bytes.clone()).await;
     let track_id = searched_track_id(&app).await;
 
     let response = app
@@ -466,7 +476,7 @@ async fn stream_returns_partial_bytes_for_large_media(pool: PgPool) {
 
 #[sqlx::test(migrator = "whio::db::MIGRATOR")]
 async fn stream_rejects_unsatisfiable_ranges(pool: PgPool) {
-    let (app, _) = app(pool.clone());
+    let (app, _) = app(pool.clone()).await;
     let track_id = searched_track_id(&app).await;
 
     let response = app
@@ -493,7 +503,7 @@ async fn stream_rejects_unsatisfiable_ranges(pool: PgPool) {
 async fn provider_song_sentinel_does_not_replace_delivered_media_type(pool: PgPool) {
     for content_type in ["audio/webm", "audio/mp4"] {
         let (app, resolver) =
-            app_with_upstream_media(pool.clone(), b"controlled media".to_vec(), content_type);
+            app_with_upstream_media(pool.clone(), b"controlled media".to_vec(), content_type).await;
         let track_id = searched_track_id(&app).await;
         let detail_uri =
             format!("/compat/subsonic/rest/getSong.view{NATIVE_AUTH_QUERY}&id={track_id}");
@@ -935,7 +945,12 @@ async fn youtube_dash_mp4_aac_remuxes_to_faststart_mp4_and_reuses_cache_across_r
         vec![provider.clone() as Arc<dyn PlaybackProvider>],
         Arc::new(delivery),
     ));
-    let app = router(credential_service(), search, library, playback);
+    let app = router(
+        support::credentials::seeded_access(pool.clone()).await.0,
+        search,
+        library,
+        playback,
+    );
     let track_id = searched_track_id(&app).await;
 
     let mut probe_req = subsonic_stream_request(&track_id, "NaviBeat", "");
@@ -1049,6 +1064,7 @@ async fn a_remuxed_youtube_track_is_replayed_from_the_disk_cache_without_resolvi
 
     // each "process" gets its own provider, spool and delivery, as after a
     // restart; only the database and the cache directory are shared.
+    let access = support::credentials::seeded_access(pool.clone()).await.0;
     let build = |provider: Arc<StubProvider>| {
         let (search, library) =
             ports.catalogue_service(vec![provider.clone() as Arc<dyn CatalogueProvider>]);
@@ -1072,7 +1088,7 @@ async fn a_remuxed_youtube_track_is_replayed_from_the_disk_cache_without_resolvi
             )
             .with_media_cache(Arc::clone(&cache)),
         );
-        router(credential_service(), search, library, playback)
+        router(access.clone(), search, library, playback)
     };
     let stub = |media: Option<PlayableMedia>| {
         Arc::new(StubProvider {

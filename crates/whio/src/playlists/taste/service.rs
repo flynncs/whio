@@ -6,7 +6,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::library::domain::TrackId;
-use crate::listens::{ListenExtent, ListenOrigin, ListenOutcome, ListenStore, ListenSubmission};
+use crate::listens::{
+    ListenExtent, ListenOrigin, ListenOutcome, ListenSubmission, PostgresListenStore,
+};
 use crate::llm::client::LlmChatClient;
 use crate::platform::clock::Clock;
 
@@ -17,7 +19,7 @@ use super::store::PostgresTasteStore;
 
 pub struct TasteProfileService {
     store: Arc<PostgresTasteStore>,
-    listens: Arc<dyn ListenStore>,
+    listens: Arc<PostgresListenStore>,
     clock: Clock,
     llm: Option<Arc<dyn LlmChatClient>>,
 }
@@ -25,7 +27,7 @@ pub struct TasteProfileService {
 impl TasteProfileService {
     pub fn new(
         store: Arc<PostgresTasteStore>,
-        listens: Arc<dyn ListenStore>,
+        listens: Arc<PostgresListenStore>,
         clock: Clock,
     ) -> Self {
         Self {
@@ -38,8 +40,7 @@ impl TasteProfileService {
 
     pub fn from_pool(pool: PgPool, clock: Clock) -> Self {
         let store = Arc::new(PostgresTasteStore::new(pool.clone()));
-        let listens =
-            Arc::new(crate::listens::PostgresListenStore::new(pool)) as Arc<dyn ListenStore>;
+        let listens = Arc::new(PostgresListenStore::new(pool));
         Self {
             store,
             listens,

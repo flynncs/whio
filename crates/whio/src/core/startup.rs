@@ -10,7 +10,6 @@ use crate::library::{
     EnrichmentGuard, PostgresTrackRepository, catalogue::LibraryService, domain::TrackId,
     library::LibraryRegistrationError,
 };
-use crate::listens::DeliveryStore;
 use crate::listens::destinations::DestinationValidator;
 use crate::metadata::{METADATA_ADAPTER_VERSION, storage::PostgresMetadataStore};
 use crate::playback::{TrackDurationError, TrackDurations, providers::ProviderError};
@@ -313,83 +312,16 @@ pub fn build_w4(
         })
     };
 
-    let delivery_store: Arc<dyn DeliveryStore> =
-        Arc::new(crate::listens::PostgresDeliveryStore::new(pool.clone()));
-    let delivery_source: Arc<dyn crate::listens::delivery::ListenSource> =
-        Arc::new(crate::listens::delivery::LibraryListenSource::new(
-            Arc::new(PostgresTrackRepository::new(pool.clone())),
-        ));
     let sender: Arc<dyn crate::listens::delivery::ListenSender> = listen_sender(listenbrainz);
-    let delivery_destinations: Arc<dyn crate::listens::delivery::DeliveryDestinations> =
-        Arc::new(IdentityDestinations::new(Arc::clone(destinations)));
 
     Ok(crate::core::music::W4Dependencies {
         metadata,
         artwork_cache_dir: config.artwork_cache_dir.clone(),
         delivery: Some(crate::core::music::DeliveryWiring {
-            store: delivery_store,
-            source: delivery_source,
             sender,
-            destinations: delivery_destinations,
+            destinations: Arc::clone(destinations),
         }),
     })
-}
-
-struct IdentityDestinations {
-    destinations: Arc<crate::listens::destinations::DestinationService>,
-}
-
-impl IdentityDestinations {
-    fn new(destinations: Arc<crate::listens::destinations::DestinationService>) -> Self {
-        Self { destinations }
-    }
-}
-
-#[async_trait::async_trait]
-impl crate::listens::delivery::DeliveryDestinations for IdentityDestinations {
-    async fn enabled_destinations(
-        &self,
-        user_id: uuid::Uuid,
-    ) -> Result<Vec<(uuid::Uuid, String)>, crate::listens::delivery::DeliveryError> {
-        self.destinations
-            .enabled_destinations(user_id)
-            .await
-            .map_err(destination_failure)
-    }
-
-    async fn enabled_credential(
-        &self,
-        user_id: uuid::Uuid,
-        provider_id: &str,
-    ) -> Result<
-        Option<crate::listens::destinations::DestinationCredential>,
-        crate::listens::delivery::DeliveryError,
-    > {
-        self.destinations
-            .enabled_credential(user_id, provider_id)
-            .await
-            .map_err(destination_failure)
-    }
-}
-
-pub fn destination_failure(
-    error: crate::listens::destinations::DestinationError,
-) -> crate::listens::delivery::DeliveryError {
-    use crate::listens::delivery::DeliveryError;
-
-    match error {
-        crate::listens::destinations::DestinationError::Disabled => DeliveryError::Unavailable,
-        crate::listens::destinations::DestinationError::Unavailable => {
-            DeliveryError::ProviderUnavailable
-        }
-        crate::listens::destinations::DestinationError::InvalidCredential => {
-            DeliveryError::CredentialRejected
-        }
-        crate::listens::destinations::DestinationError::Repository(_)
-        | crate::listens::destinations::DestinationError::NotFound
-        | crate::listens::destinations::DestinationError::AlreadyConnected
-        | crate::listens::destinations::DestinationError::Unsupported => DeliveryError::Disabled,
-    }
 }
 
 pub async fn register_then_scan<T>(

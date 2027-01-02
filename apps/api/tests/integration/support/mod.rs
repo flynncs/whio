@@ -58,12 +58,7 @@ impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Capture {
 pub const TEST_REQUEST_ID: &str = "550e8400-e29b-41d4-a716-446655440000";
 
 pub mod credentials;
-pub use credentials::{
-    NATIVE_AUTH_QUERY, credential_service, credential_service_with_known_api_key,
-    credential_service_with_known_app_password,
-    credential_service_with_known_app_password_and_throttle,
-    credential_service_with_storage_failure,
-};
+pub use credentials::NATIVE_AUTH_QUERY;
 
 mod media;
 pub use media::{delivery, pictured_flac};
@@ -216,7 +211,7 @@ impl StorePorts {
         }
     }
 
-    pub fn listens(&self) -> Arc<dyn whio::listens::ListenStore> {
+    pub fn listens(&self) -> Arc<whio::listens::PostgresListenStore> {
         Arc::new(whio::listens::PostgresListenStore::new(
             self.store.pool().clone(),
         ))
@@ -319,9 +314,10 @@ pub fn app(
     pool: PgPool,
     responses: Vec<Result<Vec<CatalogueCandidate>, CatalogueProviderError>>,
 ) -> Router {
+    let access = credentials::access_for_pool(pool.clone(), credentials::test_credential_key());
     let (search, library, playback) = services(pool, responses);
 
-    router(credential_service(), search, library, playback)
+    router(access, search, library, playback)
 }
 
 pub fn keep_callsites_interested() {

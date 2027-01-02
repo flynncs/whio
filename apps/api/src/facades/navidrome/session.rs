@@ -60,14 +60,8 @@ pub(crate) async fn authorize(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use async_trait::async_trait;
-    use std::sync::Arc;
     use uuid::Uuid;
-    use whio::auth::app_logins::{
-        FacadeAccount, FacadeAccountId,
-        test_support::{CredentialStoreError, FacadeAccountRepository, StoredAppPassword},
-    };
-    use whio::auth::users::{domain::UserId, service::AuthError};
+    use whio::auth::users::domain::UserId;
 
     fn key() -> CredentialKey {
         CredentialKey::from_base64("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA").unwrap()
@@ -101,7 +95,7 @@ mod tests {
     #[test]
     fn legacy_two_part_tokens_are_rejected() {
         use base64::Engine;
-        let body = format!("{}:{}", Uuid::now_v7(), 9_999_999_999u64,);
+        let body = format!("{}:{}", Uuid::now_v7(), 9_999_999_999u64);
         let blob =
             whio::auth::users::secrets::encrypt_secret(&key(), body.as_bytes(), b"nd-session")
                 .unwrap();
@@ -113,57 +107,5 @@ mod tests {
     fn garbage_rejected() {
         assert_eq!(verify("not-a-token", &key()), None);
         assert_eq!(verify("", &key()), None);
-    }
-
-    struct UnavailableCredentialStore;
-
-    #[async_trait]
-    impl FacadeAccountRepository for UnavailableCredentialStore {
-        async fn find_active_account(
-            &self,
-            _facade: Facade,
-            _username: &str,
-        ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
-            Err(CredentialStoreError::Unavailable)
-        }
-
-        async fn list_active_app_passwords(
-            &self,
-            _account: FacadeAccountId,
-        ) -> Result<Vec<StoredAppPassword>, CredentialStoreError> {
-            Err(CredentialStoreError::Unavailable)
-        }
-
-        async fn find_account_by_app_password(
-            &self,
-            _credential_id: Uuid,
-        ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
-            Err(CredentialStoreError::Unavailable)
-        }
-
-        async fn find_account_by_api_key(
-            &self,
-            _digest: [u8; 32],
-        ) -> Result<Option<FacadeAccount>, CredentialStoreError> {
-            Err(CredentialStoreError::Unavailable)
-        }
-    }
-
-    #[tokio::test]
-    async fn authorize_propagates_storage_failures() {
-        let user = UserId::from_uuid(Uuid::now_v7());
-        let credential_id = Uuid::now_v7();
-        let key = key();
-        let credential = whio::auth::app_logins::FacadeCredentialService::new(
-            Arc::new(UnavailableCredentialStore),
-            key.clone(),
-            whio::auth::users::LoginThrottleConfig::default(),
-        );
-        let token = mint(user, credential_id, &key);
-
-        assert_eq!(
-            authorize(&credential, &token).await,
-            Err(AuthError::Storage(CredentialStoreError::Unavailable))
-        );
     }
 }

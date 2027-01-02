@@ -416,8 +416,12 @@ mod routes {
 
     #[sqlx::test(migrator = "whio::db::MIGRATOR")]
     async fn the_e10_and_e11_routes_are_mounted_and_answer_their_typed_status(pool: PgPool) {
+        let access = support::credentials::access_for_pool(
+            pool.clone(),
+            support::credentials::test_credential_key(),
+        );
         let (search, library, playback) = support::services(pool, Vec::new());
-        let app = support::router(support::credential_service(), search, library, playback);
+        let app = support::router(access, search, library, playback);
 
         for (method, path) in [
             ("GET", "/api/v1/identity/destinations"),
@@ -470,8 +474,7 @@ mod postgres {
     use sqlx::PgPool;
     use whio::core::music::{LibraryWiring, W4Dependencies};
     use whio::library::catalogue::DedupMode;
-    use whio::listens::DeliveryStore;
-    use whio::listens::delivery::{DeliveryService, ListenSource};
+    use whio::listens::delivery::DeliveryService;
 
     struct UnusedSender;
 
@@ -489,45 +492,35 @@ mod postgres {
         }
     }
 
-    struct UnusedDestinations;
+    struct UnusedValidator;
 
     #[async_trait]
-    impl whio::listens::delivery::DeliveryDestinations for UnusedDestinations {
-        async fn enabled_destinations(
+    impl whio::listens::destinations::DestinationValidator for UnusedValidator {
+        async fn validate(
             &self,
-            _user_id: uuid::Uuid,
-        ) -> Result<Vec<(uuid::Uuid, String)>, whio::listens::delivery::DeliveryError> {
-            Ok(Vec::new())
-        }
-
-        async fn enabled_credential(
-            &self,
-            _user_id: uuid::Uuid,
-            _provider_id: &str,
+            _provider_id: &whio::listens::destinations::DestinationProvider,
+            _token: &str,
         ) -> Result<
-            Option<whio::listens::destinations::DestinationCredential>,
-            whio::listens::delivery::DeliveryError,
+            whio::listens::destinations::ValidatedDestination,
+            whio::listens::destinations::ValidationError,
         > {
-            Ok(None)
+            Err(whio::listens::destinations::ValidationError::Unavailable)
         }
     }
 
     fn delivery_dependencies(pool: PgPool) -> W4Dependencies {
-        let store: Arc<dyn DeliveryStore> =
-            Arc::new(whio::listens::PostgresDeliveryStore::new(pool.clone()));
-        let source: Arc<dyn ListenSource> =
-            Arc::new(whio::listens::delivery::LibraryListenSource::new(Arc::new(
-                whio::library::PostgresTrackRepository::new(pool.clone()),
-            )));
+        let destinations = Arc::new(whio::listens::destinations::service(
+            pool,
+            None,
+            Arc::new(UnusedValidator),
+        ));
 
         W4Dependencies {
             metadata: None,
             artwork_cache_dir: None,
             delivery: Some(whio::core::music::DeliveryWiring {
-                store,
-                source,
                 sender: Arc::new(UnusedSender),
-                destinations: Arc::new(UnusedDestinations),
+                destinations,
             }),
         }
     }

@@ -9,8 +9,7 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
 use super::domain::SessionToken;
-use super::service::NativeAuthService;
-use super::storage::NativeAuthStoreError;
+use super::{NativeAuthService, NativeAuthStoreError};
 use crate::auth::users::secrets::{CredentialKey, decrypt_secret, encrypt_secret};
 use crate::oidc::{OidcClient, OidcError};
 use crate::platform::clock::Clock;

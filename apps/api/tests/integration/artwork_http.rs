@@ -9,48 +9,19 @@ use axum::{
     body::Body,
     http::{Request, StatusCode, header},
 };
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD_NO_PAD;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use support::credentials::{MemoryCredentialStore, TEST_PASSWORD};
+use support::credentials::TEST_PASSWORD;
 use support::{NATIVE_AUTH_QUERY, StorePorts, router_with_artwork};
-use whio::auth::users::{
-    domain::{User, UserId, UserRole},
-    secrets::CredentialKey,
-};
+use whio::auth::users::secrets::CredentialKey;
 use whio::library::{
     artwork::ArtworkService,
     domain::{ArtworkRef, ProviderId, SourceIdentity, SourceScope, TrackMetadata},
 };
 
-fn credential_key() -> CredentialKey {
-    CredentialKey::from_base64(&STANDARD_NO_PAD.encode([11u8; 32])).expect("valid test key")
-}
-
-fn credentials() -> (whio::auth::Access, Uuid, CredentialKey) {
-    let key = credential_key();
-    let store = Arc::new(MemoryCredentialStore::new());
-    let user_id = UserId::from_uuid(Uuid::now_v7());
-    let user_uuid = user_id.as_uuid();
-    store.insert_user(User {
-        id: user_id,
-        username: "test-user".to_owned(),
-        display_name: "Integration Test".to_owned(),
-        role: UserRole::Member,
-    });
-    store.insert_app_password(&key, TEST_PASSWORD, user_id);
-
-    (
-        support::credentials::memory_access(
-            store,
-            key.clone(),
-            whio::auth::users::LoginThrottleConfig::default(),
-        ),
-        user_uuid,
-        key,
-    )
+async fn credentials(pool: PgPool) -> (whio::auth::Access, Uuid, CredentialKey) {
+    support::credentials::seeded_access(pool).await
 }
 
 fn metadata() -> TrackMetadata {
@@ -73,7 +44,7 @@ async fn image_server(bytes: &'static [u8]) -> String {
 async fn public_app(pool: PgPool, url: &str) -> (axum::Router, String) {
     use whio::library::test_support::{CatalogueWrite, SourceLookup};
 
-    let (credential, _user, _key) = credentials();
+    let (credential, _user, _key) = credentials(pool.clone()).await;
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
 
     let source = SourceIdentity::new(
@@ -152,7 +123,7 @@ async fn pictured_app(pool: PgPool) -> (axum::Router, String, String, String) {
     use whio::library::domain::{AlbumMetadata, AlbumTrack, ArtistCredit};
     use whio::library::test_support::{CatalogueWrite, SourceFileFacts};
 
-    let (credential, _user, _key) = credentials();
+    let (credential, _user, _key) = credentials(pool.clone()).await;
     let root = std::env::temp_dir().join(format!("whio-http-art-{}", Uuid::now_v7()));
     std::fs::create_dir_all(&root).unwrap();
     let file = support::pictured_flac(&root);
@@ -409,7 +380,7 @@ async fn provider_only_album_prefers_its_own_stored_cover_and_ytm_artist_falls_b
     use whio::library::test_support::{CatalogueWrite, SourceLookup};
 
     let (app, owned_album_id, _artist_art_id, track_id) = pictured_app(pool.clone()).await;
-    let repository = Arc::new(PostgresTrackRepository::new(pool));
+    let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
     let track = track_id.parse().unwrap();
 
     // A YTM-only single sharing the local pictured track must prefer its own stored_for_album
@@ -495,7 +466,7 @@ async fn provider_only_album_prefers_its_own_stored_cover_and_ytm_artist_falls_b
         .await
         .unwrap();
 
-    let (credential_2, _, _) = credentials();
+    let (credential_2, _, _) = credentials(pool.clone()).await;
     let ports = StorePorts { store: repository };
     let (search_2, library_2) = ports.bare_catalogue();
     let artwork_2 = Arc::new(ArtworkService::new(

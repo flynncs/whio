@@ -15,7 +15,7 @@ use crate::library::domain::{
 use crate::library::storage::contracts::{
     LibraryRead, SourceLookup, StateStore, TrackRepositoryError,
 };
-use crate::listens::ListenStore;
+use crate::listens::PostgresListenStore;
 use crate::listens::{ListenExtent, ListenOrder, ListenQuery, ListenWindow};
 use crate::metadata::domain::{
     AbsenceReason, CandidateItem, FieldId, FieldValue, Freshness, Presence,
@@ -193,7 +193,7 @@ pub struct DiscoveryService {
     library: Arc<dyn LibraryRead>,
     sources: Arc<dyn SourceLookup>,
     _state: Arc<dyn StateStore>,
-    listens: Arc<dyn ListenStore>,
+    listens: Arc<PostgresListenStore>,
     metadata: Option<Arc<MetadataService>>,
     now: DateTime<Utc>,
 }
@@ -203,7 +203,7 @@ impl DiscoveryService {
         library: Arc<dyn LibraryRead>,
         sources: Arc<dyn SourceLookup>,
         state: Arc<dyn StateStore>,
-        listens: Arc<dyn ListenStore>,
+        listens: Arc<PostgresListenStore>,
     ) -> Self {
         Self {
             library,
