@@ -1,7 +1,4 @@
-//! Deterministic personalized playlist curators (*On Repeat*,
-//! *Discover Weekly*, and Algotorial mixes). Pure curation functions work
-//! without I/O; `PersonalizedRefresher` wires Postgres + Watch Radio +
-//! `TrackMaterializer` and keeps existing tracks intact on failure.
+//! Deterministic & LLM-assisted personalized playlist curators.
 
 use std::{
     collections::{HashMap, HashSet},
@@ -14,24 +11,30 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::library::{
-    catalogue::{CatalogueCandidate, CatalogueProvider, CatalogueSearch, SearchLimit, SearchQuery},
-    domain::{LOCAL_PROVIDER_ID, PlaylistId, SourceIdentity, TrackId, YOUTUBE_MUSIC_PROVIDER_ID},
+    catalogue::{
+        CatalogueCandidate, CatalogueMaterializer, CatalogueProvider, CatalogueSearch, SearchLimit,
+        SearchQuery,
+    },
+    domain::{
+        LOCAL_PROVIDER_ID, PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId,
+        YOUTUBE_MUSIC_PROVIDER_ID,
+    },
 };
 use crate::llm::client::LlmChatClient;
 use crate::platform::{
     clock::Clock,
     request::{RequestContext, RequestId},
 };
-use crate::playlists::CommentPatch;
 use crate::playlists::{
+    CommentPatch,
     community_discovery::{
         CommunityDiscoveryConfig, CommunityDiscoveryRequest, discover_from_community_playlists,
     },
-    curator::{CuratedCandidateRef, CurationMetrics, CurationRequest, PlaylistCuratorPort},
+    curator::{CuratedCandidateRef, CurationMetrics, CurationRequest},
     curators::llm::LlmPlaylistCurator,
     managed::{
         ManagedPlaylist, ManagedPlaylistKind, ManagedPlaylistService, RefreshError, RefreshOutcome,
-        RefreshRunFinish, RefreshRunStatus, RefreshStrategy, SkipReason, TrackMaterializer,
+        RefreshRunFinish, RefreshRunStatus, RefreshStrategy, SkipReason,
         control::{InPlaceRefreshUpdate, ManagedPlaylistControlService, apply_in_place_refresh},
         editorial::{EditorialCatalogue, VideoType},
         mix_spec::MixSpec,
@@ -65,6 +68,12 @@ pub fn is_personalized(kind: ManagedPlaylistKind) -> bool {
 }
 
 #[derive(Debug, Clone)]
+pub enum CuratedSlot {
+    Library(TrackId),
+    Provider(Box<CatalogueCandidate>),
+}
+
+#[derive(Debug, Clone)]
 pub struct OnRepeatCandidate {
     pub track_id: TrackId,
     pub title: String,
@@ -74,46 +83,6 @@ pub struct OnRepeatCandidate {
     pub last_played_at: DateTime<Utc>,
     pub suppressed: bool,
     pub cooldown: bool,
-}
-
-pub fn curate_on_repeat(
-    candidates: Vec<OnRepeatCandidate>,
-    config: &QualityGateConfig,
-) -> Result<Vec<TrackId>, QualityGateError> {
-    let mut eligible: Vec<OnRepeatCandidate> = candidates
-        .into_iter()
-        .filter(|c| !c.suppressed && !c.cooldown && c.qualified_plays > 0)
-        .collect();
-
-    eligible.sort_by(|a, b| {
-        b.score
-            .total_cmp(&a.score)
-            .then_with(|| b.qualified_plays.cmp(&a.qualified_plays))
-            .then_with(|| b.last_played_at.cmp(&a.last_played_at))
-            .then_with(|| a.track_id.as_uuid().cmp(b.track_id.as_uuid()))
-    });
-
-    let qc: Vec<QualityCandidate<TrackId>> = eligible
-        .into_iter()
-        .map(|c| QualityCandidate {
-            track_id: Some(c.track_id.clone()),
-            payload: c.track_id,
-            external_id: None,
-            title: c.title,
-            primary_artist: c.primary_artist,
-            familiar: true,
-            pinned: false,
-        })
-        .collect();
-
-    let out = apply_quality_gates(qc, config)?;
-    Ok(out.items.into_iter().map(|item| item.payload).collect())
-}
-
-#[derive(Debug, Clone)]
-pub enum CuratedSlot {
-    Library(TrackId),
-    Provider(Box<CatalogueCandidate>),
 }
 
 #[derive(Debug, Clone)]
@@ -126,64 +95,6 @@ pub struct DiscoverCandidate {
     pub play_count: u32,
     pub starred: bool,
     pub score: f64,
-}
-
-pub fn curate_discover_weekly(
-    candidates: Vec<DiscoverCandidate>,
-    excluded_track_ids: &HashSet<Uuid>,
-    excluded_title_artists: &HashSet<(String, String)>,
-    config: &QualityGateConfig,
-) -> Result<Vec<DiscoverCandidate>, QualityGateError> {
-    let mut eligible: Vec<DiscoverCandidate> = candidates
-        .into_iter()
-        .filter(|c| {
-            if c.play_count > 0 || c.starred {
-                return false;
-            }
-            if c.track_id
-                .as_ref()
-                .is_some_and(|id| excluded_track_ids.contains(id.as_uuid()))
-            {
-                return false;
-            }
-            let key = (normalize_title(&c.title), normalize_name(&c.primary_artist));
-            if !key.0.is_empty() && !key.1.is_empty() && excluded_title_artists.contains(&key) {
-                return false;
-            }
-            true
-        })
-        .collect();
-
-    eligible.sort_by(|a, b| {
-        b.score
-            .total_cmp(&a.score)
-            .then_with(|| a.external_id.cmp(&b.external_id))
-            .then_with(|| {
-                a.track_id
-                    .as_ref()
-                    .map(TrackId::as_uuid)
-                    .cmp(&b.track_id.as_ref().map(TrackId::as_uuid))
-            })
-    });
-
-    let mut strict_cfg = *config;
-    strict_cfg.familiarity_ratio = Some((0.0, 0.0));
-
-    let qc: Vec<QualityCandidate<DiscoverCandidate>> = eligible
-        .into_iter()
-        .map(|c| QualityCandidate {
-            track_id: c.track_id.clone(),
-            external_id: c.external_id.clone(),
-            title: c.title.clone(),
-            primary_artist: c.primary_artist.clone(),
-            familiar: false,
-            pinned: false,
-            payload: c,
-        })
-        .collect();
-
-    let out = apply_quality_gates(qc, &strict_cfg)?;
-    Ok(out.items.into_iter().map(|item| item.payload).collect())
 }
 
 #[derive(Debug, Clone)]
@@ -199,125 +110,6 @@ pub struct AlgotorialCandidate {
     pub editorial_rank: Option<usize>,
 }
 
-pub fn curate_algotorial(
-    editorial_pool: Vec<AlgotorialCandidate>,
-    personal_pool: Vec<AlgotorialCandidate>,
-    taste: Option<&UserTasteProfile>,
-    anchor_count: usize,
-    config: &QualityGateConfig,
-) -> Result<Vec<AlgotorialCandidate>, QualityGateError> {
-    let mut excluded: HashSet<Uuid> = HashSet::new();
-    let mut track_scores: HashMap<Uuid, f64> = HashMap::new();
-    let mut artist_scores: HashMap<String, f64> = HashMap::new();
-    let mut genre_scores: HashMap<String, f64> = HashMap::new();
-
-    if let Some(profile) = taste {
-        excluded.extend(&profile.cooldown_track_ids);
-        excluded.extend(&profile.suppressed_track_ids);
-        for t in &profile.short_term.top_tracks {
-            *track_scores.entry(t.track_id).or_insert(0.0) += t.score;
-        }
-        for t in &profile.long_term.top_tracks {
-            *track_scores.entry(t.track_id).or_insert(0.0) += 0.5 * t.score;
-        }
-        for a in &profile.short_term.top_artists {
-            *artist_scores
-                .entry(normalize_name(&a.artist_name))
-                .or_insert(0.0) += a.score;
-        }
-        for a in &profile.long_term.top_artists {
-            *artist_scores
-                .entry(normalize_name(&a.artist_name))
-                .or_insert(0.0) += 0.5 * a.score;
-        }
-        for g in &profile.short_term.top_genres {
-            *genre_scores.entry(normalize_name(&g.genre)).or_insert(0.0) += g.score;
-        }
-        for g in &profile.long_term.top_genres {
-            *genre_scores.entry(normalize_name(&g.genre)).or_insert(0.0) += 0.5 * g.score;
-        }
-    }
-
-    let is_excluded = |c: &AlgotorialCandidate| {
-        c.track_id
-            .as_ref()
-            .is_some_and(|id| excluded.contains(id.as_uuid()))
-    };
-
-    let anchors_to_keep = anchor_count.clamp(3, 5).min(editorial_pool.len());
-    let mut editorial_iter = editorial_pool.into_iter().filter(|c| !is_excluded(c));
-
-    let mut anchors: Vec<QualityCandidate<AlgotorialCandidate>> = Vec::new();
-    for _ in 0..anchors_to_keep {
-        let Some(c) = editorial_iter.next() else {
-            break;
-        };
-        anchors.push(QualityCandidate {
-            track_id: c.track_id.clone(),
-            external_id: c.external_id.clone(),
-            title: c.title.clone(),
-            primary_artist: c.primary_artist.clone(),
-            familiar: c.familiar,
-            pinned: true,
-            payload: c,
-        });
-    }
-
-    let score_candidate = |c: &AlgotorialCandidate| -> f64 {
-        let track_bonus = c
-            .track_id
-            .as_ref()
-            .and_then(|id| track_scores.get(id.as_uuid()).copied())
-            .unwrap_or(0.0);
-        let artist_bonus = artist_scores
-            .get(&normalize_name(&c.primary_artist))
-            .copied()
-            .unwrap_or(0.0);
-        let genre_bonus: f64 = c
-            .genres
-            .iter()
-            .filter_map(|g| genre_scores.get(&normalize_name(g)).copied())
-            .sum();
-        let owned_bonus = if c.owned { 2.0 } else { 0.0 };
-        let editorial_base = c
-            .editorial_rank
-            .map(|r| 1.5 / (1.0 + (r as f64) * 0.15))
-            .unwrap_or(0.0);
-        track_bonus + artist_bonus + genre_bonus + owned_bonus + editorial_base
-    };
-
-    let mut remainder: Vec<(f64, AlgotorialCandidate)> = editorial_iter
-        .chain(personal_pool.into_iter().filter(|c| !is_excluded(c)))
-        .map(|c| (score_candidate(&c), c))
-        .collect();
-
-    remainder.sort_by(|(sa, ca), (sb, cb)| {
-        sb.total_cmp(sa)
-            .then_with(|| cb.owned.cmp(&ca.owned))
-            .then_with(|| ca.external_id.cmp(&cb.external_id))
-            .then_with(|| {
-                ca.track_id
-                    .as_ref()
-                    .map(TrackId::as_uuid)
-                    .cmp(&cb.track_id.as_ref().map(TrackId::as_uuid))
-            })
-    });
-
-    let mut all_qc = anchors;
-    all_qc.extend(remainder.into_iter().map(|(_, c)| QualityCandidate {
-        track_id: c.track_id.clone(),
-        external_id: c.external_id.clone(),
-        title: c.title.clone(),
-        primary_artist: c.primary_artist.clone(),
-        familiar: c.familiar,
-        pinned: false,
-        payload: c,
-    }));
-
-    let out = apply_quality_gates(all_qc, config)?;
-    Ok(out.items.into_iter().map(|item| item.payload).collect())
-}
-
 #[derive(Debug, Clone)]
 pub struct DailyMixCandidate {
     pub slot: CuratedSlot,
@@ -329,8 +121,240 @@ pub struct DailyMixCandidate {
     pub score: f64,
 }
 
-/// Curates a cluster-bound *Daily Mix* targeting ~70% familiar tracks
-/// (`play_count > 0` or starred) and ~30% fresh discovery tracks.
+impl DailyMixCandidate {
+    fn from_library(
+        id: Uuid,
+        title: String,
+        primary_artist: String,
+        familiar: bool,
+        score: f64,
+    ) -> Self {
+        let tid = TrackId::from_uuid(id);
+        Self {
+            slot: CuratedSlot::Library(tid.clone()),
+            track_id: Some(tid),
+            external_id: None,
+            title,
+            primary_artist,
+            familiar,
+            score,
+        }
+    }
+
+    fn from_provider(cand: CatalogueCandidate, score: f64) -> Self {
+        let (ext, title, artist) = candidate_meta(&cand);
+        Self {
+            slot: CuratedSlot::Provider(Box::new(cand)),
+            track_id: None,
+            external_id: Some(ext),
+            title,
+            primary_artist: artist,
+            familiar: false,
+            score,
+        }
+    }
+
+    fn into_quality(self) -> QualityCandidate<Self> {
+        QualityCandidate {
+            track_id: self.track_id.clone(),
+            external_id: self.external_id.clone(),
+            title: self.title.clone(),
+            primary_artist: self.primary_artist.clone(),
+            familiar: self.familiar,
+            pinned: false,
+            payload: self,
+        }
+    }
+}
+
+fn candidate_meta(cand: &CatalogueCandidate) -> (String, String, String) {
+    (
+        cand.source().external_id().to_owned(),
+        cand.title().to_owned(),
+        cand.artists()
+            .first()
+            .map(|a| a.name().to_owned())
+            .unwrap_or_default(),
+    )
+}
+
+pub fn curate_on_repeat(
+    candidates: Vec<OnRepeatCandidate>,
+    config: &QualityGateConfig,
+) -> Result<Vec<TrackId>, QualityGateError> {
+    let mut eligible: Vec<_> = candidates
+        .into_iter()
+        .filter(|c| !c.suppressed && !c.cooldown && c.qualified_plays > 0)
+        .collect();
+    eligible.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| b.qualified_plays.cmp(&a.qualified_plays))
+            .then_with(|| b.last_played_at.cmp(&a.last_played_at))
+            .then_with(|| a.track_id.as_uuid().cmp(b.track_id.as_uuid()))
+    });
+    let qc = eligible
+        .into_iter()
+        .map(|c| QualityCandidate {
+            track_id: Some(c.track_id.clone()),
+            payload: c.track_id,
+            external_id: None,
+            title: c.title,
+            primary_artist: c.primary_artist,
+            familiar: true,
+            pinned: false,
+        })
+        .collect();
+    Ok(apply_quality_gates(qc, config)?
+        .items
+        .into_iter()
+        .map(|i| i.payload)
+        .collect())
+}
+
+pub fn curate_discover_weekly(
+    candidates: Vec<DiscoverCandidate>,
+    excluded_track_ids: &HashSet<Uuid>,
+    excluded_title_artists: &HashSet<(String, String)>,
+    config: &QualityGateConfig,
+) -> Result<Vec<DiscoverCandidate>, QualityGateError> {
+    let mut eligible: Vec<_> = candidates
+        .into_iter()
+        .filter(|c| {
+            if c.play_count > 0
+                || c.starred
+                || c.track_id
+                    .as_ref()
+                    .is_some_and(|id| excluded_track_ids.contains(id.as_uuid()))
+            {
+                return false;
+            }
+            let key = (normalize_title(&c.title), normalize_name(&c.primary_artist));
+            key.0.is_empty() || key.1.is_empty() || !excluded_title_artists.contains(&key)
+        })
+        .collect();
+    eligible.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| a.external_id.cmp(&b.external_id))
+            .then_with(|| {
+                a.track_id
+                    .as_ref()
+                    .map(TrackId::as_uuid)
+                    .cmp(&b.track_id.as_ref().map(TrackId::as_uuid))
+            })
+    });
+    let mut strict_cfg = *config;
+    strict_cfg.familiarity_ratio = Some((0.0, 0.0));
+    let qc = eligible
+        .into_iter()
+        .map(|c| QualityCandidate {
+            track_id: c.track_id.clone(),
+            external_id: c.external_id.clone(),
+            title: c.title.clone(),
+            primary_artist: c.primary_artist.clone(),
+            familiar: false,
+            pinned: false,
+            payload: c,
+        })
+        .collect();
+    Ok(apply_quality_gates(qc, &strict_cfg)?
+        .items
+        .into_iter()
+        .map(|i| i.payload)
+        .collect())
+}
+
+pub fn curate_algotorial(
+    editorial_pool: Vec<AlgotorialCandidate>,
+    personal_pool: Vec<AlgotorialCandidate>,
+    taste: Option<&UserTasteProfile>,
+    anchor_count: usize,
+    config: &QualityGateConfig,
+) -> Result<Vec<AlgotorialCandidate>, QualityGateError> {
+    let (mut excluded, mut track_scores, mut artist_scores, mut genre_scores) = (
+        HashSet::<Uuid>::new(),
+        HashMap::new(),
+        HashMap::new(),
+        HashMap::new(),
+    );
+    if let Some(p) = taste {
+        excluded.extend(&p.cooldown_track_ids);
+        excluded.extend(&p.suppressed_track_ids);
+        for (w, win) in [(1.0, &p.short_term), (0.5, &p.long_term)] {
+            for t in &win.top_tracks {
+                *track_scores.entry(t.track_id).or_insert(0.0) += w * t.score;
+            }
+            for a in &win.top_artists {
+                *artist_scores
+                    .entry(normalize_name(&a.artist_name))
+                    .or_insert(0.0) += w * a.score;
+            }
+            for g in &win.top_genres {
+                *genre_scores.entry(normalize_name(&g.genre)).or_insert(0.0) += w * g.score;
+            }
+        }
+    }
+    let keep = |c: &AlgotorialCandidate| {
+        !c.track_id
+            .as_ref()
+            .is_some_and(|id| excluded.contains(id.as_uuid()))
+    };
+    let to_qc = |c: AlgotorialCandidate, pinned: bool| QualityCandidate {
+        track_id: c.track_id.clone(),
+        external_id: c.external_id.clone(),
+        title: c.title.clone(),
+        primary_artist: c.primary_artist.clone(),
+        familiar: c.familiar,
+        pinned,
+        payload: c,
+    };
+    let anchors_n = anchor_count.clamp(3, 5).min(editorial_pool.len());
+    let mut ed = editorial_pool.into_iter().filter(keep);
+    let mut all_qc: Vec<_> = (&mut ed).take(anchors_n).map(|c| to_qc(c, true)).collect();
+
+    let mut remainder: Vec<(f64, AlgotorialCandidate)> = ed
+        .chain(personal_pool.into_iter().filter(keep))
+        .map(|c| {
+            let score = c
+                .track_id
+                .as_ref()
+                .and_then(|id| track_scores.get(id.as_uuid()).copied())
+                .unwrap_or(0.0)
+                + artist_scores
+                    .get(&normalize_name(&c.primary_artist))
+                    .copied()
+                    .unwrap_or(0.0)
+                + c.genres
+                    .iter()
+                    .filter_map(|g| genre_scores.get(&normalize_name(g)).copied())
+                    .sum::<f64>()
+                + if c.owned { 2.0 } else { 0.0 }
+                + c.editorial_rank
+                    .map(|r| 1.5 / (1.0 + (r as f64) * 0.15))
+                    .unwrap_or(0.0);
+            (score, c)
+        })
+        .collect();
+    remainder.sort_by(|(sa, ca), (sb, cb)| {
+        sb.total_cmp(sa)
+            .then_with(|| cb.owned.cmp(&ca.owned))
+            .then_with(|| ca.external_id.cmp(&cb.external_id))
+            .then_with(|| {
+                ca.track_id
+                    .as_ref()
+                    .map(TrackId::as_uuid)
+                    .cmp(&cb.track_id.as_ref().map(TrackId::as_uuid))
+            })
+    });
+    all_qc.extend(remainder.into_iter().map(|(_, c)| to_qc(c, false)));
+    Ok(apply_quality_gates(all_qc, config)?
+        .items
+        .into_iter()
+        .map(|i| i.payload)
+        .collect())
+}
+
 pub fn curate_daily_mix(
     mut familiar_pool: Vec<DailyMixCandidate>,
     mut fresh_pool: Vec<DailyMixCandidate>,
@@ -349,54 +373,30 @@ pub fn curate_daily_mix(
                 })
         });
     };
-
     sort_pool(&mut familiar_pool);
     sort_pool(&mut fresh_pool);
 
     let has_both = !familiar_pool.is_empty() && !fresh_pool.is_empty();
-    let mut fam_iter = familiar_pool.into_iter().peekable();
-    let mut fresh_iter = fresh_pool.into_iter().peekable();
-    let mut interleaved = Vec::new();
-
-    while fam_iter.peek().is_some() || fresh_iter.peek().is_some() {
-        for _ in 0..7 {
-            if let Some(c) = fam_iter.next() {
-                interleaved.push(c);
-            } else {
-                break;
-            }
-        }
-        for _ in 0..3 {
-            if let Some(c) = fresh_iter.next() {
-                interleaved.push(c);
-            } else {
-                break;
-            }
-        }
+    let (mut fam, mut fresh, mut interleaved) = (
+        familiar_pool.into_iter().peekable(),
+        fresh_pool.into_iter().peekable(),
+        Vec::new(),
+    );
+    while fam.peek().is_some() || fresh.peek().is_some() {
+        interleaved.extend((&mut fam).take(7));
+        interleaved.extend((&mut fresh).take(3));
     }
-
-    let mut gate_cfg = *config;
-    gate_cfg.familiarity_ratio = if has_both {
-        config.familiarity_ratio.or(Some((0.60, 0.80)))
-    } else {
-        None
-    };
-
-    let qc: Vec<QualityCandidate<DailyMixCandidate>> = interleaved
+    let mut cfg = *config;
+    cfg.familiarity_ratio = has_both.then(|| config.familiarity_ratio.unwrap_or((0.60, 0.80)));
+    let qc = interleaved
         .into_iter()
-        .map(|c| QualityCandidate {
-            track_id: c.track_id.clone(),
-            external_id: c.external_id.clone(),
-            title: c.title.clone(),
-            primary_artist: c.primary_artist.clone(),
-            familiar: c.familiar,
-            pinned: false,
-            payload: c,
-        })
+        .map(DailyMixCandidate::into_quality)
         .collect();
-
-    let out = apply_quality_gates(qc, &gate_cfg)?;
-    Ok(out.items.into_iter().map(|item| item.payload).collect())
+    Ok(apply_quality_gates(qc, &cfg)?
+        .items
+        .into_iter()
+        .map(|i| i.payload)
+        .collect())
 }
 
 pub struct PersonalizedRefresher {
@@ -405,7 +405,7 @@ pub struct PersonalizedRefresher {
     taste: Arc<TasteProfileService>,
     editorial: Option<Arc<dyn EditorialCatalogue>>,
     songs: Option<Arc<dyn CatalogueProvider>>,
-    materializer: Option<Arc<dyn TrackMaterializer>>,
+    materializer: Option<Arc<CatalogueMaterializer>>,
     llm: Option<Arc<dyn LlmChatClient>>,
     clock: Clock,
 }
@@ -419,6 +419,25 @@ struct BuiltPlaylist {
     status: RefreshRunStatus,
     strategy: RefreshStrategy,
     metrics: Option<CurationMetrics>,
+}
+
+impl BuiltPlaylist {
+    fn deterministic(
+        tracks: Vec<TrackId>,
+        artwork_url: Option<String>,
+        summary: serde_json::Value,
+    ) -> Self {
+        Self {
+            name: None,
+            comment: CommentPatch::Keep,
+            tracks,
+            artwork_url,
+            summary,
+            status: RefreshRunStatus::Succeeded,
+            strategy: RefreshStrategy::AlgotorialDeterministic,
+            metrics: None,
+        }
+    }
 }
 
 impl PersonalizedRefresher {
@@ -443,7 +462,7 @@ impl PersonalizedRefresher {
     pub fn with_editorial(
         mut self,
         editorial: Arc<dyn EditorialCatalogue>,
-        materializer: Arc<dyn TrackMaterializer>,
+        materializer: Arc<CatalogueMaterializer>,
     ) -> Self {
         self.editorial = Some(editorial);
         self.materializer = Some(materializer);
@@ -464,13 +483,39 @@ impl PersonalizedRefresher {
         &self.playlists
     }
 
+    async fn profile_required(&self, user_id: Uuid) -> Result<UserTasteProfile, RefreshError> {
+        match self
+            .taste
+            .get_profile(user_id)
+            .await
+            .map_err(|e| RefreshError::Unavailable(e.to_string()))?
+        {
+            Some(p) => Ok(p),
+            None => self
+                .taste
+                .recompute_for_user(user_id)
+                .await
+                .map_err(|e| RefreshError::Unavailable(e.to_string())),
+        }
+    }
+
+    async fn profile_optional(&self, user_id: Uuid) -> Option<UserTasteProfile> {
+        self.profile_required(user_id).await.ok()
+    }
+
+    async fn user_prefs(&self, user_id: Uuid) -> UserCurationPreferences {
+        ManagedPlaylistControlService::new(self.pool.clone(), self.clock.clone())
+            .get_curation_preferences(user_id)
+            .await
+            .unwrap_or_default()
+    }
+
     pub async fn refresh(&self, playlist_id: &PlaylistId) -> Result<RefreshOutcome, RefreshError> {
         let playlist = self
             .playlists
             .find(playlist_id)
             .await?
             .ok_or(RefreshError::NotFound)?;
-
         if !playlist.enabled {
             return Ok(RefreshOutcome::Skipped(SkipReason::Disabled));
         }
@@ -478,20 +523,12 @@ impl PersonalizedRefresher {
             return Ok(RefreshOutcome::Skipped(SkipReason::NotPersonalized));
         }
 
-        let initial_strategy = match playlist.kind {
-            ManagedPlaylistKind::OnRepeat => RefreshStrategy::SqlStats,
-            ManagedPlaylistKind::DiscoverWeekly
-            | ManagedPlaylistKind::Algotorial
-            | ManagedPlaylistKind::DailyMix
-            | ManagedPlaylistKind::Daylist
-            | ManagedPlaylistKind::Prompt => {
-                if self.llm.is_some() {
-                    RefreshStrategy::LlmCurated
-                } else {
-                    RefreshStrategy::AlgotorialDeterministic
-                }
-            }
-            _ => unreachable!("is_personalized checked above"),
+        let initial_strategy = if playlist.kind == ManagedPlaylistKind::OnRepeat {
+            RefreshStrategy::SqlStats
+        } else if self.llm.is_some() {
+            RefreshStrategy::LlmCurated
+        } else {
+            RefreshStrategy::AlgotorialDeterministic
         };
 
         let run_id = self
@@ -500,87 +537,64 @@ impl PersonalizedRefresher {
             .await?;
         let context = RequestContext::new(RequestId::generate());
 
-        let result: Result<BuiltPlaylist, RefreshError> = match playlist.kind {
-            ManagedPlaylistKind::OnRepeat => {
-                self.build_on_repeat(&playlist)
-                    .await
-                    .map(|(tracks, artwork_url, summary)| BuiltPlaylist {
-                        name: None,
-                        comment: CommentPatch::Keep,
-                        tracks,
-                        artwork_url,
-                        summary,
-                        status: RefreshRunStatus::Succeeded,
-                        strategy: RefreshStrategy::SqlStats,
-                        metrics: None,
-                    })
-            }
-            ManagedPlaylistKind::DiscoverWeekly
-            | ManagedPlaylistKind::Algotorial
-            | ManagedPlaylistKind::DailyMix
-            | ManagedPlaylistKind::Daylist
-            | ManagedPlaylistKind::Prompt => {
-                if let Some(llm) = &self.llm {
-                    self.build_with_llm_and_fallback(&playlist, Arc::clone(llm), &context)
-                        .await
-                } else {
-                    self.build_deterministic_for_kind(&playlist, &context).await
-                }
-            }
-            _ => unreachable!("is_personalized checked above"),
+        let result = if playlist.kind == ManagedPlaylistKind::OnRepeat {
+            self.build_on_repeat(&playlist)
+                .await
+                .map(|(tracks, art, summary)| BuiltPlaylist {
+                    strategy: RefreshStrategy::SqlStats,
+                    ..BuiltPlaylist::deterministic(tracks, art, summary)
+                })
+        } else if let Some(llm) = &self.llm {
+            self.build_with_llm_and_fallback(&playlist, Arc::clone(llm), &context)
+                .await
+        } else {
+            self.build_deterministic_for_kind(&playlist, &context).await
         };
 
         let applied = match result {
-            Ok(built) => {
-                let summary = built.summary;
-                let final_status = built.status;
-                let final_strategy = built.strategy;
-                let metrics = built.metrics;
-                apply_in_place_refresh(
-                    &self.playlists,
-                    &playlist,
-                    InPlaceRefreshUpdate {
-                        name: built.name,
-                        comment: built.comment,
-                        tracks: built.tracks,
-                        artwork_url: built.artwork_url,
-                    },
-                    self.clock.now(),
+            Ok(built) => apply_in_place_refresh(
+                &self.playlists,
+                &playlist,
+                InPlaceRefreshUpdate {
+                    name: built.name,
+                    comment: built.comment,
+                    tracks: built.tracks,
+                    artwork_url: built.artwork_url,
+                },
+                self.clock.now(),
+            )
+            .await
+            .map(|n| {
+                (
+                    n,
+                    built.summary,
+                    built.status,
+                    built.strategy,
+                    built.metrics,
                 )
-                .await
-                .map(|tracks_written| {
-                    (
-                        tracks_written,
-                        summary,
-                        final_status,
-                        final_strategy,
-                        metrics,
-                    )
-                })
-            }
-            Err(error) => Err(error),
+            }),
+            Err(err) => Err(err),
         };
 
         match applied {
-            Ok((tracks_written, summary, final_status, final_strategy, metrics)) => {
-                let (llm_model, llm_tokens_in, llm_tokens_out, tool_calls_count) =
-                    if let Some(m) = metrics {
+            Ok((tracks_written, summary, status, strategy, metrics)) => {
+                let (llm_model, llm_tokens_in, llm_tokens_out, tool_calls_count) = metrics
+                    .map(|m| {
                         (
                             m.llm_model,
                             Some(m.llm_tokens_in),
                             Some(m.llm_tokens_out),
                             Some(m.tool_calls_count),
                         )
-                    } else {
-                        (None, None, None, None)
-                    };
+                    })
+                    .unwrap_or((None, None, None, None));
                 self.playlists
                     .finish_run(
                         run_id,
                         &RefreshRunFinish {
                             finished_at: self.clock.now(),
-                            status: final_status,
-                            strategy: final_strategy,
+                            status,
+                            strategy,
                             tracks_written: Some(tracks_written),
                             tracks_retained: None,
                             llm_model,
@@ -594,7 +608,7 @@ impl PersonalizedRefresher {
                     .await?;
                 Ok(RefreshOutcome::Refreshed {
                     tracks: tracks_written,
-                    status: final_status,
+                    status,
                 })
             }
             Err(error) => {
@@ -632,32 +646,12 @@ impl PersonalizedRefresher {
     ) -> Result<BuiltPlaylist, RefreshError> {
         match playlist.kind {
             ManagedPlaylistKind::DiscoverWeekly => {
-                let (tracks, artwork_url, summary) =
-                    self.build_discover_weekly(playlist, context).await?;
-                Ok(BuiltPlaylist {
-                    name: None,
-                    comment: CommentPatch::Keep,
-                    tracks,
-                    artwork_url,
-                    summary,
-                    status: RefreshRunStatus::Succeeded,
-                    strategy: RefreshStrategy::AlgotorialDeterministic,
-                    metrics: None,
-                })
+                let (t, a, s) = self.build_discover_weekly(playlist, context).await?;
+                Ok(BuiltPlaylist::deterministic(t, a, s))
             }
             ManagedPlaylistKind::Algotorial => {
-                let (tracks, artwork_url, summary) =
-                    self.build_algotorial(playlist, context).await?;
-                Ok(BuiltPlaylist {
-                    name: None,
-                    comment: CommentPatch::Keep,
-                    tracks,
-                    artwork_url,
-                    summary,
-                    status: RefreshRunStatus::Succeeded,
-                    strategy: RefreshStrategy::AlgotorialDeterministic,
-                    metrics: None,
-                })
+                let (t, a, s) = self.build_algotorial(playlist, context).await?;
+                Ok(BuiltPlaylist::deterministic(t, a, s))
             }
             ManagedPlaylistKind::DailyMix => self.build_daily_mix(playlist, context).await,
             ManagedPlaylistKind::Daylist => self.build_daylist(playlist, context).await,
@@ -676,34 +670,19 @@ impl PersonalizedRefresher {
         context: &RequestContext,
     ) -> Result<BuiltPlaylist, RefreshError> {
         let user_id = playlist.owner_id;
-        let prefs = ManagedPlaylistControlService::new(self.pool.clone(), self.clock.clone())
-            .get_curation_preferences(user_id)
-            .await
-            .unwrap_or_default();
+        let prefs = self.user_prefs(user_id).await;
         let target_tracks = spec_max_tracks_with_default(
             &playlist.source_spec,
             prefs.default_playlist_size as usize,
         );
         let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
-
-        let profile = match self.taste.get_profile(user_id).await {
-            Ok(Some(p)) => Some(p),
-            Ok(None) => self.taste.recompute_for_user(user_id).await.ok(),
-            Err(_) => None,
-        };
-
-        let mut excluded_ids = HashSet::new();
-        let mut initial_crate = Vec::new();
-        let mut provider_lookup: HashMap<String, CatalogueCandidate> = HashMap::new();
-        let mut artwork_url = None;
-        let parsed_mix = if playlist.kind == ManagedPlaylistKind::Prompt {
-            MixSpec::parse(&playlist.source_spec).ok()
-        } else {
-            None
-        };
+        let profile = self.profile_optional(user_id).await;
+        let parsed_mix = (playlist.kind == ManagedPlaylistKind::Prompt)
+            .then(|| MixSpec::parse(&playlist.source_spec).ok())
+            .flatten();
         let effective_obscurity = parsed_mix
             .as_ref()
-            .and_then(|mix| mix.obscurity_level)
+            .and_then(|m| m.obscurity_level)
             .or_else(|| {
                 playlist
                     .source_spec
@@ -714,7 +693,7 @@ impl PersonalizedRefresher {
         let known_artists = known_artists_from_profile(profile.as_ref());
         let mut prompt = parsed_mix
             .as_ref()
-            .and_then(|mix| mix.prompt.clone())
+            .and_then(|m| m.prompt.clone())
             .or_else(|| {
                 playlist
                     .source_spec
@@ -722,106 +701,102 @@ impl PersonalizedRefresher {
                     .and_then(|v| v.as_str())
                     .map(str::to_owned)
             });
+
+        let mut excluded_ids = HashSet::new();
+        let mut initial_crate = Vec::new();
+        let mut provider_lookup: HashMap<String, CatalogueCandidate> = HashMap::new();
+        let mut artwork_url = None;
         let mut fallback_daylist_copy: Option<(String, String, DaylistContext)> = None;
 
-        if playlist.kind == ManagedPlaylistKind::DiscoverWeekly {
-            if let Some(ref p) = profile
-                && let Ok((ex_ids, ex_ta)) = self.load_discover_exclusions(user_id, p).await
-            {
-                excluded_ids = ex_ids;
-                if let Some(editorial) = &self.editorial {
-                    let mut radio_ex = RadioExclusions::default();
-                    for (t, a) in ex_ta {
-                        radio_ex.normalized_title_artists.insert((t, a));
-                    }
-                    let top_known_artists = top_known_artists_from_profile(p, 15);
-                    if let Ok(seeds) = self.load_radio_seeds(user_id, p).await
-                        && !seeds.is_empty()
-                    {
-                        let exp = expand_watch_radio(
-                            editorial.as_ref(),
-                            self.songs.as_deref(),
-                            &seeds,
-                            &radio_ex,
-                            RadioConfig::default(),
-                            context,
-                        )
-                        .await;
-                        for item in exp
-                            .candidates
-                            .into_iter()
-                            .filter(|item| {
-                                effective_obscurity < 0.80
-                                    || item
-                                        .track
-                                        .candidate
-                                        .artists()
-                                        .first()
-                                        .map(|a| normalize_name(a.name()))
-                                        .is_none_or(|name| !top_known_artists.contains(&name))
-                            })
-                            .take(25)
-                        {
-                            push_provider_ref(
-                                item.track.candidate,
-                                false,
-                                &mut provider_lookup,
-                                &mut initial_crate,
-                            );
-                        }
-                    }
-
-                    let (seed_artists, vibe_tags) = profile_community_seeds(p);
-                    if !seed_artists.is_empty() || !vibe_tags.is_empty() {
-                        let community = discover_from_community_playlists(
-                            editorial.as_ref(),
-                            &CommunityDiscoveryRequest {
-                                seed_artists,
-                                vibe_tags,
-                                era: None,
-                                obscurity_level: effective_obscurity,
-                                known_artists: known_artists.clone(),
-                                exclusions: radio_ex.clone(),
-                            },
-                            CommunityDiscoveryConfig::default(),
-                            context,
-                        )
-                        .await;
-                        for item in community.candidates.into_iter().take(12) {
-                            push_provider_ref(
-                                item.track.candidate,
-                                false,
-                                &mut provider_lookup,
-                                &mut initial_crate,
-                            );
-                        }
-                    }
-                }
-                if let Ok(local_cands) = self
-                    .load_unplayed_library_candidates(user_id, p, &excluded_ids)
-                    .await
+        match playlist.kind {
+            ManagedPlaylistKind::DiscoverWeekly => {
+                if let Some(ref p) = profile
+                    && let Ok((ex_ids, ex_ta)) = self.load_discover_exclusions(user_id, p).await
                 {
-                    for c in local_cands.into_iter().take(15) {
-                        initial_crate.push(CuratedCandidateRef {
-                            handle: String::new(),
-                            track_id: c.track_id,
-                            external_id: c.external_id,
-                            title: c.title,
-                            primary_artist: c.primary_artist,
-                            familiar: false,
-                        });
+                    excluded_ids = ex_ids;
+                    if let Some(editorial) = &self.editorial {
+                        let radio_ex = radio_exclusions_from(ex_ta);
+                        let top_known = top_known_artists_from_profile(p, 15);
+                        if let Ok(seeds) = self.load_radio_seeds(p).await
+                            && !seeds.is_empty()
+                        {
+                            let exp = expand_watch_radio(
+                                editorial.as_ref(),
+                                self.songs.as_deref(),
+                                &seeds,
+                                &radio_ex,
+                                RadioConfig::default(),
+                                context,
+                            )
+                            .await;
+                            for item in exp
+                                .candidates
+                                .into_iter()
+                                .filter(|i| {
+                                    effective_obscurity < 0.80
+                                        || i.track
+                                            .candidate
+                                            .artists()
+                                            .first()
+                                            .map(|a| normalize_name(a.name()))
+                                            .is_none_or(|n| !top_known.contains(&n))
+                                })
+                                .take(25)
+                            {
+                                push_provider_ref(
+                                    item.track.candidate,
+                                    false,
+                                    &mut provider_lookup,
+                                    &mut initial_crate,
+                                );
+                            }
+                        }
+                        let (seed_artists, vibe_tags) = profile_community_seeds(p);
+                        if !seed_artists.is_empty() || !vibe_tags.is_empty() {
+                            let comm = discover_from_community_playlists(
+                                editorial.as_ref(),
+                                &CommunityDiscoveryRequest {
+                                    seed_artists,
+                                    vibe_tags,
+                                    era: None,
+                                    obscurity_level: effective_obscurity,
+                                    known_artists: known_artists.clone(),
+                                    exclusions: radio_ex,
+                                },
+                                CommunityDiscoveryConfig::default(),
+                                context,
+                            )
+                            .await;
+                            for item in comm.candidates.into_iter().take(12) {
+                                push_provider_ref(
+                                    item.track.candidate,
+                                    false,
+                                    &mut provider_lookup,
+                                    &mut initial_crate,
+                                );
+                            }
+                        }
+                    }
+                    if let Ok(local) = self
+                        .load_unplayed_library_candidates(p, &excluded_ids)
+                        .await
+                    {
+                        for c in local.into_iter().take(15) {
+                            initial_crate.push(CuratedCandidateRef {
+                                handle: String::new(),
+                                track_id: c.track_id,
+                                external_id: c.external_id,
+                                title: c.title,
+                                primary_artist: c.primary_artist,
+                                familiar: false,
+                            });
+                        }
                     }
                 }
             }
-        } else if playlist.kind == ManagedPlaylistKind::Algotorial {
-            if let Some(editorial) = self.editorial.as_deref() {
-                let mut clean_spec = playlist.source_spec.clone();
-                if let Some(obj) = clean_spec.as_object_mut() {
-                    obj.remove("anchor_count");
-                    obj.remove("min_tracks");
-                    obj.remove("prompt");
-                }
-                if let Ok(spec) = EditorialSourceSpec::parse(&clean_spec)
+            ManagedPlaylistKind::Algotorial => {
+                if let Some(editorial) = self.editorial.as_deref()
+                    && let Ok(spec) = clean_editorial_spec(&playlist.source_spec)
                     && let Ok(fetched) = fetch_editorial_tracks(editorial, &spec, context).await
                 {
                     artwork_url = fetched
@@ -837,229 +812,120 @@ impl PersonalizedRefresher {
                         );
                     }
                 }
-            }
-            if let Ok(personal) = self
-                .load_algotorial_personal_pool(playlist, profile.as_ref())
-                .await
-            {
-                for c in personal.into_iter().take(25) {
-                    initial_crate.push(CuratedCandidateRef {
-                        handle: String::new(),
-                        track_id: c.track_id,
-                        external_id: c.external_id,
-                        title: c.title,
-                        primary_artist: c.primary_artist,
-                        familiar: c.familiar,
-                    });
-                }
-            }
-        } else if playlist.kind == ManagedPlaylistKind::DailyMix {
-            if let Some(ref p) = profile
-                && let Ok(cluster) = self.resolve_cluster(user_id, p, playlist).await
-                && let Ok((fam, fresh)) = self
-                    .load_daily_mix_pools(
-                        user_id,
-                        p,
-                        &cluster,
-                        effective_obscurity,
-                        &known_artists,
-                        context,
-                    )
+                if let Ok(personal) = self
+                    .load_algotorial_personal_pool(playlist, profile.as_ref())
                     .await
-            {
-                prompt.get_or_insert_with(|| {
-                    format!(
-                        "Curate Daily Mix for cluster `{}` (vibes: {}; artists: {}). Aim for ~40% familiar (`F`) and ~60% fresh discovery (`N`), blending newer tracks with older classics/deep cuts in this vibe. Actively search YouTube Music via tools for adjacent artists outside the user's library.",
-                        cluster.name,
-                        cluster.vibe_tags.join(", "),
-                        cluster.artists.join(", ")
-                    )
-                });
-                for c in fam.into_iter().take(20).chain(fresh.into_iter().take(35)) {
-                    if let CuratedSlot::Provider(cand) = &c.slot
-                        && let Some(ext) = &c.external_id
-                    {
-                        provider_lookup.insert(ext.clone(), cand.as_ref().clone());
-                    }
-                    initial_crate.push(CuratedCandidateRef {
-                        handle: String::new(),
-                        track_id: c.track_id,
-                        external_id: c.external_id,
-                        title: c.title,
-                        primary_artist: c.primary_artist,
-                        familiar: c.familiar,
-                    });
-                }
-            }
-        } else if playlist.kind == ManagedPlaylistKind::Daylist
-            && let Some(ref p) = profile
-            && let Ok((daylist_ctx, vibe_tags, top_artists, pool)) =
-                self.load_daylist_inputs(user_id, p, context).await
-        {
-            let (fb_title, fb_comment) =
-                deterministic_daylist_copy(&daylist_ctx, &vibe_tags, &top_artists);
-            prompt.get_or_insert_with(|| {
-                format!(
-                    "Curate a Daylist for {} {} (time bucket: `{}`, timezone: {}). Vibe tags: [{}]. Top artists: [{}]. Supply a plain 2-4 word `title` and a short 5-12 word Spotify-style `description` (artist list like 'Phoebe Bridgers, Jack Johnson and more.' or a brief plain vibe line — no poetic prose or em-dashes) in finalize_playlist.",
-                    daylist_ctx.day_name,
-                    daylist_ctx.period_label,
-                    daylist_ctx.bucket.as_str(),
-                    daylist_ctx.timezone,
-                    vibe_tags.join(", "),
-                    top_artists.join(", ")
-                )
-            });
-            fallback_daylist_copy = Some((fb_title, fb_comment, daylist_ctx));
-            for c in pool.into_iter().take(55) {
-                if let CuratedSlot::Provider(cand) = &c.slot
-                    && let Some(ext) = &c.external_id
                 {
-                    provider_lookup.insert(ext.clone(), cand.as_ref().clone());
+                    for c in personal.into_iter().take(25) {
+                        initial_crate.push(CuratedCandidateRef {
+                            handle: String::new(),
+                            track_id: c.track_id,
+                            external_id: c.external_id,
+                            title: c.title,
+                            primary_artist: c.primary_artist,
+                            familiar: c.familiar,
+                        });
+                    }
                 }
-                initial_crate.push(CuratedCandidateRef {
-                    handle: String::new(),
-                    track_id: c.track_id,
-                    external_id: c.external_id,
-                    title: c.title,
-                    primary_artist: c.primary_artist,
-                    familiar: c.familiar,
-                });
             }
-        } else if playlist.kind == ManagedPlaylistKind::Prompt {
-            let prompt_text = if let Some(ref mix) = parsed_mix {
-                let mut parts = Vec::new();
-                if !mix.seed_artists.is_empty() {
-                    parts.push(mix.seed_artists.join(" "));
-                }
-                if !mix.vibe_tags.is_empty() {
-                    parts.push(mix.vibe_tags.join(" "));
-                }
-                if let Some(ref p) = prompt {
-                    parts.push(p.clone());
-                }
-                if parts.is_empty() {
-                    playlist.name.clone()
-                } else {
-                    parts.join(" ")
-                }
-            } else {
-                prompt.clone().unwrap_or_else(|| playlist.name.clone())
-            };
-            if let Some(editorial) = &self.editorial {
-                let (seed_artists, vibe_tags, era) = match parsed_mix {
-                    Some(ref mix) if !mix.seed_artists.is_empty() || !mix.vibe_tags.is_empty() => (
-                        mix.seed_artists.clone(),
-                        mix.vibe_tags.clone(),
-                        mix.era.clone(),
-                    ),
-                    _ => {
-                        let keywords = prompt_text
-                            .split(|c: char| !c.is_alphanumeric())
-                            .map(str::trim)
-                            .filter(|w| w.len() >= 3)
-                            .take(4)
-                            .collect::<Vec<_>>()
-                            .join(" ");
-                        let vibes = if keywords.is_empty() {
-                            Vec::new()
-                        } else {
-                            vec![keywords]
-                        };
-                        (
-                            Vec::new(),
-                            vibes,
-                            parsed_mix.as_ref().and_then(|mix| mix.era.clone()),
+            ManagedPlaylistKind::DailyMix => {
+                if let Some(ref p) = profile
+                    && let Ok(cluster) = self.resolve_cluster(user_id, p, playlist).await
+                    && let Ok((fam, fresh)) = self
+                        .load_daily_mix_pools(
+                            user_id,
+                            p,
+                            &cluster,
+                            effective_obscurity,
+                            &known_artists,
+                            context,
                         )
-                    }
-                };
-                if !seed_artists.is_empty() || !vibe_tags.is_empty() || era.is_some() {
-                    let community = discover_from_community_playlists(
-                        editorial.as_ref(),
-                        &CommunityDiscoveryRequest {
-                            seed_artists,
-                            vibe_tags,
-                            era,
-                            obscurity_level: effective_obscurity,
-                            known_artists: known_artists.clone(),
-                            exclusions: RadioExclusions::default(),
-                        },
-                        CommunityDiscoveryConfig::default(),
-                        context,
-                    )
-                    .await;
-                    for item in community.candidates.into_iter().take(20) {
-                        push_provider_ref(
-                            item.track.candidate,
-                            false,
-                            &mut provider_lookup,
-                            &mut initial_crate,
-                        );
-                    }
+                        .await
+                {
+                    prompt.get_or_insert_with(|| format!(
+                        "Curate Daily Mix for cluster `{}` (vibes: {}; artists: {}). Aim for ~40% familiar (`F`) and ~60% fresh discovery (`N`), blending newer tracks with older classics/deep cuts in this vibe. Actively search YouTube Music via tools for adjacent artists outside the user's library.",
+                        cluster.name, cluster.vibe_tags.join(", "), cluster.artists.join(", ")
+                    ));
+                    push_mix_refs(
+                        fam.into_iter().take(20).chain(fresh.into_iter().take(35)),
+                        &mut provider_lookup,
+                        &mut initial_crate,
+                    );
                 }
             }
-            if let Ok(pool) = self
-                .load_prompt_pool(user_id, &prompt_text, profile.as_ref(), context)
-                .await
-            {
-                for c in pool.into_iter().take(35) {
-                    if let CuratedSlot::Provider(cand) = &c.slot
-                        && let Some(ext) = &c.external_id
-                    {
-                        provider_lookup.insert(ext.clone(), cand.as_ref().clone());
-                    }
-                    initial_crate.push(CuratedCandidateRef {
-                        handle: String::new(),
-                        track_id: c.track_id,
-                        external_id: c.external_id,
-                        title: c.title,
-                        primary_artist: c.primary_artist,
-                        familiar: c.familiar,
-                    });
+            ManagedPlaylistKind::Daylist => {
+                if let Some(ref p) = profile
+                    && let Ok((ctx, vibes, artists, pool)) =
+                        self.load_daylist_inputs(p, context).await
+                {
+                    let (fb_title, fb_comment) = deterministic_daylist_copy(&ctx, &vibes, &artists);
+                    prompt.get_or_insert_with(|| format!(
+                        "Curate a Daylist for {} {} (time bucket: `{}`, timezone: {}). Vibe tags: [{}]. Top artists: [{}]. Supply a plain 2-4 word `title` and a short 5-12 word Spotify-style `description` (artist list like 'Phoebe Bridgers, Jack Johnson and more.' or a brief plain vibe line — no poetic prose or em-dashes) in finalize_playlist.",
+                        ctx.day_name, ctx.period_label, ctx.bucket.as_str(), ctx.timezone, vibes.join(", "), artists.join(", ")
+                    ));
+                    fallback_daylist_copy = Some((fb_title, fb_comment, ctx));
+                    push_mix_refs(
+                        pool.into_iter().take(55),
+                        &mut provider_lookup,
+                        &mut initial_crate,
+                    );
                 }
             }
+            ManagedPlaylistKind::Prompt => {
+                let prompt_text =
+                    prompt_query_text(parsed_mix.as_ref(), prompt.as_deref(), &playlist.name);
+                if let Some(editorial) = &self.editorial {
+                    let (seed_artists, vibe_tags, era) =
+                        prompt_community_seeds(parsed_mix.as_ref(), &prompt_text);
+                    if !seed_artists.is_empty() || !vibe_tags.is_empty() || era.is_some() {
+                        let comm = discover_from_community_playlists(
+                            editorial.as_ref(),
+                            &CommunityDiscoveryRequest {
+                                seed_artists,
+                                vibe_tags,
+                                era,
+                                obscurity_level: effective_obscurity,
+                                known_artists: known_artists.clone(),
+                                exclusions: RadioExclusions::default(),
+                            },
+                            CommunityDiscoveryConfig::default(),
+                            context,
+                        )
+                        .await;
+                        for item in comm.candidates.into_iter().take(20) {
+                            push_provider_ref(
+                                item.track.candidate,
+                                false,
+                                &mut provider_lookup,
+                                &mut initial_crate,
+                            );
+                        }
+                    }
+                }
+                if let Ok(pool) = self
+                    .load_prompt_pool(user_id, &prompt_text, profile.as_ref(), context)
+                    .await
+                {
+                    push_mix_refs(
+                        pool.into_iter().take(35),
+                        &mut provider_lookup,
+                        &mut initial_crate,
+                    );
+                }
+            }
+            _ => {}
         }
 
-        let mut extra_guidance = Vec::new();
-        if let Some(ref mix) = parsed_mix {
-            if !mix.seed_artists.is_empty() {
-                extra_guidance.push(format!("Seed artists: {}.", mix.seed_artists.join(", ")));
-            }
-            if !mix.vibe_tags.is_empty() {
-                extra_guidance.push(format!("Vibe tags: {}.", mix.vibe_tags.join(", ")));
-            }
-            if let Some(ref era) = mix.era {
-                extra_guidance.push(format!("Target era: {era}."));
-            }
-        }
-        if effective_obscurity >= 0.80 {
-            extra_guidance.push(
-                "Obscurity preference is high: prioritize respected mid-tier and indie deep-cut artists over mega-mainstream hits, avoiding random amateur uploads.".to_owned(),
-            );
-        } else if effective_obscurity <= 0.30 {
-            extra_guidance.push(
-                "Obscurity preference is low: prioritize well-known standout tracks and popular favorites.".to_owned(),
-            );
-        } else {
-            extra_guidance.push(
-                "Keep artist selection cohesive and well-regarded (mainstream, indie favorites, and recognized mid-tier acts); avoid random unknown or amateur artists.".to_owned(),
-            );
-        }
-        if prefs.region != UserCurationPreferences::default().region {
-            extra_guidance.push(format!("Preferred region: {}.", prefs.region));
-        }
-        if let Some(ref notes) = prefs.taste_notes {
-            extra_guidance.push(format!("User taste notes: {notes}"));
-        }
-        if !extra_guidance.is_empty() {
-            let joined = extra_guidance.join(" ");
-            prompt = Some(match prompt {
-                Some(existing) if !existing.trim().is_empty() => format!("{existing} {joined}"),
-                _ => joined,
-            });
-        }
+        append_prompt_guidance(
+            &mut prompt,
+            parsed_mix.as_ref(),
+            effective_obscurity,
+            &prefs,
+        );
 
-        let backend = Arc::new(PostgresPlaylistToolBackend::new(self.pool.clone()));
-        let mut curator = LlmPlaylistCurator::new(llm).with_backend(backend);
+        let mut curator = LlmPlaylistCurator::new(llm).with_backend(Arc::new(
+            PostgresPlaylistToolBackend::new(self.pool.clone()),
+        ));
         if let Some(editorial) = &self.editorial {
             curator = curator.with_editorial(Arc::clone(editorial));
         }
@@ -1084,8 +950,8 @@ impl PersonalizedRefresher {
             initial_crate,
         };
 
-        let mut recorded_metrics: Option<CurationMetrics> = None;
-        let recorded_fallback_reason: Option<String>;
+        let mut recorded_metrics = None;
+        let recorded_fallback_reason;
         match curator.curate(&request).await {
             Ok(mut result) => {
                 recorded_metrics = Some(result.metrics.clone());
@@ -1096,67 +962,40 @@ impl PersonalizedRefresher {
                         .and_then(|v| v.as_str())
                         .map(str::to_owned);
                 } else {
-                    let mut slots = Vec::with_capacity(result.selected.len());
-                    for item in result.selected {
-                        if let Some(tid) = item.track_id {
-                            if playlist.kind == ManagedPlaylistKind::DiscoverWeekly
-                                && excluded_ids.contains(tid.as_uuid())
-                            {
-                                continue;
+                    let slots: Vec<CuratedSlot> = result
+                        .selected
+                        .into_iter()
+                        .filter_map(|item| {
+                            if let Some(tid) = item.track_id {
+                                (playlist.kind != ManagedPlaylistKind::DiscoverWeekly
+                                    || !excluded_ids.contains(tid.as_uuid()))
+                                .then_some(CuratedSlot::Library(tid))
+                            } else {
+                                result
+                                    .provider_candidates
+                                    .remove(&item.handle)
+                                    .or_else(|| {
+                                        item.external_id
+                                            .as_deref()
+                                            .and_then(|e| provider_lookup.get(e).cloned())
+                                    })
+                                    .map(|c| CuratedSlot::Provider(Box::new(c)))
                             }
-                            slots.push(CuratedSlot::Library(tid));
-                        } else if let Some(cand) =
-                            result.provider_candidates.remove(&item.handle).or_else(|| {
-                                item.external_id
-                                    .as_deref()
-                                    .and_then(|ext| provider_lookup.get(ext).cloned())
-                            })
-                        {
-                            slots.push(CuratedSlot::Provider(Box::new(cand)));
-                        }
-                    }
-
+                        })
+                        .collect();
                     match self.materialize_slots(slots).await {
                         Ok(mut tracks) => {
                             if playlist.kind == ManagedPlaylistKind::DiscoverWeekly {
                                 tracks.retain(|id| !excluded_ids.contains(id.as_uuid()));
                             }
                             if tracks.len() >= min_tracks {
-                                let (name, comment) = if playlist.kind
-                                    == ManagedPlaylistKind::Daylist
-                                {
-                                    let (fb_title, fb_comment, ctx) = fallback_daylist_copy
-                                        .unwrap_or_else(|| {
-                                            let ctx =
-                                                daylist_slot_from_local(1, 12, "UTC".to_owned());
-                                            let (t, c) = deterministic_daylist_copy(&ctx, &[], &[]);
-                                            (t, c, ctx)
-                                        });
-                                    let chosen_title = result
-                                        .title
-                                        .filter(|s| !s.trim().is_empty())
-                                        .unwrap_or(fb_title);
-                                    let chosen_comment = result
-                                        .description
-                                        .filter(|s| !s.trim().is_empty())
-                                        .unwrap_or(fb_comment);
-                                    if let Some(obj) = result.rationale.as_object_mut() {
-                                        obj.insert("bucket".to_owned(), json!(ctx.bucket.as_str()));
-                                        obj.insert("timezone".to_owned(), json!(ctx.timezone));
-                                        obj.insert("title".to_owned(), json!(chosen_title));
-                                    }
-                                    (Some(chosen_title), CommentPatch::Set(Some(chosen_comment)))
-                                } else if playlist.kind == ManagedPlaylistKind::Prompt {
-                                    let comment = result
-                                        .description
-                                        .filter(|s| !s.trim().is_empty())
-                                        .map(|desc| CommentPatch::Set(Some(desc)))
-                                        .unwrap_or(CommentPatch::Keep);
-                                    (None, comment)
-                                } else {
-                                    (None, CommentPatch::Keep)
-                                };
-
+                                let (name, comment) = llm_copy_for_kind(
+                                    playlist.kind,
+                                    &mut result.rationale,
+                                    result.title,
+                                    result.description,
+                                    fallback_daylist_copy,
+                                );
                                 return Ok(BuiltPlaylist {
                                     name,
                                     comment,
@@ -1174,14 +1013,12 @@ impl PersonalizedRefresher {
                             ));
                         }
                         Err(err) => {
-                            recorded_fallback_reason = Some(format!("materialize failed: {err}"));
+                            recorded_fallback_reason = Some(format!("materialize failed: {err}"))
                         }
                     }
                 }
             }
-            Err(err) => {
-                recorded_fallback_reason = Some(err.to_string());
-            }
+            Err(err) => recorded_fallback_reason = Some(err.to_string()),
         }
 
         let mut built = self.build_deterministic_for_kind(playlist, context).await?;
@@ -1209,48 +1046,44 @@ impl PersonalizedRefresher {
         let mut clusters: Vec<TasteCluster> =
             serde_json::from_value(profile.clusters_json.clone()).unwrap_or_default();
         if clusters.is_empty() {
-            clusters = self
+            let refreshed = self
                 .taste
-                .recompute_clusters_for_user(user_id)
+                .recompute_for_user(user_id)
                 .await
                 .map_err(|e| RefreshError::Unavailable(e.to_string()))?;
+            clusters = serde_json::from_value(refreshed.clusters_json).unwrap_or_default();
         }
         if clusters.is_empty() {
             return Err(RefreshError::Failed(
-                "user has no taste clusters for daily mix".to_owned(),
+                "no taste clusters available for daily mix".to_owned(),
             ));
         }
-
-        if let Some(cluster_id) = playlist
+        if let Some(cid) = playlist
             .source_spec
             .get("cluster_id")
             .and_then(|v| v.as_str())
-            && let Some(found) = clusters.iter().find(|c| c.id == cluster_id)
+            && let Some(found) = clusters.iter().find(|c| c.id == cid)
         {
             return Ok(found.clone());
         }
-
-        if let Some(idx) = playlist
+        let idx = playlist
             .source_spec
             .get("cluster_index")
             .and_then(|v| v.as_u64())
             .and_then(|v| usize::try_from(v).ok())
-            && let Some(found) = clusters.get(idx)
-        {
-            return Ok(found.clone());
-        }
-
-        if let Some(raw_num) = playlist.template_key.as_str().strip_prefix("daily_mix_")
-            && let Ok(num) = raw_num.parse::<usize>()
-            && let Some(found) = num.checked_sub(1).and_then(|idx| clusters.get(idx))
-        {
-            return Ok(found.clone());
-        }
-
+            .or_else(|| {
+                playlist
+                    .template_key
+                    .as_str()
+                    .strip_prefix("personalized:daily-mix-")
+                    .and_then(|n| n.parse::<usize>().ok())
+                    .and_then(|n| n.checked_sub(1))
+            })
+            .unwrap_or(0);
         Ok(clusters
-            .into_iter()
-            .next()
-            .expect("clusters checked non-empty"))
+            .get(idx)
+            .cloned()
+            .unwrap_or_else(|| clusters.into_iter().next().expect("non-empty")))
     }
 
     async fn load_daily_mix_pools(
@@ -1262,14 +1095,12 @@ impl PersonalizedRefresher {
         known_artists: &HashSet<String>,
         context: &RequestContext,
     ) -> Result<(Vec<DailyMixCandidate>, Vec<DailyMixCandidate>), RefreshError> {
-        let excluded: HashSet<Uuid> = profile
+        let excluded_vec: Vec<Uuid> = profile
             .cooldown_track_ids
             .iter()
-            .chain(profile.suppressed_track_ids.iter())
+            .chain(&profile.suppressed_track_ids)
             .copied()
             .collect();
-        let excluded_vec: Vec<Uuid> = excluded.iter().copied().collect();
-
         let artist_norms: Vec<String> = cluster
             .artists
             .iter()
@@ -1293,63 +1124,32 @@ impl PersonalizedRefresher {
         }
 
         let rows = sqlx::query_as::<_, MixTrackRow>(
-            "SELECT t.id,
-                    t.title,
-                    COALESCE(
-                        (SELECT c.name FROM track_artist_credits c
-                         WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                        ''
-                    ) AS primary_artist,
-                    COALESCE(ps.play_count, 0) AS play_count,
-                    (tf.track_id IS NOT NULL) AS starred
-             FROM tracks t
-             LEFT JOIN track_play_stats ps ON ps.user_id = $1 AND ps.track_id = t.id
-             LEFT JOIN track_favorites tf ON tf.user_id = $1 AND tf.track_id = t.id
-             WHERE NOT (t.id = ANY($2))
-               AND (
-                   EXISTS (
-                       SELECT 1 FROM track_artist_credits c
-                       WHERE c.track_id = t.id
-                         AND lower(regexp_replace(c.name, '[^[:alnum:]]+', ' ', 'g')) = ANY($3)
-                   )
-                   OR EXISTS (
-                       SELECT 1 FROM track_genres g
-                       WHERE g.track_id = t.id AND g.name_normalized = ANY($4)
-                   )
-               )
-             ORDER BY COALESCE(ps.play_count, 0) DESC, (tf.track_id IS NOT NULL) DESC, t.created_at DESC, t.id ASC
-             LIMIT 200",
+            "SELECT t.id, t.title, \
+                    COALESCE((SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), '') AS primary_artist, \
+                    COALESCE(ps.play_count, 0) AS play_count, (tf.track_id IS NOT NULL) AS starred \
+             FROM tracks t \
+             LEFT JOIN track_play_stats ps ON ps.user_id = $1 AND ps.track_id = t.id \
+             LEFT JOIN track_favorites tf ON tf.user_id = $1 AND tf.track_id = t.id \
+             WHERE NOT (t.id = ANY($2)) \
+               AND (EXISTS (SELECT 1 FROM track_artist_credits c WHERE c.track_id = t.id AND lower(regexp_replace(c.name, '[^[:alnum:]]+', ' ', 'g')) = ANY($3)) \
+                    OR EXISTS (SELECT 1 FROM track_genres g WHERE g.track_id = t.id AND g.name_normalized = ANY($4))) \
+             ORDER BY COALESCE(ps.play_count, 0) DESC, (tf.track_id IS NOT NULL) DESC, t.created_at DESC, t.id ASC LIMIT 200",
         )
-        .bind(user_id)
-        .bind(&excluded_vec)
-        .bind(&artist_norms)
-        .bind(&vibe_norms)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| RefreshError::Unavailable(error.to_string()))?;
+        .bind(user_id).bind(&excluded_vec).bind(&artist_norms).bind(&vibe_norms)
+        .fetch_all(&self.pool).await.map_err(|e| RefreshError::Unavailable(e.to_string()))?;
 
-        let mut familiar_pool = Vec::new();
-        let mut fresh_pool = Vec::new();
-        let mut radio_ex = RadioExclusions::default();
-
-        for row in rows {
-            let familiar = row.play_count > 0 || row.starred;
-            radio_ex.insert_title_artist(&row.title, &row.primary_artist);
-            let tid = TrackId::from_uuid(row.id);
-            let cand = DailyMixCandidate {
-                slot: CuratedSlot::Library(tid.clone()),
-                track_id: Some(tid),
-                external_id: None,
-                title: row.title,
-                primary_artist: row.primary_artist,
-                familiar,
-                score: if familiar {
-                    5.0 + f64::from(row.play_count) + if row.starred { 3.0 } else { 0.0 }
-                } else {
-                    2.0
-                },
+        let (mut familiar_pool, mut fresh_pool, mut radio_ex) =
+            (Vec::new(), Vec::new(), RadioExclusions::default());
+        for r in rows {
+            let fam = r.play_count > 0 || r.starred;
+            radio_ex.insert_title_artist(&r.title, &r.primary_artist);
+            let score = if fam {
+                5.0 + f64::from(r.play_count) + if r.starred { 3.0 } else { 0.0 }
+            } else {
+                2.0
             };
-            if familiar {
+            let cand = DailyMixCandidate::from_library(r.id, r.title, r.primary_artist, fam, score);
+            if fam {
                 familiar_pool.push(cand);
             } else {
                 fresh_pool.push(cand);
@@ -1357,7 +1157,7 @@ impl PersonalizedRefresher {
         }
 
         if let Some(editorial) = &self.editorial {
-            let community = discover_from_community_playlists(
+            let comm = discover_from_community_playlists(
                 editorial.as_ref(),
                 &CommunityDiscoveryRequest {
                     seed_artists: cluster.artists.iter().take(4).cloned().collect(),
@@ -1371,26 +1171,11 @@ impl PersonalizedRefresher {
                 context,
             )
             .await;
-            for item in community.candidates.into_iter().take(10) {
-                let ext = item.track.candidate.source().external_id().to_owned();
-                let title = item.track.candidate.title().to_owned();
-                let primary_artist = item
-                    .track
-                    .candidate
-                    .artists()
-                    .first()
-                    .map(|a| a.name().to_owned())
-                    .unwrap_or_default();
-                fresh_pool.push(DailyMixCandidate {
-                    slot: CuratedSlot::Provider(Box::new(item.track.candidate)),
-                    track_id: None,
-                    external_id: Some(ext),
-                    title,
-                    primary_artist,
-                    familiar: false,
-                    score: 2.5 + item.score * 5.0,
-                });
-            }
+            fresh_pool.extend(
+                comm.candidates.into_iter().take(10).map(|i| {
+                    DailyMixCandidate::from_provider(i.track.candidate, 2.5 + i.score * 5.0)
+                }),
+            );
 
             let mut seeds = self
                 .load_radio_seeds_for_ids(&cluster.seed_track_ids)
@@ -1400,30 +1185,29 @@ impl PersonalizedRefresher {
                 && let Ok(limit) = SearchLimit::new(2)
             {
                 for artist in cluster.artists.iter().take(3) {
-                    if let Ok(query) = SearchQuery::new(artist.clone())
-                        && let Ok(candidates) = songs
-                            .search_tracks(&CatalogueSearch::new(query, limit), context)
+                    if let Ok(q) = SearchQuery::new(artist.clone())
+                        && let Ok(cands) = songs
+                            .search_tracks(&CatalogueSearch::new(q, limit), context)
                             .await
                     {
-                        for cand in candidates {
-                            let cand_artist = cand
-                                .artists()
-                                .first()
-                                .map(|a| a.name().to_owned())
-                                .unwrap_or_default();
-                            seeds.push(RadioSeed {
-                                source: cand.source().clone(),
-                                title: cand.title().to_owned(),
-                                artist: cand_artist,
-                                duration_ms: cand.duration_ms(),
+                        seeds.extend(cands.into_iter().map(|c| {
+                            RadioSeed {
+                                source: c.source().clone(),
+                                title: c.title().to_owned(),
+                                artist: c
+                                    .artists()
+                                    .first()
+                                    .map(|a| a.name().to_owned())
+                                    .unwrap_or_default(),
+                                duration_ms: c.duration_ms(),
                                 video_type: Some(VideoType::Atv),
-                            });
-                        }
+                            }
+                        }));
                     }
                 }
             }
             if seeds.is_empty() {
-                seeds = self.load_radio_seeds(user_id, profile).await?;
+                seeds = self.load_radio_seeds(profile).await?;
             }
             if !seeds.is_empty() {
                 let exp = expand_watch_radio(
@@ -1435,31 +1219,14 @@ impl PersonalizedRefresher {
                     context,
                 )
                 .await;
-                for item in exp.candidates {
-                    let ext = item.track.candidate.source().external_id().to_owned();
-                    let title = item.track.candidate.title().to_owned();
-                    let primary_artist = item
-                        .track
-                        .candidate
-                        .artists()
-                        .first()
-                        .map(|a| a.name().to_owned())
-                        .unwrap_or_default();
-                    fresh_pool.push(DailyMixCandidate {
-                        slot: CuratedSlot::Provider(Box::new(item.track.candidate)),
-                        track_id: None,
-                        external_id: Some(ext),
-                        title,
-                        primary_artist,
-                        familiar: false,
-                        score: 3.0 + item.score,
-                    });
-                }
+                fresh_pool.extend(
+                    exp.candidates.into_iter().map(|i| {
+                        DailyMixCandidate::from_provider(i.track.candidate, 3.0 + i.score)
+                    }),
+                );
             }
         }
-
         fresh_pool.sort_by(|a, b| b.score.total_cmp(&a.score));
-
         Ok((familiar_pool, fresh_pool))
     }
 
@@ -1470,7 +1237,6 @@ impl PersonalizedRefresher {
         if track_ids.is_empty() {
             return Ok(Vec::new());
         }
-
         #[derive(sqlx::FromRow)]
         struct SeedRow {
             track_id: Uuid,
@@ -1479,50 +1245,48 @@ impl PersonalizedRefresher {
             primary_artist: String,
             external_id: String,
         }
-
         let rows = sqlx::query_as::<_, SeedRow>(
-            "SELECT t.id AS track_id,
-                    t.title,
-                    t.duration_ms,
-                    COALESCE(
-                        (SELECT c.name FROM track_artist_credits c
-                         WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                        ''
-                    ) AS primary_artist,
-                    ts.external_id
-             FROM tracks t
-             JOIN track_sources ts ON ts.track_id = t.id
-             WHERE t.id = ANY($1)
-               AND ts.provider_id = $2
-               AND ts.missing_at IS NULL",
+            "SELECT t.id AS track_id, t.title, t.duration_ms, \
+                    COALESCE((SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), '') AS primary_artist, \
+                    ts.external_id \
+             FROM tracks t JOIN track_sources ts ON ts.track_id = t.id \
+             WHERE t.id = ANY($1) AND ts.provider_id = $2 AND ts.missing_at IS NULL",
         )
-        .bind(track_ids)
-        .bind(YOUTUBE_MUSIC_PROVIDER_ID)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| RefreshError::Unavailable(error.to_string()))?;
+        .bind(track_ids).bind(YOUTUBE_MUSIC_PROVIDER_ID)
+        .fetch_all(&self.pool).await.map_err(|e| RefreshError::Unavailable(e.to_string()))?;
 
         let by_id: HashMap<Uuid, SeedRow> = rows.into_iter().map(|r| (r.track_id, r)).collect();
-        let mut seeds = Vec::new();
-        for id in track_ids {
-            if let Some(row) = by_id.get(id)
-                && let Ok(source) = SourceIdentity::new(
-                    crate::library::domain::ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned())
-                        .unwrap(),
-                    crate::library::domain::SourceScope::Global,
-                    row.external_id.clone(),
-                )
-            {
-                seeds.push(RadioSeed {
-                    source,
-                    title: row.title.clone(),
-                    artist: row.primary_artist.clone(),
-                    duration_ms: row.duration_ms.and_then(|ms| u64::try_from(ms).ok()),
-                    video_type: Some(VideoType::Atv),
-                });
-            }
-        }
-        Ok(seeds)
+        let pid = ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned()).unwrap();
+        Ok(track_ids
+            .iter()
+            .filter_map(|id| by_id.get(id))
+            .filter_map(|r| {
+                SourceIdentity::new(pid.clone(), SourceScope::Global, r.external_id.clone())
+                    .ok()
+                    .map(|source| RadioSeed {
+                        source,
+                        title: r.title.clone(),
+                        artist: r.primary_artist.clone(),
+                        duration_ms: r.duration_ms.and_then(|ms| u64::try_from(ms).ok()),
+                        video_type: Some(VideoType::Atv),
+                    })
+            })
+            .collect())
+    }
+
+    async fn load_radio_seeds(
+        &self,
+        profile: &UserTasteProfile,
+    ) -> Result<Vec<RadioSeed>, RefreshError> {
+        let ids: Vec<Uuid> = profile
+            .short_term
+            .top_tracks
+            .iter()
+            .chain(&profile.long_term.top_tracks)
+            .map(|t| t.track_id)
+            .take(15)
+            .collect();
+        self.load_radio_seeds_for_ids(&ids).await
     }
 
     async fn build_daily_mix(
@@ -1543,28 +1307,11 @@ impl PersonalizedRefresher {
             .get("familiar_ratio_max")
             .and_then(|v| v.as_f64())
             .unwrap_or(0.50);
-
-        let profile = match self
-            .taste
-            .get_profile(user_id)
-            .await
-            .map_err(|e| RefreshError::Unavailable(e.to_string()))?
-        {
-            Some(p) => p,
-            None => self
-                .taste
-                .recompute_for_user(user_id)
-                .await
-                .map_err(|e| RefreshError::Unavailable(e.to_string()))?,
-        };
-
+        let profile = self.profile_required(user_id).await?;
         let cluster = self.resolve_cluster(user_id, &profile, playlist).await?;
-        let prefs = ManagedPlaylistControlService::new(self.pool.clone(), self.clock.clone())
-            .get_curation_preferences(user_id)
-            .await
-            .unwrap_or_default();
+        let prefs = self.user_prefs(user_id).await;
         let known_artists = known_artists_from_profile(Some(&profile));
-        let (familiar_pool, fresh_pool) = self
+        let (fam, fresh) = self
             .load_daily_mix_pools(
                 user_id,
                 &profile,
@@ -1574,7 +1321,6 @@ impl PersonalizedRefresher {
                 context,
             )
             .await?;
-
         let cfg = QualityGateConfig {
             target_tracks,
             min_tracks,
@@ -1582,73 +1328,39 @@ impl PersonalizedRefresher {
             no_back_to_back_artist: true,
             familiarity_ratio: Some((fam_min, fam_max)),
         };
-        let curated = curate_daily_mix(familiar_pool, fresh_pool, &cfg)
-            .map_err(|error| RefreshError::Failed(error.to_string()))?;
-
+        let curated =
+            curate_daily_mix(fam, fresh, &cfg).map_err(|e| RefreshError::Failed(e.to_string()))?;
         let familiar_count = curated.iter().filter(|c| c.familiar).count();
         let fresh_count = curated.len().saturating_sub(familiar_count);
-        let slots: Vec<CuratedSlot> = curated.into_iter().map(|c| c.slot).collect();
-        let tracks = self.materialize_slots(slots).await?;
-
-        let summary = json!({
-            "kind": "daily_mix",
-            "cluster_id": cluster.id,
-            "cluster_name": cluster.name,
-            "familiar_count": familiar_count,
-            "fresh_count": fresh_count,
-            "tracks": tracks.len(),
-        });
-
-        Ok(BuiltPlaylist {
-            name: None,
-            comment: CommentPatch::Keep,
-            tracks,
-            artwork_url: None,
-            summary,
-            status: RefreshRunStatus::Succeeded,
-            strategy: RefreshStrategy::AlgotorialDeterministic,
-            metrics: None,
-        })
+        let tracks = self
+            .materialize_slots(curated.into_iter().map(|c| c.slot).collect())
+            .await?;
+        Ok(BuiltPlaylist::deterministic(
+            tracks.clone(),
+            None,
+            json!({ "kind": "daily_mix", "cluster_id": cluster.id, "cluster_name": cluster.name, "familiar_count": familiar_count, "fresh_count": fresh_count, "tracks": tracks.len() }),
+        ))
     }
 
     async fn resolve_daylist_context(
         &self,
         timezone: &str,
     ) -> Result<DaylistContext, RefreshError> {
-        #[derive(sqlx::FromRow)]
-        struct LocalTimeRow {
-            local_isodow: i32,
-            local_hour: i32,
-            tz: String,
-        }
-
-        let row = sqlx::query_as::<_, LocalTimeRow>(
-            "SELECT EXTRACT(ISODOW FROM $1 AT TIME ZONE sub.tz)::INT AS local_isodow,
-                    EXTRACT(HOUR FROM $1 AT TIME ZONE sub.tz)::INT AS local_hour,
-                    sub.tz
-             FROM (
-                 SELECT CASE
-                     WHEN EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $2) THEN $2
-                     ELSE 'UTC'
-                 END AS tz
-             ) sub",
+        let (dow, hour, tz): (i32, i32, String) = sqlx::query_as(
+            "SELECT EXTRACT(ISODOW FROM $1 AT TIME ZONE sub.tz)::INT, EXTRACT(HOUR FROM $1 AT TIME ZONE sub.tz)::INT, sub.tz \
+             FROM (SELECT CASE WHEN EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $2) THEN $2 ELSE 'UTC' END AS tz) sub",
         )
-        .bind(self.clock.now())
-        .bind(timezone)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| RefreshError::Unavailable(error.to_string()))?;
-
+        .bind(self.clock.now()).bind(timezone)
+        .fetch_one(&self.pool).await.map_err(|e| RefreshError::Unavailable(e.to_string()))?;
         Ok(daylist_slot_from_local(
-            u32::try_from(row.local_isodow).unwrap_or(1),
-            u32::try_from(row.local_hour).unwrap_or(0),
-            row.tz,
+            u32::try_from(dow).unwrap_or(1),
+            u32::try_from(hour).unwrap_or(0),
+            tz,
         ))
     }
 
     async fn load_daylist_inputs(
         &self,
-        user_id: Uuid,
         profile: &UserTasteProfile,
         context: &RequestContext,
     ) -> Result<
@@ -1663,106 +1375,93 @@ impl PersonalizedRefresher {
         let daylist_ctx = self
             .resolve_daylist_context(&profile.source_stats.timezone)
             .await?;
-
         let excluded: HashSet<Uuid> = profile
             .cooldown_track_ids
             .iter()
-            .chain(profile.suppressed_track_ids.iter())
+            .chain(&profile.suppressed_track_ids)
             .copied()
             .collect();
+        let (mut seen_ids, mut pool, mut top_artists, mut artist_norms, mut radio_ex) = (
+            HashSet::new(),
+            Vec::new(),
+            Vec::new(),
+            HashSet::new(),
+            RadioExclusions::default(),
+        );
 
-        let mut seen_ids = HashSet::new();
-        let mut pool = Vec::new();
-        let mut top_artists = Vec::new();
-        let mut artist_norms = HashSet::new();
-        let mut radio_ex = RadioExclusions::default();
-
-        // 1. Time-bucket top tracks (primary contextual signal).
-        if let Some(bucket_summary) = profile.time_buckets.get(&daylist_ctx.bucket) {
-            for a in &bucket_summary.top_artists {
+        if let Some(bucket) = profile.time_buckets.get(&daylist_ctx.bucket) {
+            for a in &bucket.top_artists {
                 let norm = normalize_name(&a.artist_name);
                 if !norm.is_empty() && artist_norms.insert(norm) {
                     top_artists.push(a.artist_name.clone());
                 }
             }
-            for t in &bucket_summary.top_tracks {
-                if excluded.contains(&t.track_id) || !seen_ids.insert(t.track_id) {
-                    continue;
+            for t in &bucket.top_tracks {
+                if !excluded.contains(&t.track_id) && seen_ids.insert(t.track_id) {
+                    radio_ex.insert_title_artist(&t.title, &t.primary_artist);
+                    pool.push(DailyMixCandidate::from_library(
+                        t.track_id,
+                        t.title.clone(),
+                        t.primary_artist.clone(),
+                        true,
+                        12.0 + t.score,
+                    ));
+                }
+            }
+        }
+        for t in &profile.short_term.top_tracks {
+            if !excluded.contains(&t.track_id) && seen_ids.insert(t.track_id) {
+                if top_artists.len() < 4 {
+                    let norm = normalize_name(&t.primary_artist);
+                    if !norm.is_empty() && artist_norms.insert(norm) {
+                        top_artists.push(t.primary_artist.clone());
+                    }
                 }
                 radio_ex.insert_title_artist(&t.title, &t.primary_artist);
-                let tid = TrackId::from_uuid(t.track_id);
-                pool.push(DailyMixCandidate {
-                    slot: CuratedSlot::Library(tid.clone()),
-                    track_id: Some(tid),
-                    external_id: None,
-                    title: t.title.clone(),
-                    primary_artist: t.primary_artist.clone(),
-                    familiar: true,
-                    score: 12.0 + t.score,
-                });
+                pool.push(DailyMixCandidate::from_library(
+                    t.track_id,
+                    t.title.clone(),
+                    t.primary_artist.clone(),
+                    t.qualified_plays > 0 || t.starred,
+                    6.0 + t.score,
+                ));
             }
         }
 
-        // 2. 14d short-term momentum tracks.
-        for t in &profile.short_term.top_tracks {
-            if excluded.contains(&t.track_id) || !seen_ids.insert(t.track_id) {
-                continue;
-            }
-            if top_artists.len() < 4 {
-                let norm = normalize_name(&t.primary_artist);
-                if !norm.is_empty() && artist_norms.insert(norm) {
-                    top_artists.push(t.primary_artist.clone());
-                }
-            }
-            radio_ex.insert_title_artist(&t.title, &t.primary_artist);
-            let tid = TrackId::from_uuid(t.track_id);
-            pool.push(DailyMixCandidate {
-                slot: CuratedSlot::Library(tid.clone()),
-                track_id: Some(tid),
-                external_id: None,
-                title: t.title.clone(),
-                primary_artist: t.primary_artist.clone(),
-                familiar: t.qualified_plays > 0 || t.starred,
-                score: 6.0 + t.score,
-            });
-        }
-
-        // 3. Matching cluster vibe tags for time-bucket artists.
         let clusters: Vec<TasteCluster> =
             serde_json::from_value(profile.clusters_json.clone()).unwrap_or_default();
-        let mut vibe_tags = Vec::new();
-        for cluster in &clusters {
-            let overlaps = cluster
-                .artists
+        let mut vibe_tags: Vec<String> = Vec::new();
+        for cluster in clusters.iter().filter(|c| {
+            c.artists
                 .iter()
-                .any(|a| artist_norms.contains(&normalize_name(a)));
-            if overlaps {
-                for tag in &cluster.vibe_tags {
-                    if !vibe_tags
-                        .iter()
-                        .any(|t: &String| t.eq_ignore_ascii_case(tag))
-                    {
-                        vibe_tags.push(tag.clone());
-                    }
+                .any(|a| artist_norms.contains(&normalize_name(a)))
+        }) {
+            for tag in &cluster.vibe_tags {
+                if !vibe_tags.iter().any(|t| t.eq_ignore_ascii_case(tag)) {
+                    vibe_tags.push(tag.clone());
                 }
             }
         }
         if vibe_tags.is_empty() {
-            for g in profile.short_term.top_genres.iter().take(2) {
-                vibe_tags.push(g.genre.clone());
-            }
+            vibe_tags.extend(
+                profile
+                    .short_term
+                    .top_genres
+                    .iter()
+                    .take(2)
+                    .map(|g| g.genre.clone()),
+            );
         }
 
-        // 4. Discovery tracks from Watch Radio + unplayed local fallback.
         if let Some(editorial) = &self.editorial {
-            let bucket_seed_ids: Vec<Uuid> = pool
+            let bucket_ids: Vec<Uuid> = pool
                 .iter()
                 .filter_map(|c| c.track_id.as_ref().map(|id| *id.as_uuid()))
                 .take(10)
                 .collect();
-            let mut seeds = self.load_radio_seeds_for_ids(&bucket_seed_ids).await?;
+            let mut seeds = self.load_radio_seeds_for_ids(&bucket_ids).await?;
             if seeds.is_empty() {
-                seeds = self.load_radio_seeds(user_id, profile).await?;
+                seeds = self.load_radio_seeds(profile).await?;
             }
             if !seeds.is_empty() {
                 let exp = expand_watch_radio(
@@ -1774,93 +1473,41 @@ impl PersonalizedRefresher {
                     context,
                 )
                 .await;
-                for item in exp.candidates {
-                    let ext = item.track.candidate.source().external_id().to_owned();
-                    let title = item.track.candidate.title().to_owned();
-                    let primary_artist = item
-                        .track
-                        .candidate
-                        .artists()
-                        .first()
-                        .map(|a| a.name().to_owned())
-                        .unwrap_or_default();
-                    pool.push(DailyMixCandidate {
-                        slot: CuratedSlot::Provider(Box::new(item.track.candidate)),
-                        track_id: None,
-                        external_id: Some(ext),
-                        title,
-                        primary_artist,
-                        familiar: false,
-                        score: 4.0 + item.score,
-                    });
-                }
+                pool.extend(
+                    exp.candidates.into_iter().map(|i| {
+                        DailyMixCandidate::from_provider(i.track.candidate, 4.0 + i.score)
+                    }),
+                );
             }
         }
-
         if pool.len() < 10 {
-            let mut full_excluded = excluded;
-            full_excluded.extend(seen_ids);
+            let mut full_ex = excluded;
+            full_ex.extend(seen_ids);
             if let Ok(extra) = self
-                .load_unplayed_library_candidates(user_id, profile, &full_excluded)
+                .load_unplayed_library_candidates(profile, &full_ex)
                 .await
             {
-                for c in extra.into_iter().take(20) {
-                    pool.push(DailyMixCandidate {
-                        slot: c.slot,
-                        track_id: c.track_id,
-                        external_id: c.external_id,
-                        title: c.title,
-                        primary_artist: c.primary_artist,
-                        familiar: false,
-                        score: 1.0 + c.score,
-                    });
-                }
+                pool.extend(extra.into_iter().take(20).map(|c| DailyMixCandidate {
+                    slot: c.slot,
+                    track_id: c.track_id,
+                    external_id: c.external_id,
+                    title: c.title,
+                    primary_artist: c.primary_artist,
+                    familiar: false,
+                    score: 1.0 + c.score,
+                }));
             }
         }
-
         Ok((daylist_ctx, vibe_tags, top_artists, pool))
     }
 
-    async fn build_daylist(
+    async fn gate_and_materialize(
         &self,
-        playlist: &ManagedPlaylist,
-        context: &RequestContext,
-    ) -> Result<BuiltPlaylist, RefreshError> {
-        let user_id = playlist.owner_id;
-        let target_tracks = spec_max_tracks(&playlist.source_spec);
-        let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
-
-        let profile = match self
-            .taste
-            .get_profile(user_id)
-            .await
-            .map_err(|e| RefreshError::Unavailable(e.to_string()))?
-        {
-            Some(p) => p,
-            None => self
-                .taste
-                .recompute_for_user(user_id)
-                .await
-                .map_err(|e| RefreshError::Unavailable(e.to_string()))?,
-        };
-
-        let (daylist_ctx, vibe_tags, top_artists, mut pool) =
-            self.load_daylist_inputs(user_id, &profile, context).await?;
+        mut pool: Vec<DailyMixCandidate>,
+        target_tracks: usize,
+        min_tracks: usize,
+    ) -> Result<Vec<TrackId>, RefreshError> {
         pool.sort_by(|a, b| b.score.total_cmp(&a.score));
-
-        let qc: Vec<QualityCandidate<DailyMixCandidate>> = pool
-            .into_iter()
-            .map(|c| QualityCandidate {
-                track_id: c.track_id.clone(),
-                external_id: c.external_id.clone(),
-                title: c.title.clone(),
-                primary_artist: c.primary_artist.clone(),
-                familiar: c.familiar,
-                pinned: false,
-                payload: c,
-            })
-            .collect();
-
         let cfg = QualityGateConfig {
             target_tracks,
             min_tracks,
@@ -1868,30 +1515,35 @@ impl PersonalizedRefresher {
             no_back_to_back_artist: true,
             familiarity_ratio: None,
         };
-        let gated = apply_quality_gates(qc, &cfg)
-            .map_err(|error| RefreshError::Failed(error.to_string()))?;
+        let gated = apply_quality_gates(
+            pool.into_iter()
+                .map(DailyMixCandidate::into_quality)
+                .collect(),
+            &cfg,
+        )
+        .map_err(|e| RefreshError::Failed(e.to_string()))?;
+        self.materialize_slots(gated.items.into_iter().map(|i| i.payload.slot).collect())
+            .await
+    }
 
-        let slots: Vec<CuratedSlot> = gated.items.into_iter().map(|i| i.payload.slot).collect();
-        let tracks = self.materialize_slots(slots).await?;
-        let (title, comment) = deterministic_daylist_copy(&daylist_ctx, &vibe_tags, &top_artists);
-
-        let summary = json!({
-            "kind": "daylist",
-            "bucket": daylist_ctx.bucket.as_str(),
-            "timezone": daylist_ctx.timezone,
-            "title": title,
-            "tracks": tracks.len(),
-        });
-
+    async fn build_daylist(
+        &self,
+        playlist: &ManagedPlaylist,
+        context: &RequestContext,
+    ) -> Result<BuiltPlaylist, RefreshError> {
+        let target_tracks = spec_max_tracks(&playlist.source_spec);
+        let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
+        let profile = self.profile_required(playlist.owner_id).await?;
+        let (ctx, vibes, artists, pool) = self.load_daylist_inputs(&profile, context).await?;
+        let tracks = self
+            .gate_and_materialize(pool, target_tracks, min_tracks)
+            .await?;
+        let (title, comment) = deterministic_daylist_copy(&ctx, &vibes, &artists);
+        let summary = json!({ "kind": "daylist", "bucket": ctx.bucket.as_str(), "timezone": ctx.timezone, "title": title, "tracks": tracks.len() });
         Ok(BuiltPlaylist {
             name: Some(title),
             comment: CommentPatch::Set(Some(comment)),
-            tracks,
-            artwork_url: None,
-            summary,
-            status: RefreshRunStatus::Succeeded,
-            strategy: RefreshStrategy::AlgotorialDeterministic,
-            metrics: None,
+            ..BuiltPlaylist::deterministic(tracks, None, summary)
         })
     }
 
@@ -1903,9 +1555,7 @@ impl PersonalizedRefresher {
         context: &RequestContext,
     ) -> Result<Vec<DailyMixCandidate>, RefreshError> {
         let backend = PostgresPlaylistToolBackend::new(self.pool.clone());
-        let mut pool = Vec::new();
-        let mut seen_ids = HashSet::new();
-
+        let (mut pool, mut seen_ids) = (Vec::new(), HashSet::new());
         for term in prompt
             .split(|c: char| !c.is_alphanumeric())
             .map(str::trim)
@@ -1918,69 +1568,48 @@ impl PersonalizedRefresher {
             {
                 for item in hits {
                     if seen_ids.insert(*item.track_id.as_uuid()) {
-                        pool.push(DailyMixCandidate {
-                            slot: CuratedSlot::Library(item.track_id.clone()),
-                            track_id: Some(item.track_id),
-                            external_id: None,
-                            title: item.title,
-                            primary_artist: item.primary_artist,
-                            familiar: item.familiar,
-                            score: 8.0 + if item.owned { 1.0 } else { 0.0 },
-                        });
+                        pool.push(DailyMixCandidate::from_library(
+                            *item.track_id.as_uuid(),
+                            item.title,
+                            item.primary_artist,
+                            item.familiar,
+                            8.0 + if item.owned { 1.0 } else { 0.0 },
+                        ));
                     }
                 }
             }
         }
-
         if let Some(songs) = &self.songs
-            && let Ok(query) = SearchQuery::new(prompt.to_owned())
-            && let Ok(limit) = SearchLimit::new(20)
-            && let Ok(candidates) = songs
-                .search_tracks(&CatalogueSearch::new(query, limit), context)
+            && let Ok(q) = SearchQuery::new(prompt.to_owned())
+            && let Ok(lim) = SearchLimit::new(20)
+            && let Ok(cands) = songs
+                .search_tracks(&CatalogueSearch::new(q, lim), context)
                 .await
         {
-            for cand in candidates {
-                let ext = cand.source().external_id().to_owned();
-                let title = cand.title().to_owned();
-                let primary_artist = cand
-                    .artists()
-                    .first()
-                    .map(|a| a.name().to_owned())
-                    .unwrap_or_default();
-                pool.push(DailyMixCandidate {
-                    slot: CuratedSlot::Provider(Box::new(cand)),
-                    track_id: None,
-                    external_id: Some(ext),
-                    title,
-                    primary_artist,
-                    familiar: false,
-                    score: 6.0,
-                });
-            }
+            pool.extend(
+                cands
+                    .into_iter()
+                    .map(|c| DailyMixCandidate::from_provider(c, 6.0)),
+            );
         }
-
         if let Some(p) = profile {
             for t in p
                 .short_term
                 .top_tracks
                 .iter()
-                .chain(p.long_term.top_tracks.iter())
+                .chain(&p.long_term.top_tracks)
             {
                 if seen_ids.insert(t.track_id) {
-                    let tid = TrackId::from_uuid(t.track_id);
-                    pool.push(DailyMixCandidate {
-                        slot: CuratedSlot::Library(tid.clone()),
-                        track_id: Some(tid),
-                        external_id: None,
-                        title: t.title.clone(),
-                        primary_artist: t.primary_artist.clone(),
-                        familiar: t.qualified_plays > 0 || t.starred,
-                        score: 2.0 + t.score * 0.1,
-                    });
+                    pool.push(DailyMixCandidate::from_library(
+                        t.track_id,
+                        t.title.clone(),
+                        t.primary_artist.clone(),
+                        t.qualified_plays > 0 || t.starred,
+                        2.0 + t.score * 0.1,
+                    ));
                 }
             }
         }
-
         if pool.len() < 10
             && let Ok(extra) = backend
                 .search_local_library(user_id, None, None, None, 35)
@@ -1988,19 +1617,16 @@ impl PersonalizedRefresher {
         {
             for item in extra {
                 if seen_ids.insert(*item.track_id.as_uuid()) {
-                    pool.push(DailyMixCandidate {
-                        slot: CuratedSlot::Library(item.track_id.clone()),
-                        track_id: Some(item.track_id),
-                        external_id: None,
-                        title: item.title,
-                        primary_artist: item.primary_artist,
-                        familiar: item.familiar,
-                        score: 1.0,
-                    });
+                    pool.push(DailyMixCandidate::from_library(
+                        *item.track_id.as_uuid(),
+                        item.title,
+                        item.primary_artist,
+                        item.familiar,
+                        1.0,
+                    ));
                 }
             }
         }
-
         Ok(pool)
     }
 
@@ -2009,7 +1635,6 @@ impl PersonalizedRefresher {
         playlist: &ManagedPlaylist,
         context: &RequestContext,
     ) -> Result<BuiltPlaylist, RefreshError> {
-        let user_id = playlist.owner_id;
         let target_tracks = spec_max_tracks(&playlist.source_spec);
         let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
         let prompt = playlist
@@ -2017,60 +1642,18 @@ impl PersonalizedRefresher {
             .get("prompt")
             .and_then(|v| v.as_str())
             .unwrap_or(&playlist.name);
-
-        let profile = match self.taste.get_profile(user_id).await {
-            Ok(Some(p)) => Some(p),
-            Ok(None) => self.taste.recompute_for_user(user_id).await.ok(),
-            Err(_) => None,
-        };
-
-        let mut pool = self
-            .load_prompt_pool(user_id, prompt, profile.as_ref(), context)
+        let profile = self.profile_optional(playlist.owner_id).await;
+        let pool = self
+            .load_prompt_pool(playlist.owner_id, prompt, profile.as_ref(), context)
             .await?;
-        pool.sort_by(|a, b| b.score.total_cmp(&a.score));
-
-        let qc: Vec<QualityCandidate<DailyMixCandidate>> = pool
-            .into_iter()
-            .map(|c| QualityCandidate {
-                track_id: c.track_id.clone(),
-                external_id: c.external_id.clone(),
-                title: c.title.clone(),
-                primary_artist: c.primary_artist.clone(),
-                familiar: c.familiar,
-                pinned: false,
-                payload: c,
-            })
-            .collect();
-
-        let cfg = QualityGateConfig {
-            target_tracks,
-            min_tracks,
-            max_per_artist: 2,
-            no_back_to_back_artist: true,
-            familiarity_ratio: None,
-        };
-        let gated = apply_quality_gates(qc, &cfg)
-            .map_err(|error| RefreshError::Failed(error.to_string()))?;
-
-        let slots: Vec<CuratedSlot> = gated.items.into_iter().map(|i| i.payload.slot).collect();
-        let tracks = self.materialize_slots(slots).await?;
-
-        let summary = json!({
-            "kind": "prompt",
-            "prompt": prompt,
-            "tracks": tracks.len(),
-        });
-
-        Ok(BuiltPlaylist {
-            name: None,
-            comment: CommentPatch::Keep,
-            tracks,
-            artwork_url: None,
-            summary,
-            status: RefreshRunStatus::Succeeded,
-            strategy: RefreshStrategy::AlgotorialDeterministic,
-            metrics: None,
-        })
+        let tracks = self
+            .gate_and_materialize(pool, target_tracks, min_tracks)
+            .await?;
+        Ok(BuiltPlaylist::deterministic(
+            tracks.clone(),
+            None,
+            json!({ "kind": "prompt", "prompt": prompt, "tracks": tracks.len() }),
+        ))
     }
 
     async fn build_on_repeat(
@@ -2087,9 +1670,6 @@ impl PersonalizedRefresher {
         let target_tracks = spec_max_tracks(&playlist.source_spec);
         let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
 
-        let window_start = now - TimeDelta::days(window_days);
-        let recent_cutoff = now - TimeDelta::days(14);
-
         #[derive(sqlx::FromRow)]
         struct OnRepeatRow {
             track_id: Uuid,
@@ -2103,39 +1683,22 @@ impl PersonalizedRefresher {
         }
 
         let rows = sqlx::query_as::<_, OnRepeatRow>(
-            "SELECT l.track_id,
-                    t.title,
-                    COALESCE(
-                        (SELECT c.name FROM track_artist_credits c
-                         WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                        ''
-                    ) AS primary_artist,
-                    SUM(CASE WHEN l.listen_at >= $3 THEN 2.0 ELSE 1.0 END)::DOUBLE PRECISION AS score,
-                    COUNT(*)::BIGINT AS qualified_plays,
-                    MAX(l.listen_at) AS last_played_at,
-                    COALESCE(r.rating <= 2, FALSE) AS suppressed,
-                    COALESCE(l.track_id = ANY(utp.cooldown_track_ids), FALSE) AS cooldown
-             FROM listens l
-             JOIN tracks t ON t.id = l.track_id
-             LEFT JOIN track_ratings r ON r.user_id = l.user_id AND r.track_id = l.track_id
-             LEFT JOIN user_taste_profiles utp ON utp.user_id = l.user_id
-             WHERE l.user_id = $1
-               AND l.listen_at >= $2
-               AND l.listen_at <= $4
-               AND COALESCE(l.qualified, TRUE) = TRUE
-             GROUP BY l.track_id, t.title, t.id, r.rating, utp.cooldown_track_ids
-             ORDER BY score DESC, qualified_plays DESC, last_played_at DESC, l.track_id ASC
-             LIMIT 250",
+            "SELECT l.track_id, t.title, \
+                    COALESCE((SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), '') AS primary_artist, \
+                    SUM(CASE WHEN l.listen_at >= $3 THEN 2.0 ELSE 1.0 END)::DOUBLE PRECISION AS score, \
+                    COUNT(*)::BIGINT AS qualified_plays, MAX(l.listen_at) AS last_played_at, \
+                    COALESCE(r.rating <= 2, FALSE) AS suppressed, COALESCE(l.track_id = ANY(utp.cooldown_track_ids), FALSE) AS cooldown \
+             FROM listens l JOIN tracks t ON t.id = l.track_id \
+             LEFT JOIN track_ratings r ON r.user_id = l.user_id AND r.track_id = l.track_id \
+             LEFT JOIN user_taste_profiles utp ON utp.user_id = l.user_id \
+             WHERE l.user_id = $1 AND l.listen_at >= $2 AND l.listen_at <= $4 AND COALESCE(l.qualified, TRUE) = TRUE \
+             GROUP BY l.track_id, t.title, t.id, r.rating, utp.cooldown_track_ids \
+             ORDER BY score DESC, qualified_plays DESC, last_played_at DESC, l.track_id ASC LIMIT 250",
         )
-        .bind(playlist.owner_id)
-        .bind(window_start)
-        .bind(recent_cutoff)
-        .bind(now)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| RefreshError::Unavailable(error.to_string()))?;
+        .bind(playlist.owner_id).bind(now - TimeDelta::days(window_days)).bind(now - TimeDelta::days(14)).bind(now)
+        .fetch_all(&self.pool).await.map_err(|e| RefreshError::Unavailable(e.to_string()))?;
 
-        let candidates: Vec<OnRepeatCandidate> = rows
+        let candidates = rows
             .into_iter()
             .map(|r| OnRepeatCandidate {
                 track_id: TrackId::from_uuid(r.track_id),
@@ -2148,22 +1711,20 @@ impl PersonalizedRefresher {
                 cooldown: r.cooldown,
             })
             .collect();
-
-        let config = QualityGateConfig {
+        let cfg = QualityGateConfig {
             target_tracks,
             min_tracks,
             max_per_artist: 2,
             no_back_to_back_artist: true,
             familiarity_ratio: None,
         };
-        let tracks = curate_on_repeat(candidates, &config)
-            .map_err(|error| RefreshError::Failed(error.to_string()))?;
-        let summary = json!({
-            "kind": "on_repeat",
-            "window_days": window_days,
-            "tracks": tracks.len(),
-        });
-        Ok((tracks, None, summary))
+        let tracks =
+            curate_on_repeat(candidates, &cfg).map_err(|e| RefreshError::Failed(e.to_string()))?;
+        Ok((
+            tracks.clone(),
+            None,
+            json!({ "kind": "on_repeat", "window_days": window_days, "tracks": tracks.len() }),
+        ))
     }
 
     async fn build_discover_weekly(
@@ -2174,154 +1735,87 @@ impl PersonalizedRefresher {
         let user_id = playlist.owner_id;
         let target_tracks = spec_max_tracks(&playlist.source_spec);
         let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
+        let profile = self.profile_required(user_id).await?;
+        let (excluded_ids, excluded_ta) = self.load_discover_exclusions(user_id, &profile).await?;
+        let mut candidates = Vec::new();
+        let mut radio_seeds_used = 0usize;
 
-        let profile = match self
-            .taste
-            .get_profile(user_id)
-            .await
-            .map_err(|e| RefreshError::Unavailable(e.to_string()))?
-        {
-            Some(p) => p,
-            None => self
-                .taste
-                .recompute_for_user(user_id)
-                .await
-                .map_err(|e| RefreshError::Unavailable(e.to_string()))?,
-        };
-
-        let (excluded_ids, excluded_title_artists) =
-            self.load_discover_exclusions(user_id, &profile).await?;
-
-        let mut candidates: Vec<DiscoverCandidate> = Vec::new();
-
-        // 1. Multi-seed Watch Radio + community playlist expansion when editorial catalogue is configured.
-        let mut radio_seeds_used = 0_usize;
         if let Some(editorial) = &self.editorial {
-            let prefs = ManagedPlaylistControlService::new(self.pool.clone(), self.clock.clone())
-                .get_curation_preferences(user_id)
-                .await
-                .unwrap_or_default();
-            let known_artists = known_artists_from_profile(Some(&profile));
-            let mut radio_exclusions = RadioExclusions::default();
-            for (title, artist) in &excluded_title_artists {
-                radio_exclusions
-                    .normalized_title_artists
-                    .insert((title.clone(), artist.clone()));
-            }
+            let prefs = self.user_prefs(user_id).await;
+            let radio_ex = radio_exclusions_from(excluded_ta.clone());
             let (seed_artists, vibe_tags) = profile_community_seeds(&profile);
             if !seed_artists.is_empty() || !vibe_tags.is_empty() {
-                let community = discover_from_community_playlists(
+                let comm = discover_from_community_playlists(
                     editorial.as_ref(),
                     &CommunityDiscoveryRequest {
                         seed_artists,
                         vibe_tags,
                         era: None,
                         obscurity_level: prefs.obscurity_level,
-                        known_artists,
-                        exclusions: radio_exclusions.clone(),
+                        known_artists: known_artists_from_profile(Some(&profile)),
+                        exclusions: radio_ex.clone(),
                     },
                     CommunityDiscoveryConfig::default(),
                     context,
                 )
                 .await;
-                for item in community.candidates.into_iter().take(15) {
-                    let ext_id = item.track.candidate.source().external_id().to_owned();
-                    let title = item.track.candidate.title().to_owned();
-                    let primary_artist = item
-                        .track
-                        .candidate
-                        .artists()
-                        .first()
-                        .map(|a| a.name().to_owned())
-                        .unwrap_or_default();
-                    candidates.push(DiscoverCandidate {
-                        slot: CuratedSlot::Provider(Box::new(item.track.candidate)),
-                        track_id: None,
-                        external_id: Some(ext_id),
-                        title,
-                        primary_artist,
-                        play_count: 0,
-                        starred: false,
-                        score: 3.0 + item.score * 5.0,
-                    });
-                }
+                candidates.extend(
+                    comm.candidates
+                        .into_iter()
+                        .take(15)
+                        .map(|i| discover_from_provider(i.track.candidate, 3.0 + i.score * 5.0)),
+                );
             }
-
-            let seeds = self.load_radio_seeds(user_id, &profile).await?;
+            let seeds = self.load_radio_seeds(&profile).await?;
             if !seeds.is_empty() {
-                let expansion = expand_watch_radio(
+                let exp = expand_watch_radio(
                     editorial.as_ref(),
                     self.songs.as_deref(),
                     &seeds,
-                    &radio_exclusions,
+                    &radio_ex,
                     RadioConfig::default(),
                     context,
                 )
                 .await;
-                radio_seeds_used = expansion.seeds_succeeded;
-                for item in expansion.candidates {
-                    let ext_id = item.track.candidate.source().external_id().to_owned();
-                    let title = item.track.candidate.title().to_owned();
-                    let primary_artist = item
-                        .track
-                        .candidate
-                        .artists()
-                        .first()
-                        .map(|a| a.name().to_owned())
-                        .unwrap_or_default();
-                    candidates.push(DiscoverCandidate {
-                        slot: CuratedSlot::Provider(Box::new(item.track.candidate)),
-                        track_id: None,
-                        external_id: Some(ext_id),
-                        title,
-                        primary_artist,
-                        play_count: 0,
-                        starred: false,
-                        score: 10.0 + item.score,
-                    });
-                }
+                radio_seeds_used = exp.seeds_succeeded;
+                candidates.extend(
+                    exp.candidates
+                        .into_iter()
+                        .map(|i| discover_from_provider(i.track.candidate, 10.0 + i.score)),
+                );
             }
         }
+        candidates.extend(
+            self.load_unplayed_library_candidates(&profile, &excluded_ids)
+                .await?,
+        );
 
-        // 2. Unplayed, unstarred local/library tracks matching user's taste artists or general library.
-        let library_candidates = self
-            .load_unplayed_library_candidates(user_id, &profile, &excluded_ids)
-            .await?;
-        candidates.extend(library_candidates);
-
-        let config = QualityGateConfig {
+        let cfg = QualityGateConfig {
             target_tracks,
             min_tracks,
             max_per_artist: 2,
             no_back_to_back_artist: true,
             familiarity_ratio: Some((0.0, 0.0)),
         };
-
-        let curated =
-            curate_discover_weekly(candidates, &excluded_ids, &excluded_title_artists, &config)
-                .map_err(|error| RefreshError::Failed(error.to_string()))?;
-
-        let slots: Vec<CuratedSlot> = curated.into_iter().map(|c| c.slot).collect();
-        let tracks = self
-            .materialize_slots(slots)
+        let curated = curate_discover_weekly(candidates, &excluded_ids, &excluded_ta, &cfg)
+            .map_err(|e| RefreshError::Failed(e.to_string()))?;
+        let tracks: Vec<TrackId> = self
+            .materialize_slots(curated.into_iter().map(|c| c.slot).collect())
             .await?
             .into_iter()
-            .filter(|tid| !excluded_ids.contains(tid.as_uuid()))
-            .collect::<Vec<_>>();
-
+            .filter(|id| !excluded_ids.contains(id.as_uuid()))
+            .collect();
         if tracks.len() < min_tracks {
             return Err(RefreshError::Failed(format!(
                 "only {} unplayed tracks remained after materialization (minimum {min_tracks})",
                 tracks.len()
             )));
         }
-
-        let summary = json!({
-            "kind": "discover_weekly",
-            "radio_seeds_succeeded": radio_seeds_used,
-            "tracks": tracks.len(),
-        });
-        Ok((tracks, None, summary))
+        Ok((
+            tracks.clone(),
+            None,
+            json!({ "kind": "discover_weekly", "radio_seeds_succeeded": radio_seeds_used, "tracks": tracks.len() }),
+        ))
     }
 
     async fn build_algotorial(
@@ -2332,58 +1826,30 @@ impl PersonalizedRefresher {
         let editorial = self.editorial.as_deref().ok_or_else(|| {
             RefreshError::Failed("algotorial refresh requires the YTM editorial client".to_owned())
         })?;
-
         let anchor_count = playlist
             .source_spec
             .get("anchor_count")
             .and_then(|v| v.as_u64())
-            .map(|v| usize::try_from(v).unwrap_or(DEFAULT_ANCHOR_COUNT))
+            .and_then(|v| usize::try_from(v).ok())
             .unwrap_or(DEFAULT_ANCHOR_COUNT);
-
-        let mut clean_spec = playlist.source_spec.clone();
-        if let Some(obj) = clean_spec.as_object_mut() {
-            obj.remove("anchor_count");
-            obj.remove("min_tracks");
-            obj.remove("prompt");
-        }
-        let spec = EditorialSourceSpec::parse(&clean_spec)
-            .map_err(|error| RefreshError::Failed(error.to_string()))?;
-
+        let spec = clean_editorial_spec(&playlist.source_spec)
+            .map_err(|e| RefreshError::Failed(e.to_string()))?;
         let fetched = fetch_editorial_tracks(editorial, &spec, context).await?;
-        let artwork_url = fetched
-            .playlist
-            .artwork
-            .map(|art| art.reference().to_owned());
-
-        let profile = match self
-            .taste
-            .get_profile(playlist.owner_id)
-            .await
-            .map_err(|e| RefreshError::Unavailable(e.to_string()))?
-        {
-            Some(p) => Some(p),
-            None => self.taste.recompute_for_user(playlist.owner_id).await.ok(),
-        };
+        let artwork_url = fetched.playlist.artwork.map(|a| a.reference().to_owned());
+        let profile = self.profile_optional(playlist.owner_id).await;
 
         let editorial_pool: Vec<AlgotorialCandidate> = fetched
             .tracks
             .into_iter()
             .enumerate()
             .map(|(rank, t)| {
-                let ext_id = t.candidate.source().external_id().to_owned();
-                let title = t.candidate.title().to_owned();
-                let primary_artist = t
-                    .candidate
-                    .artists()
-                    .first()
-                    .map(|a| a.name().to_owned())
-                    .unwrap_or_default();
+                let (ext, title, artist) = candidate_meta(&t.candidate);
                 AlgotorialCandidate {
                     slot: CuratedSlot::Provider(Box::new(t.candidate)),
                     track_id: None,
-                    external_id: Some(ext_id),
+                    external_id: Some(ext),
                     title,
-                    primary_artist,
+                    primary_artist: artist,
                     genres: Vec::new(),
                     owned: false,
                     familiar: false,
@@ -2391,38 +1857,33 @@ impl PersonalizedRefresher {
                 }
             })
             .collect();
-
         let personal_pool = self
             .load_algotorial_personal_pool(playlist, profile.as_ref())
             .await?;
-
         let target_tracks = usize::from(spec.max_tracks);
-        let min_tracks = spec_min_tracks(&playlist.source_spec, target_tracks);
-        let config = QualityGateConfig {
+        let cfg = QualityGateConfig {
             target_tracks,
-            min_tracks,
+            min_tracks: spec_min_tracks(&playlist.source_spec, target_tracks),
             max_per_artist: 2,
             no_back_to_back_artist: true,
             familiarity_ratio: None,
         };
-
         let curated = curate_algotorial(
             editorial_pool,
             personal_pool,
             profile.as_ref(),
             anchor_count,
-            &config,
+            &cfg,
         )
-        .map_err(|error| RefreshError::Failed(error.to_string()))?;
-
-        let slots: Vec<CuratedSlot> = curated.into_iter().map(|c| c.slot).collect();
-        let tracks = self.materialize_slots(slots).await?;
-        let summary = json!({
-            "kind": "algotorial",
-            "anchor_count": anchor_count,
-            "tracks": tracks.len(),
-        });
-        Ok((tracks, artwork_url, summary))
+        .map_err(|e| RefreshError::Failed(e.to_string()))?;
+        let tracks = self
+            .materialize_slots(curated.into_iter().map(|c| c.slot).collect())
+            .await?;
+        Ok((
+            tracks.clone(),
+            artwork_url,
+            json!({ "kind": "algotorial", "anchor_count": anchor_count, "tracks": tracks.len() }),
+        ))
     }
 
     async fn materialize_slots(
@@ -2431,36 +1892,32 @@ impl PersonalizedRefresher {
     ) -> Result<Vec<TrackId>, RefreshError> {
         let candidates: Vec<CatalogueCandidate> = slots
             .iter()
-            .filter_map(|slot| match slot {
+            .filter_map(|s| match s {
                 CuratedSlot::Provider(c) => Some(c.as_ref().clone()),
-                CuratedSlot::Library(_) => None,
+                _ => None,
             })
             .collect();
-
         let mut materialized = if candidates.is_empty() {
             Vec::new().into_iter()
         } else {
-            let materializer = self.materializer.as_deref().ok_or_else(|| {
+            let mat = self.materializer.as_deref().ok_or_else(|| {
                 RefreshError::Failed("provider track materializer is not configured".to_owned())
             })?;
-            materializer
-                .materialize(candidates)
+            mat.materialize(candidates)
                 .await
-                .map_err(|error| RefreshError::Unavailable(error.to_string()))?
+                .map_err(|e| RefreshError::Unavailable(e.to_string()))?
                 .into_iter()
         };
-
-        let mut seen = HashSet::new();
-        let mut tracks = Vec::with_capacity(slots.len());
+        let (mut seen, mut tracks) = (HashSet::new(), Vec::with_capacity(slots.len()));
         for slot in slots {
-            let track = match slot {
+            let id = match slot {
                 CuratedSlot::Library(id) => id,
                 CuratedSlot::Provider(_) => materialized.next().ok_or_else(|| {
                     RefreshError::Unavailable("materialization lost a track".to_owned())
                 })?,
             };
-            if seen.insert(track.clone()) {
-                tracks.push(track);
+            if seen.insert(id.clone()) {
+                tracks.push(id);
             }
         }
         Ok(tracks)
@@ -2471,138 +1928,41 @@ impl PersonalizedRefresher {
         user_id: Uuid,
         profile: &UserTasteProfile,
     ) -> Result<(HashSet<Uuid>, HashSet<(String, String)>), RefreshError> {
-        let mut excluded: HashSet<Uuid> = HashSet::new();
-        excluded.extend(&profile.cooldown_track_ids);
-        excluded.extend(&profile.suppressed_track_ids);
-
-        let played_or_starred: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT track_id FROM track_play_stats WHERE user_id = $1 AND play_count > 0
-             UNION
-             SELECT track_id FROM listens WHERE user_id = $1 AND COALESCE(qualified, TRUE) = TRUE
-             UNION
-             SELECT track_id FROM track_favorites WHERE user_id = $1
-             UNION
-             SELECT track_id FROM track_ratings WHERE user_id = $1 AND rating <= 2",
+        let mut excluded: HashSet<Uuid> = profile
+            .cooldown_track_ids
+            .iter()
+            .chain(&profile.suppressed_track_ids)
+            .copied()
+            .collect();
+        let rows: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT track_id FROM track_play_stats WHERE user_id = $1 AND play_count > 0 \
+             UNION SELECT track_id FROM listens WHERE user_id = $1 AND COALESCE(qualified, TRUE) = TRUE \
+             UNION SELECT track_id FROM track_favorites WHERE user_id = $1 \
+             UNION SELECT track_id FROM track_ratings WHERE user_id = $1 AND rating <= 2",
         )
-        .bind(user_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| RefreshError::Unavailable(error.to_string()))?;
+        .bind(user_id).fetch_all(&self.pool).await.map_err(|e| RefreshError::Unavailable(e.to_string()))?;
+        excluded.extend(rows);
 
-        excluded.extend(played_or_starred);
-
-        let mut excluded_ta: HashSet<(String, String)> = HashSet::new();
+        let mut excluded_ta = HashSet::new();
         if !excluded.is_empty() {
             let ids: Vec<Uuid> = excluded.iter().copied().collect();
-            #[derive(sqlx::FromRow)]
-            struct TitleArtistRow {
-                title: String,
-                primary_artist: String,
-            }
-            let rows = sqlx::query_as::<_, TitleArtistRow>(
-                "SELECT t.title,
-                        COALESCE(
-                            (SELECT c.name FROM track_artist_credits c
-                             WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                            ''
-                        ) AS primary_artist
-                 FROM tracks t
-                 WHERE t.id = ANY($1)",
+            let ta_rows: Vec<(String, String)> = sqlx::query_as(
+                "SELECT t.title, COALESCE((SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), '') \
+                 FROM tracks t WHERE t.id = ANY($1)",
             )
-            .bind(&ids)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|error| RefreshError::Unavailable(error.to_string()))?;
-
-            for row in rows {
-                let nt = normalize_title(&row.title);
-                let na = normalize_name(&row.primary_artist);
+            .bind(&ids).fetch_all(&self.pool).await.map_err(|e| RefreshError::Unavailable(e.to_string()))?;
+            for (title, artist) in ta_rows {
+                let (nt, na) = (normalize_title(&title), normalize_name(&artist));
                 if !nt.is_empty() && !na.is_empty() {
                     excluded_ta.insert((nt, na));
                 }
             }
         }
-
         Ok((excluded, excluded_ta))
-    }
-
-    async fn load_radio_seeds(
-        &self,
-        user_id: Uuid,
-        profile: &UserTasteProfile,
-    ) -> Result<Vec<RadioSeed>, RefreshError> {
-        let candidate_ids: Vec<Uuid> = profile
-            .short_term
-            .top_tracks
-            .iter()
-            .chain(profile.long_term.top_tracks.iter())
-            .map(|t| t.track_id)
-            .take(15)
-            .collect();
-
-        if candidate_ids.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        #[derive(sqlx::FromRow)]
-        struct SeedRow {
-            track_id: Uuid,
-            title: String,
-            duration_ms: Option<i64>,
-            primary_artist: String,
-            external_id: String,
-        }
-
-        let rows = sqlx::query_as::<_, SeedRow>(
-            "SELECT t.id AS track_id,
-                    t.title,
-                    t.duration_ms,
-                    COALESCE(
-                        (SELECT c.name FROM track_artist_credits c
-                         WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                        ''
-                    ) AS primary_artist,
-                    ts.external_id
-             FROM tracks t
-             JOIN track_sources ts ON ts.track_id = t.id
-             WHERE t.id = ANY($1)
-               AND ts.provider_id = $2
-               AND ts.missing_at IS NULL
-             ORDER BY t.created_at DESC",
-        )
-        .bind(&candidate_ids)
-        .bind(YOUTUBE_MUSIC_PROVIDER_ID)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| RefreshError::Unavailable(error.to_string()))?;
-
-        let by_id: HashMap<Uuid, SeedRow> = rows.into_iter().map(|r| (r.track_id, r)).collect();
-        let mut seeds = Vec::new();
-        let _ = user_id;
-        for id in candidate_ids {
-            if let Some(row) = by_id.get(&id)
-                && let Ok(source) = SourceIdentity::new(
-                    crate::library::domain::ProviderId::new(YOUTUBE_MUSIC_PROVIDER_ID.to_owned())
-                        .unwrap(),
-                    crate::library::domain::SourceScope::Global,
-                    row.external_id.clone(),
-                )
-            {
-                seeds.push(RadioSeed {
-                    source,
-                    title: row.title.clone(),
-                    artist: row.primary_artist.clone(),
-                    duration_ms: row.duration_ms.and_then(|ms| u64::try_from(ms).ok()),
-                    video_type: Some(VideoType::Atv),
-                });
-            }
-        }
-        Ok(seeds)
     }
 
     async fn load_unplayed_library_candidates(
         &self,
-        _user_id: Uuid,
         profile: &UserTasteProfile,
         excluded_ids: &HashSet<Uuid>,
     ) -> Result<Vec<DiscoverCandidate>, RefreshError> {
@@ -2610,63 +1970,37 @@ impl PersonalizedRefresher {
             .short_term
             .top_artists
             .iter()
-            .chain(profile.long_term.top_artists.iter())
+            .chain(&profile.long_term.top_artists)
             .map(|a| (normalize_name(&a.artist_name), a.score))
             .collect();
-
         let excluded_vec: Vec<Uuid> = excluded_ids.iter().copied().collect();
-
-        #[derive(sqlx::FromRow)]
-        struct LibRow {
-            id: Uuid,
-            title: String,
-            primary_artist: String,
-            owned: bool,
-        }
-
-        let rows = sqlx::query_as::<_, LibRow>(
-            "SELECT t.id,
-                    t.title,
-                    COALESCE(
-                        (SELECT c.name FROM track_artist_credits c
-                         WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                        ''
-                    ) AS primary_artist,
-                    EXISTS (
-                        SELECT 1 FROM track_sources s
-                        WHERE s.track_id = t.id
-                          AND s.provider_id = $2
-                          AND s.missing_at IS NULL
-                    ) AS owned
-             FROM tracks t
-             WHERE NOT (t.id = ANY($1))
-             ORDER BY owned DESC, t.created_at DESC, t.id ASC
-             LIMIT 200",
+        let rows: Vec<(Uuid, String, String, bool)> = sqlx::query_as(
+            "SELECT t.id, t.title, \
+                    COALESCE((SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), ''), \
+                    EXISTS (SELECT 1 FROM track_sources s WHERE s.track_id = t.id AND s.provider_id = $2 AND s.missing_at IS NULL) AS owned \
+             FROM tracks t WHERE NOT (t.id = ANY($1)) ORDER BY owned DESC, t.created_at DESC, t.id ASC LIMIT 200",
         )
-        .bind(&excluded_vec)
-        .bind(LOCAL_PROVIDER_ID)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| RefreshError::Unavailable(error.to_string()))?;
+        .bind(&excluded_vec).bind(LOCAL_PROVIDER_ID)
+        .fetch_all(&self.pool).await.map_err(|e| RefreshError::Unavailable(e.to_string()))?;
 
         Ok(rows
             .into_iter()
-            .map(|row| {
-                let artist_score = artist_boosts
-                    .get(&normalize_name(&row.primary_artist))
+            .map(|(id, title, primary_artist, owned)| {
+                let score = artist_boosts
+                    .get(&normalize_name(&primary_artist))
                     .copied()
-                    .unwrap_or(0.0);
-                let owned_bonus = if row.owned { 1.0 } else { 0.0 };
-                let tid = TrackId::from_uuid(row.id);
+                    .unwrap_or(0.0)
+                    + if owned { 1.0 } else { 0.0 };
+                let tid = TrackId::from_uuid(id);
                 DiscoverCandidate {
                     slot: CuratedSlot::Library(tid.clone()),
                     track_id: Some(tid),
                     external_id: None,
-                    title: row.title,
-                    primary_artist: row.primary_artist,
+                    title,
+                    primary_artist,
                     play_count: 0,
                     starred: false,
-                    score: artist_score + owned_bonus,
+                    score,
                 }
             })
             .collect())
@@ -2677,13 +2011,13 @@ impl PersonalizedRefresher {
         playlist: &ManagedPlaylist,
         profile: Option<&UserTasteProfile>,
     ) -> Result<Vec<AlgotorialCandidate>, RefreshError> {
-        let mut artist_names: Vec<String> = Vec::new();
+        let mut artist_names = Vec::new();
         if let Some(p) = profile {
             for a in p
                 .short_term
                 .top_artists
                 .iter()
-                .chain(p.long_term.top_artists.iter())
+                .chain(&p.long_term.top_artists)
                 .take(25)
             {
                 let norm = normalize_name(&a.artist_name);
@@ -2699,7 +2033,6 @@ impl PersonalizedRefresher {
             .map(|t| t.trim().to_lowercase())
             .filter(|t| !t.is_empty())
             .collect();
-
         if artist_names.is_empty() && tags.is_empty() {
             return Ok(Vec::new());
         }
@@ -2715,70 +2048,225 @@ impl PersonalizedRefresher {
         }
 
         let rows = sqlx::query_as::<_, PersonalRow>(
-            "SELECT t.id,
-                    t.title,
-                    COALESCE(
-                        (SELECT c.name FROM track_artist_credits c
-                         WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                        ''
-                    ) AS primary_artist,
-                    ARRAY(SELECT g.name FROM track_genres g
-                          WHERE g.track_id = t.id ORDER BY g.position ASC) AS genres,
-                    EXISTS (
-                        SELECT 1 FROM track_sources s
-                        WHERE s.track_id = t.id
-                          AND s.provider_id = $4
-                          AND s.missing_at IS NULL
-                    ) AS owned,
-                    (
-                        EXISTS (
-                            SELECT 1 FROM track_play_stats ps
-                            WHERE ps.user_id = $1 AND ps.track_id = t.id AND ps.play_count > 0
-                        )
-                        OR EXISTS (
-                            SELECT 1 FROM track_favorites tf
-                            WHERE tf.user_id = $1 AND tf.track_id = t.id
-                        )
-                    ) AS familiar
-             FROM tracks t
-             WHERE EXISTS (
-                     SELECT 1 FROM track_artist_credits c
-                     WHERE c.track_id = t.id
-                       AND lower(regexp_replace(c.name, '[^[:alnum:]]+', ' ', 'g')) = ANY($2)
-                 )
-                 OR EXISTS (
-                     SELECT 1 FROM track_genres g
-                     WHERE g.track_id = t.id
-                       AND g.name_normalized = ANY($3)
-                 )
-             ORDER BY owned DESC, t.created_at DESC, t.id ASC
-             LIMIT 100",
+            "SELECT t.id, t.title, \
+                    COALESCE((SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), '') AS primary_artist, \
+                    ARRAY(SELECT g.name FROM track_genres g WHERE g.track_id = t.id ORDER BY g.position ASC) AS genres, \
+                    EXISTS (SELECT 1 FROM track_sources s WHERE s.track_id = t.id AND s.provider_id = $4 AND s.missing_at IS NULL) AS owned, \
+                    (EXISTS (SELECT 1 FROM track_play_stats ps WHERE ps.user_id = $1 AND ps.track_id = t.id AND ps.play_count > 0) \
+                     OR EXISTS (SELECT 1 FROM track_favorites tf WHERE tf.user_id = $1 AND tf.track_id = t.id)) AS familiar \
+             FROM tracks t \
+             WHERE EXISTS (SELECT 1 FROM track_artist_credits c WHERE c.track_id = t.id AND lower(regexp_replace(c.name, '[^[:alnum:]]+', ' ', 'g')) = ANY($2)) \
+                OR EXISTS (SELECT 1 FROM track_genres g WHERE g.track_id = t.id AND g.name_normalized = ANY($3)) \
+             ORDER BY owned DESC, t.created_at DESC, t.id ASC LIMIT 100",
         )
-        .bind(playlist.owner_id)
-        .bind(&artist_names)
-        .bind(&tags)
-        .bind(LOCAL_PROVIDER_ID)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| RefreshError::Unavailable(error.to_string()))?;
+        .bind(playlist.owner_id).bind(&artist_names).bind(&tags).bind(LOCAL_PROVIDER_ID)
+        .fetch_all(&self.pool).await.map_err(|e| RefreshError::Unavailable(e.to_string()))?;
 
         Ok(rows
             .into_iter()
-            .map(|row| {
-                let tid = TrackId::from_uuid(row.id);
+            .map(|r| {
+                let tid = TrackId::from_uuid(r.id);
                 AlgotorialCandidate {
                     slot: CuratedSlot::Library(tid.clone()),
                     track_id: Some(tid),
                     external_id: None,
-                    title: row.title,
-                    primary_artist: row.primary_artist,
-                    genres: row.genres,
-                    owned: row.owned,
-                    familiar: row.familiar,
+                    title: r.title,
+                    primary_artist: r.primary_artist,
+                    genres: r.genres,
+                    owned: r.owned,
+                    familiar: r.familiar,
                     editorial_rank: None,
                 }
             })
             .collect())
+    }
+}
+
+fn clean_editorial_spec(
+    spec: &serde_json::Value,
+) -> Result<EditorialSourceSpec, crate::playlists::managed::source_spec::SourceSpecError> {
+    let mut clean = spec.clone();
+    if let Some(obj) = clean.as_object_mut() {
+        for key in ["anchor_count", "min_tracks", "prompt"] {
+            obj.remove(key);
+        }
+    }
+    EditorialSourceSpec::parse(&clean)
+}
+
+fn radio_exclusions_from(ta: HashSet<(String, String)>) -> RadioExclusions {
+    let mut ex = RadioExclusions::default();
+    ex.normalized_title_artists.extend(ta);
+    ex
+}
+
+fn discover_from_provider(cand: CatalogueCandidate, score: f64) -> DiscoverCandidate {
+    let (ext, title, artist) = candidate_meta(&cand);
+    DiscoverCandidate {
+        slot: CuratedSlot::Provider(Box::new(cand)),
+        track_id: None,
+        external_id: Some(ext),
+        title,
+        primary_artist: artist,
+        play_count: 0,
+        starred: false,
+        score,
+    }
+}
+
+fn push_provider_ref(
+    cand: CatalogueCandidate,
+    familiar: bool,
+    lookup: &mut HashMap<String, CatalogueCandidate>,
+    out: &mut Vec<CuratedCandidateRef>,
+) {
+    let (ext, title, primary_artist) = candidate_meta(&cand);
+    lookup.insert(ext.clone(), cand);
+    out.push(CuratedCandidateRef {
+        handle: String::new(),
+        track_id: None,
+        external_id: Some(ext),
+        title,
+        primary_artist,
+        familiar,
+    });
+}
+
+fn push_mix_refs(
+    cands: impl IntoIterator<Item = DailyMixCandidate>,
+    lookup: &mut HashMap<String, CatalogueCandidate>,
+    out: &mut Vec<CuratedCandidateRef>,
+) {
+    for c in cands {
+        if let CuratedSlot::Provider(cand) = &c.slot
+            && let Some(ext) = &c.external_id
+        {
+            lookup.insert(ext.clone(), cand.as_ref().clone());
+        }
+        out.push(CuratedCandidateRef {
+            handle: String::new(),
+            track_id: c.track_id,
+            external_id: c.external_id,
+            title: c.title,
+            primary_artist: c.primary_artist,
+            familiar: c.familiar,
+        });
+    }
+}
+
+fn prompt_query_text(mix: Option<&MixSpec>, prompt: Option<&str>, fallback_name: &str) -> String {
+    if let Some(mix) = mix {
+        let mut parts = Vec::new();
+        if !mix.seed_artists.is_empty() {
+            parts.push(mix.seed_artists.join(" "));
+        }
+        if !mix.vibe_tags.is_empty() {
+            parts.push(mix.vibe_tags.join(" "));
+        }
+        if let Some(p) = prompt {
+            parts.push(p.to_owned());
+        }
+        if !parts.is_empty() {
+            return parts.join(" ");
+        }
+    }
+    prompt.unwrap_or(fallback_name).to_owned()
+}
+
+fn prompt_community_seeds(
+    mix: Option<&MixSpec>,
+    prompt_text: &str,
+) -> (Vec<String>, Vec<String>, Option<String>) {
+    if let Some(m) = mix
+        && (!m.seed_artists.is_empty() || !m.vibe_tags.is_empty())
+    {
+        return (m.seed_artists.clone(), m.vibe_tags.clone(), m.era.clone());
+    }
+    let kw: String = prompt_text
+        .split(|c: char| !c.is_alphanumeric())
+        .map(str::trim)
+        .filter(|w| w.len() >= 3)
+        .take(4)
+        .collect::<Vec<_>>()
+        .join(" ");
+    (
+        Vec::new(),
+        if kw.is_empty() { Vec::new() } else { vec![kw] },
+        mix.and_then(|m| m.era.clone()),
+    )
+}
+
+fn append_prompt_guidance(
+    prompt: &mut Option<String>,
+    mix: Option<&MixSpec>,
+    obscurity: f64,
+    prefs: &UserCurationPreferences,
+) {
+    let mut g = Vec::new();
+    if let Some(m) = mix {
+        if !m.seed_artists.is_empty() {
+            g.push(format!("Seed artists: {}.", m.seed_artists.join(", ")));
+        }
+        if !m.vibe_tags.is_empty() {
+            g.push(format!("Vibe tags: {}.", m.vibe_tags.join(", ")));
+        }
+        if let Some(ref era) = m.era {
+            g.push(format!("Target era: {era}."));
+        }
+    }
+    g.push(if obscurity >= 0.80 {
+        "Obscurity preference is high: prioritize respected mid-tier and indie deep-cut artists over mega-mainstream hits, avoiding random amateur uploads."
+    } else if obscurity <= 0.30 {
+        "Obscurity preference is low: prioritize well-known standout tracks and popular favorites."
+    } else {
+        "Keep artist selection cohesive and well-regarded (mainstream, indie favorites, and recognized mid-tier acts); avoid random unknown or amateur artists."
+    }.to_owned());
+    if prefs.region != UserCurationPreferences::default().region {
+        g.push(format!("Preferred region: {}.", prefs.region));
+    }
+    if let Some(ref notes) = prefs.taste_notes {
+        g.push(format!("User taste notes: {notes}"));
+    }
+    let joined = g.join(" ");
+    *prompt = Some(match prompt.take() {
+        Some(existing) if !existing.trim().is_empty() => format!("{existing} {joined}"),
+        _ => joined,
+    });
+}
+
+fn llm_copy_for_kind(
+    kind: ManagedPlaylistKind,
+    rationale: &mut serde_json::Value,
+    title: Option<String>,
+    description: Option<String>,
+    fallback_daylist: Option<(String, String, DaylistContext)>,
+) -> (Option<String>, CommentPatch) {
+    match kind {
+        ManagedPlaylistKind::Daylist => {
+            let (fb_title, fb_comment, ctx) = fallback_daylist.unwrap_or_else(|| {
+                let ctx = daylist_slot_from_local(1, 12, "UTC".to_owned());
+                let (t, c) = deterministic_daylist_copy(&ctx, &[], &[]);
+                (t, c, ctx)
+            });
+            let chosen_title = title.filter(|s| !s.trim().is_empty()).unwrap_or(fb_title);
+            let chosen_comment = description
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(fb_comment);
+            if let Some(obj) = rationale.as_object_mut() {
+                obj.insert("bucket".to_owned(), json!(ctx.bucket.as_str()));
+                obj.insert("timezone".to_owned(), json!(ctx.timezone));
+                obj.insert("title".to_owned(), json!(chosen_title));
+            }
+            (Some(chosen_title), CommentPatch::Set(Some(chosen_comment)))
+        }
+        ManagedPlaylistKind::Prompt => (
+            None,
+            description
+                .filter(|s| !s.trim().is_empty())
+                .map(|d| CommentPatch::Set(Some(d)))
+                .unwrap_or(CommentPatch::Keep),
+        ),
+        _ => (None, CommentPatch::Keep),
     }
 }
 
@@ -2789,39 +2277,41 @@ fn spec_max_tracks_with_default(spec: &serde_json::Value, default_tracks: usize)
         .filter(|v| *v > 0 && *v <= 500)
         .unwrap_or_else(|| default_tracks.clamp(15, 500))
 }
-
 fn spec_max_tracks(spec: &serde_json::Value) -> usize {
     spec_max_tracks_with_default(spec, DEFAULT_PLAYLIST_TRACKS)
 }
+fn spec_min_tracks(spec: &serde_json::Value, target: usize) -> usize {
+    spec.get("min_tracks")
+        .and_then(|v| v.as_u64())
+        .and_then(|v| usize::try_from(v).ok())
+        .filter(|v| *v > 0 && *v <= target)
+        .unwrap_or_else(|| MIN_PLAYLIST_TRACKS.min(target))
+}
 
 fn known_artists_from_profile(profile: Option<&UserTasteProfile>) -> HashSet<String> {
-    let Some(profile) = profile else {
-        return HashSet::new();
-    };
     profile
-        .short_term
-        .top_artists
-        .iter()
-        .chain(profile.long_term.top_artists.iter())
+        .into_iter()
+        .flat_map(|p| {
+            p.short_term
+                .top_artists
+                .iter()
+                .chain(&p.long_term.top_artists)
+        })
         .map(|a| normalize_name(&a.artist_name))
-        .filter(|name| !name.is_empty())
+        .filter(|n| !n.is_empty())
         .collect()
 }
 
 fn top_known_artists_from_profile(profile: &UserTasteProfile, limit: usize) -> HashSet<String> {
     let mut seen = HashSet::new();
-    for artist in profile
+    for a in profile
         .short_term
         .top_artists
         .iter()
-        .chain(profile.long_term.top_artists.iter())
+        .chain(&profile.long_term.top_artists)
     {
-        let norm = normalize_name(&artist.artist_name);
-        if norm.is_empty() {
-            continue;
-        }
-        seen.insert(norm);
-        if seen.len() >= limit {
+        let norm = normalize_name(&a.artist_name);
+        if !norm.is_empty() && seen.insert(norm) && seen.len() >= limit {
             break;
         }
     }
@@ -2829,69 +2319,38 @@ fn top_known_artists_from_profile(profile: &UserTasteProfile, limit: usize) -> H
 }
 
 fn profile_community_seeds(profile: &UserTasteProfile) -> (Vec<String>, Vec<String>) {
-    let mut seen_artists = HashSet::new();
-    let mut seed_artists = Vec::new();
+    let (mut sa_seen, mut artists, mut g_seen, mut vibes) =
+        (HashSet::new(), Vec::new(), HashSet::new(), Vec::new());
     for a in profile
         .short_term
         .top_artists
         .iter()
-        .chain(profile.long_term.top_artists.iter())
+        .chain(&profile.long_term.top_artists)
     {
-        let trimmed = a.artist_name.trim();
-        let norm = normalize_name(trimmed);
-        if norm.is_empty() || !seen_artists.insert(norm) {
-            continue;
-        }
-        seed_artists.push(trimmed.to_owned());
-        if seed_artists.len() >= 4 {
-            break;
+        let t = a.artist_name.trim();
+        let n = normalize_name(t);
+        if !n.is_empty() && sa_seen.insert(n) {
+            artists.push(t.to_owned());
+            if artists.len() >= 4 {
+                break;
+            }
         }
     }
-
-    let mut seen_genres = HashSet::new();
-    let mut vibe_tags = Vec::new();
     for g in profile
         .short_term
         .top_genres
         .iter()
-        .chain(profile.long_term.top_genres.iter())
+        .chain(&profile.long_term.top_genres)
     {
-        let trimmed = g.genre.trim();
-        let norm = trimmed.to_ascii_lowercase();
-        if norm.is_empty() || !seen_genres.insert(norm) {
-            continue;
-        }
-        vibe_tags.push(trimmed.to_owned());
-        if vibe_tags.len() >= 3 {
-            break;
+        let t = g.genre.trim();
+        if !t.is_empty() && g_seen.insert(t.to_ascii_lowercase()) {
+            vibes.push(t.to_owned());
+            if vibes.len() >= 3 {
+                break;
+            }
         }
     }
-
-    (seed_artists, vibe_tags)
-}
-
-fn push_provider_ref(
-    cand: CatalogueCandidate,
-    familiar: bool,
-    provider_lookup: &mut HashMap<String, CatalogueCandidate>,
-    initial_crate: &mut Vec<CuratedCandidateRef>,
-) {
-    let ext = cand.source().external_id().to_owned();
-    let title = cand.title().to_owned();
-    let primary_artist = cand
-        .artists()
-        .first()
-        .map(|a| a.name().to_owned())
-        .unwrap_or_default();
-    provider_lookup.insert(ext.clone(), cand);
-    initial_crate.push(CuratedCandidateRef {
-        handle: String::new(),
-        track_id: None,
-        external_id: Some(ext),
-        title,
-        primary_artist,
-        familiar,
-    });
+    (artists, vibes)
 }
 
 fn effective_familiarity_ratio(
@@ -2907,24 +2366,15 @@ fn effective_familiarity_ratio(
                 m.familiar_ratio_min.is_some() || m.familiar_ratio_max.is_some()
             }) =>
         {
-            let mix = mix.expect("checked is_some_and");
-            let min = mix.familiar_ratio_min.unwrap_or(0.0).clamp(0.0, 1.0);
-            let max = mix.familiar_ratio_max.unwrap_or(1.0).clamp(min, 1.0);
-            Some((min, max))
+            let m = mix.expect("checked");
+            let min = m.familiar_ratio_min.unwrap_or(0.0).clamp(0.0, 1.0);
+            Some((min, m.familiar_ratio_max.unwrap_or(1.0).clamp(min, 1.0)))
         }
         _ => {
             let fam = (1.0 - prefs.discovery_ratio).clamp(0.0, 1.0);
             Some(((fam - 0.15).max(0.0), (fam + 0.15).min(1.0)))
         }
     }
-}
-
-fn spec_min_tracks(spec: &serde_json::Value, target: usize) -> usize {
-    spec.get("min_tracks")
-        .and_then(|v| v.as_u64())
-        .and_then(|v| usize::try_from(v).ok())
-        .filter(|v| *v > 0 && *v <= target)
-        .unwrap_or_else(|| MIN_PLAYLIST_TRACKS.min(target))
 }
 
 #[cfg(test)]

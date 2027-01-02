@@ -1,4 +1,3 @@
-use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -12,7 +11,6 @@ use super::domain::{
     RefreshRunFinish, RefreshRunRecord, RefreshRunStatus, RefreshStrategy,
     SYSTEM_CURATOR_DISPLAY_NAME, SYSTEM_CURATOR_USERNAME, TemplateKey, bounded_error_message,
 };
-use super::ports::{ManagedPlaylistStore, ManagedPlaylistStoreError};
 
 const MANAGED_PLAYLIST_COLUMNS: &str = "m.playlist_id, m.owner_id, p.name, p.comment, p.public, \
      p.revision, \
@@ -79,9 +77,8 @@ struct RefreshRunRow {
     error_message: Option<String>,
 }
 
-#[async_trait]
-impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
-    async fn ensure_system_curator(&self) -> Result<Uuid, ManagedPlaylistStoreError> {
+impl PostgresManagedPlaylistStore {
+    pub async fn ensure_system_curator(&self) -> Result<Uuid, ManagedPlaylistStoreError> {
         sqlx::query(
             "INSERT INTO users (id, username, display_name, role) \
              VALUES ($1, $2, $3, 'member') \
@@ -101,7 +98,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
             .map_err(store_error)
     }
 
-    async fn provision(
+    pub async fn provision(
         &self,
         spec: &ManagedPlaylistProvision,
     ) -> Result<ManagedPlaylist, ManagedPlaylistStoreError> {
@@ -195,7 +192,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         decode_managed_playlist(row)
     }
 
-    async fn disable_excess_daily_mixes(
+    pub async fn disable_excess_daily_mixes(
         &self,
         owner_id: Uuid,
         keep_count: usize,
@@ -218,7 +215,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         Ok(result.rows_affected())
     }
 
-    async fn find(
+    pub async fn find(
         &self,
         playlist_id: &PlaylistId,
     ) -> Result<Option<ManagedPlaylist>, ManagedPlaylistStoreError> {
@@ -233,7 +230,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         row.map(decode_managed_playlist).transpose()
     }
 
-    async fn apply_refresh(
+    pub async fn apply_refresh(
         &self,
         playlist_id: &PlaylistId,
         refresh: &ManagedPlaylistRefresh,
@@ -321,7 +318,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         Ok(ManagedRefreshOutcome::Applied(Box::new(playlist)))
     }
 
-    async fn record_refresh_error(
+    pub async fn record_refresh_error(
         &self,
         playlist_id: &PlaylistId,
         error: Option<&str>,
@@ -339,7 +336,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         Ok(affected > 0)
     }
 
-    async fn list_due(
+    pub async fn list_due(
         &self,
         now: DateTime<Utc>,
         limit: u32,
@@ -359,7 +356,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         rows.into_iter().map(decode_managed_playlist).collect()
     }
 
-    async fn start_run(
+    pub async fn start_run(
         &self,
         playlist_id: &PlaylistId,
         strategy: RefreshStrategy,
@@ -382,7 +379,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         Ok(id)
     }
 
-    async fn finish_run(
+    pub async fn finish_run(
         &self,
         run_id: Uuid,
         finish: &RefreshRunFinish,
@@ -432,7 +429,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         Ok(())
     }
 
-    async fn list_runs(
+    pub async fn list_runs(
         &self,
         playlist_id: &PlaylistId,
         limit: u32,
@@ -455,7 +452,7 @@ impl ManagedPlaylistStore for PostgresManagedPlaylistStore {
         rows.into_iter().map(decode_refresh_run).collect()
     }
 
-    async fn next_refresh_at(
+    pub async fn next_refresh_at(
         &self,
         owner_id: Uuid,
         kind: ManagedPlaylistKind,
@@ -707,4 +704,65 @@ fn store_error(error: sqlx::Error) -> ManagedPlaylistStoreError {
     }
 
     ManagedPlaylistStoreError::Unavailable
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum ManagedPlaylistStoreError {
+    #[error("managed playlist data is invalid")]
+    InvalidData,
+    #[error("managed playlist store is unavailable")]
+    Unavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryRecording {
+    pub track_id: TrackId,
+    pub title: String,
+    pub artists: Vec<String>,
+    pub duration_ms: Option<u64>,
+    pub owned: bool,
+}
+
+impl PostgresManagedPlaylistStore {
+    pub async fn recordings(
+        &self,
+        artist: &str,
+        title_word: &str,
+        video: &crate::library::domain::SourceIdentity,
+        limit: u32,
+    ) -> Result<Vec<LibraryRecording>, ManagedPlaylistStoreError> {
+        #[derive(sqlx::FromRow)]
+        struct RecordingRow {
+            id: Uuid,
+            title: String,
+            duration_ms: Option<i64>,
+            owned: bool,
+            artists: Vec<String>,
+        }
+        let rows = sqlx::query_as::<_, RecordingRow>(
+            "SELECT t.id, t.title, t.duration_ms,                     EXISTS (SELECT 1 FROM track_sources AS s WHERE s.track_id = t.id AND s.provider_id = $1 AND s.missing_at IS NULL) AS owned,                     ARRAY(SELECT c.name FROM track_artist_credits AS c WHERE c.track_id = t.id ORDER BY c.position) AS artists              FROM tracks AS t              WHERE EXISTS (SELECT 1 FROM track_artist_credits AS c WHERE c.track_id = t.id AND lower(c.name) = lower($2))                AND strpos(lower(t.title), lower($3)) > 0                AND EXISTS (SELECT 1 FROM track_sources AS s WHERE s.track_id = t.id AND NOT (s.provider_id = $4 AND s.external_id = $5))              ORDER BY owned DESC, t.created_at ASC, t.id ASC LIMIT $6",
+        )
+        .bind(crate::library::domain::LOCAL_PROVIDER_ID)
+        .bind(artist)
+        .bind(title_word)
+        .bind(video.provider_id().as_str())
+        .bind(video.external_id())
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "recording lookup failed");
+            ManagedPlaylistStoreError::Unavailable
+        })?;
+        Ok(rows
+            .into_iter()
+            .map(|r| LibraryRecording {
+                track_id: TrackId::from_uuid(r.id),
+                title: r.title,
+                artists: r.artists,
+                duration_ms: r.duration_ms.and_then(|ms| u64::try_from(ms).ok()),
+                owned: r.owned,
+            })
+            .collect())
+    }
 }

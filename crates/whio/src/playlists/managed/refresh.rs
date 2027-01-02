@@ -14,8 +14,8 @@ use thiserror::Error;
 
 use crate::library::{
     catalogue::{
-        CatalogueCandidate, CatalogueProvider, CatalogueSearch, ProviderError, SearchLimit,
-        SearchQuery,
+        CatalogueCandidate, CatalogueMaterializer, CatalogueProvider, CatalogueSearch,
+        ProviderError, SearchLimit, SearchQuery,
     },
     domain::{
         PlaylistId, ProviderId, SourceIdentity, SourceScope, TrackId, YOUTUBE_MUSIC_PROVIDER_ID,
@@ -36,9 +36,9 @@ use super::{
         EditorialCatalogue, EditorialPlaylist, EditorialPlaylistTracks, EditorialTrack,
         MAX_PLAYLIST_TRACKS, MoodParams, PlaylistSearch, PlaylistTrackLimit, VideoType,
     },
-    ports::{RecordingLookup, TrackMaterializer},
     service::{ManagedPlaylistError, ManagedPlaylistService},
     source_spec::{EditorialOrigin, EditorialSourceSpec},
+    storage::PostgresManagedPlaylistStore,
     studio_match::{SongKey, normalize_title, pick_studio},
 };
 
@@ -124,8 +124,8 @@ pub struct EditorialRefresher {
     playlists: Arc<ManagedPlaylistService>,
     editorial: Arc<dyn EditorialCatalogue>,
     songs: Option<Arc<dyn CatalogueProvider>>,
-    recordings: Arc<dyn RecordingLookup>,
-    materializer: Arc<dyn TrackMaterializer>,
+    recordings: Arc<PostgresManagedPlaylistStore>,
+    materializer: Arc<CatalogueMaterializer>,
     clock: Clock,
 }
 
@@ -133,8 +133,8 @@ impl EditorialRefresher {
     pub fn new(
         playlists: Arc<ManagedPlaylistService>,
         editorial: Arc<dyn EditorialCatalogue>,
-        recordings: Arc<dyn RecordingLookup>,
-        materializer: Arc<dyn TrackMaterializer>,
+        recordings: Arc<PostgresManagedPlaylistStore>,
+        materializer: Arc<CatalogueMaterializer>,
         clock: Clock,
     ) -> Self {
         Self {

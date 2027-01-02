@@ -17,7 +17,7 @@ use crate::platform::clock::Clock;
 pub(crate) use crate::playlists::jobs::PlaylistJobs;
 use crate::playlists::{
     curators::PersonalizedRefresher,
-    managed::{EditorialRefresher, ManagedPlaylistService, PostgresRecordingLookup},
+    managed::{EditorialRefresher, ManagedPlaylistService, PostgresManagedPlaylistStore},
     taste::TasteProfileService,
 };
 
@@ -75,7 +75,7 @@ pub(crate) fn refresher(
                 YtmEditorial::new(Some(Arc::clone(transport)), DEFAULT_EDITORIAL_CONCURRENCY)
                     .with_pacer(Arc::clone(pacer)),
             ),
-            Arc::new(PostgresRecordingLookup::new(pool)),
+            Arc::new(PostgresManagedPlaylistStore::new(pool)),
             materializer,
             Clock::system(),
         )

@@ -13,7 +13,6 @@ mod postgres;
 pub mod quality_gates;
 pub mod radio;
 mod service;
-mod store;
 pub mod taste;
 pub mod templates;
 pub mod tools;
@@ -26,7 +25,6 @@ pub use domain::{
 pub use naming::PlaylistNaming;
 pub use postgres::PostgresPlaylistStore;
 pub use service::{PlaylistDetail, PlaylistEdit, PlaylistEntry, PlaylistError, PlaylistService};
-pub use store::PlaylistStore;
 
 /// a playlist store over the same pool as a test's track repository.
 #[cfg(feature = "test-support")]

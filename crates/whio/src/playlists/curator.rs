@@ -2,7 +2,6 @@
 
 use std::collections::HashMap;
 
-use async_trait::async_trait;
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -64,9 +63,4 @@ pub enum CurationError {
 
     #[error("curator returned too few valid tracks ({found}, minimum {min})")]
     TooFewTracks { found: usize, min: usize },
-}
-
-#[async_trait]
-pub trait PlaylistCuratorPort: Send + Sync {
-    async fn curate(&self, request: &CurationRequest) -> Result<CurationResult, CurationError>;
 }

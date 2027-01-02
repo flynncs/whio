@@ -13,7 +13,7 @@ use crate::library::{
 use crate::playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,
     PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch, PlaylistOccurrence, PlaylistOrder,
-    PlaylistSearch, PlaylistStore, PlaylistWrite, PlaylistWriteOutcome,
+    PlaylistSearch, PlaylistWrite, PlaylistWriteOutcome, PostgresPlaylistStore,
 };
 
 #[derive(Debug, Error)]
@@ -116,12 +116,12 @@ pub struct PlaylistEdit<'a> {
 }
 
 pub struct PlaylistService {
-    store: Option<Arc<dyn PlaylistStore>>,
+    store: Option<Arc<PostgresPlaylistStore>>,
     library: Arc<LibraryService>,
 }
 
 impl PlaylistService {
-    pub fn new(store: Arc<dyn PlaylistStore>, library: Arc<LibraryService>) -> Self {
+    pub fn new(store: Arc<PostgresPlaylistStore>, library: Arc<LibraryService>) -> Self {
         Self {
             store: Some(store),
             library,
@@ -597,7 +597,7 @@ impl PlaylistService {
             .map_err(PlaylistError::Repository)
     }
 
-    fn store(&self) -> Result<&Arc<dyn PlaylistStore>, PlaylistError> {
+    fn store(&self) -> Result<&Arc<PostgresPlaylistStore>, PlaylistError> {
         self.store.as_ref().ok_or(PlaylistError::Disabled)
     }
 }

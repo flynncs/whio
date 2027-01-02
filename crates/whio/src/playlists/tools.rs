@@ -330,37 +330,7 @@ impl PlaylistToolBackend for PostgresPlaylistToolBackend {
     ) -> Result<Vec<LocalTrackItem>, String> {
         let clamped_limit = i64::try_from(limit.clamp(1, MAX_TOOL_TRACK_LIMIT)).unwrap_or(20);
         let rows = sqlx::query_as::<_, LocalTrackRow>(
-            "SELECT t.id,
-                    t.title,
-                    COALESCE(
-                        (SELECT c.name FROM track_artist_credits c
-                         WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                        ''
-                    ) AS primary_artist,
-                    ARRAY(SELECT g.name FROM track_genres g
-                          WHERE g.track_id = t.id ORDER BY g.position ASC) AS genres,
-                    EXISTS (
-                        SELECT 1 FROM track_sources s
-                        WHERE s.track_id = t.id
-                          AND s.provider_id = $2
-                          AND s.missing_at IS NULL
-                    ) AS owned,
-                    COALESCE(ps.play_count, 0) AS play_count,
-                    (tf.track_id IS NOT NULL) AS starred,
-                    tr.rating
-             FROM tracks t
-             LEFT JOIN track_favorites tf ON tf.user_id = $1 AND tf.track_id = t.id
-             LEFT JOIN track_ratings tr ON tr.user_id = $1 AND tr.track_id = t.id
-             LEFT JOIN track_play_stats ps ON ps.user_id = $1 AND ps.track_id = t.id
-             WHERE (
-                 (tf.track_id IS NOT NULL)
-                 OR ($3 = FALSE AND tr.rating IS NOT NULL)
-             )
-               AND ($4::SMALLINT IS NULL OR COALESCE(tr.rating, 5) >= $4)
-               AND COALESCE(tr.rating, 5) > 2
-             ORDER BY (tf.track_id IS NOT NULL) DESC, COALESCE(tr.rating, 0) DESC,
-                      COALESCE(ps.play_count, 0) DESC, t.id ASC
-             LIMIT $5",
+            "SELECT t.id, t.title, COALESCE( (SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), '' ) AS primary_artist, ARRAY(SELECT g.name FROM track_genres g WHERE g.track_id = t.id ORDER BY g.position ASC) AS genres, EXISTS ( SELECT 1 FROM track_sources s WHERE s.track_id = t.id AND s.provider_id = $2 AND s.missing_at IS NULL ) AS owned, COALESCE(ps.play_count, 0) AS play_count, (tf.track_id IS NOT NULL) AS starred, tr.rating FROM tracks t LEFT JOIN track_favorites tf ON tf.user_id = $1 AND tf.track_id = t.id LEFT JOIN track_ratings tr ON tr.user_id = $1 AND tr.track_id = t.id LEFT JOIN track_play_stats ps ON ps.user_id = $1 AND ps.track_id = t.id WHERE ( (tf.track_id IS NOT NULL) OR ($3 = FALSE AND tr.rating IS NOT NULL) ) AND ($4::SMALLINT IS NULL OR COALESCE(tr.rating, 5) >= $4) AND COALESCE(tr.rating, 5) > 2 ORDER BY (tf.track_id IS NOT NULL) DESC, COALESCE(tr.rating, 0) DESC, COALESCE(ps.play_count, 0) DESC, t.id ASC LIMIT $5",
         )
         .bind(user_id)
         .bind(LOCAL_PROVIDER_ID)
@@ -397,53 +367,7 @@ impl PlaylistToolBackend for PostgresPlaylistToolBackend {
             .map(str::to_lowercase);
 
         let rows = sqlx::query_as::<_, LocalTrackRow>(
-            "SELECT t.id,
-                    t.title,
-                    COALESCE(
-                        (SELECT c.name FROM track_artist_credits c
-                         WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                        ''
-                    ) AS primary_artist,
-                    ARRAY(SELECT g.name FROM track_genres g
-                          WHERE g.track_id = t.id ORDER BY g.position ASC) AS genres,
-                    EXISTS (
-                        SELECT 1 FROM track_sources s
-                        WHERE s.track_id = t.id
-                          AND s.provider_id = $2
-                          AND s.missing_at IS NULL
-                    ) AS owned,
-                    COALESCE(ps.play_count, 0) AS play_count,
-                    (tf.track_id IS NOT NULL) AS starred,
-                    tr.rating
-             FROM tracks t
-             LEFT JOIN track_favorites tf ON tf.user_id = $1 AND tf.track_id = t.id
-             LEFT JOIN track_ratings tr ON tr.user_id = $1 AND tr.track_id = t.id
-             LEFT JOIN track_play_stats ps ON ps.user_id = $1 AND ps.track_id = t.id
-             WHERE COALESCE(tr.rating, 5) > 2
-               AND (
-                   $3::TEXT IS NULL
-                   OR t.title ILIKE $3
-                   OR EXISTS (
-                       SELECT 1 FROM track_artist_credits c
-                       WHERE c.track_id = t.id AND c.name ILIKE $3
-                   )
-               )
-               AND (
-                   $4::TEXT IS NULL
-                   OR EXISTS (
-                       SELECT 1 FROM track_artist_credits c
-                       WHERE c.track_id = t.id AND c.name ILIKE $4
-                   )
-               )
-               AND (
-                   $5::TEXT IS NULL
-                   OR EXISTS (
-                       SELECT 1 FROM track_genres g
-                       WHERE g.track_id = t.id AND g.name_normalized = $5
-                   )
-               )
-             ORDER BY owned DESC, COALESCE(ps.play_count, 0) DESC, t.created_at DESC, t.id ASC
-             LIMIT $6",
+            "SELECT t.id, t.title, COALESCE( (SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), '' ) AS primary_artist, ARRAY(SELECT g.name FROM track_genres g WHERE g.track_id = t.id ORDER BY g.position ASC) AS genres, EXISTS ( SELECT 1 FROM track_sources s WHERE s.track_id = t.id AND s.provider_id = $2 AND s.missing_at IS NULL ) AS owned, COALESCE(ps.play_count, 0) AS play_count, (tf.track_id IS NOT NULL) AS starred, tr.rating FROM tracks t LEFT JOIN track_favorites tf ON tf.user_id = $1 AND tf.track_id = t.id LEFT JOIN track_ratings tr ON tr.user_id = $1 AND tr.track_id = t.id LEFT JOIN track_play_stats ps ON ps.user_id = $1 AND ps.track_id = t.id WHERE COALESCE(tr.rating, 5) > 2 AND ( $3::TEXT IS NULL OR t.title ILIKE $3 OR EXISTS ( SELECT 1 FROM track_artist_credits c WHERE c.track_id = t.id AND c.name ILIKE $3 ) ) AND ( $4::TEXT IS NULL OR EXISTS ( SELECT 1 FROM track_artist_credits c WHERE c.track_id = t.id AND c.name ILIKE $4 ) ) AND ( $5::TEXT IS NULL OR EXISTS ( SELECT 1 FROM track_genres g WHERE g.track_id = t.id AND g.name_normalized = $5 ) ) ORDER BY owned DESC, COALESCE(ps.play_count, 0) DESC, t.created_at DESC, t.id ASC LIMIT $6",
         )
         .bind(user_id)
         .bind(LOCAL_PROVIDER_ID)
@@ -472,61 +396,7 @@ impl PlaylistToolBackend for PostgresPlaylistToolBackend {
         let artist_pattern = format!("%{trimmed}%");
 
         let rows = sqlx::query_as::<_, LocalTrackRow>(
-            "WITH seed_tracks AS (
-                 SELECT DISTINCT c.track_id
-                 FROM track_artist_credits c
-                 WHERE c.name ILIKE $2
-             ),
-             seed_genres AS (
-                 SELECT DISTINCT g.name_normalized
-                 FROM track_genres g
-                 JOIN seed_tracks st ON st.track_id = g.track_id
-             ),
-             co_playlists AS (
-                 SELECT DISTINCT pe.playlist_id
-                 FROM playlist_entries pe
-                 JOIN seed_tracks st ON st.track_id = pe.track_id
-                 JOIN playlists p ON p.id = pe.playlist_id
-                 WHERE p.user_id = $1
-             )
-             SELECT t.id,
-                    t.title,
-                    COALESCE(
-                        (SELECT c.name FROM track_artist_credits c
-                         WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1),
-                        ''
-                    ) AS primary_artist,
-                    ARRAY(SELECT g.name FROM track_genres g
-                          WHERE g.track_id = t.id ORDER BY g.position ASC) AS genres,
-                    EXISTS (
-                        SELECT 1 FROM track_sources s
-                        WHERE s.track_id = t.id
-                          AND s.provider_id = $3
-                          AND s.missing_at IS NULL
-                    ) AS owned,
-                    COALESCE(ps.play_count, 0) AS play_count,
-                    (tf.track_id IS NOT NULL) AS starred,
-                    tr.rating
-             FROM tracks t
-             LEFT JOIN track_favorites tf ON tf.user_id = $1 AND tf.track_id = t.id
-             LEFT JOIN track_ratings tr ON tr.user_id = $1 AND tr.track_id = t.id
-             LEFT JOIN track_play_stats ps ON ps.user_id = $1 AND ps.track_id = t.id
-             WHERE t.id NOT IN (SELECT track_id FROM seed_tracks)
-               AND COALESCE(tr.rating, 5) > 2
-               AND (
-                   EXISTS (
-                       SELECT 1 FROM playlist_entries pe
-                       JOIN co_playlists cp ON cp.playlist_id = pe.playlist_id
-                       WHERE pe.track_id = t.id
-                   )
-                   OR EXISTS (
-                       SELECT 1 FROM track_genres g
-                       JOIN seed_genres sg ON sg.name_normalized = g.name_normalized
-                       WHERE g.track_id = t.id
-                   )
-               )
-             ORDER BY owned DESC, COALESCE(ps.play_count, 0) DESC, t.created_at DESC, t.id ASC
-             LIMIT $4",
+            "WITH seed_tracks AS ( SELECT DISTINCT c.track_id FROM track_artist_credits c WHERE c.name ILIKE $2 ), seed_genres AS ( SELECT DISTINCT g.name_normalized FROM track_genres g JOIN seed_tracks st ON st.track_id = g.track_id ), co_playlists AS ( SELECT DISTINCT pe.playlist_id FROM playlist_entries pe JOIN seed_tracks st ON st.track_id = pe.track_id JOIN playlists p ON p.id = pe.playlist_id WHERE p.user_id = $1 ) SELECT t.id, t.title, COALESCE( (SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), '' ) AS primary_artist, ARRAY(SELECT g.name FROM track_genres g WHERE g.track_id = t.id ORDER BY g.position ASC) AS genres, EXISTS ( SELECT 1 FROM track_sources s WHERE s.track_id = t.id AND s.provider_id = $3 AND s.missing_at IS NULL ) AS owned, COALESCE(ps.play_count, 0) AS play_count, (tf.track_id IS NOT NULL) AS starred, tr.rating FROM tracks t LEFT JOIN track_favorites tf ON tf.user_id = $1 AND tf.track_id = t.id LEFT JOIN track_ratings tr ON tr.user_id = $1 AND tr.track_id = t.id LEFT JOIN track_play_stats ps ON ps.user_id = $1 AND ps.track_id = t.id WHERE t.id NOT IN (SELECT track_id FROM seed_tracks) AND COALESCE(tr.rating, 5) > 2 AND ( EXISTS ( SELECT 1 FROM playlist_entries pe JOIN co_playlists cp ON cp.playlist_id = pe.playlist_id WHERE pe.track_id = t.id ) OR EXISTS ( SELECT 1 FROM track_genres g JOIN seed_genres sg ON sg.name_normalized = g.name_normalized WHERE g.track_id = t.id ) ) ORDER BY owned DESC, COALESCE(ps.play_count, 0) DESC, t.created_at DESC, t.id ASC LIMIT $4",
         )
         .bind(user_id)
         .bind(artist_pattern)
@@ -556,22 +426,7 @@ impl PlaylistToolBackend for PostgresPlaylistToolBackend {
         }
 
         let rows = sqlx::query_as::<_, SummaryRow>(
-            "SELECT p.id,
-                    p.name,
-                    mp.kind,
-                    (SELECT COUNT(*) FROM playlist_entries pe WHERE pe.playlist_id = p.id) AS track_count,
-                    ARRAY(
-                        SELECT DISTINCT c.name
-                        FROM playlist_entries pe
-                        JOIN track_artist_credits c ON c.track_id = pe.track_id AND c.position = 0
-                        WHERE pe.playlist_id = p.id
-                        LIMIT 5
-                    ) AS sample_artists
-             FROM playlists p
-             LEFT JOIN managed_playlists mp ON mp.playlist_id = p.id
-             WHERE p.user_id = $1
-             ORDER BY p.updated_at DESC, p.id ASC
-             LIMIT $2",
+            "SELECT p.id, p.name, mp.kind, (SELECT COUNT(*) FROM playlist_entries pe WHERE pe.playlist_id = p.id) AS track_count, ARRAY( SELECT DISTINCT c.name FROM playlist_entries pe JOIN track_artist_credits c ON c.track_id = pe.track_id AND c.position = 0 WHERE pe.playlist_id = p.id LIMIT 5 ) AS sample_artists FROM playlists p LEFT JOIN managed_playlists mp ON mp.playlist_id = p.id WHERE p.user_id = $1 ORDER BY p.updated_at DESC, p.id ASC LIMIT $2",
         )
         .bind(user_id)
         .bind(clamped_limit)
@@ -641,175 +496,109 @@ impl PlaylistToolSession {
     }
 
     pub fn tool_definitions() -> Vec<ToolDefinition> {
+        let def = |name: &str, desc: &str, props: Value, required: &[&str]| -> ToolDefinition {
+            let mut params = json!({ "type": "object", "properties": props });
+            if !required.is_empty() {
+                params["required"] = json!(required);
+            }
+            ToolDefinition {
+                name: name.to_owned(),
+                description: desc.to_owned(),
+                parameters: params,
+            }
+        };
+        let lim = |max: u32| json!({ "type": "integer", "minimum": 1, "maximum": max });
+        let s = || json!({ "type": "string" });
         vec![
-            ToolDefinition {
-                name: "get_top_tracks".to_owned(),
-                description: "Read the user's top tracks for short_term or long_term listening windows and register them as candidate handles.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "window": { "type": "string", "enum": ["short_term", "long_term"] },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
-                    }
+            def(
+                "get_top_tracks",
+                "Read the user's top tracks for short_term or long_term listening windows and register them as candidate handles.",
+                json!({ "window": { "type": "string", "enum": ["short_term", "long_term"] }, "limit": lim(50) }),
+                &[],
+            ),
+            def(
+                "get_time_bucket_listens",
+                "Read top tracks and artists for one of the user's local time-of-week buckets.",
+                json!({
+                    "bucket": { "type": "string", "enum": [
+                        "weekday_morning", "weekday_afternoon", "weekday_evening", "weekday_late_night",
+                        "weekend_morning", "weekend_afternoon", "weekend_evening", "weekend_late_night"
+                    ] },
+                    "limit": lim(50)
                 }),
-            },
-            ToolDefinition {
-                name: "get_time_bucket_listens".to_owned(),
-                description: "Read top tracks and artists for one of the user's local time-of-week buckets.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "bucket": {
-                            "type": "string",
-                            "enum": [
-                                "weekday_morning", "weekday_afternoon", "weekday_evening", "weekday_late_night",
-                                "weekend_morning", "weekend_afternoon", "weekend_evening", "weekend_late_night"
-                            ]
-                        },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
-                    },
-                    "required": ["bucket"]
+                &["bucket"],
+            ),
+            def(
+                "get_liked_and_rated_tracks",
+                "Fetch the user's starred favorites and highly rated tracks from the local library.",
+                json!({ "min_rating": lim(5), "starred_only": { "type": "boolean" }, "limit": lim(50) }),
+                &[],
+            ),
+            def(
+                "search_local_library",
+                "Search owned/indexed local library tracks by title/artist query, artist name, or genre.",
+                json!({ "query": s(), "artist": s(), "genre": s(), "limit": lim(50) }),
+                &[],
+            ),
+            def(
+                "get_similar_artists_and_tracks",
+                "Find tracks in the local library by artists sharing genres or playlist co-occurrence with the given artist.",
+                json!({ "artist": s(), "limit": lim(50) }),
+                &["artist"],
+            ),
+            def(
+                "get_user_playlist_summaries",
+                "List summaries of the user's existing playlists (names, kinds, track counts, sample artists).",
+                json!({ "limit": lim(30) }),
+                &[],
+            ),
+            def(
+                "ytm_get_charts",
+                "Fetch YouTube Music editorial charts playlists and top chart artists for a 2-letter country code (or ZZ for global).",
+                json!({ "country": s() }),
+                &[],
+            ),
+            def(
+                "ytm_get_mood_playlists",
+                "List mood/genre categories (when mood_params is omitted) or fetch playlists for a mood_params token.",
+                json!({ "mood_params": s() }),
+                &[],
+            ),
+            def(
+                "ytm_search_playlists",
+                "Search YouTube Music playlists by text query. Use scope='featured' for official curated/mainstream/seasonal playlists or 'community' for listener-made vibe/genre playlists.",
+                json!({ "query": s(), "scope": { "type": "string", "enum": ["featured", "community"] }, "limit": lim(25) }),
+                &["query"],
+            ),
+            def(
+                "ytm_fetch_playlist_tracks",
+                "Fetch playable tracks from a YouTube Music playlist_id and register them as candidate handles.",
+                json!({ "playlist_id": s(), "limit": lim(500) }),
+                &["playlist_id"],
+            ),
+            def(
+                "ytm_watch_radio",
+                "Expand YouTube Music Watch Radio from either a candidate handle (`c_XX`) or a YTM seed_video_id, registering returned tracks as candidate handles.",
+                json!({ "handle": s(), "seed_video_id": s(), "limit": lim(50) }),
+                &[],
+            ),
+            def(
+                "ytm_search_tracks",
+                "Search YouTube Music tracks and register matches as candidate handles.",
+                json!({ "query": s(), "limit": lim(25) }),
+                &["query"],
+            ),
+            def(
+                "finalize_playlist",
+                "Commit the curated playlist strictly using registered candidate handles (`c_01..c_N`). Raw track titles are rejected.",
+                json!({
+                    "handles": { "type": "array", "items": { "type": "string" } },
+                    "title": { "type": "string", "description": "Optional short 2-4 word plain title (for Daylist only). No poetic cliches." },
+                    "description": { "type": "string", "description": "Short, plain 5-12 word Spotify-style summary (e.g. 'Radiohead, The Strokes, Jeff Buckley and more.'). No metaphors, no em-dashes, no AI prose." },
+                    "rationale": s()
                 }),
-            },
-            ToolDefinition {
-                name: "get_liked_and_rated_tracks".to_owned(),
-                description: "Fetch the user's starred favorites and highly rated tracks from the local library.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "min_rating": { "type": "integer", "minimum": 1, "maximum": 5 },
-                        "starred_only": { "type": "boolean" },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
-                    }
-                }),
-            },
-            ToolDefinition {
-                name: "search_local_library".to_owned(),
-                description: "Search owned/indexed local library tracks by title/artist query, artist name, or genre.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "query": { "type": "string" },
-                        "artist": { "type": "string" },
-                        "genre": { "type": "string" },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
-                    }
-                }),
-            },
-            ToolDefinition {
-                name: "get_similar_artists_and_tracks".to_owned(),
-                description: "Find tracks in the local library by artists sharing genres or playlist co-occurrence with the given artist.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "artist": { "type": "string" },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
-                    },
-                    "required": ["artist"]
-                }),
-            },
-            ToolDefinition {
-                name: "get_user_playlist_summaries".to_owned(),
-                description: "List summaries of the user's existing playlists (names, kinds, track counts, sample artists).".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 30 }
-                    }
-                }),
-            },
-            ToolDefinition {
-                name: "ytm_get_charts".to_owned(),
-                description: "Fetch YouTube Music editorial charts playlists and top chart artists for a 2-letter country code (or ZZ for global).".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "country": { "type": "string" }
-                    }
-                }),
-            },
-            ToolDefinition {
-                name: "ytm_get_mood_playlists".to_owned(),
-                description: "List mood/genre categories (when mood_params is omitted) or fetch playlists for a mood_params token.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "mood_params": { "type": "string" }
-                    }
-                }),
-            },
-            ToolDefinition {
-                name: "ytm_search_playlists".to_owned(),
-                description: "Search YouTube Music playlists by text query. Use scope='featured' for official curated/mainstream/seasonal playlists or 'community' for listener-made vibe/genre playlists.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "query": { "type": "string" },
-                        "scope": { "type": "string", "enum": ["featured", "community"] },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 25 }
-                    },
-                    "required": ["query"]
-                }),
-            },
-            ToolDefinition {
-                name: "ytm_fetch_playlist_tracks".to_owned(),
-                description: "Fetch playable tracks from a YouTube Music playlist_id and register them as candidate handles.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "playlist_id": { "type": "string" },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 500 }
-                    },
-                    "required": ["playlist_id"]
-                }),
-            },
-            ToolDefinition {
-                name: "ytm_watch_radio".to_owned(),
-                description: "Expand YouTube Music Watch Radio from either a candidate handle (`c_XX`) or a YTM seed_video_id, registering returned tracks as candidate handles.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "handle": { "type": "string" },
-                        "seed_video_id": { "type": "string" },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
-                    }
-                }),
-            },
-            ToolDefinition {
-                name: "ytm_search_tracks".to_owned(),
-                description: "Search YouTube Music tracks and register matches as candidate handles.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "query": { "type": "string" },
-                        "limit": { "type": "integer", "minimum": 1, "maximum": 25 }
-                    },
-                    "required": ["query"]
-                }),
-            },
-            ToolDefinition {
-                name: "finalize_playlist".to_owned(),
-                description: "Commit the curated playlist strictly using registered candidate handles (`c_01..c_N`). Raw track titles are rejected.".to_owned(),
-                parameters: json!({
-                    "type": "object",
-                    "properties": {
-                        "handles": {
-                            "type": "array",
-                            "items": { "type": "string" }
-                        },
-                        "title": {
-                            "type": "string",
-                            "description": "Optional short 2-4 word plain title (for Daylist only). No poetic cliches."
-                        },
-                        "description": {
-                            "type": "string",
-                            "description": "Short, plain 5-12 word Spotify-style summary (e.g. 'Radiohead, The Strokes, Jeff Buckley and more.'). No metaphors, no em-dashes, no AI prose."
-                        },
-                        "rationale": { "type": "string" }
-                    },
-                    "required": ["handles"]
-                }),
-            },
+                &["handles"],
+            ),
         ]
     }
 

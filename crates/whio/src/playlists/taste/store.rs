@@ -128,15 +128,7 @@ impl PostgresTasteStore {
         }
 
         let listen_rows = sqlx::query_as::<_, ListenRow>(
-            "SELECT track_id,
-                    listen_at,
-                    COALESCE(qualified, TRUE) AS is_qualified,
-                    EXTRACT(ISODOW FROM listen_at AT TIME ZONE $2)::INT AS local_isodow,
-                    EXTRACT(HOUR FROM listen_at AT TIME ZONE $2)::INT AS local_hour
-             FROM listens
-             WHERE user_id = $1
-             ORDER BY listen_at DESC
-             LIMIT $3",
+            "SELECT track_id, listen_at, COALESCE(qualified, TRUE) AS is_qualified, EXTRACT(ISODOW FROM listen_at AT TIME ZONE $2)::INT AS local_isodow, EXTRACT(HOUR FROM listen_at AT TIME ZONE $2)::INT AS local_hour FROM listens WHERE user_id = $1 ORDER BY listen_at DESC LIMIT $3",
         )
         .bind(user_id)
         .bind(&timezone)
@@ -166,9 +158,7 @@ impl PostgresTasteStore {
         }
 
         let play_stats: Vec<PlayStatSignal> = sqlx::query_as::<_, PlayStatRow>(
-            "SELECT track_id, play_count, last_played_at
-             FROM track_play_stats
-             WHERE user_id = $1",
+            "SELECT track_id, play_count, last_played_at FROM track_play_stats WHERE user_id = $1",
         )
         .bind(user_id)
         .fetch_all(&self.pool)
@@ -225,13 +215,7 @@ impl PostgresTasteStore {
         .collect();
 
         let manual_playlist_tracks: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT pe.track_id
-             FROM playlist_entries pe
-             JOIN playlists p ON p.id = pe.playlist_id
-             LEFT JOIN managed_playlists mp ON mp.playlist_id = p.id
-             WHERE p.user_id = $1 AND mp.playlist_id IS NULL
-             ORDER BY p.updated_at DESC, pe.position ASC
-             LIMIT $2",
+            "SELECT pe.track_id FROM playlist_entries pe JOIN playlists p ON p.id = pe.playlist_id LEFT JOIN managed_playlists mp ON mp.playlist_id = p.id WHERE p.user_id = $1 AND mp.playlist_id IS NULL ORDER BY p.updated_at DESC, pe.position ASC LIMIT $2",
         )
         .bind(user_id)
         .bind(MAX_PLAYLIST_TRACKS)
@@ -275,19 +259,7 @@ impl PostgresTasteStore {
             }
 
             sqlx::query_as::<_, TrackMetaRow>(
-                "SELECT t.id,
-                        t.title,
-                        COALESCE(
-                            (SELECT c.name FROM track_artist_credits c
-                             WHERE c.track_id = t.id
-                             ORDER BY c.position ASC LIMIT 1),
-                            ''
-                        ) AS primary_artist,
-                        ARRAY(SELECT g.name FROM track_genres g
-                              WHERE g.track_id = t.id
-                              ORDER BY g.position ASC) AS genres
-                 FROM tracks t
-                 WHERE t.id = ANY($1)",
+                "SELECT t.id, t.title, COALESCE( (SELECT c.name FROM track_artist_credits c WHERE c.track_id = t.id ORDER BY c.position ASC LIMIT 1), '' ) AS primary_artist, ARRAY(SELECT g.name FROM track_genres g WHERE g.track_id = t.id ORDER BY g.position ASC) AS genres FROM tracks t WHERE t.id = ANY($1)",
             )
             .bind(&ids)
             .fetch_all(&self.pool)
@@ -340,26 +312,7 @@ impl PostgresTasteStore {
             serde_json::to_value(&profile.source_stats).map_err(serialize_err)?;
 
         sqlx::query(
-            "INSERT INTO user_taste_profiles (
-                 user_id,
-                 computed_at,
-                 short_term_json,
-                 long_term_json,
-                 time_buckets_json,
-                 clusters_json,
-                 cooldown_track_ids,
-                 suppressed_track_ids,
-                 source_stats_json
-             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-             ON CONFLICT (user_id) DO UPDATE SET
-                 computed_at = EXCLUDED.computed_at,
-                 short_term_json = EXCLUDED.short_term_json,
-                 long_term_json = EXCLUDED.long_term_json,
-                 time_buckets_json = EXCLUDED.time_buckets_json,
-                 clusters_json = EXCLUDED.clusters_json,
-                 cooldown_track_ids = EXCLUDED.cooldown_track_ids,
-                 suppressed_track_ids = EXCLUDED.suppressed_track_ids,
-                 source_stats_json = EXCLUDED.source_stats_json",
+            "INSERT INTO user_taste_profiles ( user_id, computed_at, short_term_json, long_term_json, time_buckets_json, clusters_json, cooldown_track_ids, suppressed_track_ids, source_stats_json ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (user_id) DO UPDATE SET computed_at = EXCLUDED.computed_at, short_term_json = EXCLUDED.short_term_json, long_term_json = EXCLUDED.long_term_json, time_buckets_json = EXCLUDED.time_buckets_json, clusters_json = EXCLUDED.clusters_json, cooldown_track_ids = EXCLUDED.cooldown_track_ids, suppressed_track_ids = EXCLUDED.suppressed_track_ids, source_stats_json = EXCLUDED.source_stats_json",
         )
         .bind(profile.user_id)
         .bind(profile.computed_at)
@@ -392,17 +345,7 @@ impl PostgresTasteStore {
         }
 
         let Some(row) = sqlx::query_as::<_, ProfileRow>(
-            "SELECT user_id,
-                    computed_at,
-                    short_term_json,
-                    long_term_json,
-                    time_buckets_json,
-                    clusters_json,
-                    cooldown_track_ids,
-                    suppressed_track_ids,
-                    source_stats_json
-             FROM user_taste_profiles
-             WHERE user_id = $1",
+            "SELECT user_id, computed_at, short_term_json, long_term_json, time_buckets_json, clusters_json, cooldown_track_ids, suppressed_track_ids, source_stats_json FROM user_taste_profiles WHERE user_id = $1",
         )
         .bind(user_id)
         .fetch_optional(&self.pool)

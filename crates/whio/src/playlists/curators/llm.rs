@@ -4,7 +4,6 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -17,7 +16,6 @@ use crate::platform::request::{RequestContext, RequestId};
 use crate::playlists::{
     curator::{
         CuratedCandidateRef, CurationError, CurationMetrics, CurationRequest, CurationResult,
-        PlaylistCuratorPort,
     },
     managed::{ManagedPlaylistKind, editorial::EditorialCatalogue},
     quality_gates::{QualityCandidate, QualityGateConfig, QualityGateError, apply_quality_gates},
@@ -30,7 +28,6 @@ pub struct LlmPlaylistCurator {
     backend: Option<Arc<dyn PlaylistToolBackend>>,
     editorial: Option<Arc<dyn EditorialCatalogue>>,
     songs: Option<Arc<dyn CatalogueProvider>>,
-    fallback: Option<Arc<dyn PlaylistCuratorPort>>,
     quality_gates: QualityGateConfig,
 }
 
@@ -41,7 +38,6 @@ impl LlmPlaylistCurator {
             backend: None,
             editorial: None,
             songs: None,
-            fallback: None,
             quality_gates: QualityGateConfig::default(),
         }
     }
@@ -58,11 +54,6 @@ impl LlmPlaylistCurator {
 
     pub fn with_songs(mut self, songs: Arc<dyn CatalogueProvider>) -> Self {
         self.songs = Some(songs);
-        self
-    }
-
-    pub fn with_fallback(mut self, fallback: Arc<dyn PlaylistCuratorPort>) -> Self {
-        self.fallback = Some(fallback);
         self
     }
 
@@ -94,9 +85,8 @@ struct FinalizeArgs {
     rationale: Option<Value>,
 }
 
-#[async_trait]
-impl PlaylistCuratorPort for LlmPlaylistCurator {
-    async fn curate(&self, request: &CurationRequest) -> Result<CurationResult, CurationError> {
+impl LlmPlaylistCurator {
+    pub async fn curate(&self, request: &CurationRequest) -> Result<CurationResult, CurationError> {
         let mut session = PlaylistToolSession::new(
             request.user_id,
             request.taste_profile.clone(),
@@ -272,18 +262,6 @@ impl PlaylistCuratorPort for LlmPlaylistCurator {
 
         // Deterministic fallback
         metrics.degraded_to_fallback = true;
-        if let Some(fallback) = &self.fallback
-            && let Ok(mut fb_res) = fallback.curate(request).await
-        {
-            fb_res.metrics = CurationMetrics {
-                llm_model: metrics.llm_model.or(fb_res.metrics.llm_model),
-                llm_tokens_in: metrics.llm_tokens_in,
-                llm_tokens_out: metrics.llm_tokens_out,
-                tool_calls_count: metrics.tool_calls_count,
-                degraded_to_fallback: true,
-            };
-            return Ok(fb_res);
-        }
 
         let all_candidates: Vec<RegisteredCandidate> = session
             .registry
@@ -467,7 +445,7 @@ mod tests {
         }
     }
 
-    #[async_trait]
+    #[async_trait::async_trait]
     impl LlmChatClient for SequenceLlm {
         async fn complete(&self, request: &ChatRequest) -> Result<ChatResponse, LlmError> {
             self.requests.lock().unwrap().push(request.clone());

@@ -1,4 +1,3 @@
-use async_trait::async_trait;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
@@ -13,7 +12,7 @@ use crate::library::{
 use super::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistCuration, PlaylistEntryChange,
     PlaylistEntryError, PlaylistEntryId, PlaylistMetadataPatch, PlaylistOccurrence, PlaylistSearch,
-    PlaylistStore, PlaylistWrite, PlaylistWriteOutcome,
+    PlaylistWrite, PlaylistWriteOutcome,
 };
 
 /// playlists and their entries in postgres. also draws playlist covers for
@@ -353,9 +352,8 @@ async fn apply_entries(
     }
 }
 
-#[async_trait]
-impl PlaylistStore for PostgresPlaylistStore {
-    async fn create_playlist(
+impl PostgresPlaylistStore {
+    pub async fn create_playlist(
         &self,
         owner: Uuid,
         name: &str,
@@ -386,7 +384,7 @@ impl PlaylistStore for PostgresPlaylistStore {
         decode_playlist(row)
     }
 
-    async fn find_playlist(
+    pub async fn find_playlist(
         &self,
         playlist_id: &PlaylistId,
     ) -> Result<Option<Playlist>, TrackRepositoryError> {
@@ -401,7 +399,10 @@ impl PlaylistStore for PostgresPlaylistStore {
         row.map(decode_playlist).transpose()
     }
 
-    async fn list_playlists(&self, principal: Uuid) -> Result<Vec<Playlist>, TrackRepositoryError> {
+    pub async fn list_playlists(
+        &self,
+        principal: Uuid,
+    ) -> Result<Vec<Playlist>, TrackRepositoryError> {
         let rows = sqlx::query_as::<_, PlaylistRow>(&format!(
             "SELECT {PLAYLIST_COLUMNS} {PLAYLIST_SOURCE} \
              WHERE (p.user_id = $1 OR p.public) \
@@ -416,7 +417,7 @@ impl PlaylistStore for PostgresPlaylistStore {
         rows.into_iter().map(decode_playlist).collect()
     }
 
-    async fn search_playlists(
+    pub async fn search_playlists(
         &self,
         principal: Uuid,
         search: &PlaylistSearch,
@@ -440,7 +441,7 @@ impl PlaylistStore for PostgresPlaylistStore {
         rows.into_iter().map(decode_playlist).collect()
     }
 
-    async fn delete_playlist(
+    pub async fn delete_playlist(
         &self,
         owner: Uuid,
         playlist_id: &PlaylistId,
@@ -456,7 +457,7 @@ impl PlaylistStore for PostgresPlaylistStore {
         Ok(deleted > 0)
     }
 
-    async fn transfer_playlist_owner(
+    pub async fn transfer_playlist_owner(
         &self,
         playlist_id: &PlaylistId,
         new_owner: Uuid,
@@ -474,7 +475,7 @@ impl PlaylistStore for PostgresPlaylistStore {
         Ok(transferred > 0)
     }
 
-    async fn playlist_occurrences(
+    pub async fn playlist_occurrences(
         &self,
         playlist_id: &PlaylistId,
     ) -> Result<Vec<PlaylistOccurrence>, TrackRepositoryError> {
@@ -490,7 +491,7 @@ impl PlaylistStore for PostgresPlaylistStore {
         rows.into_iter().map(decode_occurrence).collect()
     }
 
-    async fn write_playlist(
+    pub async fn write_playlist(
         &self,
         write: PlaylistWrite,
     ) -> Result<PlaylistWriteOutcome, TrackRepositoryError> {
@@ -571,7 +572,7 @@ impl PlaylistStore for PostgresPlaylistStore {
         Ok(PlaylistWriteOutcome::Applied(playlist))
     }
 
-    async fn add_playlist_track(
+    pub async fn add_playlist_track(
         &self,
         owner: Uuid,
         playlist_id: &PlaylistId,

@@ -236,46 +236,7 @@ pub struct UpdateManagedPlaylistPatch {
     pub tags: Option<Vec<String>>,
 }
 
-const MANAGED_SUMMARY_SELECT: &str = "SELECT m.playlist_id,
-        m.owner_id,
-        u.username AS owner_username,
-        p.name,
-        p.comment,
-        m.kind,
-        m.template_key,
-        m.naming_group,
-        m.tags,
-        m.source_spec,
-        m.refresh_cadence_seconds,
-        p.public,
-        m.readonly,
-        m.enabled,
-        (SELECT COUNT(*) FROM playlist_entries pe WHERE pe.playlist_id = p.id) AS entry_count,
-        (s.user_id IS NOT NULL) AS subscribed,
-        m.last_refreshed_at,
-        m.next_refresh_at,
-        m.last_error,
-        lr.status AS lr_status,
-        lr.strategy AS lr_strategy,
-        lr.tracks_written AS lr_tracks_written,
-        lr.llm_model AS lr_llm_model,
-        lr.llm_tokens_in AS lr_llm_tokens_in,
-        lr.llm_tokens_out AS lr_llm_tokens_out,
-        lr.finished_at AS lr_finished_at,
-        lr.error_message AS lr_error_message
- FROM managed_playlists m
- JOIN playlists p ON p.id = m.playlist_id
- JOIN users u ON u.id = m.owner_id
- LEFT JOIN user_playlist_subscriptions s
-   ON s.playlist_id = m.playlist_id AND s.user_id = $1
- LEFT JOIN LATERAL (
-     SELECT status, strategy, tracks_written, llm_model, llm_tokens_in,
-            llm_tokens_out, finished_at, error_message
-     FROM playlist_refresh_runs r
-     WHERE r.playlist_id = m.playlist_id
-     ORDER BY r.started_at DESC, r.id DESC
-     LIMIT 1
- ) lr ON TRUE";
+const MANAGED_SUMMARY_SELECT: &str = "SELECT m.playlist_id, m.owner_id, u.username AS owner_username, p.name, p.comment, m.kind, m.template_key, m.naming_group, m.tags, m.source_spec, m.refresh_cadence_seconds, p.public, m.readonly, m.enabled, (SELECT COUNT(*) FROM playlist_entries pe WHERE pe.playlist_id = p.id) AS entry_count, (s.user_id IS NOT NULL) AS subscribed, m.last_refreshed_at, m.next_refresh_at, m.last_error, lr.status AS lr_status, lr.strategy AS lr_strategy, lr.tracks_written AS lr_tracks_written, lr.llm_model AS lr_llm_model, lr.llm_tokens_in AS lr_llm_tokens_in, lr.llm_tokens_out AS lr_llm_tokens_out, lr.finished_at AS lr_finished_at, lr.error_message AS lr_error_message FROM managed_playlists m JOIN playlists p ON p.id = m.playlist_id JOIN users u ON u.id = m.owner_id LEFT JOIN user_playlist_subscriptions s ON s.playlist_id = m.playlist_id AND s.user_id = $1 LEFT JOIN LATERAL ( SELECT status, strategy, tracks_written, llm_model, llm_tokens_in, llm_tokens_out, finished_at, error_message FROM playlist_refresh_runs r WHERE r.playlist_id = m.playlist_id ORDER BY r.started_at DESC, r.id DESC LIMIT 1 ) lr ON TRUE";
 
 #[derive(sqlx::FromRow)]
 struct ManagedSummaryRow {
@@ -759,8 +720,7 @@ impl ManagedPlaylistControlService {
             .map_err(|e| ManagedControlError::Store(e.to_string()))?;
 
         sqlx::query(
-            "INSERT INTO playlists (id, user_id, name, comment, public, revision, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, FALSE, 1, $5, $5)",
+            "INSERT INTO playlists (id, user_id, name, comment, public, revision, created_at, updated_at) VALUES ($1, $2, $3, $4, FALSE, 1, $5, $5)",
         )
         .bind(id)
         .bind(principal)
@@ -772,10 +732,7 @@ impl ManagedPlaylistControlService {
         .map_err(|e| ManagedControlError::Store(e.to_string()))?;
 
         sqlx::query(
-            "INSERT INTO managed_playlists (
-                 playlist_id, owner_id, template_key, kind, naming_group,
-                 tags, source_spec, refresh_cadence_seconds, next_refresh_at, readonly
-             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE)",
+            "INSERT INTO managed_playlists ( playlist_id, owner_id, template_key, kind, naming_group, tags, source_spec, refresh_cadence_seconds, next_refresh_at, readonly ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE)",
         )
         .bind(id)
         .bind(principal)
@@ -820,10 +777,7 @@ impl ManagedPlaylistControlService {
         }
 
         let Some(row) = sqlx::query_as::<_, TargetRow>(
-            "SELECT m.owner_id, m.kind, p.public
-             FROM managed_playlists m
-             JOIN playlists p ON p.id = m.playlist_id
-             WHERE m.playlist_id = $1",
+            "SELECT m.owner_id, m.kind, p.public FROM managed_playlists m JOIN playlists p ON p.id = m.playlist_id WHERE m.playlist_id = $1",
         )
         .bind(playlist_id.as_uuid())
         .fetch_optional(&self.pool)
@@ -874,10 +828,7 @@ impl ManagedPlaylistControlService {
         }
 
         let Some(row) = sqlx::query_as::<_, VisibilityRow>(
-            "SELECT m.owner_id, p.public
-             FROM managed_playlists m
-             JOIN playlists p ON p.id = m.playlist_id
-             WHERE m.playlist_id = $1",
+            "SELECT m.owner_id, p.public FROM managed_playlists m JOIN playlists p ON p.id = m.playlist_id WHERE m.playlist_id = $1",
         )
         .bind(playlist_id.as_uuid())
         .fetch_optional(&self.pool)
@@ -893,8 +844,7 @@ impl ManagedPlaylistControlService {
 
         if subscribed {
             sqlx::query(
-                "INSERT INTO user_playlist_subscriptions (user_id, playlist_id)
-                 VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                "INSERT INTO user_playlist_subscriptions (user_id, playlist_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
             )
             .bind(principal)
             .bind(playlist_id.as_uuid())
@@ -903,8 +853,7 @@ impl ManagedPlaylistControlService {
             .map_err(|e| ManagedControlError::Store(e.to_string()))?;
         } else {
             sqlx::query(
-                "DELETE FROM user_playlist_subscriptions
-                 WHERE user_id = $1 AND playlist_id = $2",
+                "DELETE FROM user_playlist_subscriptions WHERE user_id = $1 AND playlist_id = $2",
             )
             .bind(principal)
             .bind(playlist_id.as_uuid())
@@ -1044,8 +993,7 @@ impl ManagedPlaylistControlService {
             .map_err(|e| ManagedControlError::Store(e.to_string()))?;
 
         sqlx::query(
-            "INSERT INTO playlists (id, user_id, name, comment, public, revision, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, 1, $6, $6)",
+            "INSERT INTO playlists (id, user_id, name, comment, public, revision, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, 1, $6, $6)",
         )
         .bind(id)
         .bind(owner_id)
@@ -1058,10 +1006,7 @@ impl ManagedPlaylistControlService {
         .map_err(|e| ManagedControlError::Store(e.to_string()))?;
 
         sqlx::query(
-            "INSERT INTO managed_playlists (
-                 playlist_id, owner_id, template_key, kind, naming_group,
-                 tags, source_spec, refresh_cadence_seconds, next_refresh_at, readonly
-             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE)",
+            "INSERT INTO managed_playlists ( playlist_id, owner_id, template_key, kind, naming_group, tags, source_spec, refresh_cadence_seconds, next_refresh_at, readonly ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, TRUE)",
         )
         .bind(id)
         .bind(owner_id)
@@ -1105,10 +1050,7 @@ impl ManagedPlaylistControlService {
         }
 
         let Some(existing) = sqlx::query_as::<_, ExistingRow>(
-            "SELECT m.owner_id, m.kind, p.public, m.source_spec
-             FROM managed_playlists m
-             JOIN playlists p ON p.id = m.playlist_id
-             WHERE m.playlist_id = $1",
+            "SELECT m.owner_id, m.kind, p.public, m.source_spec FROM managed_playlists m JOIN playlists p ON p.id = m.playlist_id WHERE m.playlist_id = $1",
         )
         .bind(playlist_id.as_uuid())
         .fetch_optional(&self.pool)
@@ -1162,12 +1104,7 @@ impl ManagedPlaylistControlService {
 
         if next_name.is_some() || comment_set {
             sqlx::query(
-                "UPDATE playlists
-                 SET name = COALESCE($2, name),
-                     comment = CASE WHEN $3 THEN $4 ELSE comment END,
-                     revision = revision + 1,
-                     updated_at = CURRENT_TIMESTAMP
-                 WHERE id = $1",
+                "UPDATE playlists SET name = COALESCE($2, name), comment = CASE WHEN $3 THEN $4 ELSE comment END, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
             )
             .bind(playlist_id.as_uuid())
             .bind(next_name.as_deref())
@@ -1179,12 +1116,7 @@ impl ManagedPlaylistControlService {
         }
 
         sqlx::query(
-            "UPDATE managed_playlists
-             SET enabled = COALESCE($2, enabled),
-                 refresh_cadence_seconds = COALESCE($3, refresh_cadence_seconds),
-                 source_spec = COALESCE($4, source_spec),
-                 tags = COALESCE($5, tags)
-             WHERE playlist_id = $1",
+            "UPDATE managed_playlists SET enabled = COALESCE($2, enabled), refresh_cadence_seconds = COALESCE($3, refresh_cadence_seconds), source_spec = COALESCE($4, source_spec), tags = COALESCE($5, tags) WHERE playlist_id = $1",
         )
         .bind(playlist_id.as_uuid())
         .bind(patch.enabled)
@@ -1214,10 +1146,7 @@ impl ManagedPlaylistControlService {
         }
 
         let Some(row) = sqlx::query_as::<_, TargetRow>(
-            "SELECT m.owner_id, p.public
-             FROM managed_playlists m
-             JOIN playlists p ON p.id = m.playlist_id
-             WHERE m.playlist_id = $1",
+            "SELECT m.owner_id, p.public FROM managed_playlists m JOIN playlists p ON p.id = m.playlist_id WHERE m.playlist_id = $1",
         )
         .bind(playlist_id.as_uuid())
         .fetch_optional(&self.pool)
@@ -1265,10 +1194,7 @@ impl ManagedPlaylistControlService {
         }
 
         let row = sqlx::query_as::<_, PrefRow>(
-            "SELECT region, default_playlist_size, discovery_ratio,
-                    obscurity_level, rotating_mix_slots, taste_notes, updated_at
-             FROM user_curation_preferences
-             WHERE user_id = $1",
+            "SELECT region, default_playlist_size, discovery_ratio, obscurity_level, rotating_mix_slots, taste_notes, updated_at FROM user_curation_preferences WHERE user_id = $1",
         )
         .bind(user_id)
         .fetch_optional(&self.pool)
@@ -1302,19 +1228,7 @@ impl ManagedPlaylistControlService {
         let slots_i32 = i32::from(valid.rotating_mix_slots);
 
         let updated_at: DateTime<Utc> = sqlx::query_scalar(
-            "INSERT INTO user_curation_preferences (
-                 user_id, region, default_playlist_size, discovery_ratio,
-                 obscurity_level, rotating_mix_slots, taste_notes, updated_at
-             ) VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP)
-             ON CONFLICT (user_id) DO UPDATE SET
-                 region = EXCLUDED.region,
-                 default_playlist_size = EXCLUDED.default_playlist_size,
-                 discovery_ratio = EXCLUDED.discovery_ratio,
-                 obscurity_level = EXCLUDED.obscurity_level,
-                 rotating_mix_slots = EXCLUDED.rotating_mix_slots,
-                 taste_notes = EXCLUDED.taste_notes,
-                 updated_at = CURRENT_TIMESTAMP
-             RETURNING updated_at",
+            "INSERT INTO user_curation_preferences ( user_id, region, default_playlist_size, discovery_ratio, obscurity_level, rotating_mix_slots, taste_notes, updated_at ) VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP) ON CONFLICT (user_id) DO UPDATE SET region = EXCLUDED.region, default_playlist_size = EXCLUDED.default_playlist_size, discovery_ratio = EXCLUDED.discovery_ratio, obscurity_level = EXCLUDED.obscurity_level, rotating_mix_slots = EXCLUDED.rotating_mix_slots, taste_notes = EXCLUDED.taste_notes, updated_at = CURRENT_TIMESTAMP RETURNING updated_at",
         )
         .bind(user_id)
         .bind(&valid.region)

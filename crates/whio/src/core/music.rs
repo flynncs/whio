@@ -21,7 +21,7 @@ use crate::listens::{ListenService, PostgresListenStore};
 use crate::metadata::{
     CapabilitySnapshot, DocumentProviders, MetadataService, selection::FieldOrder,
 };
-use crate::playlists::{PlaylistService, PlaylistStore, PostgresPlaylistStore};
+use crate::playlists::{PlaylistService, PostgresPlaylistStore};
 use crate::queue::RestoreQueueService;
 
 pub struct LibraryWiring {
@@ -136,7 +136,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
     );
     let playlist_store = Arc::new(PostgresPlaylistStore::new(store_pool.clone()));
     let playlists = Arc::new(PlaylistService::new(
-        Arc::clone(&playlist_store) as Arc<dyn PlaylistStore>,
+        playlist_store,
         Arc::clone(&library_service),
     ));
     let listen = Arc::new(ListenService::new(Arc::clone(&listens), Arc::clone(&store)));
