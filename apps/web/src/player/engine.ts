@@ -259,7 +259,8 @@ function mediaSession(track: Track) {
 
 if (audio) {
   audio.preload = 'auto'
-  audio.volume = getState().volume
+  const rawVolume = getState().volume
+  audio.volume = Number.isFinite(rawVolume) ? Math.min(1, Math.max(0, rawVolume)) : 1
   audio.addEventListener('playing', () => { setState({ playing: true, buffering: false }); report('playing') })
   audio.addEventListener('play', () => setState({ playing: true }))
   audio.addEventListener('pause', () => { setState({ playing: false }); report('paused'); saveQueue() })
@@ -284,5 +285,19 @@ if (audio) {
     navigator.mediaSession.setActionHandler('previoustrack', previous)
     navigator.mediaSession.setActionHandler('seekto', (d) => d.seekTime != null && seek(d.seekTime))
   }
-  window.addEventListener('pagehide', saveQueue)
+  window.addEventListener('pagehide', () => {
+    const s = getState()
+    if (!s.queue.length) return
+    void fetch('/api/v1/queue', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entries: s.queue.slice(0, 1000).map((t) => t.id),
+        current_index: s.index,
+        position_ms: Math.round(s.position * 1000),
+      }),
+      keepalive: true,
+    }).catch(() => undefined)
+  })
 }

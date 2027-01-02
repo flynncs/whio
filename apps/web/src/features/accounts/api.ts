@@ -60,7 +60,10 @@ export function useSignOut() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => unwrap(api.POST('/auth/logout')),
-    onSuccess: () => qc.setQueryData(['me'], null),
+    onSuccess: () => {
+      qc.clear()
+      qc.setQueryData(['me'], null)
+    },
   })
 }
 

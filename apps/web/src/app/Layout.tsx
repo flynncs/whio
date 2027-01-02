@@ -44,7 +44,7 @@ export function Layout() {
 function DesktopLayout() {
   const me = useMe()
   const path = useLocation({ select: (l) => l.pathname })
-  const groups = navFor(me)
+  const groups = navFor()
   const current = currentLink(groups, path)
   const router = useRouter()
   const playing = usePlayer((s) => !!currentTrack(s))

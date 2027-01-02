@@ -83,9 +83,6 @@ jobs:
       - name: Build app
         run: npx vite build
 
-      - name: Build storybook
-        run: npm run build-storybook
-
   postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 30

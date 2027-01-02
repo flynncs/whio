@@ -1,13 +1,12 @@
 import type { LucideIcon } from 'lucide-react'
-import { Clock, Download, House, Music, Shuffle, KeyRound, Library, ListMusic, LayoutGrid, MonitorSmartphone, ScrollText, Search, SlidersHorizontal, User } from 'lucide-react'
-import type { Me } from './session'
+import { Clock, House, Music, Shuffle, KeyRound, Library, ListMusic, MonitorSmartphone, Search, SlidersHorizontal, User } from 'lucide-react'
 
 export interface NavLink { href: string; label: string; icon: LucideIcon }
 export interface NavGroup { label: string; links: NavLink[] }
 
-/** the sidebar for this user. admin links only for admins. */
-export function navFor(me: Me): NavGroup[] {
-  const groups: NavGroup[] = [
+/** the sidebar links. */
+export function navFor(): NavGroup[] {
+  return [
     { label: 'listen', links: [
       { href: '/', label: 'Home', icon: House },
       { href: '/library', label: 'Library', icon: Library },
@@ -22,14 +21,6 @@ export function navFor(me: Me): NavGroup[] {
       { href: '/you/settings', label: 'Settings', icon: SlidersHorizontal },
     ] },
   ]
-  if (me.role === 'admin') {
-    groups.push({ label: 'admin', links: [
-      { href: '/admin', label: 'Overview', icon: LayoutGrid },
-      { href: '/admin/downloads', label: 'Downloads', icon: Download },
-      { href: '/admin/logs', label: 'Logs', icon: ScrollText },
-    ] })
-  }
-  return groups
 }
 
 /** the nav link a path belongs to: the longest href that prefixes it. */

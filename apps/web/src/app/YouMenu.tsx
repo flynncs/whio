@@ -8,7 +8,7 @@ import { useMe } from './session'
 /** the "you" tab on touch: account and admin links. on desktop these live in the sidebar. */
 export function YouMenu() {
   const me = useMe()
-  const groups = navFor(me).filter((g) => g.label !== 'listen')
+  const groups = navFor().filter((g) => g.label !== 'listen')
   return (
     <Page aria-label="You">
       <PageHeader>

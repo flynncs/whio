@@ -24,7 +24,7 @@ const orders: Record<LibraryTab, Array<[string, string]>> = {
 }
 
 /** orders that read best biggest first */
-const descending = new Set(['play_count', 'play_date', 'max_year', 'album_count'])
+const descending = new Set(['recently_added', 'play_count', 'play_date', 'max_year', 'album_count'])
 
 export interface LibraryViewProps {
   tab: LibraryTab
@@ -99,9 +99,9 @@ export function Library() {
   const { tab, order } = pick(search)
   const go = (next: { tab?: LibraryTab; order?: string }) =>
     void navigate({ href: `/library?${new URLSearchParams({ tab: next.tab ?? tab, ...(next.order && { order: next.order }) })}` })
-  const albums = useAlbumPages({ order: (tab === 'albums' ? order : 'name') as AlbumQuery['order'], direction: tab === 'albums' ? direction(order) : 'asc' })
-  const artists = useArtistPages({ order: (tab === 'artists' ? order : 'name') as ArtistQuery['order'], direction: tab === 'artists' ? direction(order) : 'asc' })
-  const tracks = useTrackPages({ order: (tab === 'tracks' ? order : 'title') as TrackQuery['order'], direction: tab === 'tracks' ? direction(order) : 'asc' })
+  const albums = useAlbumPages({ order: (tab === 'albums' ? order : 'name') as AlbumQuery['order'], direction: tab === 'albums' ? direction(order) : 'asc' }, tab === 'albums')
+  const artists = useArtistPages({ order: (tab === 'artists' ? order : 'name') as ArtistQuery['order'], direction: tab === 'artists' ? direction(order) : 'asc' }, tab === 'artists')
+  const tracks = useTrackPages({ order: (tab === 'tracks' ? order : 'title') as TrackQuery['order'], direction: tab === 'tracks' ? direction(order) : 'asc' }, tab === 'tracks')
   const playingId = usePlayer((s) => currentTrack(s)?.id)
   const playFrom = usePlayFrom()
   const open = { albums, artists, tracks }[tab]

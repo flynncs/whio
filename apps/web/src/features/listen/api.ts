@@ -38,31 +38,34 @@ export const useArtists = (query: ArtistQuery, enabled = true) =>
     enabled,
   })
 
-export const useTrackPages = (query: TrackQuery) =>
+export const useTrackPages = (query: TrackQuery, enabled = true) =>
   useInfiniteQuery({
     queryKey: ['library', 'tracks', 'pages', query],
     queryFn: ({ pageParam }) => unwrap(api.GET('/api/v1/library/tracks', { params: { query: { ...query, limit: PAGE, offset: pageParam } } })),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     placeholderData: keepPreviousData,
+    enabled,
   })
 
-export const useAlbumPages = (query: AlbumQuery) =>
+export const useAlbumPages = (query: AlbumQuery, enabled = true) =>
   useInfiniteQuery({
     queryKey: ['library', 'albums', 'pages', query],
     queryFn: ({ pageParam }) => unwrap(api.GET('/api/v1/library/albums', { params: { query: { ...query, limit: PAGE, offset: pageParam } } })),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     placeholderData: keepPreviousData,
+    enabled,
   })
 
-export const useArtistPages = (query: ArtistQuery) =>
+export const useArtistPages = (query: ArtistQuery, enabled = true) =>
   useInfiniteQuery({
     queryKey: ['library', 'artists', 'pages', query],
     queryFn: ({ pageParam }) => unwrap(api.GET('/api/v1/library/artists', { params: { query: { ...query, limit: PAGE, offset: pageParam } } })),
     initialPageParam: 0,
     getNextPageParam: nextOffset,
     placeholderData: keepPreviousData,
+    enabled,
   })
 
 export const useAlbum = (id: string) =>
