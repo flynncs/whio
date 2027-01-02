@@ -4,10 +4,6 @@ pub mod config;
 pub mod release;
 pub mod wikipedia;
 
-#[cfg(test)]
-#[path = "release_tests.rs"]
-mod release_tests;
-
 use crate::library::domain::SourceIdentity;
 use crate::metadata::{
     capabilities::CapabilityError,

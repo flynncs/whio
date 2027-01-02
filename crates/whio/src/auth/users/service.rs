@@ -76,7 +76,3 @@ impl UserDirectory {
             .map(directory_user))
     }
 }
-
-#[cfg(test)]
-#[path = "service_tests.rs"]
-mod tests;

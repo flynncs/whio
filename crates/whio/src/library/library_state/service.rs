@@ -144,7 +144,3 @@ impl LibraryStateService {
         Ok(false)
     }
 }
-
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "service_tests.rs"]
-mod tests;

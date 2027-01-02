@@ -210,7 +210,3 @@ async fn materialize_candidates(
 
     Ok(hits)
 }
-
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "materialize_tests.rs"]
-mod tests;

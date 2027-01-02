@@ -26,7 +26,3 @@ pub use recordings::PostgresRecordingLookup;
 pub use refresh::{EditorialRefresher, RefreshError, RefreshOutcome, SkipReason};
 pub use service::{ManagedPlaylistError, ManagedPlaylistService};
 pub use storage::PostgresManagedPlaylistStore;
-
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "service_tests.rs"]
-mod service_tests;

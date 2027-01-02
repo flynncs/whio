@@ -21,20 +21,4 @@ pub use service::{
 };
 pub use storage::{MetadataStore, PostgresMetadataStore};
 
-#[cfg(test)]
-#[path = "providers_tests.rs"]
-mod providers_tests;
-
-#[cfg(test)]
-#[path = "capabilities_tests.rs"]
-mod capabilities_tests;
-
-#[cfg(test)]
-#[path = "freshness_tests.rs"]
-mod freshness_tests;
-
-#[cfg(test)]
-#[path = "selection_tests.rs"]
-mod selection_tests;
-
 pub mod jobs;

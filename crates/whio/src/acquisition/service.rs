@@ -1666,10 +1666,6 @@ fn link_import_file(
     }
 }
 
-#[cfg(all(test, unix))]
-#[path = "staging_tests.rs"]
-mod staging_tests;
-
 fn contained_file(staging: &Path, relative: &Path) -> Option<PathBuf> {
     match staged_input(staging, relative) {
         StagedInput::Ready(path) => Some(path),

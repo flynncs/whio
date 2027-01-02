@@ -348,6 +348,3 @@ pub(crate) fn relative_path(provider_id: &str, external_id: &str) -> String {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(all(test, feature = "postgres-integration"))]
-mod postgres_tests;

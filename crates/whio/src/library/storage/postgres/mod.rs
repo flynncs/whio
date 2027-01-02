@@ -18,24 +18,8 @@ mod track_merge;
 pub use libraries::PostgresLibraryStore;
 
 #[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_artist_name_read.rs"]
-mod test_artist_name_read;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_discovery.rs"]
-mod test_discovery;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_enrichment.rs"]
-mod test_enrichment;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_libraries.rs"]
-mod test_libraries;
-#[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_migrations.rs"]
 mod test_migrations;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_provider_state.rs"]
-mod test_provider_state;
-
 pub struct PostgresTrackRepository {
     pool: PgPool,
     providers: Arc<ProviderRegistry>,

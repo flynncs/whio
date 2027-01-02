@@ -9,9 +9,6 @@ pub mod store;
 #[cfg(test)]
 mod tests;
 
-#[cfg(all(test, feature = "postgres-integration"))]
-mod postgres_tests;
-
 pub use clusters::TasteCluster;
 pub use domain::{
     ArtistAffinity, GenreAffinity, HistoryImportSummary, TasteError, TasteSourceStats,

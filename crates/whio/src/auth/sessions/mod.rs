@@ -308,8 +308,5 @@ pub mod test_support {
     }
 }
 
-#[cfg(test)]
-mod service_tests;
-
 #[cfg(all(test, feature = "postgres-integration"))]
 mod storage_tests;

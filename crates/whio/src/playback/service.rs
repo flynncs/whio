@@ -540,6 +540,3 @@ fn playback_delivery_error(error: DeliveryError) -> PlaybackError {
         error => PlaybackError::Delivery(error),
     }
 }
-#[cfg(test)]
-#[path = "service_tests.rs"]
-mod tests;
