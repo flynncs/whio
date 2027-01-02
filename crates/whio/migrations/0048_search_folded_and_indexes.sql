@@ -27,15 +27,15 @@ $$;
 
 ALTER TABLE tracks
     ADD COLUMN IF NOT EXISTS title_search text
-        GENERATED ALWAYS AS (whio_search_fold(title_normalized)) STORED;
+        GENERATED ALWAYS AS (whio_search_fold(title)) STORED;
 
 ALTER TABLE albums
     ADD COLUMN IF NOT EXISTS title_search text
-        GENERATED ALWAYS AS (whio_search_fold(title_normalized)) STORED;
+        GENERATED ALWAYS AS (whio_search_fold(title)) STORED;
 
 ALTER TABLE artists
     ADD COLUMN IF NOT EXISTS name_search text
-        GENERATED ALWAYS AS (whio_search_fold(name_normalized)) STORED;
+        GENERATED ALWAYS AS (whio_search_fold(name)) STORED;
 
 ALTER TABLE track_artist_credits
     ADD COLUMN IF NOT EXISTS name_search text
