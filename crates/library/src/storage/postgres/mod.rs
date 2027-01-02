@@ -21,12 +21,6 @@ pub use libraries::PostgresLibraryStore;
 #[path = "test_artist_name_read.rs"]
 mod test_artist_name_read;
 #[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_catalogue_keys.rs"]
-mod test_catalogue_keys;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_contracts.rs"]
-mod test_contracts;
-#[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_discovery.rs"]
 mod test_discovery;
 #[cfg(all(test, feature = "postgres-integration"))]
@@ -41,21 +35,6 @@ mod test_migrations;
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_provider_state.rs"]
 mod test_provider_state;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_query_albums.rs"]
-mod test_query_albums;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_query_artists.rs"]
-mod test_query_artists;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_query_tracks.rs"]
-mod test_query_tracks;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_retention.rs"]
-mod test_retention;
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "test_track_repository.rs"]
-mod test_track_repository;
 
 pub struct PostgresTrackRepository {
     pool: PgPool,

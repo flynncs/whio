@@ -72,11 +72,10 @@ use super::decode::{
 };
 use super::schema::{
     ALBUM_BROWSE_COLUMNS, ALBUM_BROWSE_FROM, ALBUM_COLUMNS, ARTIST_COLUMNS, AlbumBrowseRow,
-    AlbumEntryRow, AlbumRow, ArtistRow, CREDIT_NORMALIZED, TRACK_COLUMNS, TrackPageRow,
-    TrackRecord, TrackSearchRow, album_scope, artist_album_display_filter,
-    artist_credited_engagement, artist_membership, artist_owned_scope, artist_scope, folded,
-    primary_album_order, search_folded, track_belongs_primarily_to_album, track_engaged,
-    track_owned,
+    AlbumEntryRow, AlbumRow, ArtistRow, TRACK_COLUMNS, TrackPageRow, TrackRecord, TrackSearchRow,
+    album_scope, artist_album_display_filter, artist_credited_engagement, artist_membership,
+    artist_owned_scope, artist_scope, folded, primary_album_order, search_folded,
+    track_belongs_primarily_to_album, track_engaged, track_owned,
 };
 use crate::domain::{album_quality, normalize_for_matching, track_quality};
 
@@ -692,8 +691,8 @@ impl LibraryRead for PgStore {
             Some(scope) => format!(" AND {}", track_search_scope(scope, 4, 5)),
             None => String::new(),
         };
-        let title = SearchMatch::new("t.title_normalized", "$1");
-        let credit = SearchMatch::new(CREDIT_NORMALIZED, "$1");
+        let title = SearchMatch::new("t.title_search", "$1");
+        let credit = SearchMatch::new("credits.name_search", "$1");
         let statement = format!(
             r#"
             SELECT {TRACK_COLUMNS}
@@ -782,8 +781,8 @@ impl LibraryRead for PgStore {
             Some(scope) => format!(" AND {}", album_search_scope(scope, 3, 4)),
             None => String::new(),
         };
-        let title = SearchMatch::new("a.title_normalized", "$1");
-        let artist = SearchMatch::new("album_artists.name_normalized", "$1");
+        let title = SearchMatch::new("a.title_search", "$1");
+        let artist = SearchMatch::new("album_artists.name_search", "$1");
         let statement = format!(
             r#"
             SELECT {ALBUM_BROWSE_COLUMNS}
@@ -859,8 +858,8 @@ impl LibraryRead for PgStore {
             Some(scope) => format!(" AND {}", artist_search_scope(scope, 3, 4)),
             None => String::new(),
         };
-        let name = SearchMatch::new("ar.name_normalized", "$1");
-        let ranked = SearchMatch::new("picked.name_normalized", "$1");
+        let name = SearchMatch::new("ar.name_search", "$1");
+        let ranked = SearchMatch::new("picked.name_search", "$1");
         let mut predicates = TrackPredicates::new(if scope.is_some() { 5 } else { 3 });
         let selectors = artist_membership_selectors(filter, &mut predicates);
         let membership = predicates.where_clause();
@@ -871,7 +870,7 @@ impl LibraryRead for PgStore {
             FROM (
                 SELECT DISTINCT ON (ar.name_normalized)
                        ar.id, ar.name, ar.sort_name, ar.musicbrainz_artist_id,
-                       ar.name_normalized,
+                       ar.name_normalized, ar.name_search,
                        {album_count} AS album_count,
                        {song_count} AS song_count
                 FROM artists AS ar
@@ -1349,7 +1348,6 @@ struct SearchMatch {
 
 impl SearchMatch {
     fn new(column: &str, query: &str) -> Self {
-        let column = search_folded(column);
         let key = search_folded(query);
         let pattern =
             format!("replace(replace(replace({key}, '\\', '\\\\'), '%', '\\%'), '_', '\\_')");
@@ -1571,25 +1569,22 @@ async fn track_selector_clauses(
     if let Some(title) = filter.title() {
         let clause = full_text_clause(title, predicates, |pattern| {
             vec![
-                format!("{} LIKE {pattern}", search_folded("t.title_normalized")),
+                format!("t.title_search LIKE {pattern}"),
                 format!(
                     "EXISTS (SELECT 1 FROM album_tracks AS text_member \
                     JOIN albums AS text_album ON text_album.id = text_member.album_id \
-                    WHERE text_member.track_id = t.id AND {} LIKE {pattern})",
-                    search_folded("text_album.title_normalized")
+                    WHERE text_member.track_id = t.id AND text_album.title_search LIKE {pattern})"
                 ),
                 format!(
                     "EXISTS (SELECT 1 FROM track_artist_credits AS text_credit \
                     JOIN artists AS text_artist ON text_artist.id = text_credit.artist_id \
-                    WHERE text_credit.track_id = t.id AND {} LIKE {pattern})",
-                    search_folded("text_artist.name_normalized")
+                    WHERE text_credit.track_id = t.id AND text_artist.name_search LIKE {pattern})"
                 ),
                 format!(
                     "EXISTS (SELECT 1 FROM album_tracks AS text_member \
                     JOIN albums AS text_album ON text_album.id = text_member.album_id \
                     JOIN artists AS text_album_artist ON text_album_artist.id = text_album.album_artist_id \
-                    WHERE text_member.track_id = t.id AND {} LIKE {pattern})",
-                    search_folded("text_album_artist.name_normalized")
+                    WHERE text_member.track_id = t.id AND text_album_artist.name_search LIKE {pattern})"
                 ),
             ]
         });
@@ -2180,18 +2175,16 @@ async fn album_selector_clauses(
     if let Some(name) = filter.name() {
         let clause = full_text_clause(name, predicates, |pattern| {
             vec![
-                format!("{} LIKE {pattern}", search_folded("a.title_normalized")),
+                format!("a.title_search LIKE {pattern}"),
                 format!(
                     "EXISTS (SELECT 1 FROM artists AS text_album_artist \
-                    WHERE text_album_artist.id = a.album_artist_id AND {} LIKE {pattern})",
-                    search_folded("text_album_artist.name_normalized")
+                    WHERE text_album_artist.id = a.album_artist_id AND text_album_artist.name_search LIKE {pattern})"
                 ),
                 format!(
                     "EXISTS (SELECT 1 FROM album_tracks AS text_member \
                     JOIN track_artist_credits AS text_credit ON text_credit.track_id = text_member.track_id \
                     JOIN artists AS text_artist ON text_artist.id = text_credit.artist_id \
-                    WHERE text_member.album_id = a.id AND {} LIKE {pattern})",
-                    search_folded("text_artist.name_normalized")
+                    WHERE text_member.album_id = a.id AND text_artist.name_search LIKE {pattern})"
                 ),
             ]
         });
@@ -2573,10 +2566,7 @@ async fn artist_selector_clauses(
 ) -> Result<ArtistSelectors, TrackRepositoryError> {
     if let Some(name) = filter.name() {
         let clause = full_text_clause(name, predicates, |pattern| {
-            vec![format!(
-                "{} LIKE {pattern}",
-                search_folded("ar.name_normalized")
-            )]
+            vec![format!("ar.name_search LIKE {pattern}")]
         });
         predicates.push(clause);
     }

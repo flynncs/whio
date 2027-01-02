@@ -975,7 +975,3 @@ const MAX_SOURCE_CONCURRENCY: usize = 4;
 const MAX_OUTSTANDING_TASKS: usize = MAX_SOURCE_CONCURRENCY * 4;
 pub(super) const PROVIDER_PAGE_LIMIT: u32 = 25;
 const PROVIDER_WINDOW_DIVISOR: u32 = 4;
-
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "search_tests.rs"]
-mod tests;

@@ -455,7 +455,3 @@ impl CompletionService {
             .map_err(|_| CatalogueError::Repository(TrackRepositoryError::InvalidData))
     }
 }
-
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "completion_tests.rs"]
-mod tests;

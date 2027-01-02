@@ -91,10 +91,6 @@ pub(crate) const ALBUM_BROWSE_FROM: &str = "FROM albums AS a \
      LEFT JOIN artists AS ar ON ar.id = a.album_artist_id \
      LEFT JOIN album_tracks AS mt ON mt.album_id = a.id \
      LEFT JOIN tracks AS t ON t.id = mt.track_id";
-pub(crate) const CREDIT_NORMALIZED: &str = "translate(lower(regexp_replace(normalize(credits.name, NFC), \
-     '\\s+', ' ', 'g')), U&'\\2019\\2018\\02BC\\2013\\2014\\2011', \
-     U&'\\0027\\0027\\0027\\002D\\002D\\002D')";
-
 pub(crate) fn folded(value: &str) -> String {
     format!(
         "translate(lower(regexp_replace(normalize({value}, NFC), '\\s+', ' ', 'g')), \
@@ -103,8 +99,7 @@ pub(crate) fn folded(value: &str) -> String {
 }
 
 pub(crate) fn search_folded(value: &str) -> String {
-    let decomposed = format!("normalize({}, NFD)", folded(value));
-    format!("normalize(regexp_replace({decomposed}, U&'[\\0300-\\036F]', '', 'g'), NFC)")
+    format!("whio_search_fold({value})")
 }
 
 pub(crate) fn primary_album_order(album: &str, library_bind: u8) -> String {

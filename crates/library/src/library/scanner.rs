@@ -111,30 +111,39 @@ pub async fn scan_with(
     let now = chrono::Utc::now();
     let mut report = ScanReport::default();
     let mut processed = 0u32;
-    let empty = HashMap::new();
 
     for root in roots {
         let scope = SourceScope::Named(root.display().to_string());
-        let known = known_paths(sources, &provider, &scope).await?;
-        let Ok(found) = walk(root) else {
+        let known = if mode == ScanMode::Full {
+            HashMap::new()
+        } else {
+            known_paths(sources, &provider, &scope).await?
+        };
+        let root_path = root.clone();
+        let prepared = tokio::task::spawn_blocking(move || {
+            let found = walk(&root_path).ok()?;
+            if found.is_empty() {
+                return Some(Vec::new());
+            }
+            Some(
+                found
+                    .into_par_iter()
+                    .map(|file| prepare(&known, file))
+                    .collect::<Vec<Prepared>>(),
+            )
+        })
+        .await
+        .ok()
+        .flatten();
+        let Some(prepared) = prepared else {
             report.unwalked += 1;
             continue;
         };
-        if found.is_empty() {
+        if prepared.is_empty() {
             report.empty += 1;
             continue;
         }
-        let mut seen = Vec::with_capacity(found.len());
-        let lookup = if mode == ScanMode::Full {
-            &empty
-        } else {
-            &known
-        };
-
-        let prepared: Vec<Prepared> = found
-            .into_par_iter()
-            .map(|file| prepare(lookup, file))
-            .collect();
+        let mut seen = Vec::with_capacity(prepared.len());
 
         for item in prepared {
             processed = processed.saturating_add(1);
