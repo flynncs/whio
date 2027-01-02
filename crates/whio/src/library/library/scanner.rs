@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use rayon::prelude::*;
@@ -10,7 +9,7 @@ use crate::library::{
         AlbumMetadata, AlbumTrack, ArtistCredit, ProviderId, SourceIdentity, SourceScope,
         TrackMetadata, ValidationError,
     },
-    storage::contracts::{CatalogueWrite, SourceFileFacts, SourceLookup, TrackRepositoryError},
+    storage::{PostgresTrackRepository, SourceFileFacts, TrackRepositoryError},
 };
 
 use super::tags::{TagError, content_type_for_container, read_tags};
@@ -90,18 +89,16 @@ pub enum ScanMode {
 }
 
 pub async fn scan(
-    catalogue: &Arc<dyn CatalogueWrite>,
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     roots: &[PathBuf],
 ) -> Result<ScanReport, ScanError> {
     let progress = AtomicU32::new(0);
 
-    scan_with(catalogue, sources, roots, ScanMode::Incremental, &progress).await
+    scan_with(store, roots, ScanMode::Incremental, &progress).await
 }
 
 pub async fn scan_with(
-    catalogue: &Arc<dyn CatalogueWrite>,
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     roots: &[PathBuf],
     mode: ScanMode,
     progress: &AtomicU32,
@@ -117,7 +114,7 @@ pub async fn scan_with(
         let known = if mode == ScanMode::Full {
             HashMap::new()
         } else {
-            known_paths(sources, &provider, &scope).await?
+            known_paths(store, &provider, &scope).await?
         };
         let root_path = root.clone();
         let prepared = tokio::task::spawn_blocking(move || {
@@ -177,8 +174,7 @@ pub async fn scan_with(
                     let source = SourceIdentity::new(provider.clone(), scope.clone(), external_id)
                         .expect("scanned identity is non-empty");
 
-                    match index_track(catalogue, &source, &facts, metadata, album, membership).await
-                    {
+                    match index_track(store, &source, &facts, metadata, album, membership).await {
                         Ok(()) => {
                             seen.push(relative);
                             report.indexed += 1;
@@ -199,7 +195,7 @@ pub async fn scan_with(
             }
         }
 
-        report.missing += catalogue
+        report.missing += store
             .reconcile_missing(&provider, &scope, &seen, now)
             .await?
             .marked_missing;
@@ -213,27 +209,25 @@ pub async fn scan_with(
 }
 
 async fn index_track(
-    catalogue: &Arc<dyn CatalogueWrite>,
+    store: &PostgresTrackRepository,
     source: &SourceIdentity,
     facts: &SourceFileFacts,
     metadata: TrackMetadata,
     album: Option<AlbumMetadata>,
     membership: Option<AlbumTrack>,
 ) -> Result<(), ScanError> {
-    let stored = catalogue
-        .index_source(source.clone(), metadata, facts)
-        .await?;
+    let stored = store.index_source(source.clone(), metadata, facts).await?;
 
     if let Some(album) = &album {
-        let album = catalogue.resolve_or_create_album(album).await?;
+        let album = store.resolve_or_create_album(album).await?;
         if let Some(membership) = membership {
-            catalogue
+            store
                 .set_album_track(album.id(), stored.id(), &membership)
                 .await?;
         }
-        catalogue.set_album_source(album.id(), source).await?;
+        store.set_album_source(album.id(), source).await?;
     } else {
-        catalogue.clear_album_track(stored.id()).await?;
+        store.clear_album_track(stored.id()).await?;
     }
 
     Ok(())
@@ -449,11 +443,11 @@ fn optional_fact(
 }
 
 async fn known_paths(
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     provider: &ProviderId,
     scope: &SourceScope,
 ) -> Result<HashMap<String, SourceFileFacts>, ScanError> {
-    let recorded = sources.list_scanned_paths(provider, scope).await?;
+    let recorded = store.list_scanned_paths(provider, scope).await?;
     Ok(recorded
         .into_iter()
         .filter_map(|(_, facts)| facts.path.clone().map(|path| (path, facts)))

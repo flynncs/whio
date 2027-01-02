@@ -9,11 +9,10 @@ use crate::library::{
         CatalogueProvider, CatalogueSearch, ProviderError, SearchLimit, SearchOffset, SearchQuery,
     },
     domain::{
-        AlbumId, AlbumSummary, ArtistId, ArtistListFilter, ArtistSummary, MatchQuality,
-        SearchConfidence, SearchTerms, TrackId, TrackListScope, ValidationError,
-        best_field_quality,
+        AlbumId, AlbumSummary, ArtistId, ArtistListFilter, ArtistSummary, SearchConfidence,
+        SearchTerms, TrackListScope, ValidationError, best_field_quality,
     },
-    storage::contracts::{CatalogueWrite, LibraryRead, SourceLookup, StateStore},
+    storage::PostgresTrackRepository,
 };
 use crate::platform::request::RequestContext;
 
@@ -22,10 +21,7 @@ use super::{CatalogueError, DedupMode};
 pub use crate::library::domain::TrackHit as SearchHit;
 
 pub struct SearchService {
-    library: Arc<dyn LibraryRead>,
-    catalogue: Arc<dyn CatalogueWrite>,
-    source_lookup: Arc<dyn SourceLookup>,
-    state: Arc<dyn StateStore>,
+    store: Arc<PostgresTrackRepository>,
     providers: Vec<Arc<dyn CatalogueProvider>>,
     dedup_mode: DedupMode,
     dedup_budget: Duration,
@@ -205,39 +201,16 @@ impl SearchRequest {
 }
 
 impl SearchService {
-    pub fn new(
-        library: Arc<dyn LibraryRead>,
-        catalogue: Arc<dyn CatalogueWrite>,
-        sources: Arc<dyn SourceLookup>,
-        state: Arc<dyn StateStore>,
-    ) -> Self {
-        Self {
-            library,
-            catalogue,
-            source_lookup: sources,
-            state,
-            providers: Vec::new(),
-            dedup_mode: DedupMode::Suppress,
-            dedup_budget: super::dedup::DEFAULT_DEDUP_BUDGET,
-            search_budget: DEFAULT_SEARCH_BUDGET,
-            response_budget: DEFAULT_RESPONSE_BUDGET,
-            concurrency: Arc::new(Semaphore::new(MAX_SOURCE_CONCURRENCY)),
-            outstanding: Arc::new(Semaphore::new(MAX_OUTSTANDING_TASKS)),
-        }
+    pub fn new(store: Arc<PostgresTrackRepository>) -> Self {
+        Self::with_providers(store, Vec::new())
     }
 
     pub fn with_providers(
-        library: Arc<dyn LibraryRead>,
-        catalogue: Arc<dyn CatalogueWrite>,
-        sources: Arc<dyn SourceLookup>,
-        state: Arc<dyn StateStore>,
+        store: Arc<PostgresTrackRepository>,
         providers: Vec<Arc<dyn CatalogueProvider>>,
     ) -> Self {
         Self {
-            library,
-            catalogue,
-            source_lookup: sources,
-            state,
+            store,
             providers,
             dedup_mode: DedupMode::Suppress,
             dedup_budget: super::dedup::DEFAULT_DEDUP_BUDGET,
@@ -323,8 +296,7 @@ impl SearchService {
         let target = target.min(super::MAX_SEARCH_OFFSET);
         let query = query.clone();
         let context = context.clone();
-        let catalogue = Arc::clone(&self.catalogue);
-        let sources = Arc::clone(&self.source_lookup);
+        let store = Arc::clone(&self.store);
         run_provider_tasks(
             self.providers.clone(),
             Arc::clone(&self.concurrency),
@@ -335,11 +307,8 @@ impl SearchService {
             move |provider| {
                 let query = query.clone();
                 let context = context.clone();
-                let catalogue = Arc::clone(&catalogue);
-                let sources = Arc::clone(&sources);
-                async move {
-                    Self::search_source(provider, catalogue, sources, query, target, context).await
-                }
+                let store = Arc::clone(&store);
+                async move { Self::search_source(provider, store, query, target, context).await }
             },
         )
         .await
@@ -361,8 +330,8 @@ impl SearchService {
             |provider, search, context| async move {
                 provider.search_albums(&search, &context).await
             },
-            |catalogue, sources, album| async move {
-                let album = super::materialize::materialize_album(&catalogue, &sources, &album)
+            |store, album| async move {
+                let album = super::materialize::materialize_album(&store, &album)
                     .await?;
                 Ok(album.id().clone())
             },
@@ -386,8 +355,8 @@ impl SearchService {
             |provider, search, context| async move {
                 provider.search_artists(&search, &context).await
             },
-            |catalogue, sources, artist| async move {
-                let artist = super::materialize::materialize_artist(&catalogue, &sources, &artist)
+            |store, artist| async move {
+                let artist = super::materialize::materialize_artist(&store, &artist)
                     .await?;
                 Ok(artist.id().clone())
             },
@@ -404,7 +373,7 @@ impl SearchService {
         context: &RequestContext,
     ) -> Result<TrackSearch, CatalogueError> {
         let known = self
-            .library
+            .store
             .search_tracks(
                 query.as_str(),
                 window.target(),
@@ -418,14 +387,27 @@ impl SearchService {
             .await?;
         let fresh = discovery.take_items();
         let (known, fresh) = self.dedup_tracks(known, fresh, user, context).await;
-        let confidence = library_confidence(&SearchTerms::new(query.as_str()), &known);
-        let merged = merge_hits(known.into_iter().chain(fresh));
+        let confidence = library_confidence(&SearchTerms::new(query.as_str()), &known, |h| {
+            std::iter::once(h.track().title())
+                .chain(h.track().artists().iter().map(|a| a.name()))
+                .collect()
+        });
+        let merged = merge_hits(
+            known.into_iter().chain(fresh),
+            |h| h.track().id().clone(),
+            SearchHit::merge,
+        );
         if let Some(error) = discovery.failure(!merged.is_empty()) {
             return Err(error);
         }
 
         Ok(TrackSearch {
-            tracks: window.slice(order_by_confidence(merged, confidence, window.target())),
+            tracks: window.slice(order_by_confidence(
+                merged,
+                confidence,
+                window.target(),
+                |h| h.match_quality().is_some(),
+            )),
             confidence,
         })
     }
@@ -438,11 +420,7 @@ impl SearchService {
         context: &RequestContext,
     ) -> (Vec<SearchHit>, Vec<SearchHit>) {
         super::dedup::apply(
-            super::dedup::Ports {
-                library: &self.library,
-                sources: &self.source_lookup,
-                state: &self.state,
-            },
+            &self.store,
             known,
             fresh,
             user.copied(),
@@ -463,7 +441,7 @@ impl SearchService {
     ) -> Result<Vec<AlbumSummary>, CatalogueError> {
         let terms = SearchTerms::new(query.as_str());
         let known = self
-            .library
+            .store
             .search_albums(
                 query.as_str(),
                 window.target(),
@@ -477,16 +455,29 @@ impl SearchService {
             .await?;
         let fresh_ids = discovery.take_items();
         let fresh = self
-            .library
+            .store
             .album_summaries(&fresh_ids, user.copied())
             .await
             .map_err(CatalogueError::Repository)?;
-        let confidence = library_confidence(&terms, &known);
-        let merged = merge_hits(known.into_iter().chain(fresh));
+        let confidence = library_confidence(&terms, &known, |h| {
+            std::iter::once(h.album().title())
+                .chain(h.album_artist().map(|a| a.name()))
+                .collect()
+        });
+        let merged = merge_hits(
+            known.into_iter().chain(fresh),
+            |h| h.album().id().clone(),
+            |_, _| {},
+        );
         if let Some(error) = discovery.failure(!merged.is_empty()) {
             return Err(error);
         }
-        Ok(window.slice(order_by_confidence(merged, confidence, window.target())))
+        Ok(window.slice(order_by_confidence(
+            merged,
+            confidence,
+            window.target(),
+            |h| h.match_quality().is_some(),
+        )))
     }
 
     #[tracing::instrument(skip_all, fields(kind = "artist", window = ?window))]
@@ -500,7 +491,7 @@ impl SearchService {
     ) -> Result<Vec<ArtistSummary>, CatalogueError> {
         let terms = SearchTerms::new(query.as_str());
         let known = self
-            .library
+            .store
             .search_artists(
                 query.as_str(),
                 window.target(),
@@ -515,16 +506,25 @@ impl SearchService {
             .await?;
         let fresh_ids = discovery.take_items();
         let fresh = self
-            .library
+            .store
             .artist_summaries(&fresh_ids, user.copied())
             .await
             .map_err(CatalogueError::Repository)?;
-        let confidence = library_confidence(&terms, &known);
-        let merged = merge_hits(known.into_iter().chain(fresh));
+        let confidence = library_confidence(&terms, &known, |h| vec![h.artist().name()]);
+        let merged = merge_hits(
+            known.into_iter().chain(fresh),
+            |h| h.artist().id().clone(),
+            |_, _| {},
+        );
         if let Some(error) = discovery.failure(!merged.is_empty()) {
             return Err(error);
         }
-        Ok(window.slice(order_by_confidence(merged, confidence, window.target())))
+        Ok(window.slice(order_by_confidence(
+            merged,
+            confidence,
+            window.target(),
+            |h| h.match_quality().is_some(),
+        )))
     }
 
     async fn discover_page_kind<P, T, F, Fut, M, MFut>(
@@ -544,20 +544,13 @@ impl SearchService {
             + Send
             + Sync
             + 'static,
-        Fut: Future<Output = Result<super::domain::CataloguePage<P>, ProviderError>>
-            + Send
-            + 'static,
-        M: Fn(Arc<dyn CatalogueWrite>, Arc<dyn SourceLookup>, P) -> MFut
-            + Clone
-            + Send
-            + Sync
-            + 'static,
+        Fut: Future<Output = Result<super::CataloguePage<P>, ProviderError>> + Send + 'static,
+        M: Fn(Arc<PostgresTrackRepository>, P) -> MFut + Clone + Send + Sync + 'static,
         MFut: Future<Output = Result<T, CatalogueError>> + Send + 'static,
     {
         let query = query.clone();
         let context = context.clone();
-        let catalogue = Arc::clone(&self.catalogue);
-        let sources = Arc::clone(&self.source_lookup);
+        let store = Arc::clone(&self.store);
         run_provider_tasks(
             self.providers.clone(),
             Arc::clone(&self.concurrency),
@@ -568,8 +561,7 @@ impl SearchService {
             move |provider| {
                 let query = query.clone();
                 let context = context.clone();
-                let catalogue = Arc::clone(&catalogue);
-                let sources = Arc::clone(&sources);
+                let store = Arc::clone(&store);
                 let fetch = fetch.clone();
                 let materialize = materialize.clone();
                 async move {
@@ -577,9 +569,7 @@ impl SearchService {
                         fetch_catalogue_pages(provider, &query, target, &context, fetch).await?;
                     let mut items = Vec::with_capacity(page.len());
                     for item in page {
-                        items.push(
-                            materialize(Arc::clone(&catalogue), Arc::clone(&sources), item).await?,
-                        );
+                        items.push(materialize(Arc::clone(&store), item).await?);
                     }
                     Ok(items)
                 }
@@ -590,8 +580,7 @@ impl SearchService {
 
     async fn search_source(
         provider: Arc<dyn CatalogueProvider>,
-        catalogue: Arc<dyn CatalogueWrite>,
-        sources: Arc<dyn SourceLookup>,
+        store: Arc<PostgresTrackRepository>,
         query: SearchQuery,
         target: u32,
         context: RequestContext,
@@ -610,7 +599,7 @@ impl SearchService {
                 .await
                 .map_err(CatalogueError::Provider)?;
             let page_len = candidates.len() as u32;
-            hits.extend(super::materialize::materialize(&catalogue, &sources, candidates).await?);
+            hits.extend(super::materialize::materialize(&store, candidates).await?);
             fetched = fetched.saturating_add(page_len);
             if page_len < page_size {
                 break;
@@ -768,7 +757,7 @@ async fn fetch_catalogue_pages<T, F, Fut>(
 ) -> Result<Vec<T>, CatalogueError>
 where
     F: FnMut(Arc<dyn CatalogueProvider>, CatalogueSearch, RequestContext) -> Fut,
-    Fut: Future<Output = Result<super::domain::CataloguePage<T>, ProviderError>>,
+    Fut: Future<Output = Result<super::CataloguePage<T>, ProviderError>>,
 {
     let mut items = Vec::new();
     let mut offset = 0u32;
@@ -805,89 +794,18 @@ fn invalid_provider_cursor() -> CatalogueError {
     ))
 }
 
-trait RankedHit {
-    type Id: Eq + std::hash::Hash;
-
-    fn id(&self) -> Self::Id;
-    fn match_quality(&self) -> Option<MatchQuality>;
-    fn match_fields(&self) -> Vec<&str>;
-    fn absorb(&mut self, other: Self);
-}
-
-impl RankedHit for SearchHit {
-    type Id = TrackId;
-
-    fn id(&self) -> TrackId {
-        self.track().id().clone()
-    }
-
-    fn match_quality(&self) -> Option<MatchQuality> {
-        SearchHit::match_quality(self)
-    }
-
-    fn match_fields(&self) -> Vec<&str> {
-        std::iter::once(self.track().title())
-            .chain(self.track().artists().iter().map(|artist| artist.name()))
-            .collect()
-    }
-
-    fn absorb(&mut self, other: Self) {
-        SearchHit::merge(self, other);
-    }
-}
-
-impl RankedHit for AlbumSummary {
-    type Id = AlbumId;
-
-    fn id(&self) -> AlbumId {
-        self.album().id().clone()
-    }
-
-    fn match_quality(&self) -> Option<MatchQuality> {
-        AlbumSummary::match_quality(self)
-    }
-
-    fn match_fields(&self) -> Vec<&str> {
-        std::iter::once(self.album().title())
-            .chain(self.album_artist().map(|artist| artist.name()))
-            .collect()
-    }
-
-    fn absorb(&mut self, _other: Self) {}
-}
-
-impl RankedHit for ArtistSummary {
-    type Id = ArtistId;
-
-    fn id(&self) -> ArtistId {
-        self.artist().id().clone()
-    }
-
-    fn match_quality(&self) -> Option<MatchQuality> {
-        ArtistSummary::match_quality(self)
-    }
-
-    fn match_fields(&self) -> Vec<&str> {
-        vec![self.artist().name()]
-    }
-
-    fn absorb(&mut self, _other: Self) {}
-}
-
-fn library_confidence<T: RankedHit>(terms: &SearchTerms, hits: &[T]) -> SearchConfidence {
+fn library_confidence<T>(
+    terms: &SearchTerms,
+    hits: &[T],
+    fields: impl Fn(&T) -> Vec<&str>,
+) -> SearchConfidence {
     if hits.is_empty() {
         return SearchConfidence::None;
     }
     if terms.low_signal() {
         return SearchConfidence::Weak;
     }
-
-    let best = best_field_quality(
-        terms,
-        hits.iter().flat_map(|hit| hit.match_fields().into_iter()),
-    );
-
-    match best {
+    match best_field_quality(terms, hits.iter().flat_map(|h| fields(h).into_iter())) {
         Some(quality) if quality.is_confident() => SearchConfidence::Strong,
         _ => SearchConfidence::Weak,
     }
@@ -897,7 +815,6 @@ fn library_window(window: u32) -> u32 {
     if window <= 1 {
         return window;
     }
-
     window - window.div_ceil(PROVIDER_WINDOW_DIVISOR)
 }
 
@@ -910,7 +827,6 @@ fn degrade_provider_failure<T>(
         Some(Err(error @ CatalogueError::Provider(ProviderError::Access))) => Err(error),
         Some(Err(error @ CatalogueError::Provider(_))) => {
             provider_failure.get_or_insert(error);
-
             Ok(None)
         }
         Some(Err(error)) => Err(error),
@@ -918,35 +834,37 @@ fn degrade_provider_failure<T>(
     }
 }
 
-fn merge_hits<T: RankedHit>(items: impl IntoIterator<Item = T>) -> Vec<T> {
-    let mut positions: HashMap<T::Id, usize> = HashMap::new();
+fn merge_hits<T, Id: Eq + std::hash::Hash>(
+    items: impl IntoIterator<Item = T>,
+    id_fn: impl Fn(&T) -> Id,
+    mut absorb: impl FnMut(&mut T, T),
+) -> Vec<T> {
+    let mut positions: HashMap<Id, usize> = HashMap::new();
     let mut unique: Vec<T> = Vec::new();
     for item in items {
-        let id = item.id();
+        let id = id_fn(&item);
         match positions.get(&id).copied() {
-            Some(index) => unique[index].absorb(item),
+            Some(index) => absorb(&mut unique[index], item),
             None => {
                 positions.insert(id, unique.len());
                 unique.push(item);
             }
         }
     }
-
     unique
 }
 
-fn order_by_confidence<T: RankedHit>(
+fn order_by_confidence<T>(
     items: Vec<T>,
     confidence: SearchConfidence,
     target: u32,
+    is_library: impl Fn(&T) -> bool,
 ) -> Vec<T> {
-    let (mut library_hits, provider_hits): (Vec<T>, Vec<T>) = items
-        .into_iter()
-        .partition(|item| item.match_quality().is_some());
+    let (mut library_hits, provider_hits): (Vec<T>, Vec<T>) =
+        items.into_iter().partition(is_library);
     if !provider_hits.is_empty() {
         library_hits.truncate(library_window(target) as usize);
     }
-
     match confidence {
         SearchConfidence::Strong => library_hits.into_iter().chain(provider_hits).collect(),
         SearchConfidence::Weak | SearchConfidence::None => {

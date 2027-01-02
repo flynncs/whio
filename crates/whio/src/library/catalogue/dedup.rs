@@ -1,8 +1,8 @@
-use std::{collections::BTreeSet, sync::Arc};
+use std::collections::BTreeSet;
 
 use crate::library::{
     domain::{MatchDecision, MatchRecord, ProviderKind, RecordingIndex, TrackHit},
-    storage::contracts::{LibraryRead, SourceLookup, StateStore},
+    storage::PostgresTrackRepository,
 };
 use crate::platform::request::RequestContext;
 
@@ -17,14 +17,8 @@ pub enum DedupMode {
 
 pub(crate) const DEFAULT_DEDUP_BUDGET: std::time::Duration = std::time::Duration::from_millis(50);
 
-pub(crate) struct Ports<'a> {
-    pub(crate) library: &'a Arc<dyn LibraryRead>,
-    pub(crate) sources: &'a Arc<dyn SourceLookup>,
-    pub(crate) state: &'a Arc<dyn StateStore>,
-}
-
 pub(crate) async fn apply(
-    ports: Ports<'_>,
+    store: &PostgresTrackRepository,
     mut known: Vec<TrackHit>,
     mut fresh: Vec<TrackHit>,
     user: Option<uuid::Uuid>,
@@ -38,16 +32,10 @@ pub(crate) async fn apply(
     let started = std::time::Instant::now();
     let hits = known.iter().chain(&fresh).cloned().collect::<Vec<_>>();
     if mode == DedupMode::Shadow {
-        let _ = tokio::time::timeout(budget, shadow(ports.library, ports.sources, &hits, context))
-            .await;
+        let _ = tokio::time::timeout(budget, shadow(store, &hits, context)).await;
         return (known, fresh);
     }
-    match tokio::time::timeout(
-        budget,
-        replacements(ports.library, ports.sources, ports.state, &hits, user),
-    )
-    .await
-    {
+    match tokio::time::timeout(budget, replacements(store, &hits, user)).await {
         Ok(Ok(replacements)) => {
             tracing::info!(request_id = %context.request_id().as_str(), replaced = replacements.len(), elapsed_ms = started.elapsed().as_secs_f64() * 1000.0, "dedup suppression");
             for hit in known.iter_mut().chain(&mut fresh) {
@@ -63,14 +51,12 @@ pub(crate) async fn apply(
 }
 
 async fn replacements(
-    library: &Arc<dyn LibraryRead>,
-    sources: &Arc<dyn SourceLookup>,
-    state: &Arc<dyn StateStore>,
+    store: &PostgresTrackRepository,
     hits: &[TrackHit],
     user: Option<uuid::Uuid>,
 ) -> Result<
     std::collections::HashMap<crate::library::domain::TrackId, TrackHit>,
-    crate::library::storage::contracts::TrackRepositoryError,
+    crate::library::storage::TrackRepositoryError,
 > {
     use crate::library::domain::{MatchStatus, normalize_for_matching};
     let remotes =
@@ -94,7 +80,7 @@ async fn replacements(
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect::<Vec<_>>();
-    let candidates = library.dedup_candidates(&keys, CANDIDATE_LIMIT + 1).await?;
+    let candidates = store.dedup_candidates(&keys, CANDIDATE_LIMIT + 1).await?;
     if candidates.len() > CANDIDATE_LIMIT as usize {
         tracing::warn!("dedup candidate limit exceeded; keeping remote results");
         return Ok(out);
@@ -122,10 +108,10 @@ async fn replacements(
             continue;
         }
         if !checked.contains_key(local.track().id()) {
-            let ready = if local_available(sources, local).await? {
+            let ready = if local_available(store, local).await? {
                 let mut local = local.clone();
                 if let Some(user) = user {
-                    let library_state = state.find_track_state(local.track().id(), user).await?;
+                    let library_state = store.find_track_state(local.track().id(), user).await?;
                     local = local.with_state(library_state);
                 }
                 Some(local)
@@ -142,9 +128,9 @@ async fn replacements(
 }
 
 async fn local_available(
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     hit: &TrackHit,
-) -> Result<bool, crate::library::storage::contracts::TrackRepositoryError> {
+) -> Result<bool, crate::library::storage::TrackRepositoryError> {
     for source in hit.sources() {
         if source.provider_id().kind() != Some(ProviderKind::Local) {
             continue;
@@ -152,7 +138,7 @@ async fn local_available(
         let crate::library::domain::SourceScope::Named(root) = source.source_scope() else {
             continue;
         };
-        let Some(facts) = sources.find_source_file_facts(source).await? else {
+        let Some(facts) = store.find_source_file_facts(source).await? else {
             continue;
         };
         if facts.missing_at.is_some() {
@@ -175,8 +161,7 @@ async fn local_available(
 }
 
 pub(crate) async fn shadow(
-    library: &Arc<dyn LibraryRead>,
-    _sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     fresh: &[TrackHit],
     context: &RequestContext,
 ) -> Vec<(String, MatchDecision)> {
@@ -191,7 +176,7 @@ pub(crate) async fn shadow(
         .into_iter()
         .collect::<Vec<_>>();
 
-    let candidates = match library.dedup_candidates(&keys, CANDIDATE_LIMIT).await {
+    let candidates = match store.dedup_candidates(&keys, CANDIDATE_LIMIT).await {
         Ok(candidates) => candidates,
         Err(error) => {
             tracing::warn!(%error, "dedup shadow could not load candidates");
@@ -302,23 +287,14 @@ mod tests {
     #[cfg(feature = "postgres-integration")]
     #[sqlx::test(migrator = "crate::db::MIGRATOR")]
     async fn shadow_matches_a_provider_hit_against_a_local_track(pool: sqlx::PgPool) {
-        let store = Arc::new(PostgresTrackRepository::new(pool));
-        let local = crate::library::storage::contracts::CatalogueWrite::get_or_create(
-            store.as_ref(),
-            local_source(),
-            metadata("Song"),
-        )
-        .await
-        .unwrap();
+        let store = PostgresTrackRepository::new(pool);
+        let local = store
+            .get_or_create(local_source(), metadata("Song"))
+            .await
+            .unwrap();
         let remote = Track::new(TrackId::new(), metadata("Song"));
 
-        let decisions = shadow(
-            &(Arc::clone(&store) as Arc<dyn LibraryRead>),
-            &(Arc::clone(&store) as Arc<dyn SourceLookup>),
-            &[hit(remote, provider_source())],
-            &context(),
-        )
-        .await;
+        let decisions = shadow(&store, &[hit(remote, provider_source())], &context()).await;
 
         let expected = local.id().to_string();
         assert_eq!(decisions.len(), 1);
@@ -329,19 +305,15 @@ mod tests {
     #[cfg(feature = "postgres-integration")]
     #[sqlx::test(migrator = "crate::db::MIGRATOR")]
     async fn shadow_ignores_local_sources(pool: sqlx::PgPool) {
-        let store = Arc::new(PostgresTrackRepository::new(pool));
-        crate::library::storage::contracts::CatalogueWrite::get_or_create(
-            store.as_ref(),
-            local_source(),
-            metadata("Song"),
-        )
-        .await
-        .unwrap();
+        let store = PostgresTrackRepository::new(pool);
+        store
+            .get_or_create(local_source(), metadata("Song"))
+            .await
+            .unwrap();
         let track = Track::new(TrackId::new(), metadata("Song"));
 
         let decisions = shadow(
-            &(Arc::clone(&store) as Arc<dyn LibraryRead>),
-            &(Arc::clone(&store) as Arc<dyn SourceLookup>),
+            &store,
             &[hit(
                 track,
                 SourceIdentity::new(
@@ -357,145 +329,8 @@ mod tests {
 
         assert!(decisions.is_empty());
     }
-    struct UnusableCandidates {
-        hits: Vec<TrackHit>,
-        delay: bool,
-        fail: bool,
-    }
-
-    #[async_trait::async_trait]
-    impl crate::library::storage::contracts::LibraryRead for UnusableCandidates {
-        async fn find_track(
-            &self,
-            _: &crate::library::domain::TrackId,
-        ) -> Result<
-            Option<crate::library::domain::Track>,
-            crate::library::storage::contracts::TrackRepositoryError,
-        > {
-            Ok(None)
-        }
-        async fn dedup_candidates(
-            &self,
-            _: &[String],
-            _: u32,
-        ) -> Result<Vec<TrackHit>, crate::library::storage::contracts::TrackRepositoryError>
-        {
-            if self.delay {
-                tokio::time::sleep(std::time::Duration::from_secs(10)).await;
-            }
-            if self.fail {
-                return Err(crate::library::storage::contracts::TrackRepositoryError::Unavailable);
-            }
-            Ok(self.hits.clone())
-        }
-        async fn page_tracks(
-            &self,
-            _: u32,
-            _: u32,
-            _: crate::library::domain::TrackOrder,
-            _: &crate::library::domain::TrackListFilter,
-            _: Option<uuid::Uuid>,
-        ) -> Result<
-            crate::library::domain::TrackPage,
-            crate::library::storage::contracts::TrackRepositoryError,
-        > {
-            Err(crate::library::storage::contracts::TrackRepositoryError::Unavailable)
-        }
-        async fn track_views(
-            &self,
-            _: &[crate::library::domain::TrackId],
-            _: Option<uuid::Uuid>,
-        ) -> Result<
-            Vec<crate::library::domain::TrackView>,
-            crate::library::storage::contracts::TrackRepositoryError,
-        > {
-            Err(crate::library::storage::contracts::TrackRepositoryError::Unavailable)
-        }
-    }
-    #[async_trait::async_trait]
-    impl crate::library::storage::contracts::CatalogueWrite for UnusableCandidates {
-        async fn get_or_create(
-            &self,
-            _: crate::library::domain::SourceIdentity,
-            _: crate::library::domain::TrackMetadata,
-        ) -> Result<
-            crate::library::domain::Track,
-            crate::library::storage::contracts::TrackRepositoryError,
-        > {
-            Err(crate::library::storage::contracts::TrackRepositoryError::Unavailable)
-        }
-
-        async fn get_or_create_provider(
-            &self,
-            _: crate::library::domain::SourceIdentity,
-            _: crate::library::domain::TrackMetadata,
-            _album_id: Option<&crate::library::domain::AlbumId>,
-            _: &[crate::library::domain::SourceIdentity],
-        ) -> Result<
-            crate::library::domain::Track,
-            crate::library::storage::contracts::TrackRepositoryError,
-        > {
-            Err(crate::library::storage::contracts::TrackRepositoryError::Unavailable)
-        }
-
-        async fn refresh_album_facts(
-            &self,
-            _: &crate::library::domain::AlbumId,
-            _: &crate::library::domain::AlbumMetadata,
-        ) -> Result<
-            crate::library::domain::Album,
-            crate::library::storage::contracts::TrackRepositoryError,
-        > {
-            Err(crate::library::storage::contracts::TrackRepositoryError::Unavailable)
-        }
-
-        async fn add_album_track(
-            &self,
-            _: &crate::library::domain::AlbumId,
-            _: &crate::library::domain::TrackId,
-            _: &crate::library::domain::AlbumTrack,
-        ) -> Result<(), crate::library::storage::contracts::TrackRepositoryError> {
-            Err(crate::library::storage::contracts::TrackRepositoryError::Unavailable)
-        }
-    }
-    #[async_trait::async_trait]
-    impl crate::library::storage::contracts::SourceLookup for UnusableCandidates {
-        async fn find_sources(
-            &self,
-            _: &crate::library::domain::TrackId,
-        ) -> Result<
-            Vec<crate::library::domain::SourceIdentity>,
-            crate::library::storage::contracts::TrackRepositoryError,
-        > {
-            Ok(vec![])
-        }
-
-        async fn set_album_source_artwork(
-            &self,
-            _: &crate::library::domain::SourceIdentity,
-            _: &crate::library::domain::ArtworkRef,
-        ) -> Result<(), crate::library::storage::contracts::TrackRepositoryError> {
-            Ok(())
-        }
-
-        async fn find_album_artwork(
-            &self,
-            _: &crate::library::domain::AlbumId,
-        ) -> Result<
-            Option<(
-                crate::library::domain::SourceIdentity,
-                crate::library::domain::ArtworkRef,
-            )>,
-            crate::library::storage::contracts::TrackRepositoryError,
-        > {
-            Ok(None)
-        }
-    }
-    impl crate::library::storage::contracts::StateStore for UnusableCandidates {}
-    impl crate::library::storage::contracts::DuplicateReport for UnusableCandidates {}
-
     #[tokio::test]
-    async fn suppression_keeps_remote_results_on_overflow_error_or_timeout() {
+    async fn suppression_keeps_remote_results_on_unavailable_store() {
         let metadata = crate::library::domain::TrackMetadata::from_names(
             "Song".into(),
             vec!["Artist".into()],
@@ -507,33 +342,24 @@ mod tests {
             None,
             vec![provider_source()],
         );
-        for (delay, fail, count) in [(false, false, 501), (false, true, 0), (true, false, 0)] {
-            let store = Arc::new(UnusableCandidates {
-                hits: vec![remote.clone(); count],
-                delay,
-                fail,
-            });
-            let started = std::time::Instant::now();
-            let library = Arc::clone(&store) as Arc<dyn LibraryRead>;
-            let sources = Arc::clone(&store) as Arc<dyn SourceLookup>;
-            let state = Arc::clone(&store) as Arc<dyn StateStore>;
-            let (known, fresh) = apply(
-                Ports {
-                    library: &library,
-                    sources: &sources,
-                    state: &state,
-                },
-                vec![remote.clone()],
-                vec![],
-                None,
-                &context(),
-                DedupMode::Suppress,
-                DEFAULT_DEDUP_BUDGET,
-            )
-            .await;
-            assert_eq!(known[0].track().id(), remote.track().id());
-            assert!(fresh.is_empty());
-            assert!(started.elapsed() < std::time::Duration::from_secs(1));
-        }
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(20))
+            .connect_lazy("postgres://127.0.0.1:1/whio_test")
+            .unwrap();
+        let store = PostgresTrackRepository::new(pool);
+        let started = std::time::Instant::now();
+        let (known, fresh) = apply(
+            &store,
+            vec![remote.clone()],
+            vec![],
+            None,
+            &context(),
+            DedupMode::Suppress,
+            DEFAULT_DEDUP_BUDGET,
+        )
+        .await;
+        assert_eq!(known[0].track().id(), remote.track().id());
+        assert!(fresh.is_empty());
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
     }
 }

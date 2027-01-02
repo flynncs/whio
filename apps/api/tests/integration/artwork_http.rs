@@ -42,8 +42,6 @@ async fn image_server(bytes: &'static [u8]) -> String {
 }
 
 async fn public_app(pool: PgPool, url: &str) -> (axum::Router, String) {
-    use whio::library::test_support::{CatalogueWrite, SourceLookup};
-
     let (credential, _user, _key) = credentials(pool.clone()).await;
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
 
@@ -66,7 +64,6 @@ async fn public_app(pool: PgPool, url: &str) -> (axum::Router, String) {
     let (search, library) = ports.bare_catalogue();
     let artwork = Arc::new(ArtworkService::new(
         ports.library(),
-        ports.sources(),
         whio::library::artwork::default_host_suffixes(),
     ));
     let playback = ports.streaming(Vec::new());
@@ -121,7 +118,7 @@ async fn public_artwork_outside_the_allowed_hosts_is_not_fetched(pool: PgPool) {
 
 async fn pictured_app(pool: PgPool) -> (axum::Router, String, String, String) {
     use whio::library::domain::{AlbumMetadata, AlbumTrack, ArtistCredit};
-    use whio::library::test_support::{CatalogueWrite, SourceFileFacts};
+    use whio::library::test_support::SourceFileFacts;
 
     let (credential, _user, _key) = credentials(pool.clone()).await;
     let root = std::env::temp_dir().join(format!("whio-http-art-{}", Uuid::now_v7()));
@@ -186,7 +183,6 @@ async fn pictured_app(pool: PgPool) -> (axum::Router, String, String, String) {
     let (search, library) = ports.bare_catalogue();
     let artwork = Arc::new(ArtworkService::new(
         ports.library(),
-        ports.sources(),
         whio::library::artwork::default_host_suffixes(),
     ));
     let playback = ports.streaming(Vec::new());
@@ -204,7 +200,6 @@ async fn album_borrowing_app(
     with_picture: bool,
 ) -> (axum::Router, String, String, PathBuf) {
     use whio::library::domain::{AlbumId, AlbumTrack, TrackId};
-    use whio::library::test_support::{CatalogueWrite, SourceLookup};
 
     let (app, album_id, _, pictured_id) = pictured_app(pool.clone()).await;
     let repository = PostgresTrackRepository::new(pool);
@@ -377,7 +372,6 @@ async fn provider_only_album_prefers_its_own_stored_cover_and_ytm_artist_falls_b
     pool: PgPool,
 ) {
     use whio::library::domain::{AlbumMetadata, AlbumTrack, ArtistCredit};
-    use whio::library::test_support::{CatalogueWrite, SourceLookup};
 
     let (app, owned_album_id, _artist_art_id, track_id) = pictured_app(pool.clone()).await;
     let repository = Arc::new(PostgresTrackRepository::new(pool.clone()));
@@ -471,7 +465,6 @@ async fn provider_only_album_prefers_its_own_stored_cover_and_ytm_artist_falls_b
     let (search_2, library_2) = ports.bare_catalogue();
     let artwork_2 = Arc::new(ArtworkService::new(
         ports.library(),
-        ports.sources(),
         vec!["localhost".to_owned()],
     ));
     let app_2 = router_with_artwork(

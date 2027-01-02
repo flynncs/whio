@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::library::{
     domain::{AlbumId, ArtistId, Starred, StateTarget, TrackId},
-    storage::contracts::{LibraryRead, StateStore, TrackRepositoryError},
+    storage::{PostgresTrackRepository, TrackRepositoryError},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -14,31 +14,23 @@ pub enum LibraryStateError {
 }
 
 pub struct LibraryStateService {
-    state: Option<Arc<dyn StateStore>>,
-    library: Option<Arc<dyn LibraryRead>>,
+    store: Option<Arc<PostgresTrackRepository>>,
 }
 
 impl LibraryStateService {
-    pub fn new(state: Arc<dyn StateStore>, library: Arc<dyn LibraryRead>) -> Self {
-        Self {
-            state: Some(state),
-            library: Some(library),
-        }
+    pub fn new(store: Arc<PostgresTrackRepository>) -> Self {
+        Self { store: Some(store) }
     }
 
     pub fn disabled() -> Self {
-        Self {
-            state: None,
-            library: None,
-        }
+        Self { store: None }
     }
 
     pub async fn starred(&self, user: Uuid) -> Result<Starred, LibraryStateError> {
-        let Some(repository) = &self.state else {
+        let Some(store) = &self.store else {
             return Ok(Starred::new(Vec::new(), Vec::new(), Vec::new()));
         };
-
-        repository
+        store
             .starred(user)
             .await
             .map_err(LibraryStateError::Repository)
@@ -50,23 +42,22 @@ impl LibraryStateService {
         target: StateTarget<'_>,
         starred: bool,
     ) -> Result<(), LibraryStateError> {
-        let (Some(state), Some(library)) = (&self.state, &self.library) else {
+        let Some(store) = &self.store else {
             return Ok(());
         };
-
         let exists = match target {
-            StateTarget::Track(track_id) => library
-                .find_track(track_id)
+            StateTarget::Track(id) => store
+                .find_track(id)
                 .await
                 .map_err(LibraryStateError::Repository)?
                 .is_some(),
-            StateTarget::Album(album_id) => library
-                .find_album(album_id)
+            StateTarget::Album(id) => store
+                .find_album(id)
                 .await
                 .map_err(LibraryStateError::Repository)?
                 .is_some(),
-            StateTarget::Artist(artist_id) => library
-                .find_artist(artist_id, Some(user))
+            StateTarget::Artist(id) => store
+                .find_artist(id, Some(user))
                 .await
                 .map_err(LibraryStateError::Repository)?
                 .is_some(),
@@ -74,8 +65,7 @@ impl LibraryStateService {
         if !exists {
             return Ok(());
         }
-
-        state
+        store
             .set_starred(user, target, starred)
             .await
             .map_err(LibraryStateError::Repository)
@@ -87,11 +77,10 @@ impl LibraryStateService {
         target: StateTarget<'_>,
         rating: Option<u8>,
     ) -> Result<(), LibraryStateError> {
-        let Some(repository) = &self.state else {
+        let Some(store) = &self.store else {
             return Ok(());
         };
-
-        repository
+        store
             .set_rating(user, target, rating)
             .await
             .map_err(LibraryStateError::Repository)
@@ -103,44 +92,42 @@ impl LibraryStateService {
         raw_id: &str,
         rating: Option<u8>,
     ) -> Result<bool, LibraryStateError> {
-        let (Some(_), Some(library)) = (&self.state, &self.library) else {
+        let Some(store) = &self.store else {
             return Ok(false);
         };
-
-        if let Ok(track_id) = raw_id.parse::<TrackId>()
-            && library
-                .find_track(&track_id)
+        if let Ok(id) = raw_id.parse::<TrackId>()
+            && store
+                .find_track(&id)
                 .await
                 .map_err(LibraryStateError::Repository)?
                 .is_some()
         {
-            self.set_rating(user, StateTarget::Track(&track_id), rating)
+            self.set_rating(user, StateTarget::Track(&id), rating)
                 .await?;
             return Ok(true);
         }
-        if let Ok(album_id) = raw_id.parse::<AlbumId>()
-            && library
-                .find_album(&album_id)
+        if let Ok(id) = raw_id.parse::<AlbumId>()
+            && store
+                .find_album(&id)
                 .await
                 .map_err(LibraryStateError::Repository)?
                 .is_some()
         {
-            self.set_rating(user, StateTarget::Album(&album_id), rating)
+            self.set_rating(user, StateTarget::Album(&id), rating)
                 .await?;
             return Ok(true);
         }
-        if let Ok(artist_id) = raw_id.parse::<ArtistId>()
-            && library
-                .find_artist(&artist_id, Some(user))
+        if let Ok(id) = raw_id.parse::<ArtistId>()
+            && store
+                .find_artist(&id, Some(user))
                 .await
                 .map_err(LibraryStateError::Repository)?
                 .is_some()
         {
-            self.set_rating(user, StateTarget::Artist(&artist_id), rating)
+            self.set_rating(user, StateTarget::Artist(&id), rating)
                 .await?;
             return Ok(true);
         }
-
         Ok(false)
     }
 }

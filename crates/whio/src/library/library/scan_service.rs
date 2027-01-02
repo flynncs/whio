@@ -9,7 +9,7 @@ use std::{
 use parking_lot::Mutex;
 use tokio::sync::Notify;
 
-use crate::library::storage::contracts::{CatalogueWrite, SourceLookup};
+use crate::library::storage::PostgresTrackRepository;
 
 use super::scanner::{ScanError, ScanMode, ScanReport, scan_with};
 
@@ -36,8 +36,7 @@ struct LastScan {
 }
 
 pub struct ScanService {
-    catalogue: Option<Arc<dyn CatalogueWrite>>,
-    sources: Option<Arc<dyn SourceLookup>>,
+    store: Option<Arc<PostgresTrackRepository>>,
     roots: Vec<PathBuf>,
     scanning: AtomicBool,
     count: AtomicU32,
@@ -47,14 +46,9 @@ pub struct ScanService {
 }
 
 impl ScanService {
-    pub fn new(
-        catalogue: Arc<dyn CatalogueWrite>,
-        sources: Arc<dyn SourceLookup>,
-        roots: Vec<PathBuf>,
-    ) -> Arc<Self> {
+    pub fn new(store: Arc<PostgresTrackRepository>, roots: Vec<PathBuf>) -> Arc<Self> {
         Arc::new(Self {
-            catalogue: Some(catalogue),
-            sources: Some(sources),
+            store: Some(store),
             roots,
             scanning: AtomicBool::new(false),
             count: AtomicU32::new(0),
@@ -66,8 +60,7 @@ impl ScanService {
 
     pub fn disabled() -> Arc<Self> {
         Arc::new(Self {
-            catalogue: None,
-            sources: None,
+            store: None,
             roots: Vec::new(),
             scanning: AtomicBool::new(false),
             count: AtomicU32::new(0),
@@ -78,7 +71,7 @@ impl ScanService {
     }
 
     pub fn is_configured(&self) -> bool {
-        self.catalogue.is_some() && !self.roots.is_empty()
+        self.store.is_some() && !self.roots.is_empty()
     }
 
     pub fn status(&self) -> ScanStatus {
@@ -136,7 +129,7 @@ impl ScanService {
 
     #[tracing::instrument(skip_all, fields(mode = if full { "full" } else { "incremental" }))]
     pub async fn run_once(&self, full: bool) -> Result<ScanReport, ScanError> {
-        let (Some(catalogue), Some(sources)) = (&self.catalogue, &self.sources) else {
+        let Some(store) = &self.store else {
             return Err(ScanError::Unreadable);
         };
         if self.roots.is_empty() {
@@ -150,7 +143,7 @@ impl ScanService {
         } else {
             ScanMode::Incremental
         };
-        let result = scan_with(catalogue, sources, &self.roots, mode, &self.count).await;
+        let result = scan_with(store, &self.roots, mode, &self.count).await;
         self.scanning.store(false, Ordering::SeqCst);
 
         if let Ok(report) = &result {
@@ -177,87 +170,14 @@ impl ScanService {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use super::*;
-    use crate::library::{
-        domain::{
-            Album, AlbumId, AlbumMetadata, AlbumTrack, ArtworkRef, SourceIdentity, Track, TrackId,
-            TrackMetadata,
-        },
-        storage::contracts::{CatalogueWrite, SourceLookup, TrackRepositoryError},
-    };
-
-    struct NeverScan;
-
-    #[async_trait::async_trait]
-    impl CatalogueWrite for NeverScan {
-        async fn get_or_create(
-            &self,
-            _source: SourceIdentity,
-            _metadata: TrackMetadata,
-        ) -> Result<Track, TrackRepositoryError> {
-            panic!("status checks must not write tracks")
-        }
-
-        async fn get_or_create_provider(
-            &self,
-            _source: SourceIdentity,
-            _metadata: TrackMetadata,
-            _album_id: Option<&crate::library::domain::AlbumId>,
-            _alternates: &[SourceIdentity],
-        ) -> Result<Track, TrackRepositoryError> {
-            panic!("status checks must not write tracks")
-        }
-
-        async fn refresh_album_facts(
-            &self,
-            _album_id: &AlbumId,
-            _metadata: &AlbumMetadata,
-        ) -> Result<Album, TrackRepositoryError> {
-            panic!("status checks must not write albums")
-        }
-
-        async fn add_album_track(
-            &self,
-            _album_id: &AlbumId,
-            _track_id: &TrackId,
-            _membership: &AlbumTrack,
-        ) -> Result<(), TrackRepositoryError> {
-            panic!("status checks must not write tracks")
-        }
-    }
-
-    #[async_trait::async_trait]
-    impl SourceLookup for NeverScan {
-        async fn find_sources(
-            &self,
-            _track: &TrackId,
-        ) -> Result<Vec<SourceIdentity>, TrackRepositoryError> {
-            panic!("status checks must not read sources")
-        }
-
-        async fn set_album_source_artwork(
-            &self,
-            _source: &SourceIdentity,
-            _artwork: &ArtworkRef,
-        ) -> Result<(), TrackRepositoryError> {
-            panic!("status checks must not write artwork")
-        }
-
-        async fn find_album_artwork(
-            &self,
-            _album_id: &AlbumId,
-        ) -> Result<Option<(SourceIdentity, ArtworkRef)>, TrackRepositoryError> {
-            panic!("status checks must not read artwork")
-        }
-    }
 
     fn service() -> Arc<ScanService> {
-        let store = Arc::new(NeverScan);
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/whio_test")
+            .unwrap();
         ScanService::new(
-            Arc::clone(&store) as Arc<dyn CatalogueWrite>,
-            Arc::clone(&store) as Arc<dyn SourceLookup>,
+            Arc::new(PostgresTrackRepository::new(pool)),
             vec![std::env::temp_dir()],
         )
     }
@@ -265,7 +185,6 @@ mod tests {
     #[tokio::test]
     async fn an_idle_service_reports_no_scan() {
         let status = service().status();
-
         assert!(!status.scanning);
         assert_eq!(status.count, 0);
         assert!(status.last_scan.is_none());
@@ -274,7 +193,6 @@ mod tests {
     #[tokio::test]
     async fn disabled_service_runs_nothing() {
         let service = ScanService::disabled();
-
         assert!(service.run_once(false).await.is_err());
         assert!(!service.status().scanning);
     }
@@ -282,10 +200,8 @@ mod tests {
     #[tokio::test]
     async fn a_trigger_is_coalesced_and_requests_full_when_asked() {
         let service = service();
-
         service.trigger(ScanMode::Incremental);
         service.trigger(ScanMode::Full);
-
         assert_eq!(
             service.request.swap(REQUEST_NONE, Ordering::SeqCst),
             REQUEST_FULL

@@ -121,49 +121,11 @@ fn repository_error(error: SourceQueryError) -> ProviderError {
 mod tests {
     use super::*;
     use crate::library::{
-        domain::{AlbumId, ArtworkRef, ProviderId, SourceIdentity, TrackId},
-        test_support::{SourceFileFacts, SourceLookup, TrackRepositoryError},
+        domain::{ProviderId, SourceIdentity},
+        test_support::SourceFileFacts,
     };
     use crate::platform::request::RequestId;
     use std::path::{Path, PathBuf};
-
-    struct FileFacts {
-        source: SourceIdentity,
-        facts: Option<SourceFileFacts>,
-    }
-
-    #[async_trait]
-    impl SourceLookup for FileFacts {
-        async fn find_sources(
-            &self,
-            _track: &TrackId,
-        ) -> Result<Vec<SourceIdentity>, TrackRepositoryError> {
-            panic!("local playback must not enumerate sources")
-        }
-
-        async fn find_source_file_facts(
-            &self,
-            source: &SourceIdentity,
-        ) -> Result<Option<SourceFileFacts>, TrackRepositoryError> {
-            assert_eq!(source, &self.source);
-            Ok(self.facts.clone())
-        }
-
-        async fn set_album_source_artwork(
-            &self,
-            _source: &SourceIdentity,
-            _artwork: &ArtworkRef,
-        ) -> Result<(), TrackRepositoryError> {
-            Ok(())
-        }
-
-        async fn find_album_artwork(
-            &self,
-            _album_id: &AlbumId,
-        ) -> Result<Option<(SourceIdentity, ArtworkRef)>, TrackRepositoryError> {
-            Ok(None)
-        }
-    }
 
     fn context() -> RequestContext {
         RequestContext::new(RequestId::new("request-123".to_owned()).unwrap())
@@ -209,12 +171,11 @@ mod tests {
         facts: Option<SourceFileFacts>,
     ) -> (LocalPlaybackProvider, SourceIdentity) {
         let source = local_source(root, "recording-1");
-        let reader = Arc::new(FileFacts {
-            source: source.clone(),
-            facts,
-        });
         (
-            LocalPlaybackProvider::new(Arc::new(SourceQueries::new(reader))),
+            LocalPlaybackProvider::new(Arc::new(SourceQueries::with_test_facts(
+                source.clone(),
+                facts,
+            ))),
             source,
         )
     }

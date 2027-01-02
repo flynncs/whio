@@ -6,8 +6,8 @@ use sqlx::PgPool;
 
 use crate::library::{
     TrackRepositoryError,
-    domain::{PlaylistCoverSource, PlaylistId, TrackId},
-    storage::{contracts::PlaylistCovers, postgres::decode::repository_error},
+    domain::{PlaylistId, TrackId},
+    storage::postgres::decode::repository_error,
 };
 
 use super::{
@@ -350,58 +350,6 @@ async fn apply_entries(
 
             Ok(EntriesApplied::Done)
         }
-    }
-}
-
-#[async_trait]
-impl PlaylistCovers for PostgresPlaylistStore {
-    async fn playlist_cover_source(
-        &self,
-        playlist_id: &PlaylistId,
-        max_tracks: u32,
-    ) -> Result<Option<PlaylistCoverSource>, TrackRepositoryError> {
-        let Some((revision, reference, artwork_revision)) =
-            sqlx::query_as::<_, (i64, Option<String>, i64)>(
-                "SELECT p.revision, m.artwork_source_url, COALESCE(m.artwork_revision, 0) \
-                 FROM playlists AS p \
-                 LEFT JOIN managed_playlists AS m ON m.playlist_id = p.id \
-                 WHERE p.id = $1",
-            )
-            .bind(playlist_id.as_uuid())
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(repository_error)?
-        else {
-            return Ok(None);
-        };
-
-        // One track per album (a track with no album stands for itself), in
-        // the order each album first appears in the playlist.
-        let tracks = sqlx::query_scalar::<_, Uuid>(
-            "SELECT track_id FROM ( \
-                 SELECT e.track_id, e.position, row_number() OVER ( \
-                     PARTITION BY COALESCE(album.album_id, e.track_id) \
-                     ORDER BY e.position) AS album_rank \
-                 FROM playlist_entries AS e \
-                 LEFT JOIN LATERAL ( \
-                     SELECT at.album_id FROM album_tracks AS at \
-                     WHERE at.track_id = e.track_id ORDER BY at.album_id LIMIT 1 \
-                 ) AS album ON TRUE \
-                 WHERE e.playlist_id = $1 \
-             ) AS ranked \
-             WHERE album_rank = 1 ORDER BY position LIMIT $2",
-        )
-        .bind(playlist_id.as_uuid())
-        .bind(i64::from(max_tracks))
-        .fetch_all(&self.pool)
-        .await
-        .map_err(repository_error)?;
-
-        Ok(Some(PlaylistCoverSource {
-            cover_revision: revision.saturating_add(artwork_revision),
-            reference,
-            tracks: tracks.into_iter().map(TrackId::from_uuid).collect(),
-        }))
     }
 }
 

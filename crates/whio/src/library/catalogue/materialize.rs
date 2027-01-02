@@ -5,19 +5,17 @@ use crate::library::{
         Album, AlbumMetadata, AlbumTrack, Artist, ArtistCredit, ArtworkRef, SourceIdentity,
         SourceKind, TrackHit, TrackId,
     },
-    storage::contracts::{CatalogueWrite, SourceLookup, TrackRepositoryError},
+    storage::{PostgresTrackRepository, TrackRepositoryError},
 };
 
-use super::CatalogueError;
-use super::domain::CatalogueCandidate;
+use super::{CatalogueCandidate, CatalogueError};
 
 pub(crate) async fn materialize_artist(
-    catalogue: &Arc<dyn CatalogueWrite>,
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     credit: &ArtistCredit,
 ) -> Result<Artist, CatalogueError> {
     if let Some(source) = credit.provider()
-        && let Some(artist) = sources
+        && let Some(artist) = store
             .find_artist_by_source(source)
             .await
             .map_err(CatalogueError::Repository)?
@@ -25,12 +23,12 @@ pub(crate) async fn materialize_artist(
         return Ok(artist);
     }
 
-    let artist = catalogue
+    let artist = store
         .resolve_or_create_artist(credit)
         .await
         .map_err(CatalogueError::Repository)?;
     if let Some(source) = credit.provider() {
-        catalogue
+        store
             .set_artist_source(artist.id(), source)
             .await
             .map_err(CatalogueError::Repository)?;
@@ -39,46 +37,45 @@ pub(crate) async fn materialize_artist(
 }
 
 pub(crate) async fn materialize_album(
-    catalogue: &Arc<dyn CatalogueWrite>,
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     metadata: &AlbumMetadata,
 ) -> Result<Album, CatalogueError> {
     if let Some(source) = metadata.provider()
-        && let Some(album) = sources
+        && let Some(album) = store
             .find_album_by_source(source)
             .await
             .map_err(CatalogueError::Repository)?
     {
-        let album = catalogue
+        let album = store
             .refresh_album_facts(album.id(), metadata)
             .await
             .map_err(CatalogueError::Repository)?;
-        store_album_artwork(sources, source, metadata.artwork()).await;
+        store_album_artwork(store, source, metadata.artwork()).await;
         return Ok(album);
     }
 
     if let Some(artist) = metadata.album_artist() {
-        materialize_artist(catalogue, sources, artist).await?;
+        materialize_artist(store, artist).await?;
     }
-    let album = catalogue
+    let album = store
         .resolve_or_create_album(metadata)
         .await
         .map_err(CatalogueError::Repository)?;
     if let Some(source) = metadata.provider() {
-        store_album_artwork(sources, source, metadata.artwork()).await;
+        store_album_artwork(store, source, metadata.artwork()).await;
     }
     Ok(album)
 }
 
 async fn store_album_artwork(
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     source: &SourceIdentity,
     artwork: Option<&ArtworkRef>,
 ) {
     let Some(artwork) = artwork else {
         return;
     };
-    if let Err(error) = sources.set_album_source_artwork(source, artwork).await {
+    if let Err(error) = store.set_album_source_artwork(source, artwork).await {
         tracing::warn!(%error, "album artwork could not be stored");
     }
 }
@@ -89,13 +86,12 @@ async fn store_album_artwork(
 /// existing track, and an alternate source a track already holds is moved
 /// onto the candidate's source.
 pub struct CatalogueMaterializer {
-    catalogue: Arc<dyn CatalogueWrite>,
-    sources: Arc<dyn SourceLookup>,
+    store: Arc<PostgresTrackRepository>,
 }
 
 impl CatalogueMaterializer {
-    pub fn new(catalogue: Arc<dyn CatalogueWrite>, sources: Arc<dyn SourceLookup>) -> Self {
-        Self { catalogue, sources }
+    pub fn new(store: Arc<PostgresTrackRepository>) -> Self {
+        Self { store }
     }
 
     /// One track per candidate, in candidate order.
@@ -103,7 +99,7 @@ impl CatalogueMaterializer {
         &self,
         candidates: Vec<CatalogueCandidate>,
     ) -> Result<Vec<TrackId>, CatalogueError> {
-        Ok(materialize(&self.catalogue, &self.sources, candidates)
+        Ok(materialize(&self.store, candidates)
             .await?
             .into_iter()
             .map(|hit| hit.track().id().clone())
@@ -112,24 +108,21 @@ impl CatalogueMaterializer {
 }
 
 pub(crate) async fn materialize(
-    catalogue: &Arc<dyn CatalogueWrite>,
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     candidates: Vec<CatalogueCandidate>,
 ) -> Result<Vec<TrackHit>, CatalogueError> {
-    materialize_candidates(catalogue, sources, candidates, false).await
+    materialize_candidates(store, candidates, false).await
 }
 
 pub(crate) async fn materialize_album_tracks(
-    catalogue: &Arc<dyn CatalogueWrite>,
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     candidates: Vec<CatalogueCandidate>,
 ) -> Result<Vec<TrackHit>, CatalogueError> {
-    materialize_candidates(catalogue, sources, candidates, true).await
+    materialize_candidates(store, candidates, true).await
 }
 
 async fn materialize_candidates(
-    catalogue: &Arc<dyn CatalogueWrite>,
-    sources: &Arc<dyn SourceLookup>,
+    store: &PostgresTrackRepository,
     candidates: Vec<CatalogueCandidate>,
     placed: bool,
 ) -> Result<Vec<TrackHit>, CatalogueError> {
@@ -152,10 +145,10 @@ async fn materialize_candidates(
             metadata.musicbrainz_recording_id().is_none() && metadata.isrc().is_none();
 
         let album = match &album_metadata {
-            Some(metadata) => Some(materialize_album(catalogue, sources, metadata).await?),
+            Some(metadata) => Some(materialize_album(store, metadata).await?),
             None => None,
         };
-        let track = catalogue
+        let track = store
             .get_or_create_provider(
                 source.clone(),
                 metadata,
@@ -164,7 +157,7 @@ async fn materialize_candidates(
             )
             .await
             .map_err(CatalogueError::Repository)?;
-        let has_library_source = sources
+        let has_library_source = store
             .find_sources(track.id())
             .await
             .map_err(CatalogueError::Repository)?
@@ -176,12 +169,12 @@ async fn materialize_candidates(
             Some(album) => {
                 if memberships.insert((album.id().clone(), track.id().clone())) {
                     if !placed || preserve_membership {
-                        catalogue
+                        store
                             .add_album_track(album.id(), track.id(), &membership)
                             .await
                             .map_err(CatalogueError::Repository)?;
                     } else {
-                        catalogue
+                        store
                             .set_album_track(album.id(), track.id(), &membership)
                             .await
                             .map_err(CatalogueError::Repository)?;
@@ -195,12 +188,12 @@ async fn materialize_candidates(
 
         for credit in &credits {
             if credit.provider().is_some() {
-                materialize_artist(catalogue, sources, credit).await?;
+                materialize_artist(store, credit).await?;
             }
         }
 
         if let Some(artwork) = artwork
-            && let Err(error) = sources.set_source_artwork(&source, &artwork).await
+            && let Err(error) = store.set_source_artwork(&source, &artwork).await
         {
             tracing::warn!(%error, "artwork could not be stored");
         }

@@ -11,7 +11,7 @@ use crate::library::{
         AlbumEntry, AlbumId, ArtistId, PlaylistId, ProviderKind, SourceKind, SourceScope, TrackId,
     },
     library::{EmbeddedPicture, LOCAL_MAX_PICTURE_BYTES, TagError, read_cover_art, sniff_picture},
-    storage::contracts::{LibraryRead, PlaylistCovers, SourceLookup, TrackRepositoryError},
+    storage::{PostgresTrackRepository, TrackRepositoryError},
 };
 use crate::platform::{
     http::{self as media, FetchError as MediaFetchError},
@@ -67,30 +67,22 @@ enum Resolved {
 }
 
 pub struct ArtworkService {
-    library: Option<Arc<dyn LibraryRead>>,
-    sources: Option<Arc<dyn SourceLookup>>,
+    pub(super) store: Option<Arc<PostgresTrackRepository>>,
     client: reqwest::Client,
     host_suffixes: Vec<String>,
     cache_dir: Option<PathBuf>,
     remote_cache: remote::RemoteCache,
-    playlists: Option<Arc<dyn PlaylistCovers>>,
 }
 
 impl ArtworkService {
-    pub fn new(
-        library: Arc<dyn LibraryRead>,
-        sources: Arc<dyn SourceLookup>,
-        host_suffixes: Vec<String>,
-    ) -> Self {
+    pub fn new(store: Arc<PostgresTrackRepository>, host_suffixes: Vec<String>) -> Self {
         let client = media::client(media::artwork_redirect_policy(host_suffixes.clone()));
         Self {
-            library: Some(library),
-            sources: Some(sources),
+            store: Some(store),
             client,
             host_suffixes,
             cache_dir: None,
             remote_cache: remote::RemoteCache::default(),
-            playlists: None,
         }
     }
 
@@ -98,23 +90,16 @@ impl ArtworkService {
         let host_suffixes = super::default_host_suffixes();
         let client = media::client(media::artwork_redirect_policy(host_suffixes.clone()));
         Self {
-            library: None,
-            sources: None,
+            store: None,
             client,
             host_suffixes,
             cache_dir: None,
             remote_cache: remote::RemoteCache::default(),
-            playlists: None,
         }
     }
 
     pub fn with_cache_dir(mut self, dir: PathBuf) -> Self {
         self.cache_dir = Some(dir);
-        self
-    }
-
-    pub fn with_playlist_covers(mut self, playlists: Arc<dyn PlaylistCovers>) -> Self {
-        self.playlists = Some(playlists);
         self
     }
 
@@ -171,41 +156,34 @@ impl ArtworkService {
         &self,
         target: CoverArtTarget,
     ) -> Result<Option<Resolved>, ArtworkError> {
-        let (Some(library), Some(sources)) = (&self.library, &self.sources) else {
+        let Some(store) = &self.store else {
             return Ok(None);
         };
         match target {
             CoverArtTarget::Track(track_id) => {
-                if let Some(resolved) = self.track_artwork(library, sources, &track_id).await? {
+                if let Some(resolved) = self.track_artwork(store, &track_id).await? {
                     return Ok(Some(resolved));
                 }
 
-                if let Some(album) = library
+                if let Some(album) = store
                     .find_album_for_track(&track_id)
                     .await
                     .map_err(ArtworkError::Repository)?
-                    && let Some(resolved) = self.album_artwork(library, sources, album.id()).await?
+                    && let Some(resolved) = self.album_artwork(store, album.id()).await?
                 {
                     return Ok(Some(resolved));
                 }
 
                 let uuid = *track_id.as_uuid();
-                if let Some(resolved) = self
-                    .album_artwork(library, sources, &AlbumId::from_uuid(uuid))
-                    .await?
+                if let Some(resolved) = self.album_artwork(store, &AlbumId::from_uuid(uuid)).await?
                 {
                     return Ok(Some(resolved));
                 }
 
-                self.artist_artwork(library, sources, &ArtistId::from_uuid(uuid))
-                    .await
+                self.artist_artwork(store, &ArtistId::from_uuid(uuid)).await
             }
-            CoverArtTarget::Album(album_id) => {
-                self.album_artwork(library, sources, &album_id).await
-            }
-            CoverArtTarget::Artist(artist_id) => {
-                self.artist_artwork(library, sources, &artist_id).await
-            }
+            CoverArtTarget::Album(album_id) => self.album_artwork(store, &album_id).await,
+            CoverArtTarget::Artist(artist_id) => self.artist_artwork(store, &artist_id).await,
             CoverArtTarget::Playlist { .. } => Ok(None),
         }
     }
@@ -242,24 +220,22 @@ impl ArtworkService {
 
     async fn track_artwork(
         &self,
-        library: &Arc<dyn LibraryRead>,
-        sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         track_id: &TrackId,
     ) -> Result<Option<Resolved>, ArtworkError> {
-        if let Some(local) = self.embedded_for_track(library, sources, track_id).await? {
+        if let Some(local) = self.embedded_for_track(store, track_id).await? {
             return Ok(Some(local));
         }
 
-        self.stored_for_track(library, sources, track_id).await
+        self.stored_for_track(store, track_id).await
     }
 
     async fn album_artwork(
         &self,
-        library: &Arc<dyn LibraryRead>,
-        sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         album_id: &AlbumId,
     ) -> Result<Option<Resolved>, ArtworkError> {
-        let album_sources = sources
+        let album_sources = store
             .find_album_sources(album_id)
             .await
             .map_err(ArtworkError::Repository)?;
@@ -268,27 +244,22 @@ impl ArtworkService {
                 .iter()
                 .any(|source| SourceKind::of(source.provider_id()).is_library());
 
-        if provider_only_album
-            && let Some(stored) = self.stored_for_album(library, sources, album_id).await?
-        {
+        if provider_only_album && let Some(stored) = self.stored_for_album(store, album_id).await? {
             return Ok(Some(stored));
         }
 
-        let entries = self.album_entries(library, sources, album_id).await?;
+        let entries = self.album_entries(store, album_id).await?;
 
-        if let Some(local) = self
-            .embedded_for_entries(library, sources, &entries)
-            .await?
-        {
+        if let Some(local) = self.embedded_for_entries(store, &entries).await? {
             return Ok(Some(local));
         }
 
-        if let Some(stored) = self.stored_for_entries(library, sources, &entries).await? {
+        if let Some(stored) = self.stored_for_entries(store, &entries).await? {
             return Ok(Some(stored));
         }
 
         if !provider_only_album {
-            return self.stored_for_album(library, sources, album_id).await;
+            return self.stored_for_album(store, album_id).await;
         }
 
         Ok(None)
@@ -296,37 +267,30 @@ impl ArtworkService {
 
     async fn artist_artwork(
         &self,
-        library: &Arc<dyn LibraryRead>,
-        sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         artist_id: &ArtistId,
     ) -> Result<Option<Resolved>, ArtworkError> {
-        let albums = library
+        let albums = store
             .find_albums_for_artist(artist_id, None)
             .await
             .map_err(ArtworkError::Repository)?;
         let mut albums_entries = Vec::with_capacity(albums.len());
         for summary in &albums {
-            albums_entries.push(
-                self.album_entries(library, sources, summary.album().id())
-                    .await?,
-            );
+            albums_entries.push(self.album_entries(store, summary.album().id()).await?);
         }
 
         for entries in &albums_entries {
-            if let Some(local) = self.embedded_for_entries(library, sources, entries).await? {
+            if let Some(local) = self.embedded_for_entries(store, entries).await? {
                 return Ok(Some(local));
             }
         }
         for entries in &albums_entries {
-            if let Some(stored) = self.stored_for_entries(library, sources, entries).await? {
+            if let Some(stored) = self.stored_for_entries(store, entries).await? {
                 return Ok(Some(stored));
             }
         }
         for summary in &albums {
-            if let Some(stored) = self
-                .stored_for_album(library, sources, summary.album().id())
-                .await?
-            {
+            if let Some(stored) = self.stored_for_album(store, summary.album().id()).await? {
                 return Ok(Some(stored));
             }
         }
@@ -336,11 +300,10 @@ impl ArtworkService {
 
     async fn album_entries(
         &self,
-        library: &Arc<dyn LibraryRead>,
-        _sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         album_id: &AlbumId,
     ) -> Result<Vec<AlbumEntry>, ArtworkError> {
-        library
+        store
             .find_album_entries(album_id, None)
             .await
             .map_err(ArtworkError::Repository)
@@ -348,15 +311,11 @@ impl ArtworkService {
 
     async fn embedded_for_entries(
         &self,
-        library: &Arc<dyn LibraryRead>,
-        sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         entries: &[AlbumEntry],
     ) -> Result<Option<Resolved>, ArtworkError> {
         for entry in entries {
-            if let Some(local) = self
-                .embedded_for_track(library, sources, entry.track().id())
-                .await?
-            {
+            if let Some(local) = self.embedded_for_track(store, entry.track().id()).await? {
                 return Ok(Some(local));
             }
         }
@@ -366,15 +325,11 @@ impl ArtworkService {
 
     async fn stored_for_entries(
         &self,
-        library: &Arc<dyn LibraryRead>,
-        sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         entries: &[AlbumEntry],
     ) -> Result<Option<Resolved>, ArtworkError> {
         for entry in entries {
-            if let Some(stored) = self
-                .stored_for_track(library, sources, entry.track().id())
-                .await?
-            {
+            if let Some(stored) = self.stored_for_track(store, entry.track().id()).await? {
                 return Ok(Some(stored));
             }
         }
@@ -384,11 +339,10 @@ impl ArtworkService {
 
     async fn embedded_for_track(
         &self,
-        _library: &Arc<dyn LibraryRead>,
-        sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         track_id: &TrackId,
     ) -> Result<Option<Resolved>, ArtworkError> {
-        let track_sources = sources
+        let track_sources = store
             .find_sources(track_id)
             .await
             .map_err(ArtworkError::Repository)?;
@@ -400,7 +354,7 @@ impl ArtworkService {
             let SourceScope::Named(root) = source.source_scope() else {
                 continue;
             };
-            let Some(facts) = sources
+            let Some(facts) = store
                 .find_source_file_facts(&source)
                 .await
                 .map_err(ArtworkError::Repository)?
@@ -444,11 +398,10 @@ impl ArtworkService {
 
     async fn stored_for_track(
         &self,
-        _library: &Arc<dyn LibraryRead>,
-        sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         track_id: &TrackId,
     ) -> Result<Option<Resolved>, ArtworkError> {
-        let Some((_, artwork)) = sources
+        let Some((_, artwork)) = store
             .find_artwork(track_id)
             .await
             .map_err(ArtworkError::Repository)?
@@ -461,11 +414,10 @@ impl ArtworkService {
 
     async fn stored_for_album(
         &self,
-        _library: &Arc<dyn LibraryRead>,
-        sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         album_id: &AlbumId,
     ) -> Result<Option<Resolved>, ArtworkError> {
-        let Some((_, artwork)) = sources
+        let Some((_, artwork)) = store
             .find_album_artwork(album_id)
             .await
             .map_err(ArtworkError::Repository)?

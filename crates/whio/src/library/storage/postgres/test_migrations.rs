@@ -1,6 +1,5 @@
 use super::PostgresTrackRepository;
 use crate::library::domain::{AlbumId, AlbumMetadata};
-use crate::library::storage::contracts::CatalogueWrite;
 use sqlx::PgPool;
 use uuid::Uuid;
 

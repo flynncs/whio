@@ -11,10 +11,7 @@ use std::sync::Arc;
 use thiserror::Error;
 use uuid::Uuid;
 
-use crate::library::{
-    domain::TrackId,
-    storage::contracts::{LibraryRead, TrackRepositoryError},
-};
+use crate::library::{PostgresTrackRepository, TrackRepositoryError, domain::TrackId};
 
 pub use domain::{
     ListenCount, ListenCoverage, ListenExtent, ListenOrder, ListenOrigin, ListenOutcome,
@@ -34,11 +31,11 @@ pub enum ListenError {
 
 pub struct ListenService {
     store: Option<Arc<PostgresListenStore>>,
-    library: Option<Arc<dyn LibraryRead>>,
+    library: Option<Arc<PostgresTrackRepository>>,
 }
 
 impl ListenService {
-    pub fn new(store: Arc<PostgresListenStore>, library: Arc<dyn LibraryRead>) -> Self {
+    pub fn new(store: Arc<PostgresListenStore>, library: Arc<PostgresTrackRepository>) -> Self {
         Self {
             store: Some(store),
             library: Some(library),

@@ -1,4 +1,3 @@
-use async_trait::async_trait;
 use sqlx::{Executor, PgConnection, PgPool, Postgres};
 use tokio_stream::StreamExt;
 use uuid::Uuid;
@@ -9,10 +8,8 @@ use crate::library::{
         MatchRecord, ParsedTitle, ProviderEntityState, ProviderId, SourceIdentity, SourceKind,
         SourceScope, Track, TrackId, TrackMetadata, strict_recording_match,
     },
-    storage::contracts::{ReconcileReport, SourceFileFacts, TrackRepositoryError},
+    storage::{ReconcileReport, SourceFileFacts, TrackRepositoryError},
 };
-
-use crate::library::storage::contracts::CatalogueWrite;
 
 use super::PgStore;
 use super::decode::{
@@ -29,9 +26,8 @@ pub(super) struct ResolvedCredit {
     pub(super) role: Option<CreditRole>,
 }
 
-#[async_trait]
-impl CatalogueWrite for PgStore {
-    async fn get_or_create(
+impl PgStore {
+    pub async fn get_or_create(
         &self,
         source: SourceIdentity,
         metadata: TrackMetadata,
@@ -45,7 +41,7 @@ impl CatalogueWrite for PgStore {
         Ok(Track::new(track_id, metadata))
     }
 
-    async fn get_or_create_provider(
+    pub async fn get_or_create_provider(
         &self,
         source: SourceIdentity,
         metadata: TrackMetadata,
@@ -68,7 +64,7 @@ impl CatalogueWrite for PgStore {
         Ok(Track::new(track_id, metadata))
     }
 
-    async fn index_source(
+    pub async fn index_source(
         &self,
         source: SourceIdentity,
         metadata: TrackMetadata,
@@ -84,7 +80,7 @@ impl CatalogueWrite for PgStore {
         Ok(Track::new(track_id, metadata))
     }
 
-    async fn reconcile_missing(
+    pub async fn reconcile_missing(
         &self,
         provider: &ProviderId,
         scope: &SourceScope,
@@ -136,21 +132,21 @@ impl CatalogueWrite for PgStore {
         })
     }
 
-    async fn resolve_or_create_artist(
+    pub async fn resolve_or_create_artist(
         &self,
         credit: &ArtistCredit,
     ) -> Result<Artist, TrackRepositoryError> {
         resolve_artist(&self.pool, credit).await
     }
 
-    async fn resolve_or_create_album(
+    pub async fn resolve_or_create_album(
         &self,
         metadata: &AlbumMetadata,
     ) -> Result<Album, TrackRepositoryError> {
         resolve_album(&self.pool, metadata).await
     }
 
-    async fn set_album_source(
+    pub async fn set_album_source(
         &self,
         album_id: &AlbumId,
         source: &SourceIdentity,
@@ -162,7 +158,7 @@ impl CatalogueWrite for PgStore {
             .map(|_| ())
     }
 
-    async fn refresh_album_facts(
+    pub async fn refresh_album_facts(
         &self,
         album_id: &AlbumId,
         metadata: &AlbumMetadata,
@@ -174,17 +170,13 @@ impl CatalogueWrite for PgStore {
             .ok_or(TrackRepositoryError::InvalidData)
     }
 
-    async fn set_artist_source(
+    pub async fn set_artist_source(
         &self,
         artist_id: &ArtistId,
         source: &SourceIdentity,
     ) -> Result<(), TrackRepositoryError> {
         sqlx::query(
-            r#"
-            INSERT INTO artist_sources (id, artist_id, provider_id, source_scope, external_id)
-            VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (provider_id, source_scope, external_id) DO NOTHING
-            "#,
+            "INSERT INTO artist_sources (id, artist_id, provider_id, source_scope, external_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (provider_id, source_scope, external_id) DO NOTHING",
         )
         .bind(Uuid::now_v7())
         .bind(artist_id.as_uuid())
@@ -197,7 +189,7 @@ impl CatalogueWrite for PgStore {
         .map_err(repository_error)
     }
 
-    async fn set_provider_entity_state(
+    pub async fn set_provider_entity_state(
         &self,
         source: &SourceIdentity,
         state: &ProviderEntityState,
@@ -209,15 +201,7 @@ impl CatalogueWrite for PgStore {
             .map_err(|_| TrackRepositoryError::InvalidData)?;
 
         sqlx::query(
-            r#"
-            INSERT INTO provider_entity_state
-                (provider_id, source_scope, external_id, fetched_at, reported_count, last_error)
-            VALUES ($1, $2, $3, $4, $5, $6)
-            ON CONFLICT (provider_id, source_scope, external_id) DO UPDATE
-            SET fetched_at = EXCLUDED.fetched_at,
-                reported_count = EXCLUDED.reported_count,
-                last_error = EXCLUDED.last_error
-            "#,
+            "INSERT INTO provider_entity_state (provider_id, source_scope, external_id, fetched_at, reported_count, last_error) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (provider_id, source_scope, external_id) DO UPDATE SET fetched_at = EXCLUDED.fetched_at, reported_count = EXCLUDED.reported_count, last_error = EXCLUDED.last_error",
         )
         .bind(source.provider_id().as_str())
         .bind(encode_source_scope(source.source_scope()))
@@ -231,7 +215,7 @@ impl CatalogueWrite for PgStore {
         .map_err(repository_error)
     }
 
-    async fn set_album_track(
+    pub async fn set_album_track(
         &self,
         album_id: &AlbumId,
         track_id: &TrackId,
@@ -247,17 +231,7 @@ impl CatalogueWrite for PgStore {
             .map_err(repository_error)?;
 
         sqlx::query(
-            r#"
-            INSERT INTO album_tracks
-                (album_id, track_id, disc_number, track_number, position, disc_total, track_total)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            ON CONFLICT (album_id, track_id) DO UPDATE
-            SET disc_number = EXCLUDED.disc_number,
-                track_number = EXCLUDED.track_number,
-                position = EXCLUDED.position,
-                disc_total = EXCLUDED.disc_total,
-                track_total = EXCLUDED.track_total
-            "#,
+            "INSERT INTO album_tracks (album_id, track_id, disc_number, track_number, position, disc_total, track_total) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (album_id, track_id) DO UPDATE SET disc_number = EXCLUDED.disc_number, track_number = EXCLUDED.track_number, position = EXCLUDED.position, disc_total = EXCLUDED.disc_total, track_total = EXCLUDED.track_total",
         )
         .bind(album_id.as_uuid())
         .bind(track_id.as_uuid())
@@ -275,28 +249,14 @@ impl CatalogueWrite for PgStore {
         Ok(())
     }
 
-    async fn add_album_track(
+    pub async fn add_album_track(
         &self,
         album_id: &AlbumId,
         track_id: &TrackId,
         membership: &AlbumTrack,
     ) -> Result<(), TrackRepositoryError> {
         sqlx::query(
-            r#"
-            INSERT INTO album_tracks
-                (album_id, track_id, disc_number, track_number, position, disc_total, track_total)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            ON CONFLICT (album_id, track_id) DO UPDATE
-            SET disc_number = EXCLUDED.disc_number,
-                track_number = EXCLUDED.track_number,
-                position = EXCLUDED.position
-            WHERE album_tracks.disc_number IS NULL
-              AND album_tracks.track_number IS NULL
-              AND album_tracks.position = 0
-              AND (EXCLUDED.disc_number IS NOT NULL
-                   OR EXCLUDED.track_number IS NOT NULL
-                   OR EXCLUDED.position <> 0)
-            "#,
+            "INSERT INTO album_tracks (album_id, track_id, disc_number, track_number, position, disc_total, track_total) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (album_id, track_id) DO UPDATE SET disc_number = EXCLUDED.disc_number, track_number = EXCLUDED.track_number, position = EXCLUDED.position WHERE album_tracks.disc_number IS NULL AND album_tracks.track_number IS NULL AND album_tracks.position = 0 AND (EXCLUDED.disc_number IS NOT NULL OR EXCLUDED.track_number IS NOT NULL OR EXCLUDED.position <> 0)",
         )
         .bind(album_id.as_uuid())
         .bind(track_id.as_uuid())
@@ -311,7 +271,7 @@ impl CatalogueWrite for PgStore {
         .map_err(repository_error)
     }
 
-    async fn clear_album_track(&self, track_id: &TrackId) -> Result<(), TrackRepositoryError> {
+    pub async fn clear_album_track(&self, track_id: &TrackId) -> Result<(), TrackRepositoryError> {
         sqlx::query("DELETE FROM album_tracks WHERE track_id = $1")
             .bind(track_id.as_uuid())
             .execute(&self.pool)
@@ -320,7 +280,7 @@ impl CatalogueWrite for PgStore {
             .map_err(repository_error)
     }
 
-    async fn set_source_file_facts(
+    pub async fn set_source_file_facts(
         &self,
         source: &SourceIdentity,
         facts: &SourceFileFacts,
@@ -368,12 +328,7 @@ async fn find_or_attach_artist(
     };
 
     let row = sqlx::query_as::<_, ArtistRow>(&format!(
-        r#"
-        UPDATE artists
-        SET musicbrainz_artist_id = $1, updated_at = CURRENT_TIMESTAMP
-        WHERE id = $2 AND musicbrainz_artist_id IS NULL
-        RETURNING {ARTIST_COLUMNS}
-        "#
+        "UPDATE artists SET musicbrainz_artist_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND musicbrainz_artist_id IS NULL RETURNING {ARTIST_COLUMNS}"
     ))
     .bind(identifier)
     .bind(existing.id().as_uuid())
@@ -450,35 +405,6 @@ async fn find_unique_identified_artist_by_name(
     unique_artist(rows)
 }
 
-pub(super) async fn resolve_cleanup_artist(
-    connection: &mut PgConnection,
-    artist_id: Uuid,
-    candidate_artist_ids: &[Uuid],
-) -> Result<Option<ArtistId>, TrackRepositoryError> {
-    let Some(artist) = sqlx::query_as::<_, ArtistRow>(&format!(
-        "SELECT {ARTIST_COLUMNS} FROM artists WHERE id = $1"
-    ))
-    .bind(artist_id)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(repository_error)?
-    .map(decode_artist)
-    .transpose()?
-    else {
-        return Ok(None);
-    };
-
-    if artist.musicbrainz_artist_id().is_some() {
-        return Ok(Some(artist.id().clone()));
-    }
-
-    Ok(
-        find_unique_artist_by_name(connection, artist.name(), candidate_artist_ids)
-            .await?
-            .map(|resolved| resolved.id().clone()),
-    )
-}
-
 fn unique_artist(rows: Vec<ArtistRow>) -> Result<Option<Artist>, TrackRepositoryError> {
     match rows.as_slice() {
         [row] => Ok(Some(decode_artist(row.clone())?)),
@@ -492,13 +418,7 @@ async fn find_artist_by_name(
     excluded_ids: &[Uuid],
 ) -> Result<Option<Artist>, TrackRepositoryError> {
     let row = sqlx::query_as::<_, ArtistRow>(&format!(
-        r#"
-        SELECT {ARTIST_COLUMNS}
-        FROM artists
-        WHERE musicbrainz_artist_id IS NULL
-          AND name_normalized = {key}
-          AND id <> ALL($2::UUID[])
-        "#,
+        "SELECT {ARTIST_COLUMNS} FROM artists WHERE musicbrainz_artist_id IS NULL AND name_normalized = {key} AND id <> ALL($2::UUID[])",
         key = folded("$1"),
     ))
     .bind(name)
@@ -515,12 +435,7 @@ async fn insert_artist(
     credit: &ArtistCredit,
 ) -> Result<Option<Artist>, TrackRepositoryError> {
     let row = sqlx::query_as::<_, ArtistRow>(&format!(
-        r#"
-        INSERT INTO artists (id, name, musicbrainz_artist_id)
-        VALUES ($1, $2, $3)
-        ON CONFLICT DO NOTHING
-        RETURNING {ARTIST_COLUMNS}
-        "#
+        "INSERT INTO artists (id, name, musicbrainz_artist_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING {ARTIST_COLUMNS}"
     ))
     .bind(ArtistId::new().as_uuid())
     .bind(credit.name())
@@ -717,18 +632,7 @@ async fn album_claim_conflict(
     let key = album_provider_source_key(source.provider_id().as_str(), source.external_id());
 
     sqlx::query_scalar(
-        r#"
-        SELECT EXISTS (
-            SELECT 1 FROM album_sources
-            WHERE album_id = $1 AND provider_id = $2 AND external_id <> $3
-        ) OR EXISTS (
-            SELECT 1 FROM albums
-            WHERE id = $1
-              AND provider_source_key IS NOT NULL
-              AND provider_source_key <> $4
-              AND split_part(provider_source_key, ':', 1) = $2
-        )
-        "#,
+        "SELECT EXISTS ( SELECT 1 FROM album_sources WHERE album_id = $1 AND provider_id = $2 AND external_id <> $3 ) OR EXISTS ( SELECT 1 FROM albums WHERE id = $1 AND provider_source_key IS NOT NULL AND provider_source_key <> $4 AND split_part(provider_source_key, ':', 1) = $2 )",
     )
     .bind(album_id.as_uuid())
     .bind(source.provider_id().as_str())
@@ -766,11 +670,7 @@ async fn attach_album_source(
     source: &SourceIdentity,
 ) -> Result<u64, TrackRepositoryError> {
     sqlx::query(
-        r#"
-        INSERT INTO album_sources (id, album_id, provider_id, source_scope, external_id)
-        VALUES ($1, $2, $3, $4, $5)
-        ON CONFLICT (provider_id, source_scope, external_id) DO NOTHING
-        "#,
+        "INSERT INTO album_sources (id, album_id, provider_id, source_scope, external_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (provider_id, source_scope, external_id) DO NOTHING",
     )
     .bind(Uuid::now_v7())
     .bind(album_id.as_uuid())
@@ -789,22 +689,7 @@ async fn apply_observed_album_facts(
     metadata: &AlbumMetadata,
 ) -> Result<Option<Album>, TrackRepositoryError> {
     let row = sqlx::query_as::<_, AlbumRow>(&format!(
-        r#"
-        UPDATE albums
-        SET musicbrainz_release_group_id = COALESCE($1, musicbrainz_release_group_id),
-            musicbrainz_release_id = COALESCE($2, musicbrainz_release_id),
-            release_type = COALESCE($4, release_type),
-            label = COALESCE($5, label),
-            release_date = COALESCE($6, release_date),
-            release_date_precision = COALESCE($7, release_date_precision),
-            release_country = COALESCE($8, release_country),
-            compilation = COALESCE($9, compilation),
-            year = COALESCE(EXTRACT(YEAR FROM $6)::SMALLINT, $3, year),
-            title = COALESCE($11, title),
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = $10
-        RETURNING {ALBUM_COLUMNS}
-        "#
+        "UPDATE albums SET musicbrainz_release_group_id = COALESCE($1, musicbrainz_release_group_id), musicbrainz_release_id = COALESCE($2, musicbrainz_release_id), release_type = COALESCE($4, release_type), label = COALESCE($5, label), release_date = COALESCE($6, release_date), release_date_precision = COALESCE($7, release_date_precision), release_country = COALESCE($8, release_country), compilation = COALESCE($9, compilation), year = COALESCE(EXTRACT(YEAR FROM $6)::SMALLINT, $3, year), title = COALESCE($11, title), updated_at = CURRENT_TIMESTAMP WHERE id = $10 RETURNING {ALBUM_COLUMNS}"
     ))
     .bind(metadata.musicbrainz_release_group_id())
     .bind(metadata.musicbrainz_release_id())
@@ -901,6 +786,34 @@ async fn find_album_by_release(
     row.map(decode_album).transpose()
 }
 
+async fn find_unique_album_by_text_filtered<'e, E>(
+    executor: E,
+    title: &str,
+    album_artist_id: Option<&ArtistId>,
+    null_key_only: bool,
+) -> Result<Option<Album>, TrackRepositoryError>
+where
+    E: Executor<'e, Database = Postgres>,
+{
+    let extra = if null_key_only {
+        " AND provider_source_key IS NULL"
+    } else {
+        ""
+    };
+    let rows = sqlx::query_as::<_, AlbumRow>(&format!(
+        "SELECT {ALBUM_COLUMNS} FROM albums WHERE album_artist_id IS NOT DISTINCT FROM $1 \
+         AND title_normalized = {key}{extra} \
+         ORDER BY (musicbrainz_release_group_id IS NOT NULL), id LIMIT 2",
+        key = folded("$2"),
+    ))
+    .bind(album_artist_id.map(|id| *id.as_uuid()))
+    .bind(title)
+    .fetch_all(executor)
+    .await
+    .map_err(repository_error)?;
+    unique_album(rows)
+}
+
 pub(super) async fn find_unique_album_by_text<'e, E>(
     executor: E,
     title: &str,
@@ -909,24 +822,7 @@ pub(super) async fn find_unique_album_by_text<'e, E>(
 where
     E: Executor<'e, Database = Postgres>,
 {
-    let rows = sqlx::query_as::<_, AlbumRow>(&format!(
-        r#"
-        SELECT {ALBUM_COLUMNS}
-        FROM albums
-        WHERE album_artist_id IS NOT DISTINCT FROM $1
-          AND title_normalized = {key}
-        ORDER BY (musicbrainz_release_group_id IS NOT NULL), id
-        LIMIT 2
-        "#,
-        key = folded("$2"),
-    ))
-    .bind(album_artist_id.map(|id| *id.as_uuid()))
-    .bind(title)
-    .fetch_all(executor)
-    .await
-    .map_err(repository_error)?;
-
-    unique_album(rows)
+    find_unique_album_by_text_filtered(executor, title, album_artist_id, false).await
 }
 
 async fn find_unique_null_key_album_by_text<'e, E>(
@@ -937,53 +833,7 @@ async fn find_unique_null_key_album_by_text<'e, E>(
 where
     E: Executor<'e, Database = Postgres>,
 {
-    let rows = sqlx::query_as::<_, AlbumRow>(&format!(
-        r#"
-        SELECT {ALBUM_COLUMNS}
-        FROM albums
-        WHERE album_artist_id IS NOT DISTINCT FROM $1
-          AND title_normalized = {key}
-          AND provider_source_key IS NULL
-        ORDER BY (musicbrainz_release_group_id IS NOT NULL), id
-        LIMIT 2
-        "#,
-        key = folded("$2"),
-    ))
-    .bind(album_artist_id.map(|id| *id.as_uuid()))
-    .bind(title)
-    .fetch_all(executor)
-    .await
-    .map_err(repository_error)?;
-
-    unique_album(rows)
-}
-
-pub(super) async fn find_unique_library_album(
-    connection: &mut PgConnection,
-    title: &str,
-    album_artist_id: Option<&ArtistId>,
-    candidate_album_ids: &[Uuid],
-) -> Result<Option<Album>, TrackRepositoryError> {
-    let rows = sqlx::query_as::<_, AlbumRow>(&format!(
-        r#"
-        SELECT {ALBUM_COLUMNS}
-        FROM albums
-        WHERE album_artist_id IS NOT DISTINCT FROM $1
-          AND title_normalized = {key}
-          AND id <> ALL($3::UUID[])
-        ORDER BY (musicbrainz_release_group_id IS NOT NULL), id
-        LIMIT 2
-        "#,
-        key = folded("$2"),
-    ))
-    .bind(album_artist_id.map(|id| *id.as_uuid()))
-    .bind(title)
-    .bind(candidate_album_ids)
-    .fetch_all(&mut *connection)
-    .await
-    .map_err(repository_error)?;
-
-    unique_album(rows)
+    find_unique_album_by_text_filtered(executor, title, album_artist_id, true).await
 }
 
 fn unique_album(rows: Vec<AlbumRow>) -> Result<Option<Album>, TrackRepositoryError> {
@@ -1006,14 +856,7 @@ async fn find_album_by_text(
     album_artist_id: Option<&ArtistId>,
 ) -> Result<Option<Album>, TrackRepositoryError> {
     let row = sqlx::query_as::<_, AlbumRow>(&format!(
-        r#"
-        SELECT {ALBUM_COLUMNS}
-        FROM albums
-        WHERE album_artist_id IS NOT DISTINCT FROM $1
-          AND title_normalized = {key}
-        ORDER BY (musicbrainz_release_group_id IS NULL), created_at
-        LIMIT 1
-        "#,
+        "SELECT {ALBUM_COLUMNS} FROM albums WHERE album_artist_id IS NOT DISTINCT FROM $1 AND title_normalized = {key} ORDER BY (musicbrainz_release_group_id IS NULL), created_at LIMIT 1",
         key = folded("$2"),
     ))
     .bind(album_artist_id.map(|id| *id.as_uuid()))
@@ -1036,17 +879,7 @@ async fn insert_album(
         .map(|date| date.year())
         .or(metadata.year());
     let row = sqlx::query_as::<_, AlbumRow>(&format!(
-        r#"
-        INSERT INTO albums (
-            id, title, album_artist_id, year, release_type, label,
-            musicbrainz_release_group_id, musicbrainz_release_id,
-            release_date, release_date_precision, release_country, compilation,
-            provider_source_key
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-        ON CONFLICT DO NOTHING
-        RETURNING {ALBUM_COLUMNS}
-        "#
+        "INSERT INTO albums ( id, title, album_artist_id, year, release_type, label, musicbrainz_release_group_id, musicbrainz_release_id, release_date, release_date_precision, release_country, compilation, provider_source_key ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT DO NOTHING RETURNING {ALBUM_COLUMNS}"
     ))
     .bind(AlbumId::new().as_uuid())
     .bind(metadata.title())
@@ -1202,13 +1035,7 @@ async fn rewrite_source(
     source: &SourceIdentity,
 ) -> Result<(), TrackRepositoryError> {
     sqlx::query(
-        r#"
-        UPDATE track_sources
-        SET provider_id = $1, external_id = $2
-        WHERE provider_id = $3
-          AND source_scope = $4
-          AND external_id = $5
-        "#,
+        "UPDATE track_sources SET provider_id = $1, external_id = $2 WHERE provider_id = $3 AND source_scope = $4 AND external_id = $5",
     )
     .bind(source.provider_id().as_str())
     .bind(source.external_id())
@@ -1226,12 +1053,7 @@ async fn delete_source(
     source: &SourceIdentity,
 ) -> Result<(), TrackRepositoryError> {
     sqlx::query(
-        r#"
-        DELETE FROM track_sources
-        WHERE provider_id = $1
-          AND source_scope = $2
-          AND external_id = $3
-        "#,
+        "DELETE FROM track_sources WHERE provider_id = $1 AND source_scope = $2 AND external_id = $3",
     )
     .bind(source.provider_id().as_str())
     .bind(encode_source_scope(source.source_scope()))
@@ -1295,16 +1117,7 @@ async fn library_track_candidates(
 ) -> Result<Vec<Uuid>, TrackRepositoryError> {
     let title = ParsedTitle::parse(title, &[]);
     let mut rows = sqlx::query_as::<_, (Uuid, String)>(
-        r#"
-        SELECT track.id, track.title
-        FROM tracks AS track
-        WHERE EXISTS (
-            SELECT 1 FROM track_sources AS source
-            WHERE source.track_id = track.id
-              AND source.provider_id = ANY($1::TEXT[])
-        )
-        ORDER BY track.id
-        "#,
+        "SELECT track.id, track.title FROM tracks AS track WHERE EXISTS ( SELECT 1 FROM track_sources AS source WHERE source.track_id = track.id AND source.provider_id = ANY($1::TEXT[]) ) ORDER BY track.id",
     )
     .bind(library_provider_ids)
     .fetch(connection);
@@ -1370,27 +1183,7 @@ pub(super) async fn match_track_candidates(
             Vec<String>,
         ),
     >(
-        r#"
-        SELECT t.id, t.title, t.duration_ms,
-               t.musicbrainz_recording_id, t.isrc,
-               ARRAY(
-                   SELECT artist_credit.name
-                   FROM track_artist_credits AS artist_credit
-                   WHERE artist_credit.track_id = t.id
-                     AND artist_credit.role IS NULL
-                   ORDER BY artist_credit.position
-               )
-        FROM tracks AS t
-        WHERE t.id = ANY($1)
-          AND EXISTS (
-              SELECT 1 FROM track_artist_credits AS primary_credit
-              WHERE primary_credit.track_id = t.id
-                AND primary_credit.position = 0
-                AND primary_credit.role IS NULL
-                AND primary_credit.artist_id = $2
-          )
-        ORDER BY t.id
-        "#,
+        "SELECT t.id, t.title, t.duration_ms, t.musicbrainz_recording_id, t.isrc, ARRAY( SELECT artist_credit.name FROM track_artist_credits AS artist_credit WHERE artist_credit.track_id = t.id AND artist_credit.role IS NULL ORDER BY artist_credit.position ) FROM tracks AS t WHERE t.id = ANY($1) AND EXISTS ( SELECT 1 FROM track_artist_credits AS primary_credit WHERE primary_credit.track_id = t.id AND primary_credit.position = 0 AND primary_credit.role IS NULL AND primary_credit.artist_id = $2 ) ORDER BY t.id",
     )
     .bind(candidate_ids)
     .bind(artist_id.as_uuid())
@@ -1518,18 +1311,7 @@ async fn attach_source(
     source: &SourceIdentity,
 ) -> Result<(), TrackRepositoryError> {
     sqlx::query(
-        r#"
-        INSERT INTO track_sources (
-            id,
-            track_id,
-            provider_id,
-            source_scope,
-            external_id
-        )
-        VALUES ($1, $2, $3, $4, $5)
-        ON CONFLICT (provider_id, source_scope, external_id)
-        DO UPDATE SET track_id = EXCLUDED.track_id
-        "#,
+        "INSERT INTO track_sources ( id, track_id, provider_id, source_scope, external_id ) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (provider_id, source_scope, external_id) DO UPDATE SET track_id = EXCLUDED.track_id",
     )
     .bind(Uuid::now_v7())
     .bind(track_id.as_uuid())
@@ -1547,13 +1329,7 @@ async fn delete_track_if_source_less(
     track_id: &TrackId,
 ) -> Result<(), TrackRepositoryError> {
     sqlx::query(
-        r#"
-        DELETE FROM tracks
-        WHERE id = $1
-          AND NOT EXISTS (
-              SELECT 1 FROM track_sources WHERE track_sources.track_id = tracks.id
-          )
-        "#,
+        "DELETE FROM tracks WHERE id = $1 AND NOT EXISTS ( SELECT 1 FROM track_sources WHERE track_sources.track_id = tracks.id )",
     )
     .bind(track_id.as_uuid())
     .execute(&mut *connection)
@@ -1567,14 +1343,7 @@ async fn find_track_id_by_source_for_update(
     source: &SourceIdentity,
 ) -> Result<Option<TrackId>, TrackRepositoryError> {
     sqlx::query_scalar::<_, Uuid>(
-        r#"
-        SELECT track_id
-        FROM track_sources
-        WHERE provider_id = $1
-          AND source_scope = $2
-          AND external_id = $3
-        FOR UPDATE
-        "#,
+        "SELECT track_id FROM track_sources WHERE provider_id = $1 AND source_scope = $2 AND external_id = $3 FOR UPDATE",
     )
     .bind(source.provider_id().as_str())
     .bind(encode_source_scope(source.source_scope()))
@@ -1591,16 +1360,7 @@ async fn insert_candidate_track(
     metadata: &TrackMetadata,
 ) -> Result<bool, TrackRepositoryError> {
     sqlx::query_scalar::<_, Uuid>(
-        r#"
-        INSERT INTO tracks (
-            id, title, duration_ms, musicbrainz_recording_id, isrc, genre,
-            recording_date, recording_date_precision, original_date, original_date_precision
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-        ON CONFLICT (musicbrainz_recording_id) WHERE musicbrainz_recording_id IS NOT NULL
-        DO NOTHING
-        RETURNING id
-        "#,
+        "INSERT INTO tracks ( id, title, duration_ms, musicbrainz_recording_id, isrc, genre, recording_date, recording_date_precision, original_date, original_date_precision ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (musicbrainz_recording_id) WHERE musicbrainz_recording_id IS NOT NULL DO NOTHING RETURNING id",
     )
     .bind(track_id.as_uuid())
     .bind(metadata.title())
@@ -1624,19 +1384,7 @@ async fn try_insert_source(
     source: &SourceIdentity,
 ) -> Result<bool, TrackRepositoryError> {
     sqlx::query_scalar::<_, Uuid>(
-        r#"
-        INSERT INTO track_sources (
-            id,
-            track_id,
-            provider_id,
-            source_scope,
-            external_id
-        )
-        VALUES ($1, $2, $3, $4, $5)
-        ON CONFLICT (provider_id, source_scope, external_id)
-        DO NOTHING
-        RETURNING track_id
-        "#,
+        "INSERT INTO track_sources ( id, track_id, provider_id, source_scope, external_id ) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (provider_id, source_scope, external_id) DO NOTHING RETURNING track_id",
     )
     .bind(Uuid::now_v7())
     .bind(track_id.as_uuid())
@@ -1654,16 +1402,11 @@ async fn resolve_concurrent_winner(
     candidate_track_id: &TrackId,
     source: &SourceIdentity,
 ) -> Result<TrackId, TrackRepositoryError> {
-    let result = sqlx::query(
-        r#"
-        DELETE FROM tracks
-        WHERE id = $1
-        "#,
-    )
-    .bind(candidate_track_id.as_uuid())
-    .execute(&mut *connection)
-    .await
-    .map_err(repository_error)?;
+    let result = sqlx::query("DELETE FROM tracks WHERE id = $1")
+        .bind(candidate_track_id.as_uuid())
+        .execute(&mut *connection)
+        .await
+        .map_err(repository_error)?;
 
     if result.rows_affected() != 1 {
         return Err(TrackRepositoryError::InvalidData);
@@ -1680,20 +1423,7 @@ async fn update_track_metadata(
     metadata: &TrackMetadata,
 ) -> Result<(), TrackRepositoryError> {
     let result = sqlx::query(
-        r#"
-        UPDATE tracks
-        SET title = $1,
-            duration_ms = $2,
-            musicbrainz_recording_id = COALESCE($3, musicbrainz_recording_id),
-            isrc = COALESCE($4, isrc),
-            genre = $5,
-            recording_date = $6,
-            recording_date_precision = $7,
-            original_date = $8,
-            original_date_precision = $9,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = $10
-        "#,
+        "UPDATE tracks SET title = $1, duration_ms = $2, musicbrainz_recording_id = COALESCE($3, musicbrainz_recording_id), isrc = COALESCE($4, isrc), genre = $5, recording_date = $6, recording_date_precision = $7, original_date = $8, original_date_precision = $9, updated_at = CURRENT_TIMESTAMP WHERE id = $10",
     )
     .bind(metadata.title())
     .bind(encode_duration_ms(metadata.duration_ms())?)
@@ -1730,18 +1460,13 @@ async fn replace_track_genres(
     for (position, name) in genres.iter().enumerate() {
         let position = i32::try_from(position).map_err(|_| TrackRepositoryError::InvalidData)?;
 
-        sqlx::query(
-            r#"
-            INSERT INTO track_genres (track_id, position, name)
-            VALUES ($1, $2, $3)
-            "#,
-        )
-        .bind(track_id.as_uuid())
-        .bind(position)
-        .bind(name)
-        .execute(&mut *connection)
-        .await
-        .map_err(repository_error)?;
+        sqlx::query("INSERT INTO track_genres (track_id, position, name) VALUES ($1, $2, $3)")
+            .bind(track_id.as_uuid())
+            .bind(position)
+            .bind(name)
+            .execute(&mut *connection)
+            .await
+            .map_err(repository_error)?;
     }
 
     Ok(())
@@ -1752,25 +1477,17 @@ async fn replace_artist_credits(
     track_id: &TrackId,
     credits: &[ResolvedCredit],
 ) -> Result<(), TrackRepositoryError> {
-    sqlx::query(
-        r#"
-        DELETE FROM track_artist_credits
-        WHERE track_id = $1
-        "#,
-    )
-    .bind(track_id.as_uuid())
-    .execute(&mut *connection)
-    .await
-    .map_err(repository_error)?;
+    sqlx::query("DELETE FROM track_artist_credits WHERE track_id = $1")
+        .bind(track_id.as_uuid())
+        .execute(&mut *connection)
+        .await
+        .map_err(repository_error)?;
 
     for (position, credit) in credits.iter().enumerate() {
         let position = i32::try_from(position).map_err(|_| TrackRepositoryError::InvalidData)?;
 
         sqlx::query(
-            r#"
-            INSERT INTO track_artist_credits (track_id, position, name, artist_id, role)
-            VALUES ($1, $2, $3, $4, $5)
-            "#,
+            "INSERT INTO track_artist_credits (track_id, position, name, artist_id, role) VALUES ($1, $2, $3, $4, $5)",
         )
         .bind(track_id.as_uuid())
         .bind(position)

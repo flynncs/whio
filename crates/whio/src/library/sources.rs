@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::library::{
     domain::{SourceIdentity, TrackId},
-    storage::contracts::{SourceLookup, TrackRepositoryError},
+    storage::{PostgresTrackRepository, TrackRepositoryError},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -39,42 +39,75 @@ pub struct RecordedLocalFile {
 }
 
 pub struct SourceQueries {
-    reader: Arc<dyn SourceLookup>,
+    store: Option<Arc<PostgresTrackRepository>>,
+    #[cfg(test)]
+    test_facts: Option<(
+        SourceIdentity,
+        Option<crate::library::storage::SourceFileFacts>,
+    )>,
 }
 
 impl SourceQueries {
-    pub fn new(reader: Arc<dyn SourceLookup>) -> Self {
-        Self { reader }
+    pub fn new(store: Arc<PostgresTrackRepository>) -> Self {
+        Self {
+            store: Some(store),
+            #[cfg(test)]
+            test_facts: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with_test_facts(
+        source: SourceIdentity,
+        facts: Option<crate::library::storage::SourceFileFacts>,
+    ) -> Self {
+        Self {
+            store: None,
+            test_facts: Some((source, facts)),
+        }
     }
 
     pub async fn candidates(
         &self,
         track: &TrackId,
     ) -> Result<Vec<SourceIdentity>, SourceQueryError> {
-        self.reader.find_sources(track).await.map_err(Into::into)
+        let Some(store) = &self.store else {
+            return Err(SourceQueryError::Unavailable);
+        };
+        store.find_sources(track).await.map_err(Into::into)
     }
 
     pub async fn recorded_local_file(
         &self,
         source: &SourceIdentity,
     ) -> Result<Option<RecordedLocalFile>, SourceQueryError> {
-        self.reader
+        #[cfg(test)]
+        if let Some((expected, facts)) = &self.test_facts {
+            assert_eq!(source, expected);
+            return Ok(facts.clone().map(to_recorded_local_file));
+        }
+        let Some(store) = &self.store else {
+            return Err(SourceQueryError::Unavailable);
+        };
+        store
             .find_source_file_facts(source)
             .await
-            .map(|facts| {
-                facts.map(|facts| RecordedLocalFile {
-                    path: facts.path,
-                    missing: facts.missing_at.is_some(),
-                    content_type: facts.content_type,
-                    suffix: facts.suffix,
-                    container: facts.container,
-                    codec: facts.codec,
-                    bitrate_kbps: facts.bitrate_kbps,
-                    sample_rate_hz: facts.sample_rate_hz,
-                    bit_depth: facts.bit_depth,
-                    channels: facts.channels,
-                })
-            })
+            .map(|facts| facts.map(to_recorded_local_file))
             .map_err(Into::into)
+    }
+}
+
+fn to_recorded_local_file(facts: crate::library::storage::SourceFileFacts) -> RecordedLocalFile {
+    RecordedLocalFile {
+        path: facts.path,
+        missing: facts.missing_at.is_some(),
+        content_type: facts.content_type,
+        suffix: facts.suffix,
+        container: facts.container,
+        codec: facts.codec,
+        bitrate_kbps: facts.bitrate_kbps,
+        sample_rate_hz: facts.sample_rate_hz,
+        bit_depth: facts.bit_depth,
+        channels: facts.channels,
     }
 }

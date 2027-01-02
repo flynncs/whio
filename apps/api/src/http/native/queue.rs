@@ -20,7 +20,7 @@ use crate::http::native::{
 use whio::library::{
     catalogue::{CatalogueError, LibraryService, ValidationError},
     domain::{TrackId, TrackView},
-    storage::contracts::TrackRepositoryError,
+    storage::TrackRepositoryError,
 };
 use whio::platform::{
     http_response::{ErrorBody, error_response},

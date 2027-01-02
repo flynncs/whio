@@ -7,7 +7,7 @@ use crate::integrations::{
     listenbrainz::ListenBrainzAdapter, musicbrainz::client::MusicBrainzClient,
 };
 use crate::library::{
-    EnrichmentGuard, PostgresTrackRepository, catalogue::LibraryService, domain::TrackId,
+    PostgresTrackRepository, catalogue::LibraryService, domain::TrackId,
     library::LibraryRegistrationError,
 };
 use crate::listens::destinations::DestinationValidator;
@@ -292,7 +292,7 @@ pub fn build_w4(
     ));
     spawn_capability_warmer(Arc::clone(&capabilities));
 
-    let guard: Arc<dyn EnrichmentGuard> = Arc::new(PostgresTrackRepository::new(pool));
+    let guard = Arc::new(PostgresTrackRepository::new(pool));
     let metadata = Some(crate::core::music::MetadataWiring {
         guard,
         max_stored_bytes: config.metadata_store_budget_bytes,
@@ -436,11 +436,8 @@ mod tests {
     #[sqlx::test(migrator = "crate::db::MIGRATOR")]
     async fn the_startup_sequence_registers_before_a_real_scan(pool: sqlx::PgPool) {
         use crate::library::{
+            PostgresTrackRepository,
             library::{LibraryRegistration, LibraryRegistry, ScanMode, ScanService},
-            test_support::{
-                CatalogueWrite, LibraryStore, PostgresLibraryStore, PostgresTrackRepository,
-                SourceLookup,
-            },
         };
 
         let migrated: bool = sqlx::query_scalar("SELECT to_regclass('libraries') IS NOT NULL")
@@ -467,15 +464,9 @@ mod tests {
             "music".to_owned(),
             vec![root.clone()],
         )];
-        let library_store: Arc<dyn LibraryStore> =
-            Arc::new(PostgresLibraryStore::new(pool.clone()));
-        let registry = LibraryRegistry::new(library_store);
         let tracks = Arc::new(PostgresTrackRepository::new(pool.clone()));
-        let scanner = ScanService::new(
-            Arc::clone(&tracks) as Arc<dyn CatalogueWrite>,
-            Arc::clone(&tracks) as Arc<dyn SourceLookup>,
-            registry.scan_roots(&registrations),
-        );
+        let registry = LibraryRegistry::new(Arc::clone(&tracks));
+        let scanner = ScanService::new(Arc::clone(&tracks), registry.scan_roots(&registrations));
 
         register_then_scan(registry.register(&registrations), || {
             scanner.start();

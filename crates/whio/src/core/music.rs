@@ -13,12 +13,7 @@ use crate::library::{
     library::{LibraryRegistry, ScanService},
     library_state::LibraryStateService,
     sources::SourceQueries,
-    storage::{
-        contracts::{
-            CatalogueWrite, LibraryRead, LibraryStore, PlaylistCovers, SourceLookup, StateStore,
-        },
-        postgres::{PostgresLibraryStore, PostgresTrackRepository},
-    },
+    storage::postgres::PostgresTrackRepository,
 };
 use crate::listens::delivery::{DeliveryService, ListenSender};
 use crate::listens::destinations::DestinationService;
@@ -47,7 +42,7 @@ pub struct W4Dependencies {
 }
 
 pub struct MetadataWiring {
-    pub guard: Arc<dyn crate::library::EnrichmentGuard>,
+    pub guard: Arc<PostgresTrackRepository>,
     pub max_stored_bytes: u64,
     pub documents: Arc<DocumentProviders>,
     pub capabilities: Arc<CapabilitySnapshot>,
@@ -100,14 +95,9 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         ))
     });
     let store_pool = pool.clone();
-    let store = PostgresTrackRepository::new(pool.clone()).with_registry(registry.clone());
-    let store = Arc::new(store);
-    let library_store: Arc<dyn LibraryStore> = Arc::new(PostgresLibraryStore::new(pool.clone()));
-    let library_registry = Arc::new(LibraryRegistry::new(library_store));
-    let library: Arc<dyn LibraryRead> = Arc::clone(&store) as Arc<dyn LibraryRead>;
-    let writes: Arc<dyn CatalogueWrite> = Arc::clone(&store) as Arc<dyn CatalogueWrite>;
-    let sources: Arc<dyn SourceLookup> = Arc::clone(&store) as Arc<dyn SourceLookup>;
-    let state: Arc<dyn StateStore> = Arc::clone(&store) as Arc<dyn StateStore>;
+    let store =
+        Arc::new(PostgresTrackRepository::new(pool.clone()).with_registry(registry.clone()));
+    let library_registry = Arc::new(LibraryRegistry::new(Arc::clone(&store)));
     let listen_store = PostgresListenStore::new(pool.clone());
     let listen_store = match delivery.as_ref() {
         Some(delivery) => listen_store.with_delivery(Arc::clone(delivery)),
@@ -129,29 +119,16 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
     });
 
     let search = Arc::new(
-        SearchService::with_providers(
-            Arc::clone(&library),
-            Arc::clone(&writes),
-            Arc::clone(&sources),
-            Arc::clone(&state),
-            providers.clone(),
-        )
-        .with_dedup_mode(dedup_mode)
-        .with_response_budget(search_response_budget),
+        SearchService::with_providers(Arc::clone(&store), providers.clone())
+            .with_dedup_mode(dedup_mode)
+            .with_response_budget(search_response_budget),
     );
-    let library_service = Arc::new(
-        LibraryService::new(
-            Arc::clone(&library),
-            Arc::clone(&sources),
-            Arc::clone(&state),
-        )
-        .with_registry(registry.clone()),
-    );
+    let library_service =
+        Arc::new(LibraryService::new(Arc::clone(&store)).with_registry(registry.clone()));
     let completion = Arc::new(
         CompletionService::new(
             Arc::clone(&library_service),
-            Arc::clone(&writes),
-            Arc::clone(&sources),
+            Arc::clone(&store),
             providers,
             Arc::clone(&search),
         )
@@ -162,31 +139,17 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         Arc::clone(&playlist_store) as Arc<dyn PlaylistStore>,
         Arc::clone(&library_service),
     ));
-    let listen = Arc::new(ListenService::new(
-        Arc::clone(&listens),
-        Arc::clone(&library) as Arc<dyn LibraryRead>,
-    ));
+    let listen = Arc::new(ListenService::new(Arc::clone(&listens), Arc::clone(&store)));
     let queue = Arc::new(RestoreQueueService::new(store_pool.clone()));
-    let materializer = Arc::new(CatalogueMaterializer::new(
-        Arc::clone(&writes),
-        Arc::clone(&sources),
-    ));
-    let scanner = ScanService::new(writes, Arc::clone(&sources), media_roots);
-    let artwork_service = ArtworkService::new(
-        Arc::clone(&library),
-        Arc::clone(&sources),
-        artwork_host_suffixes,
-    )
-    .with_playlist_covers(playlist_store as Arc<dyn PlaylistCovers>);
+    let materializer = Arc::new(CatalogueMaterializer::new(Arc::clone(&store)));
+    let scanner = ScanService::new(Arc::clone(&store), media_roots);
+    let artwork_service = ArtworkService::new(Arc::clone(&store), artwork_host_suffixes);
     let artwork = Arc::new(match w4.artwork_cache_dir {
         Some(dir) => artwork_service.with_cache_dir(dir),
         None => artwork_service,
     });
-    let activity = Arc::new(LibraryStateService::new(
-        Arc::clone(&state),
-        Arc::clone(&library),
-    ));
-    let discovery = DiscoveryService::new(store_pool, Arc::clone(&library));
+    let activity = Arc::new(LibraryStateService::new(Arc::clone(&store)));
+    let discovery = DiscoveryService::new(store_pool, Arc::clone(&store));
     let discovery = match metadata.as_ref() {
         Some(metadata) => discovery.with_metadata(Arc::clone(metadata)),
         None => discovery,
@@ -203,7 +166,7 @@ pub fn construct(wiring: LibraryWiring) -> MusicServices {
         artwork,
         activity,
         scanner,
-        sources: Arc::new(SourceQueries::new(sources)),
+        sources: Arc::new(SourceQueries::new(store)),
         library_registry,
         discovery: Arc::new(discovery),
         delivery,

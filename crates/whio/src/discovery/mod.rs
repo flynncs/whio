@@ -12,7 +12,7 @@ use crate::library::domain::{
     ArtistId, EnrichmentSubject, MatchRecord, MatchStatus, PageLimit, ProviderId, RecordingIndex,
     SourceIdentity, SourceScope, TrackHit, TrackId,
 };
-use crate::library::storage::contracts::{LibraryRead, TrackRepositoryError};
+use crate::library::{PostgresTrackRepository, TrackRepositoryError};
 use crate::listens::{ListenExtent, ListenWindow};
 use crate::metadata::domain::{
     AbsenceReason, CandidateItem, FieldId, FieldValue, Freshness, Presence,
@@ -211,13 +211,13 @@ pub enum DiscoveryError {
 
 pub struct DiscoveryService {
     pool: PgPool,
-    library: Arc<dyn LibraryRead>,
+    library: Arc<PostgresTrackRepository>,
     metadata: Option<Arc<MetadataService>>,
     now: DateTime<Utc>,
 }
 
 impl DiscoveryService {
-    pub fn new(pool: PgPool, library: Arc<dyn LibraryRead>) -> Self {
+    pub fn new(pool: PgPool, library: Arc<PostgresTrackRepository>) -> Self {
         Self {
             pool,
             library,

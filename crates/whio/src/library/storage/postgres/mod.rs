@@ -6,16 +6,13 @@ use crate::library::availability::ProviderRegistry;
 
 mod catalogue;
 pub mod decode;
-mod enrichment;
-mod libraries;
 mod library;
 mod reports;
 pub(crate) mod schema;
 mod sources;
-mod state;
 mod track_merge;
 
-pub use libraries::PostgresLibraryStore;
+pub use PostgresTrackRepository as PostgresLibraryStore;
 
 #[cfg(all(test, feature = "postgres-integration"))]
 #[path = "test_migrations.rs"]

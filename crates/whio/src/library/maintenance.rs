@@ -1,11 +1,8 @@
 use std::sync::Arc;
 
 use super::{
-    domain::{
-        DuplicateCandidate, EvictionReport, ProviderDuplicateReport, RetentionReport, SplitArtist,
-        TrackId,
-    },
-    storage::contracts::{DuplicateReport, Retention, TrackRepositoryError},
+    domain::{DuplicateCandidate, EvictionReport, RetentionReport, SplitArtist},
+    storage::{PostgresTrackRepository, TrackRepositoryError},
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -28,56 +25,33 @@ impl From<TrackRepositoryError> for MaintenanceError {
 }
 
 pub struct MaintenanceService {
-    reports: Arc<dyn DuplicateReport>,
-    retention: Arc<dyn Retention>,
+    store: Arc<PostgresTrackRepository>,
 }
 
 impl MaintenanceService {
-    pub(super) fn new(reports: Arc<dyn DuplicateReport>, retention: Arc<dyn Retention>) -> Self {
-        Self { reports, retention }
+    pub(super) fn new(store: Arc<PostgresTrackRepository>) -> Self {
+        Self { store }
     }
 
     pub async fn duplicates(
         &self,
         limit: u32,
     ) -> Result<Vec<DuplicateCandidate>, MaintenanceError> {
-        self.reports
+        self.store
             .duplicate_candidates(limit)
             .await
             .map_err(Into::into)
     }
 
     pub async fn split_artists(&self, limit: u32) -> Result<Vec<SplitArtist>, MaintenanceError> {
-        self.reports.split_artists(limit).await.map_err(Into::into)
+        self.store.split_artists(limit).await.map_err(Into::into)
     }
 
     pub async fn retention_report(&self) -> Result<RetentionReport, MaintenanceError> {
-        self.retention.retention_report().await.map_err(Into::into)
+        self.store.retention_report().await.map_err(Into::into)
     }
 
     pub async fn evict_unengaged(&self) -> Result<EvictionReport, MaintenanceError> {
-        self.retention.evict_unengaged().await.map_err(Into::into)
-    }
-
-    #[tracing::instrument(skip_all, fields(operation = "provider_duplicate_scan"))]
-    pub async fn provider_duplicates(
-        &self,
-        protected: &[TrackId],
-    ) -> Result<ProviderDuplicateReport, MaintenanceError> {
-        self.retention
-            .provider_duplicates(protected)
-            .await
-            .map_err(Into::into)
-    }
-
-    #[tracing::instrument(skip_all, fields(operation = "provider_duplicate_delete"))]
-    pub async fn delete_provider_duplicates(
-        &self,
-        protected: &[TrackId],
-    ) -> Result<ProviderDuplicateReport, MaintenanceError> {
-        self.retention
-            .delete_provider_duplicates(protected)
-            .await
-            .map_err(Into::into)
+        self.store.evict_unengaged().await.map_err(Into::into)
     }
 }

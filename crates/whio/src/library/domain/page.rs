@@ -13,98 +13,46 @@ pub struct PageLimit(u16);
 
 impl PageLimit {
     pub fn new(value: u32) -> Result<Self, ValidationError> {
-        let out_of_range = || ValidationError::OutOfRange {
+        let err = || ValidationError::OutOfRange {
             field: "limit",
             min: 1,
             max: i64::from(MAX_PAGE_LIMIT),
         };
-
         if !(1..=MAX_PAGE_LIMIT).contains(&value) {
-            return Err(out_of_range());
+            return Err(err());
         }
-
-        let value = u16::try_from(value).map_err(|_| out_of_range())?;
-
-        Ok(Self(value))
+        Ok(Self(u16::try_from(value).map_err(|_| err())?))
     }
-
     pub fn get(self) -> u32 {
         u32::from(self.0)
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TrackOrder {
-    #[default]
-    Title,
-    Id,
-    Album,
-    Track,
-    Artist,
-    AlbumArtist,
-    Duration,
-    Genre,
-    Year,
-    ReleaseYear,
-    DateAdded,
-    StarredAt,
-    Rating,
-    PlayCount,
-    PlayDate,
-    Channels,
-    Random,
-    RecentlyAdded,
+define_str_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub enum TrackOrder {
+        #[default] Title => "title",
+        Id => "id",
+        Album => "album",
+        Track => "track",
+        Artist => "artist",
+        AlbumArtist => "album_artist",
+        Duration => "duration",
+        Genre => "genre",
+        Year => "year",
+        ReleaseYear => "release_year",
+        DateAdded => "date_added",
+        StarredAt => "starred_at",
+        Rating => "rating",
+        PlayCount => "play_count",
+        PlayDate => "play_date",
+        Channels => "channels",
+        Random => "random",
+        RecentlyAdded => "recently_added",
+    }
 }
 
 impl TrackOrder {
-    pub const ALL: [TrackOrder; 18] = [
-        TrackOrder::Title,
-        TrackOrder::Id,
-        TrackOrder::Album,
-        TrackOrder::Track,
-        TrackOrder::Artist,
-        TrackOrder::AlbumArtist,
-        TrackOrder::Duration,
-        TrackOrder::Genre,
-        TrackOrder::Year,
-        TrackOrder::ReleaseYear,
-        TrackOrder::DateAdded,
-        TrackOrder::StarredAt,
-        TrackOrder::Rating,
-        TrackOrder::PlayCount,
-        TrackOrder::PlayDate,
-        TrackOrder::Channels,
-        TrackOrder::Random,
-        TrackOrder::RecentlyAdded,
-    ];
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Title => "title",
-            Self::Id => "id",
-            Self::Album => "album",
-            Self::Track => "track",
-            Self::Artist => "artist",
-            Self::AlbumArtist => "album_artist",
-            Self::Duration => "duration",
-            Self::Genre => "genre",
-            Self::Year => "year",
-            Self::ReleaseYear => "release_year",
-            Self::DateAdded => "date_added",
-            Self::StarredAt => "starred_at",
-            Self::Rating => "rating",
-            Self::PlayCount => "play_count",
-            Self::PlayDate => "play_date",
-            Self::Channels => "channels",
-            Self::Random => "random",
-            Self::RecentlyAdded => "recently_added",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|order| order.as_str() == value)
-    }
-
     pub fn default_direction(self) -> SortDirection {
         match self {
             Self::DateAdded
@@ -118,27 +66,11 @@ impl TrackOrder {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum TrackListScope {
-    #[default]
-    Engaged,
-    Owned,
-}
-
-impl TrackListScope {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Engaged => "engaged",
-            Self::Owned => "owned",
-        }
-    }
-
-    pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "engaged" => Some(Self::Engaged),
-            "owned" => Some(Self::Owned),
-            _ => None,
-        }
+define_str_enum! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+    pub enum TrackListScope {
+        #[default] Engaged => "engaged",
+        Owned => "owned",
     }
 }
 
@@ -179,313 +111,49 @@ pub struct TrackListFilter {
     random_seed: Option<RandomSeed>,
 }
 
+define_filter_methods! {
+    TrackListFilter {
+        copy scope(with_scope): TrackListScope;
+        copy provider_discovered(with_provider_discovered): bool;
+        copy year(with_year): Option<Range<i32>>;
+        copy compilation(with_compilation): Option<bool>;
+        copy starred(with_starred): Option<bool>;
+        copy has_rating(with_has_rating): Option<bool>;
+        copy rating(with_rating): Option<Range<u8>>;
+        copy play_count(with_play_count): Option<Range<u32>>;
+        copy recently_played(with_recently_played): Option<bool>;
+        copy date_added(with_date_added): Option<Range<DateTime<Utc>>>;
+        copy missing(with_missing): Option<bool>;
+        copy duration(with_duration): Option<Range<u64>>;
+        copy track_number(with_track_number): Option<Range<u16>>;
+        copy disc_number(with_disc_number): Option<Range<u16>>;
+        copy disc_total(with_disc_total): Option<Range<u16>>;
+        copy track_total(with_track_total): Option<Range<u16>>;
+        copy bitrate(with_bitrate): Option<Range<i64>>;
+        copy bitdepth(with_bitdepth): Option<Range<i64>>;
+        copy samplerate(with_samplerate): Option<Range<i64>>;
+        copy size(with_size): Option<Range<i64>>;
+        copy channels(with_channels): Option<Range<u16>>;
+        copy sort_direction(with_sort_direction): Option<SortDirection>;
+        copy random_seed(with_random_seed): Option<RandomSeed>;
+        opt_ref title(with_title): FullTextSelector;
+        opt_ref album_id(with_album_id): IdSet<AlbumId>;
+        opt_ref album_artist_id(with_album_artist_id): IdSet<ArtistId>;
+        opt_ref artists_id(with_artists_id): IdSet<ArtistId>;
+        opt_ref role(with_role): RoleSet;
+        opt_ref genre(with_genre): IdSet<SelectorText>;
+        opt_ref path(with_path): SelectorText;
+        opt_ref codec(with_codec): SelectorText;
+        opt_ref filetype(with_filetype): SelectorText;
+        opt_ref library_id(with_library_id): IdSet<LibraryId>;
+    }
+}
+
 impl TrackListFilter {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn with_scope(mut self, scope: TrackListScope) -> Self {
-        self.scope = scope;
-        self
-    }
-
-    pub fn with_title(mut self, title: Option<FullTextSelector>) -> Self {
-        self.title = title;
-        self
-    }
-
-    pub fn with_provider_discovered(mut self, provider_discovered: bool) -> Self {
-        self.provider_discovered = provider_discovered;
-        self
-    }
-
-    pub fn with_album_id(mut self, album_id: Option<IdSet<AlbumId>>) -> Self {
-        self.album_id = album_id;
-        self
-    }
-
-    pub fn with_album_artist_id(mut self, album_artist_id: Option<IdSet<ArtistId>>) -> Self {
-        self.album_artist_id = album_artist_id;
-        self
-    }
-
-    pub fn with_artists_id(mut self, artists_id: Option<IdSet<ArtistId>>) -> Self {
-        self.artists_id = artists_id;
-        self
-    }
-
-    pub fn with_role(mut self, role: Option<RoleSet>) -> Self {
-        self.role = role;
-        self
-    }
-
-    pub fn with_genre(mut self, genre: Option<IdSet<SelectorText>>) -> Self {
-        self.genre = genre;
-        self
-    }
-
-    pub fn with_year(mut self, year: Option<Range<i32>>) -> Self {
-        self.year = year;
-        self
-    }
-
-    pub fn with_compilation(mut self, compilation: Option<bool>) -> Self {
-        self.compilation = compilation;
-        self
-    }
-
-    pub fn with_starred(mut self, starred: Option<bool>) -> Self {
-        self.starred = starred;
-        self
-    }
-
-    pub fn with_has_rating(mut self, has_rating: Option<bool>) -> Self {
-        self.has_rating = has_rating;
-        self
-    }
-
-    pub fn with_rating(mut self, rating: Option<Range<u8>>) -> Self {
-        self.rating = rating;
-        self
-    }
-
-    pub fn with_play_count(mut self, play_count: Option<Range<u32>>) -> Self {
-        self.play_count = play_count;
-        self
-    }
-
-    pub fn with_recently_played(mut self, recently_played: Option<bool>) -> Self {
-        self.recently_played = recently_played;
-        self
-    }
-
-    pub fn with_date_added(mut self, date_added: Option<Range<DateTime<Utc>>>) -> Self {
-        self.date_added = date_added;
-        self
-    }
-
-    pub fn with_missing(mut self, missing: Option<bool>) -> Self {
-        self.missing = missing;
-        self
-    }
-
-    pub fn with_path(mut self, path: Option<SelectorText>) -> Self {
-        self.path = path;
-        self
-    }
-
-    pub fn with_duration(mut self, duration: Option<Range<u64>>) -> Self {
-        self.duration = duration;
-        self
-    }
-
-    pub fn with_track_number(mut self, track_number: Option<Range<u16>>) -> Self {
-        self.track_number = track_number;
-        self
-    }
-
-    pub fn with_disc_number(mut self, disc_number: Option<Range<u16>>) -> Self {
-        self.disc_number = disc_number;
-        self
-    }
-
-    pub fn with_disc_total(mut self, disc_total: Option<Range<u16>>) -> Self {
-        self.disc_total = disc_total;
-        self
-    }
-
-    pub fn with_track_total(mut self, track_total: Option<Range<u16>>) -> Self {
-        self.track_total = track_total;
-        self
-    }
-
-    pub fn with_bitrate(mut self, bitrate: Option<Range<i64>>) -> Self {
-        self.bitrate = bitrate;
-        self
-    }
-
-    pub fn with_bitdepth(mut self, bitdepth: Option<Range<i64>>) -> Self {
-        self.bitdepth = bitdepth;
-        self
-    }
-
-    pub fn with_samplerate(mut self, samplerate: Option<Range<i64>>) -> Self {
-        self.samplerate = samplerate;
-        self
-    }
-
-    pub fn with_size(mut self, size: Option<Range<i64>>) -> Self {
-        self.size = size;
-        self
-    }
-
-    pub fn with_channels(mut self, channels: Option<Range<u16>>) -> Self {
-        self.channels = channels;
-        self
-    }
-
-    pub fn with_codec(mut self, codec: Option<SelectorText>) -> Self {
-        self.codec = codec;
-        self
-    }
-
-    pub fn with_filetype(mut self, filetype: Option<SelectorText>) -> Self {
-        self.filetype = filetype;
-        self
-    }
-
-    pub fn with_library_id(mut self, library_id: Option<IdSet<LibraryId>>) -> Self {
-        self.library_id = library_id;
-        self
-    }
-
-    pub fn with_sort_direction(mut self, sort_direction: Option<SortDirection>) -> Self {
-        self.sort_direction = sort_direction;
-        self
-    }
-
-    pub fn with_random_seed(mut self, random_seed: Option<RandomSeed>) -> Self {
-        self.random_seed = random_seed;
-        self
-    }
-
-    pub fn scope(&self) -> TrackListScope {
-        self.scope
-    }
-
-    pub fn title(&self) -> Option<&FullTextSelector> {
-        self.title.as_ref()
-    }
-
-    pub fn provider_discovered(&self) -> bool {
-        self.provider_discovered
-    }
-
-    pub fn album_id(&self) -> Option<&IdSet<AlbumId>> {
-        self.album_id.as_ref()
-    }
-
-    pub fn album_artist_id(&self) -> Option<&IdSet<ArtistId>> {
-        self.album_artist_id.as_ref()
-    }
-
-    pub fn artists_id(&self) -> Option<&IdSet<ArtistId>> {
-        self.artists_id.as_ref()
-    }
-
-    pub fn role(&self) -> Option<&RoleSet> {
-        self.role.as_ref()
-    }
-
-    pub fn genre(&self) -> Option<&IdSet<SelectorText>> {
-        self.genre.as_ref()
-    }
-
-    pub fn year(&self) -> Option<Range<i32>> {
-        self.year
-    }
-
-    pub fn compilation(&self) -> Option<bool> {
-        self.compilation
-    }
-
-    pub fn starred(&self) -> Option<bool> {
-        self.starred
-    }
-
-    pub fn has_rating(&self) -> Option<bool> {
-        self.has_rating
-    }
-
-    pub fn rating(&self) -> Option<Range<u8>> {
-        self.rating
-    }
-
-    pub fn play_count(&self) -> Option<Range<u32>> {
-        self.play_count
-    }
-
-    pub fn recently_played(&self) -> Option<bool> {
-        self.recently_played
-    }
-
-    pub fn date_added(&self) -> Option<Range<DateTime<Utc>>> {
-        self.date_added
-    }
-
-    pub fn missing(&self) -> Option<bool> {
-        self.missing
-    }
-
-    pub fn path(&self) -> Option<&SelectorText> {
-        self.path.as_ref()
-    }
-
-    pub fn duration(&self) -> Option<Range<u64>> {
-        self.duration
-    }
-
-    pub fn track_number(&self) -> Option<Range<u16>> {
-        self.track_number
-    }
-
-    pub fn disc_number(&self) -> Option<Range<u16>> {
-        self.disc_number
-    }
-
-    pub fn disc_total(&self) -> Option<Range<u16>> {
-        self.disc_total
-    }
-
-    pub fn track_total(&self) -> Option<Range<u16>> {
-        self.track_total
-    }
-
-    pub fn bitrate(&self) -> Option<Range<i64>> {
-        self.bitrate
-    }
-
-    pub fn bitdepth(&self) -> Option<Range<i64>> {
-        self.bitdepth
-    }
-
-    pub fn samplerate(&self) -> Option<Range<i64>> {
-        self.samplerate
-    }
-
-    pub fn size(&self) -> Option<Range<i64>> {
-        self.size
-    }
-
-    pub fn channels(&self) -> Option<Range<u16>> {
-        self.channels
-    }
-
-    pub fn codec(&self) -> Option<&SelectorText> {
-        self.codec.as_ref()
-    }
-
-    pub fn filetype(&self) -> Option<&SelectorText> {
-        self.filetype.as_ref()
-    }
-
-    pub fn library_id(&self) -> Option<&IdSet<LibraryId>> {
-        self.library_id.as_ref()
-    }
-
-    pub fn sort_direction(&self) -> Option<SortDirection> {
-        self.sort_direction
-    }
-
-    pub fn random_seed(&self) -> Option<RandomSeed> {
-        self.random_seed
-    }
-
     pub fn resolved_direction(&self, order: TrackOrder) -> SortDirection {
         self.sort_direction
             .unwrap_or_else(|| order.default_direction())
     }
-
     pub fn resolved_seed(&self, order: TrackOrder) -> Result<Option<RandomSeed>, ValidationError> {
         match (order, self.random_seed) {
             (TrackOrder::Random, seed) => Ok(seed),
@@ -507,15 +175,12 @@ impl TrackPage {
     pub fn new(items: Vec<TrackView>, total: u32) -> Self {
         Self { items, total }
     }
-
     pub fn items(&self) -> &[TrackView] {
         &self.items
     }
-
     pub fn total(&self) -> u32 {
         self.total
     }
-
     pub fn into_parts(self) -> (Vec<TrackView>, u32) {
         (self.items, self.total)
     }

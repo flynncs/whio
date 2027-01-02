@@ -8,7 +8,7 @@ use crate::auth::users::domain::{Principal, UserId};
 use crate::library::{
     catalogue::{CatalogueError, LibraryService},
     domain::{PlaylistId, SortDirection, TrackId, TrackView},
-    storage::contracts::TrackRepositoryError,
+    storage::TrackRepositoryError,
 };
 use crate::playlists::{
     CommentPatch, MoveTarget, OccurrenceSelector, Playlist, PlaylistEntryChange,

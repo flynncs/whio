@@ -2,7 +2,6 @@ use std::{collections::HashMap, sync::Arc};
 
 use sqlx::{PgConnection, PgPool};
 
-use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::library::{
@@ -10,16 +9,14 @@ use crate::library::{
     domain::{
         Album, AlbumEntry, AlbumId, AlbumListFilter, AlbumListScope, AlbumOrder, AlbumPage,
         AlbumSummary, AlbumTrack, Artist, ArtistCredit, ArtistId, ArtistListFilter, ArtistSort,
-        ArtistSummary, FullTextSelector, GenreSummary, LOCAL_PROVIDER_ID, LibraryState, RandomSeed,
-        Range, Resource, RoleSelector, RoleSet, SearchTerms, SortDirection, SourceIdentity,
-        SourceRepresentationFacts, Track, TrackHit, TrackId, TrackListFilter, TrackListScope,
-        TrackOrder, TrackPage, TrackView, YOUTUBE_MUSIC_PROVIDER_ID,
+        ArtistSummary, FullTextSelector, GenreSummary, IdSet, LOCAL_PROVIDER_ID, LibraryState,
+        RandomSeed, Range, Resource, RoleSelector, RoleSet, SearchTerms, SortDirection,
+        SourceIdentity, SourceRepresentationFacts, Track, TrackHit, TrackId, TrackListFilter,
+        TrackListScope, TrackOrder, TrackPage, TrackView, YOUTUBE_MUSIC_PROVIDER_ID,
     },
     library::{LibraryRegistrationError, LibraryRegistry},
-    storage::contracts::TrackRepositoryError,
+    storage::TrackRepositoryError,
 };
-
-use crate::library::storage::contracts::LibraryRead;
 
 use super::PgStore;
 
@@ -34,24 +31,7 @@ pub(super) async fn dedup_candidate_ids(
     }
 
     sqlx::query_scalar::<_, Uuid>(&format!(
-        r#"
-        SELECT matched.id
-        FROM tracks AS matched
-        WHERE EXISTS (
-            SELECT 1
-            FROM unnest($1::TEXT[]) AS key(value)
-            WHERE matched.title_normalized = {key}
-               OR matched.title_normalized % {key}
-        )
-          AND EXISTS (
-            SELECT 1
-            FROM track_sources AS source
-            WHERE source.track_id = matched.id
-              AND source.provider_id = ANY($2::TEXT[])
-        )
-        ORDER BY matched.title_normalized, matched.id
-        LIMIT $3
-        "#,
+        "SELECT matched.id FROM tracks AS matched WHERE EXISTS ( SELECT 1 FROM unnest($1::TEXT[]) AS key(value) WHERE matched.title_normalized = {key} OR matched.title_normalized % {key} ) AND EXISTS ( SELECT 1 FROM track_sources AS source WHERE source.track_id = matched.id AND source.provider_id = ANY($2::TEXT[]) ) ORDER BY matched.title_normalized, matched.id LIMIT $3",
         key = folded("key.value"),
     ))
     .bind(keys)
@@ -65,9 +45,9 @@ pub(super) async fn dedup_candidate_ids(
 use super::PostgresLibraryStore;
 use super::decode::{
     album_states, album_summaries_by_ids, albums_for_tracks, artist_count_expressions,
-    artist_summaries_for_ids, attach_album_state, attach_album_states, attach_artist_states,
-    credits_for_tracks, decode_album, decode_album_summary, decode_artist, decode_artist_summary,
-    decode_byte, decode_integer, decode_membership, decode_source, decode_track, genres_for_tracks,
+    artist_summaries_for_ids, attach_album_states, attach_artist_states, credits_for_tracks,
+    decode_album, decode_album_summary, decode_artist, decode_artist_summary, decode_byte,
+    decode_integer, decode_membership, decode_source, decode_track, genres_for_tracks,
     hits_from_rows, repository_error, sources_for_tracks, track_states,
 };
 use super::schema::{
@@ -79,9 +59,11 @@ use super::schema::{
 };
 use crate::library::domain::{album_quality, normalize_for_matching, track_quality};
 
-#[async_trait]
-impl LibraryRead for PgStore {
-    async fn find_track(&self, track_id: &TrackId) -> Result<Option<Track>, TrackRepositoryError> {
+impl PgStore {
+    pub async fn find_track(
+        &self,
+        track_id: &TrackId,
+    ) -> Result<Option<Track>, TrackRepositoryError> {
         let row = sqlx::query_as::<_, TrackRecord>(&format!(
             "SELECT {TRACK_COLUMNS} FROM tracks AS t WHERE t.id = $1"
         ))
@@ -105,7 +87,10 @@ impl LibraryRead for PgStore {
         )?))
     }
 
-    async fn find_album(&self, album_id: &AlbumId) -> Result<Option<Album>, TrackRepositoryError> {
+    pub async fn find_album(
+        &self,
+        album_id: &AlbumId,
+    ) -> Result<Option<Album>, TrackRepositoryError> {
         let row = sqlx::query_as::<_, AlbumRow>(&format!(
             "SELECT {ALBUM_COLUMNS} FROM albums WHERE id = $1"
         ))
@@ -117,19 +102,12 @@ impl LibraryRead for PgStore {
         row.map(decode_album).transpose()
     }
 
-    async fn find_album_for_track(
+    pub async fn find_album_for_track(
         &self,
         track_id: &TrackId,
     ) -> Result<Option<Album>, TrackRepositoryError> {
         let row = sqlx::query_as::<_, AlbumRow>(&format!(
-            r#"
-            SELECT {ALBUM_COLUMNS}
-            FROM albums AS a
-            JOIN album_tracks AS mt ON mt.album_id = a.id
-            WHERE mt.track_id = $1
-            ORDER BY {order}
-            LIMIT 1
-            "#,
+            "SELECT {ALBUM_COLUMNS} FROM albums AS a JOIN album_tracks AS mt ON mt.album_id = a.id WHERE mt.track_id = $1 ORDER BY {order} LIMIT 1",
             order = primary_album_order("a", 2),
         ))
         .bind(track_id.as_uuid())
@@ -141,18 +119,13 @@ impl LibraryRead for PgStore {
         row.map(decode_album).transpose()
     }
 
-    async fn find_album_summary(
+    pub async fn find_album_summary(
         &self,
         album_id: &AlbumId,
         user: Option<Uuid>,
     ) -> Result<Option<AlbumSummary>, TrackRepositoryError> {
         let row = sqlx::query_as::<_, AlbumBrowseRow>(&format!(
-            r#"
-            SELECT {ALBUM_BROWSE_COLUMNS}
-            {ALBUM_BROWSE_FROM}
-            WHERE a.id = $1
-            GROUP BY a.id, ar.id
-            "#
+            "SELECT {ALBUM_BROWSE_COLUMNS} {ALBUM_BROWSE_FROM} WHERE a.id = $1 GROUP BY a.id, ar.id"
         ))
         .bind(album_id.as_uuid())
         .fetch_optional(&self.pool)
@@ -171,25 +144,19 @@ impl LibraryRead for PgStore {
         )
         .await?;
 
-        Ok(Some(attach_album_state(summary, &states)))
+        Ok(Some(summary.with_state(
+            states.get(album_id.as_uuid()).copied().unwrap_or_default(),
+        )))
     }
 
-    async fn find_album_entries(
+    pub async fn find_album_entries(
         &self,
         album_id: &AlbumId,
         user: Option<Uuid>,
     ) -> Result<Vec<AlbumEntry>, TrackRepositoryError> {
         let library_ids = self.library_provider_ids();
         let rows = sqlx::query_as::<_, AlbumEntryRow>(&format!(
-            r#"
-            SELECT {TRACK_COLUMNS},
-                   mt.disc_number, mt.track_number, mt.position, mt.disc_total, mt.track_total
-            FROM album_tracks AS mt
-            JOIN tracks AS t ON t.id = mt.track_id
-            WHERE mt.album_id = $1
-            ORDER BY COALESCE(mt.disc_number, 1), mt.track_number NULLS LAST,
-                     mt.position, mt.track_id
-            "#
+            "SELECT {TRACK_COLUMNS}, mt.disc_number, mt.track_number, mt.position, mt.disc_total, mt.track_total FROM album_tracks AS mt JOIN tracks AS t ON t.id = mt.track_id WHERE mt.album_id = $1 ORDER BY COALESCE(mt.disc_number, 1), mt.track_number NULLS LAST, mt.position, mt.track_id"
         ))
         .bind(album_id.as_uuid())
         .fetch_all(&self.pool)
@@ -233,7 +200,7 @@ impl LibraryRead for PgStore {
         Ok(entries)
     }
 
-    async fn find_albums_for_artist(
+    pub async fn find_albums_for_artist(
         &self,
         artist_id: &ArtistId,
         user: Option<Uuid>,
@@ -241,14 +208,7 @@ impl LibraryRead for PgStore {
         let library_ids = self.library_provider_ids();
         let display_filter = artist_album_display_filter(2, 3);
         let rows = sqlx::query_as::<_, AlbumBrowseRow>(&format!(
-            r#"
-            SELECT {ALBUM_BROWSE_COLUMNS}
-            {ALBUM_BROWSE_FROM}
-            WHERE a.album_artist_id = $1
-              AND {display_filter}
-            GROUP BY a.id, ar.id
-            ORDER BY a.title_normalized, a.id
-            "#
+            "SELECT {ALBUM_BROWSE_COLUMNS} {ALBUM_BROWSE_FROM} WHERE a.album_artist_id = $1 AND {display_filter} GROUP BY a.id, ar.id ORDER BY a.title_normalized, a.id"
         ))
         .bind(artist_id.as_uuid())
         .bind(user)
@@ -266,7 +226,7 @@ impl LibraryRead for PgStore {
         Ok(summaries)
     }
 
-    async fn find_artist(
+    pub async fn find_artist(
         &self,
         artist_id: &ArtistId,
         _user: Option<Uuid>,
@@ -282,15 +242,15 @@ impl LibraryRead for PgStore {
         row.map(decode_artist).transpose()
     }
 
-    async fn page_artist_albums(
+    async fn query_albums(
         &self,
-        artist_id: &ArtistId,
+        artist_id: Option<&ArtistId>,
         offset: u32,
         limit: u32,
         order: AlbumOrder,
         filter: &AlbumListFilter,
         user: Option<Uuid>,
-    ) -> Result<AlbumPage, TrackRepositoryError> {
+    ) -> Result<Vec<AlbumSummary>, TrackRepositoryError> {
         let library_ids = self.library_provider_ids();
         let direction = filter.resolved_direction(order);
         let seed = filter
@@ -305,31 +265,28 @@ impl LibraryRead for PgStore {
             )),
             _ => None,
         };
-        let mut predicates = TrackPredicates::new(6);
+        let mut predicates = TrackPredicates::new(5);
         album_selector_clauses(&self.pool, filter, &mut predicates).await?;
-        predicates.push("a.album_artist_id = $3".to_owned());
-        let selectors = predicates.where_clause();
-        let order_clause = album_order_clause(order, direction, seed, &mut predicates);
-        let scope = if filter.scope() == crate::library::domain::AlbumListScope::Engaged {
-            artist_album_display_filter(1, 2)
+        let scope = if let Some(artist_id) = artist_id {
+            let ph = predicates.uuids(vec![*artist_id.as_uuid()]);
+            predicates.push(format!("a.album_artist_id = ANY({ph})"));
+            if filter.scope() == AlbumListScope::Engaged {
+                artist_album_display_filter(1, 2)
+            } else {
+                album_filter_scope(filter, 1, 2)
+            }
         } else {
             album_filter_scope(filter, 1, 2)
         };
+        let order_clause = album_order_clause(order, direction, seed, &mut predicates);
+        let selectors = predicates.where_clause();
         let statement = format!(
-            r#"
-            SELECT {ALBUM_BROWSE_COLUMNS}
-            {ALBUM_BROWSE_FROM}
-            WHERE {scope}
-              {selectors}
-            GROUP BY a.id, ar.id
-            ORDER BY {order_clause}
-            LIMIT $4 OFFSET $5
-            "#
+            "SELECT {ALBUM_BROWSE_COLUMNS} {ALBUM_BROWSE_FROM} \
+             WHERE {scope} {selectors} GROUP BY a.id, ar.id ORDER BY {order_clause} LIMIT $3 OFFSET $4"
         );
         let mut query = sqlx::query_as::<_, AlbumBrowseRow>(&statement)
             .bind(user)
             .bind(&library_ids)
-            .bind(artist_id.as_uuid())
             .bind(i64::from(limit))
             .bind(i64::from(offset));
         for value in predicates.values() {
@@ -339,38 +296,68 @@ impl LibraryRead for PgStore {
             .fetch_all(&self.pool)
             .await
             .map_err(repository_error)?;
-        let mut albums = rows
+        let mut summaries = rows
             .into_iter()
             .map(decode_album_summary)
             .collect::<Result<Vec<_>, _>>()?;
-        attach_album_states(&self.pool, user, &mut albums, &library_ids).await?;
+        attach_album_states(&self.pool, user, &mut summaries, &library_ids).await?;
+        Ok(summaries)
+    }
 
-        let mut count_predicates = TrackPredicates::new(4);
-        album_selector_clauses(&self.pool, filter, &mut count_predicates).await?;
-        count_predicates.push("a.album_artist_id = $3".to_owned());
-        let count_scope = scope;
-        let count_statement = format!(
-            "SELECT COUNT(*)::BIGINT FROM albums AS a WHERE {count_scope} {}",
-            count_predicates.where_clause()
+    async fn count_albums_for(
+        &self,
+        artist_id: Option<&ArtistId>,
+        filter: &AlbumListFilter,
+        user: Option<Uuid>,
+    ) -> Result<u32, TrackRepositoryError> {
+        let library_ids = self.library_provider_ids();
+        let mut predicates = TrackPredicates::new(3);
+        album_selector_clauses(&self.pool, filter, &mut predicates).await?;
+        let scope = if let Some(artist_id) = artist_id {
+            let ph = predicates.uuids(vec![*artist_id.as_uuid()]);
+            predicates.push(format!("a.album_artist_id = ANY({ph})"));
+            if filter.scope() == AlbumListScope::Engaged {
+                artist_album_display_filter(1, 2)
+            } else {
+                album_filter_scope(filter, 1, 2)
+            }
+        } else {
+            album_filter_scope(filter, 1, 2)
+        };
+        let statement = format!(
+            "SELECT COUNT(*)::BIGINT FROM albums AS a WHERE {scope} {}",
+            predicates.where_clause()
         );
-        let mut count_query = sqlx::query_as::<_, (i64,)>(&count_statement)
+        let mut query = sqlx::query_as::<_, (i64,)>(&statement)
             .bind(user)
-            .bind(&library_ids)
-            .bind(artist_id.as_uuid());
-        for value in count_predicates.values() {
-            count_query = value.bind(count_query);
+            .bind(&library_ids);
+        for value in predicates.values() {
+            query = value.bind(query);
         }
-        let (total,) = count_query
+        let (count,) = query
             .fetch_one(&self.pool)
             .await
             .map_err(repository_error)?;
-        Ok(AlbumPage {
-            albums,
-            total: u32::try_from(total).map_err(|_| TrackRepositoryError::InvalidData)?,
-        })
+        u32::try_from(count).map_err(|_| TrackRepositoryError::InvalidData)
     }
 
-    async fn list_albums(
+    pub async fn page_artist_albums(
+        &self,
+        artist_id: &ArtistId,
+        offset: u32,
+        limit: u32,
+        order: AlbumOrder,
+        filter: &AlbumListFilter,
+        user: Option<Uuid>,
+    ) -> Result<AlbumPage, TrackRepositoryError> {
+        let albums = self
+            .query_albums(Some(artist_id), offset, limit, order, filter, user)
+            .await?;
+        let total = self.count_albums_for(Some(artist_id), filter, user).await?;
+        Ok(AlbumPage { albums, total })
+    }
+
+    pub async fn list_albums(
         &self,
         offset: u32,
         limit: u32,
@@ -378,68 +365,11 @@ impl LibraryRead for PgStore {
         filter: AlbumListFilter,
         user: Option<Uuid>,
     ) -> Result<Vec<AlbumSummary>, TrackRepositoryError> {
-        let library_ids = self.library_provider_ids();
-        let direction = filter.resolved_direction(order);
-        let seed = match filter.resolved_seed(order) {
-            Ok(seed) => seed,
-            Err(_) => return Err(TrackRepositoryError::InvalidData),
-        };
-        let seed = match (order, seed) {
-            (AlbumOrder::Random, Some(seed)) => Some(seed),
-            (AlbumOrder::Random, None) => Some(RandomSeed::for_request(
-                user,
-                Resource::Album,
-                chrono::Utc::now().date_naive(),
-            )),
-            _ => None,
-        };
-        let mut predicates = TrackPredicates::new(5);
-        album_selector_clauses(&self.pool, &filter, &mut predicates).await?;
-        let order_clause = album_order_clause(order, direction, seed, &mut predicates);
-        let scope = album_filter_scope(&filter, 1, 2);
-        let selectors = predicates.where_clause();
-        let statement = format!(
-            r#"
-            SELECT {ALBUM_BROWSE_COLUMNS}
-            {ALBUM_BROWSE_FROM}
-            WHERE {scope}
-              {selectors}
-            GROUP BY a.id, ar.id
-            ORDER BY {order_clause}
-            LIMIT $3 OFFSET $4
-            "#
-        );
-        let mut query = sqlx::query_as::<_, AlbumBrowseRow>(&statement)
-            .bind(user)
-            .bind(&library_ids)
-            .bind(i64::from(limit))
-            .bind(i64::from(offset));
-
-        for value in predicates.values() {
-            query = value.bind(query);
-        }
-
-        let rows = query
-            .fetch_all(&self.pool)
+        self.query_albums(None, offset, limit, order, &filter, user)
             .await
-            .map_err(repository_error)?;
-
-        let mut summaries = rows
-            .into_iter()
-            .map(decode_album_summary)
-            .collect::<Result<Vec<_>, _>>()?;
-        attach_album_states(
-            &self.pool,
-            user,
-            &mut summaries,
-            &self.library_provider_ids(),
-        )
-        .await?;
-
-        Ok(summaries)
     }
 
-    async fn list_artists(
+    pub async fn list_artists(
         &self,
         offset: u32,
         limit: u32,
@@ -455,15 +385,7 @@ impl LibraryRead for PgStore {
         let scope = artist_list_scope(filter);
         let where_clause = predicates.where_clause();
         let statement = format!(
-            r#"
-            SELECT ar.id, ar.name, ar.sort_name, ar.musicbrainz_artist_id,
-                   {album_count} AS album_count, {song_count} AS song_count
-            FROM artists AS ar
-            WHERE {scope}
-              {where_clause}
-            ORDER BY {order_clause}
-            LIMIT $3 OFFSET $4
-            "#,
+            "SELECT ar.id, ar.name, ar.sort_name, ar.musicbrainz_artist_id, {album_count} AS album_count, {song_count} AS song_count FROM artists AS ar WHERE {scope} {where_clause} ORDER BY {order_clause} LIMIT $3 OFFSET $4",
             album_count = selectors.album_count,
             song_count = selectors.song_count,
         );
@@ -494,35 +416,15 @@ impl LibraryRead for PgStore {
         Ok(summaries)
     }
 
-    async fn count_albums(
+    pub async fn count_albums(
         &self,
         user: Option<Uuid>,
         filter: AlbumListFilter,
     ) -> Result<u32, TrackRepositoryError> {
-        let library_ids = self.library_provider_ids();
-        let mut predicates = TrackPredicates::new(3);
-        album_selector_clauses(&self.pool, &filter, &mut predicates).await?;
-        let scope = album_filter_scope(&filter, 1, 2);
-        let selectors = predicates.where_clause();
-        let statement =
-            format!("SELECT COUNT(*)::BIGINT FROM albums AS a WHERE {scope} {selectors}");
-        let mut query = sqlx::query_as::<_, (i64,)>(&statement)
-            .bind(user)
-            .bind(&library_ids);
-
-        for value in predicates.values() {
-            query = value.bind(query);
-        }
-
-        let (count,) = query
-            .fetch_one(&self.pool)
-            .await
-            .map_err(repository_error)?;
-
-        u32::try_from(count).map_err(|_| TrackRepositoryError::InvalidData)
+        self.count_albums_for(None, &filter, user).await
     }
 
-    async fn count_artists(
+    pub async fn count_artists(
         &self,
         user: Option<Uuid>,
         filter: &ArtistListFilter,
@@ -555,7 +457,7 @@ impl LibraryRead for PgStore {
         u32::try_from(count).map_err(|_| TrackRepositoryError::InvalidData)
     }
 
-    async fn page_tracks(
+    pub async fn page_tracks(
         &self,
         offset: u32,
         limit: u32,
@@ -574,7 +476,7 @@ impl LibraryRead for PgStore {
         .await
     }
 
-    async fn page_album_tracks(
+    pub async fn page_album_tracks(
         &self,
         album_id: &AlbumId,
         offset: u32,
@@ -594,7 +496,7 @@ impl LibraryRead for PgStore {
         .await
     }
 
-    async fn track_views(
+    pub async fn track_views(
         &self,
         track_ids: &[TrackId],
         user: Option<Uuid>,
@@ -645,7 +547,7 @@ impl LibraryRead for PgStore {
             .collect())
     }
 
-    async fn tracks_credited_to(
+    pub async fn tracks_credited_to(
         &self,
         artist_ids: &[ArtistId],
     ) -> Result<Vec<TrackId>, TrackRepositoryError> {
@@ -658,12 +560,7 @@ impl LibraryRead for PgStore {
             .map(|artist_id| *artist_id.as_uuid())
             .collect::<Vec<_>>();
         let rows = sqlx::query_scalar::<_, Uuid>(
-            r#"
-            SELECT DISTINCT credits.track_id
-            FROM track_artist_credits AS credits
-            WHERE credits.artist_id = ANY($1)
-            ORDER BY credits.track_id
-            "#,
+            "SELECT DISTINCT credits.track_id FROM track_artist_credits AS credits WHERE credits.artist_id = ANY($1) ORDER BY credits.track_id",
         )
         .bind(&ids)
         .fetch_all(&self.pool)
@@ -673,7 +570,7 @@ impl LibraryRead for PgStore {
         Ok(rows.into_iter().map(TrackId::from_uuid).collect())
     }
 
-    async fn search_tracks(
+    pub async fn search_tracks(
         &self,
         query: &str,
         limit: u32,
@@ -694,26 +591,7 @@ impl LibraryRead for PgStore {
         let title = SearchMatch::new("t.title_search", "$1");
         let credit = SearchMatch::new("credits.name_search", "$1");
         let statement = format!(
-            r#"
-            SELECT {TRACK_COLUMNS}
-            FROM tracks AS t
-            WHERE ({title_matches}
-               OR EXISTS (
-                   SELECT 1
-                   FROM track_artist_credits AS credits
-                   WHERE credits.track_id = t.id
-                     AND {credit_matches}
-               )){scope_clause}
-            ORDER BY
-                {title_rank},
-                EXISTS (
-                    SELECT 1
-                    FROM track_sources AS sources
-                    WHERE sources.track_id = t.id AND sources.provider_id = $2
-                ) DESC,
-                t.title_normalized, t.id
-            LIMIT $3
-            "#,
+            "SELECT {TRACK_COLUMNS} FROM tracks AS t WHERE ({title_matches} OR EXISTS ( SELECT 1 FROM track_artist_credits AS credits WHERE credits.track_id = t.id AND {credit_matches} )){scope_clause} ORDER BY {title_rank}, EXISTS ( SELECT 1 FROM track_sources AS sources WHERE sources.track_id = t.id AND sources.provider_id = $2 ) DESC, t.title_normalized, t.id LIMIT $3",
             title_matches = title.any(),
             credit_matches = credit.any(),
             title_rank = title.rank(),
@@ -739,7 +617,7 @@ impl LibraryRead for PgStore {
         Ok(hits)
     }
 
-    async fn album_summaries(
+    pub async fn album_summaries(
         &self,
         album_ids: &[AlbumId],
         user: Option<Uuid>,
@@ -751,7 +629,7 @@ impl LibraryRead for PgStore {
         album_summaries_by_ids(&self.pool, &ids, user, &self.library_provider_ids()).await
     }
 
-    async fn artist_summaries(
+    pub async fn artist_summaries(
         &self,
         artist_ids: &[ArtistId],
         user: Option<Uuid>,
@@ -763,7 +641,7 @@ impl LibraryRead for PgStore {
         artist_summaries_for_ids(&self.pool, &ids, user).await
     }
 
-    async fn search_albums(
+    pub async fn search_albums(
         &self,
         query: &str,
         limit: u32,
@@ -784,22 +662,7 @@ impl LibraryRead for PgStore {
         let title = SearchMatch::new("a.title_search", "$1");
         let artist = SearchMatch::new("album_artists.name_search", "$1");
         let statement = format!(
-            r#"
-            SELECT {ALBUM_BROWSE_COLUMNS}
-            {ALBUM_BROWSE_FROM}
-            WHERE ({title_matches}
-               OR EXISTS (
-                   SELECT 1
-                   FROM artists AS album_artists
-                   WHERE album_artists.id = a.album_artist_id
-                     AND {artist_matches}
-               )){scope_clause}
-            GROUP BY a.id, ar.id
-            ORDER BY
-                {title_rank},
-                a.title_normalized, a.id
-            LIMIT $2
-            "#,
+            "SELECT {ALBUM_BROWSE_COLUMNS} {ALBUM_BROWSE_FROM} WHERE ({title_matches} OR EXISTS ( SELECT 1 FROM artists AS album_artists WHERE album_artists.id = a.album_artist_id AND {artist_matches} )){scope_clause} GROUP BY a.id, ar.id ORDER BY {title_rank}, a.title_normalized, a.id LIMIT $2",
             title_matches = title.any(),
             artist_matches = artist.any(),
             title_rank = title.rank(),
@@ -839,7 +702,7 @@ impl LibraryRead for PgStore {
         Ok(summaries)
     }
 
-    async fn search_artists(
+    pub async fn search_artists(
         &self,
         query: &str,
         limit: u32,
@@ -864,29 +727,7 @@ impl LibraryRead for PgStore {
         let selectors = artist_membership_selectors(filter, &mut predicates);
         let membership = predicates.where_clause();
         let statement = format!(
-            r#"
-            SELECT picked.id, picked.name, picked.sort_name, picked.musicbrainz_artist_id,
-                   picked.album_count, picked.song_count
-            FROM (
-                SELECT DISTINCT ON (ar.name_normalized)
-                       ar.id, ar.name, ar.sort_name, ar.musicbrainz_artist_id,
-                       ar.name_normalized, ar.name_search,
-                       {album_count} AS album_count,
-                       {song_count} AS song_count
-                FROM artists AS ar
-                WHERE {name_matches}
-                  {membership}
-                  {scope_clause}
-                ORDER BY ar.name_normalized,
-                         (ar.musicbrainz_artist_id IS NULL),
-                         album_count DESC,
-                         ar.id
-            ) AS picked
-            ORDER BY
-                {ranked_rank},
-                picked.name_normalized, picked.id
-            LIMIT $2
-            "#,
+            "SELECT picked.id, picked.name, picked.sort_name, picked.musicbrainz_artist_id, picked.album_count, picked.song_count FROM ( SELECT DISTINCT ON (ar.name_normalized) ar.id, ar.name, ar.sort_name, ar.musicbrainz_artist_id, ar.name_normalized, ar.name_search, {album_count} AS album_count, {song_count} AS song_count FROM artists AS ar WHERE {name_matches} {membership} {scope_clause} ORDER BY ar.name_normalized, (ar.musicbrainz_artist_id IS NULL), album_count DESC, ar.id ) AS picked ORDER BY {ranked_rank}, picked.name_normalized, picked.id LIMIT $2",
             album_count = selectors.album_count,
             song_count = selectors.song_count,
             name_matches = name.any(),
@@ -925,17 +766,12 @@ impl LibraryRead for PgStore {
         Ok(summaries)
     }
 
-    async fn find_artist_by_exact_name(
+    pub async fn find_artist_by_exact_name(
         &self,
         name: &str,
     ) -> Result<Option<ArtistId>, TrackRepositoryError> {
         let ids = sqlx::query_scalar::<_, Uuid>(&format!(
-            r#"
-            SELECT id
-            FROM artists
-            WHERE name_normalized = {key}
-            LIMIT 2
-            "#,
+            "SELECT id FROM artists WHERE name_normalized = {key} LIMIT 2",
             key = folded("$1"),
         ))
         .bind(name)
@@ -949,7 +785,7 @@ impl LibraryRead for PgStore {
         }
     }
 
-    async fn candidate_tracks(
+    pub async fn candidate_tracks(
         &self,
         titles: &[String],
         limit: u32,
@@ -959,15 +795,7 @@ impl LibraryRead for PgStore {
         }
 
         let rows = sqlx::query_as::<_, TrackSearchRow>(&format!(
-            r#"
-            SELECT {TRACK_COLUMNS}
-            FROM tracks AS t
-            WHERE t.title_normalized = ANY(
-                SELECT {key} FROM unnest($1::TEXT[]) AS raw(value)
-            )
-            ORDER BY t.title_normalized, t.id
-            LIMIT $2
-            "#,
+            "SELECT {TRACK_COLUMNS} FROM tracks AS t WHERE t.title_normalized = ANY( SELECT {key} FROM unnest($1::TEXT[]) AS raw(value) ) ORDER BY t.title_normalized, t.id LIMIT $2",
             key = folded("raw.value"),
         ))
         .bind(titles)
@@ -979,7 +807,7 @@ impl LibraryRead for PgStore {
         hits_from_rows(&self.pool, rows, None, &self.library_provider_ids()).await
     }
 
-    async fn dedup_candidates(
+    pub async fn dedup_candidates(
         &self,
         keys: &[String],
         limit: u32,
@@ -996,12 +824,7 @@ impl LibraryRead for PgStore {
         }
 
         let rows = sqlx::query_as::<_, TrackSearchRow>(&format!(
-            r#"
-            SELECT {TRACK_COLUMNS}
-            FROM tracks AS t
-            WHERE t.id = ANY($1)
-            ORDER BY t.title_normalized, t.id
-            "#,
+            "SELECT {TRACK_COLUMNS} FROM tracks AS t WHERE t.id = ANY($1) ORDER BY t.title_normalized, t.id",
         ))
         .bind(candidate_ids)
         .fetch_all(&mut *connection)
@@ -1012,16 +835,9 @@ impl LibraryRead for PgStore {
         hits_from_rows(&self.pool, rows, None, &self.library_provider_ids()).await
     }
 
-    async fn list_genres(&self) -> Result<Vec<GenreSummary>, TrackRepositoryError> {
+    pub async fn list_genres(&self) -> Result<Vec<GenreSummary>, TrackRepositoryError> {
         let rows = sqlx::query_as::<_, (String, i64, i64)>(
-            r#"
-            SELECT MIN(genre.name), COUNT(DISTINCT genre.track_id)::BIGINT,
-                   COUNT(DISTINCT mt.album_id)::BIGINT
-            FROM track_genres AS genre
-            LEFT JOIN album_tracks AS mt ON mt.track_id = genre.track_id
-            GROUP BY genre.name_normalized
-            ORDER BY genre.name_normalized, MIN(genre.name)
-            "#,
+            "SELECT MIN(genre.name), COUNT(DISTINCT genre.track_id)::BIGINT, COUNT(DISTINCT mt.album_id)::BIGINT FROM track_genres AS genre LEFT JOIN album_tracks AS mt ON mt.track_id = genre.track_id GROUP BY genre.name_normalized ORDER BY genre.name_normalized, MIN(genre.name)",
         )
         .fetch_all(&self.pool)
         .await
@@ -1039,17 +855,9 @@ impl LibraryRead for PgStore {
             .collect()
     }
 
-    async fn owns_release(&self, release_id: &str) -> Result<bool, TrackRepositoryError> {
+    pub async fn owns_release(&self, release_id: &str) -> Result<bool, TrackRepositoryError> {
         let exists = sqlx::query_scalar::<_, bool>(
-            r#"
-            SELECT EXISTS (
-                SELECT 1
-                FROM albums AS album
-                JOIN album_tracks AS membership ON membership.album_id = album.id
-                JOIN track_sources AS source ON source.track_id = membership.track_id
-                WHERE album.musicbrainz_release_id = $1 AND source.provider_id = $2
-            )
-            "#,
+            "SELECT EXISTS ( SELECT 1 FROM albums AS album JOIN album_tracks AS membership ON membership.album_id = album.id JOIN track_sources AS source ON source.track_id = membership.track_id WHERE album.musicbrainz_release_id = $1 AND source.provider_id = $2 )",
         )
         .bind(release_id)
         .bind(LOCAL_PROVIDER_ID)
@@ -1060,16 +868,9 @@ impl LibraryRead for PgStore {
         Ok(exists)
     }
 
-    async fn owns_recording(&self, recording_id: &str) -> Result<bool, TrackRepositoryError> {
+    pub async fn owns_recording(&self, recording_id: &str) -> Result<bool, TrackRepositoryError> {
         let exists = sqlx::query_scalar::<_, bool>(
-            r#"
-            SELECT EXISTS (
-                SELECT 1
-                FROM tracks AS track
-                JOIN track_sources AS source ON source.track_id = track.id
-                WHERE track.musicbrainz_recording_id = $1 AND source.provider_id = $2
-            )
-            "#,
+            "SELECT EXISTS ( SELECT 1 FROM tracks AS track JOIN track_sources AS source ON source.track_id = track.id WHERE track.musicbrainz_recording_id = $1 AND source.provider_id = $2 )",
         )
         .bind(recording_id)
         .bind(LOCAL_PROVIDER_ID)
@@ -1145,25 +946,7 @@ impl PgStore {
         };
         let selectors = predicates.where_clause();
         let statement = format!(
-            r#"
-            SELECT page.id, page.title, page.duration_ms, page.musicbrainz_recording_id,
-                   page.isrc, page.recording_date, page.recording_date_precision,
-                   page.original_date, page.original_date_precision, totals.n AS total
-            FROM (
-                SELECT COUNT(*)::BIGINT AS n
-                FROM tracks AS t
-                WHERE {scope}
-                  {selectors}
-            ) AS totals
-            LEFT JOIN LATERAL (
-                SELECT {TRACK_COLUMNS}
-                FROM tracks AS t
-                WHERE {scope}
-                  {selectors}
-                ORDER BY {order_clause}
-                LIMIT $3 OFFSET $4
-            ) AS page ON TRUE
-            "#
+            "SELECT page.id, page.title, page.duration_ms, page.musicbrainz_recording_id, page.isrc, page.recording_date, page.recording_date_precision, page.original_date, page.original_date_precision, totals.n AS total FROM ( SELECT COUNT(*)::BIGINT AS n FROM tracks AS t WHERE {scope} {selectors} ) AS totals LEFT JOIN LATERAL ( SELECT {TRACK_COLUMNS} FROM tracks AS t WHERE {scope} {selectors} ORDER BY {order_clause} LIMIT $3 OFFSET $4 ) AS page ON TRUE"
         );
         let mut query = sqlx::query_as::<_, TrackPageRow>(&statement)
             .bind(user)
@@ -1295,17 +1078,7 @@ async fn selected_representations_for_tracks(
     }
 
     let rows = sqlx::query_as::<_, SelectedRepresentationRow>(&format!(
-        r#"
-        SELECT DISTINCT ON (rep.track_id)
-               rep.track_id, rep.provider_id, rep.source_scope, rep.external_id,
-               rep.content_type, rep.suffix, rep.container, rep.codec,
-               rep.size_bytes, rep.bitrate_kbps, rep.sample_rate_hz,
-               rep.bit_depth, rep.channels
-        FROM track_sources AS rep
-        WHERE rep.track_id = ANY($1)
-          AND rep.provider_id = ANY($2::TEXT[])
-        ORDER BY rep.track_id, {key}
-        "#,
+        "SELECT DISTINCT ON (rep.track_id) rep.track_id, rep.provider_id, rep.source_scope, rep.external_id, rep.content_type, rep.suffix, rep.container, rep.codec, rep.size_bytes, rep.bitrate_kbps, rep.sample_rate_hz, rep.bit_depth, rep.channels FROM track_sources AS rep WHERE rep.track_id = ANY($1) AND rep.provider_id = ANY($2::TEXT[]) ORDER BY rep.track_id, {key}",
         key = source_selection_key("rep"),
     ))
     .bind(track_ids)
@@ -1560,6 +1333,20 @@ fn library_selector_error(error: LibraryRegistrationError) -> TrackRepositoryErr
     }
 }
 
+async fn library_scope_placeholder(
+    pool: &PgPool,
+    library_id: &IdSet<crate::library::library::LibraryId>,
+    predicates: &mut TrackPredicates,
+) -> Result<String, TrackRepositoryError> {
+    let ids: Vec<_> = library_id.iter().cloned().collect();
+    let registry = LibraryRegistry::new(Arc::new(PostgresLibraryStore::new(pool.clone())));
+    let scopes = registry
+        .scopes_for_ids(&ids)
+        .await
+        .map_err(library_selector_error)?;
+    Ok(predicates.texts(scopes))
+}
+
 async fn track_selector_clauses(
     pool: &PgPool,
     filter: &TrackListFilter,
@@ -1567,272 +1354,149 @@ async fn track_selector_clauses(
     predicates: &mut TrackPredicates,
 ) -> Result<(), TrackRepositoryError> {
     if let Some(title) = filter.title() {
-        let clause = full_text_clause(title, predicates, |pattern| {
+        let clause = full_text_clause(title, predicates, |pat| {
             vec![
-                format!("t.title_search LIKE {pattern}"),
+                format!("t.title_search LIKE {pat}"),
                 format!(
-                    "EXISTS (SELECT 1 FROM album_tracks AS text_member \
-                    JOIN albums AS text_album ON text_album.id = text_member.album_id \
-                    WHERE text_member.track_id = t.id AND text_album.title_search LIKE {pattern})"
+                    "EXISTS (SELECT 1 FROM album_tracks AS m JOIN albums AS a ON a.id = m.album_id WHERE m.track_id = t.id AND a.title_search LIKE {pat})"
                 ),
                 format!(
-                    "EXISTS (SELECT 1 FROM track_artist_credits AS text_credit \
-                    JOIN artists AS text_artist ON text_artist.id = text_credit.artist_id \
-                    WHERE text_credit.track_id = t.id AND text_artist.name_search LIKE {pattern})"
+                    "EXISTS (SELECT 1 FROM track_artist_credits AS c JOIN artists AS a ON a.id = c.artist_id WHERE c.track_id = t.id AND a.name_search LIKE {pat})"
                 ),
                 format!(
-                    "EXISTS (SELECT 1 FROM album_tracks AS text_member \
-                    JOIN albums AS text_album ON text_album.id = text_member.album_id \
-                    JOIN artists AS text_album_artist ON text_album_artist.id = text_album.album_artist_id \
-                    WHERE text_member.track_id = t.id AND text_album_artist.name_search LIKE {pattern})"
+                    "EXISTS (SELECT 1 FROM album_tracks AS m JOIN albums AS a ON a.id = m.album_id JOIN artists AS aa ON aa.id = a.album_artist_id WHERE m.track_id = t.id AND aa.name_search LIKE {pat})"
                 ),
             ]
         });
         predicates.push(clause);
     }
-
-    if let Some(album_id) = filter.album_id() {
-        let ids = album_id.iter().map(|id| *id.as_uuid()).collect::<Vec<_>>();
-        let placeholder = predicates.uuids(ids);
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM album_tracks AS sel_album \
-             WHERE sel_album.track_id = t.id AND sel_album.album_id = ANY({placeholder}))"
-        ));
+    if let Some(ids) = filter.album_id() {
+        let ph = predicates.uuids(ids.iter().map(|id| *id.as_uuid()).collect());
+        predicates.push(format!("EXISTS (SELECT 1 FROM album_tracks AS m WHERE m.track_id = t.id AND m.album_id = ANY({ph}))"));
     }
-
-    let artists = filter.artists_id().map(|artists_id| {
-        let ids = artists_id
-            .iter()
-            .map(|id| *id.as_uuid())
-            .collect::<Vec<_>>();
-
-        predicates.uuids(ids)
-    });
-
-    if let Some(album_artist_id) = filter.album_artist_id() {
-        let ids = album_artist_id
-            .iter()
-            .map(|id| *id.as_uuid())
-            .collect::<Vec<_>>();
-        let placeholder = predicates.uuids(ids);
-
+    let artists = filter
+        .artists_id()
+        .map(|ids| predicates.uuids(ids.iter().map(|id| *id.as_uuid()).collect()));
+    if let Some(ids) = filter.album_artist_id() {
+        let ph = predicates.uuids(ids.iter().map(|id| *id.as_uuid()).collect());
         predicates.push(primary_membership(
             album,
-            &format!("member_album.album_artist_id = ANY({placeholder})"),
+            &format!("member_album.album_artist_id = ANY({ph})"),
         ));
     }
-
     if let Some(roles) = filter.role() {
-        let mut terms = Vec::new();
-
-        for role in roles.iter() {
-            terms.push(role_clause(*role, artists.as_deref(), album, predicates));
-        }
-
-        predicates.push(format!("({})", terms.join(" OR ")));
-    } else if let Some(placeholder) = artists.as_deref() {
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM track_artist_credits AS sel_credit \
-             WHERE sel_credit.track_id = t.id AND sel_credit.artist_id = ANY({placeholder}))"
-        ));
-    }
-
-    if let Some(genre) = filter.genre() {
-        let names = genre
+        let terms: Vec<_> = roles
             .iter()
-            .map(|name| name.as_str().to_owned())
-            .collect::<Vec<_>>();
-        let placeholder = predicates.texts(names);
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM track_genres AS sel_genre \
-             WHERE sel_genre.track_id = t.id AND sel_genre.name_normalized = ANY({placeholder}))"
-        ));
+            .map(|r| role_clause(*r, artists.as_deref(), album, predicates))
+            .collect();
+        predicates.push(format!("({})", terms.join(" OR ")));
+    } else if let Some(ph) = artists.as_deref() {
+        predicates.push(format!("EXISTS (SELECT 1 FROM track_artist_credits AS c WHERE c.track_id = t.id AND c.artist_id = ANY({ph}))"));
     }
-
+    if let Some(genre) = filter.genre() {
+        let ph = predicates.texts(genre.iter().map(|n| n.as_str().to_owned()).collect());
+        predicates.push(format!("EXISTS (SELECT 1 FROM track_genres AS g WHERE g.track_id = t.id AND g.name_normalized = ANY({ph}))"));
+    }
     if let Some(year) = filter.year() {
-        let range = predicates.i32_range("member_album.year", year);
-
-        predicates.push(primary_membership(album, &range));
+        let r = predicates.range("member_album.year", year, TrackPredicates::small);
+        predicates.push(primary_membership(album, &r));
     }
-
-    if let Some(compilation) = filter.compilation() {
-        let placeholder = predicates.boolean(compilation);
-
+    if let Some(comp) = filter.compilation() {
+        let ph = predicates.boolean(comp);
         predicates.push(primary_membership(
             album,
-            &format!("member_album.compilation = {placeholder}"),
+            &format!("member_album.compilation = {ph}"),
         ));
     }
-
-    if let Some(starred) = filter.starred() {
-        let clause = "EXISTS (SELECT 1 FROM track_favorites AS sel_favorite \
-                      WHERE sel_favorite.track_id = t.id AND sel_favorite.user_id = $1)";
-
-        predicates.push(if starred {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
-    if let Some(has_rating) = filter.has_rating() {
-        let clause = "EXISTS (SELECT 1 FROM track_ratings AS sel_rating \
-                      WHERE sel_rating.track_id = t.id AND sel_rating.user_id = $1)";
-
-        predicates.push(if has_rating {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
+    predicates.exists_flag(
+        filter.starred(),
+        "EXISTS (SELECT 1 FROM track_favorites AS f WHERE f.track_id = t.id AND f.user_id = $1)",
+    );
+    predicates.exists_flag(
+        filter.has_rating(),
+        "EXISTS (SELECT 1 FROM track_ratings AS r WHERE r.track_id = t.id AND r.user_id = $1)",
+    );
     if let Some(rating) = filter.rating() {
-        let range = predicates.u8_range("sel_rating.rating", rating);
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM track_ratings AS sel_rating \
-             WHERE sel_rating.track_id = t.id AND sel_rating.user_id = $1 AND {range})"
-        ));
+        let r = predicates.range("r.rating", rating, |p, v| p.small(i32::from(v)));
+        predicates.push(format!("EXISTS (SELECT 1 FROM track_ratings AS r WHERE r.track_id = t.id AND r.user_id = $1 AND {r})"));
     }
-
-    if let Some(play_count) = filter.play_count() {
-        let clause = predicates.u32_range(
-            "COALESCE((SELECT sel_plays.play_count FROM track_play_stats AS sel_plays \
-              WHERE sel_plays.track_id = t.id AND sel_plays.user_id = $1), 0)",
-            play_count,
+    if let Some(pc) = filter.play_count() {
+        let r = predicates.range(
+            "COALESCE((SELECT p.play_count FROM track_play_stats AS p WHERE p.track_id = t.id AND p.user_id = $1), 0)",
+            pc,
+            |p, v| p.integer(i64::from(v)),
         );
-
-        predicates.push(clause);
+        predicates.push(r);
     }
-
-    if let Some(recently_played) = filter.recently_played() {
-        let clause = "EXISTS (SELECT 1 FROM track_play_stats AS sel_played \
-                      WHERE sel_played.track_id = t.id AND sel_played.user_id = $1 \
-                        AND sel_played.last_played_at IS NOT NULL)";
-
-        predicates.push(if recently_played {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
-    if let Some(date_added) = filter.date_added() {
-        let clause = predicates.time_range(
-            "(SELECT MIN(sel_added.created_at) FROM track_sources AS sel_added \
-              WHERE sel_added.track_id = t.id AND sel_added.provider_id = ANY($2::TEXT[]))",
-            date_added,
+    predicates.exists_flag(filter.recently_played(), "EXISTS (SELECT 1 FROM track_play_stats AS p WHERE p.track_id = t.id AND p.user_id = $1 AND p.last_played_at IS NOT NULL)");
+    if let Some(da) = filter.date_added() {
+        let r = predicates.range(
+            "(SELECT MIN(s.created_at) FROM track_sources AS s WHERE s.track_id = t.id AND s.provider_id = ANY($2::TEXT[]))",
+            da,
+            TrackPredicates::timestamp,
         );
-
-        predicates.push(clause);
+        predicates.push(r);
     }
-
-    if let Some(missing) = filter.missing() {
-        let clause = "EXISTS (SELECT 1 FROM track_sources AS sel_missing \
-                      WHERE sel_missing.track_id = t.id \
-                        AND sel_missing.provider_id = ANY($2::TEXT[]) \
-                        AND sel_missing.missing_at IS NOT NULL)";
-
-        predicates.push(if missing {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
+    predicates.exists_flag(filter.missing(), "EXISTS (SELECT 1 FROM track_sources AS s WHERE s.track_id = t.id AND s.provider_id = ANY($2::TEXT[]) AND s.missing_at IS NOT NULL)");
     if let Some(path) = filter.path() {
-        let pattern = predicates.text(format!("%{}%", escape_like(path.as_str())));
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM track_sources AS sel_path \
-             WHERE sel_path.track_id = t.id AND sel_path.provider_id = ANY($2::TEXT[]) \
-               AND sel_path.path IS NOT NULL AND {} LIKE {pattern})",
-            folded("sel_path.path")
-        ));
+        let pat = predicates.text(format!("%{}%", escape_like(path.as_str())));
+        predicates.push(format!("EXISTS (SELECT 1 FROM track_sources AS s WHERE s.track_id = t.id AND s.provider_id = ANY($2::TEXT[]) AND s.path IS NOT NULL AND {} LIKE {pat})", folded("s.path")));
     }
-
-    if let Some(duration) = filter.duration() {
-        let clause = predicates.u64_range("t.duration_ms", duration);
-
-        predicates.push(clause);
+    if let Some(dur) = filter.duration() {
+        let r = predicates.range("t.duration_ms", dur, |p, v| {
+            p.integer(i64::try_from(v).unwrap_or(i64::MAX))
+        });
+        predicates.push(r);
     }
-
-    for (selector, column) in [
+    for (sel, col) in [
         (filter.track_number(), "member.track_number"),
         (filter.disc_number(), "member.disc_number"),
         (filter.disc_total(), "member.disc_total"),
         (filter.track_total(), "member.track_total"),
     ] {
-        if let Some(range) = selector {
-            let range = predicates.u16_range(column, range);
-
-            predicates.push(primary_membership(album, &range));
+        if let Some(range) = sel {
+            let r = predicates.range(col, range, |p, v| p.small(i32::from(v)));
+            predicates.push(primary_membership(album, &r));
         }
     }
-
-    for (selector, column) in [
+    for (sel, col) in [
         (filter.bitrate(), "rep.bitrate_kbps"),
         (filter.bitdepth(), "rep.bit_depth"),
         (filter.samplerate(), "rep.sample_rate_hz"),
         (filter.size(), "rep.size_bytes"),
     ] {
-        if let Some(range) = selector {
-            let range = predicates.i64_range(column, range);
-
+        if let Some(range) = sel {
+            let r = predicates.range(col, range, TrackPredicates::integer);
             predicates.push(format!(
-                "EXISTS (SELECT 1 FROM track_sources AS rep WHERE {} AND {range})",
+                "EXISTS (SELECT 1 FROM track_sources AS rep WHERE {} AND {r})",
                 selected_representation("rep")
             ));
         }
     }
-
-    if let Some(channels) = filter.channels() {
-        let range = predicates.u16_range("rep.channels", channels);
-
+    if let Some(ch) = filter.channels() {
+        let r = predicates.range("rep.channels", ch, |p, v| p.small(i32::from(v)));
         predicates.push(format!(
-            "EXISTS (SELECT 1 FROM track_sources AS rep WHERE {} AND {range})",
+            "EXISTS (SELECT 1 FROM track_sources AS rep WHERE {} AND {r})",
             selected_representation("rep")
         ));
     }
-
-    if let Some(codec) = filter.codec() {
-        let placeholder = predicates.text(codec.as_str().to_owned());
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM track_sources AS rep WHERE {} AND {} = {placeholder})",
-            selected_representation("rep"),
-            folded("rep.codec")
-        ));
+    for (sel, col) in [
+        (filter.codec(), "rep.codec"),
+        (filter.filetype(), "rep.container"),
+    ] {
+        if let Some(v) = sel {
+            let ph = predicates.text(v.as_str().to_owned());
+            predicates.push(format!(
+                "EXISTS (SELECT 1 FROM track_sources AS rep WHERE {} AND {} = {ph})",
+                selected_representation("rep"),
+                folded(col)
+            ));
+        }
     }
-
-    if let Some(filetype) = filter.filetype() {
-        let placeholder = predicates.text(filetype.as_str().to_owned());
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM track_sources AS rep WHERE {} AND {} = {placeholder})",
-            selected_representation("rep"),
-            folded("rep.container")
-        ));
-    }
-
     if let Some(library_id) = filter.library_id() {
-        let ids = library_id.iter().cloned().collect::<Vec<_>>();
-        let registry = LibraryRegistry::new(Arc::new(PostgresLibraryStore::new(pool.clone())));
-        let scopes = registry
-            .scopes_for_ids(&ids)
-            .await
-            .map_err(library_selector_error)?;
-        let placeholder = predicates.texts(scopes);
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM track_sources AS sel_library \
-             WHERE sel_library.track_id = t.id \
-               AND sel_library.source_scope = ANY({placeholder}))"
-        ));
+        let ph = library_scope_placeholder(pool, library_id, predicates).await?;
+        predicates.push(format!("EXISTS (SELECT 1 FROM track_sources AS s WHERE s.track_id = t.id AND s.source_scope = ANY({ph}))"));
     }
-
     Ok(())
 }
 
@@ -1853,13 +1517,13 @@ impl TrackBind {
         query: sqlx::query::QueryAs<'q, sqlx::postgres::Postgres, R, sqlx::postgres::PgArguments>,
     ) -> sqlx::query::QueryAs<'q, sqlx::postgres::Postgres, R, sqlx::postgres::PgArguments> {
         match self {
-            Self::Text(value) => query.bind(value),
-            Self::Texts(value) => query.bind(value),
-            Self::Uuids(value) => query.bind(value),
-            Self::Boolean(value) => query.bind(value),
-            Self::Integer(value) => query.bind(value),
-            Self::Small(value) => query.bind(value),
-            Self::Timestamp(value) => query.bind(value),
+            Self::Text(v) => query.bind(v),
+            Self::Texts(v) => query.bind(v),
+            Self::Uuids(v) => query.bind(v),
+            Self::Boolean(v) => query.bind(v),
+            Self::Integer(v) => query.bind(v),
+            Self::Small(v) => query.bind(v),
+            Self::Timestamp(v) => query.bind(v),
         }
     }
 }
@@ -1878,11 +1542,18 @@ impl TrackPredicates {
             next: first,
         }
     }
-
     fn push(&mut self, clause: String) {
         self.clauses.push(clause);
     }
-
+    fn exists_flag(&mut self, flag: Option<bool>, clause: &str) {
+        if let Some(v) = flag {
+            self.push(if v {
+                clause.to_owned()
+            } else {
+                format!("NOT {clause}")
+            });
+        }
+    }
     fn where_clause(&self) -> String {
         if self.clauses.is_empty() {
             String::new()
@@ -1890,145 +1561,52 @@ impl TrackPredicates {
             format!("AND {}", self.clauses.join("\n                  AND "))
         }
     }
-
     fn values(self) -> Vec<TrackBind> {
         self.binds
     }
-
     fn add(&mut self, value: TrackBind, cast: &str) -> String {
-        let placeholder = format!("${}::{cast}", self.next);
-
+        let ph = format!("${}::{cast}", self.next);
         self.next = self
             .next
             .checked_add(1)
             .expect("PostgreSQL bind index exceeds u16 range");
         self.binds.push(value);
-
-        placeholder
+        ph
     }
-
-    fn text(&mut self, value: String) -> String {
-        self.add(TrackBind::Text(value), "TEXT")
+    fn text(&mut self, v: String) -> String {
+        self.add(TrackBind::Text(v), "TEXT")
     }
-
-    fn texts(&mut self, value: Vec<String>) -> String {
-        self.add(TrackBind::Texts(value), "TEXT[]")
+    fn texts(&mut self, v: Vec<String>) -> String {
+        self.add(TrackBind::Texts(v), "TEXT[]")
     }
-
-    fn uuids(&mut self, value: Vec<Uuid>) -> String {
-        self.add(TrackBind::Uuids(value), "UUID[]")
+    fn uuids(&mut self, v: Vec<Uuid>) -> String {
+        self.add(TrackBind::Uuids(v), "UUID[]")
     }
-
-    fn boolean(&mut self, value: bool) -> String {
-        self.add(TrackBind::Boolean(value), "BOOLEAN")
+    fn boolean(&mut self, v: bool) -> String {
+        self.add(TrackBind::Boolean(v), "BOOLEAN")
     }
-
-    fn integer(&mut self, value: i64) -> String {
-        self.add(TrackBind::Integer(value), "BIGINT")
+    fn integer(&mut self, v: i64) -> String {
+        self.add(TrackBind::Integer(v), "BIGINT")
     }
-
-    fn small(&mut self, value: i32) -> String {
-        self.add(TrackBind::Small(value), "INTEGER")
+    fn small(&mut self, v: i32) -> String {
+        self.add(TrackBind::Small(v), "INTEGER")
     }
-
-    fn timestamp(&mut self, value: chrono::DateTime<chrono::Utc>) -> String {
-        self.add(TrackBind::Timestamp(value), "TIMESTAMPTZ")
+    fn timestamp(&mut self, v: chrono::DateTime<chrono::Utc>) -> String {
+        self.add(TrackBind::Timestamp(v), "TIMESTAMPTZ")
     }
-
-    fn i64_range(&mut self, fact: &str, range: Range<i64>) -> String {
+    fn range<T: Ord + Copy>(
+        &mut self,
+        fact: &str,
+        range: Range<T>,
+        bind: impl Fn(&mut Self, T) -> String,
+    ) -> String {
         let mut terms = Vec::new();
-
         if let Some(from) = range.from() {
-            terms.push(format!("{fact} >= {}", self.integer(from)));
+            terms.push(format!("{fact} >= {}", bind(self, from)));
         }
         if let Some(to) = range.to() {
-            terms.push(format!("{fact} <= {}", self.integer(to)));
+            terms.push(format!("{fact} <= {}", bind(self, to)));
         }
-
-        terms.join(" AND ")
-    }
-
-    fn i32_range(&mut self, fact: &str, range: Range<i32>) -> String {
-        let mut terms = Vec::new();
-
-        if let Some(from) = range.from() {
-            terms.push(format!("{fact} >= {}", self.small(from)));
-        }
-        if let Some(to) = range.to() {
-            terms.push(format!("{fact} <= {}", self.small(to)));
-        }
-
-        terms.join(" AND ")
-    }
-
-    fn u8_range(&mut self, fact: &str, range: Range<u8>) -> String {
-        let mut terms = Vec::new();
-
-        if let Some(from) = range.from() {
-            terms.push(format!("{fact} >= {}", self.small(i32::from(from))));
-        }
-        if let Some(to) = range.to() {
-            terms.push(format!("{fact} <= {}", self.small(i32::from(to))));
-        }
-
-        terms.join(" AND ")
-    }
-
-    fn u16_range(&mut self, fact: &str, range: Range<u16>) -> String {
-        let mut terms = Vec::new();
-
-        if let Some(from) = range.from() {
-            terms.push(format!("{fact} >= {}", self.small(i32::from(from))));
-        }
-        if let Some(to) = range.to() {
-            terms.push(format!("{fact} <= {}", self.small(i32::from(to))));
-        }
-
-        terms.join(" AND ")
-    }
-
-    fn u32_range(&mut self, fact: &str, range: Range<u32>) -> String {
-        let mut terms = Vec::new();
-
-        if let Some(from) = range.from() {
-            terms.push(format!("{fact} >= {}", self.integer(i64::from(from))));
-        }
-        if let Some(to) = range.to() {
-            terms.push(format!("{fact} <= {}", self.integer(i64::from(to))));
-        }
-
-        terms.join(" AND ")
-    }
-
-    fn u64_range(&mut self, fact: &str, range: Range<u64>) -> String {
-        let mut terms = Vec::new();
-
-        if let Some(from) = range.from() {
-            terms.push(format!(
-                "{fact} >= {}",
-                self.integer(i64::try_from(from).unwrap_or(i64::MAX))
-            ));
-        }
-        if let Some(to) = range.to() {
-            terms.push(format!(
-                "{fact} <= {}",
-                self.integer(i64::try_from(to).unwrap_or(i64::MAX))
-            ));
-        }
-
-        terms.join(" AND ")
-    }
-
-    fn time_range(&mut self, fact: &str, range: Range<chrono::DateTime<chrono::Utc>>) -> String {
-        let mut terms = Vec::new();
-
-        if let Some(from) = range.from() {
-            terms.push(format!("{fact} >= {}", self.timestamp(from)));
-        }
-        if let Some(to) = range.to() {
-            terms.push(format!("{fact} <= {}", self.timestamp(to)));
-        }
-
         terms.join(" AND ")
     }
 }
@@ -2041,13 +1619,11 @@ fn track_order_clause(
     predicates: &mut TrackPredicates,
 ) -> String {
     let dir = direction.sql();
-
     match order {
         TrackOrder::Title => format!("t.title_normalized {dir}, t.id"),
         TrackOrder::Id => format!("t.id {dir}"),
         TrackOrder::Album => format!(
-            "{} {dir} NULLS LAST, {} {dir} NULLS LAST, {} {dir} NULLS LAST, \
-             {} {dir} NULLS LAST, t.id",
+            "{} {dir} NULLS LAST, {} {dir} NULLS LAST, {} {dir} NULLS LAST, {} {dir} NULLS LAST, t.id",
             primary_membership_row(album, "member_album.title_normalized"),
             primary_membership_row(album, "member.disc_number"),
             primary_membership_row(album, "member.track_number"),
@@ -2060,76 +1636,51 @@ fn track_order_clause(
             primary_membership_row(album, "member.position"),
         ),
         TrackOrder::Artist => format!(
-            "(SELECT artist.name_normalized FROM track_artist_credits AS credited \
-              LEFT JOIN artists AS artist ON artist.id = credited.artist_id \
-              WHERE credited.track_id = t.id ORDER BY credited.position LIMIT 1) \
-             {dir} NULLS LAST, t.id"
+            "(SELECT artist.name_normalized FROM track_artist_credits AS c LEFT JOIN artists AS artist ON artist.id = c.artist_id WHERE c.track_id = t.id ORDER BY c.position LIMIT 1) {dir} NULLS LAST, t.id"
         ),
         TrackOrder::AlbumArtist => format!(
-            "(SELECT album_artist.name_normalized FROM album_tracks AS member \
-              JOIN albums AS member_album ON member_album.id = member.album_id \
-              JOIN artists AS album_artist ON album_artist.id = member_album.album_artist_id \
-              WHERE member.track_id = t.id{} \
-              ORDER BY member_album.title_normalized, member_album.id, member.position \
-              LIMIT 1) {dir} NULLS LAST, t.id",
+            "(SELECT aa.name_normalized FROM album_tracks AS member JOIN albums AS member_album ON member_album.id = member.album_id JOIN artists AS aa ON aa.id = member_album.album_artist_id WHERE member.track_id = t.id{} ORDER BY member_album.title_normalized, member_album.id, member.position LIMIT 1) {dir} NULLS LAST, t.id",
             album_membership_restriction(album)
         ),
         TrackOrder::Duration => format!("t.duration_ms {dir} NULLS LAST, t.id"),
         TrackOrder::Genre => format!(
-            "(SELECT genre.name_normalized FROM track_genres AS genre \
-              WHERE genre.track_id = t.id ORDER BY genre.position LIMIT 1) \
-             {dir} NULLS LAST, t.id"
+            "(SELECT g.name_normalized FROM track_genres AS g WHERE g.track_id = t.id ORDER BY g.position LIMIT 1) {dir} NULLS LAST, t.id"
         ),
         TrackOrder::Year | TrackOrder::ReleaseYear => format!(
             "{} {dir} NULLS LAST, t.id",
             primary_membership_row(album, "member_album.year")
         ),
         TrackOrder::DateAdded => format!(
-            "(SELECT MIN(added.created_at) FROM track_sources AS added \
-              WHERE added.track_id = t.id AND added.provider_id = ANY($2::TEXT[])) \
-             {dir} NULLS LAST, t.id"
+            "(SELECT MIN(s.created_at) FROM track_sources AS s WHERE s.track_id = t.id AND s.provider_id = ANY($2::TEXT[])) {dir} NULLS LAST, t.id"
         ),
         TrackOrder::StarredAt => format!(
-            "(SELECT favorite.starred_at FROM track_favorites AS favorite \
-              WHERE favorite.track_id = t.id AND favorite.user_id = $1) \
-             {dir} NULLS LAST, t.id"
+            "(SELECT f.starred_at FROM track_favorites AS f WHERE f.track_id = t.id AND f.user_id = $1) {dir} NULLS LAST, t.id"
         ),
         TrackOrder::Rating => format!(
-            "(SELECT rating.rating FROM track_ratings AS rating \
-              WHERE rating.track_id = t.id AND rating.user_id = $1) \
-             {dir} NULLS LAST, t.id"
+            "(SELECT r.rating FROM track_ratings AS r WHERE r.track_id = t.id AND r.user_id = $1) {dir} NULLS LAST, t.id"
         ),
         TrackOrder::PlayCount => format!(
-            "COALESCE((SELECT plays.play_count FROM track_play_stats AS plays \
-              WHERE plays.track_id = t.id AND plays.user_id = $1), 0) {dir}, t.id"
+            "COALESCE((SELECT p.play_count FROM track_play_stats AS p WHERE p.track_id = t.id AND p.user_id = $1), 0) {dir}, t.id"
         ),
         TrackOrder::PlayDate => format!(
-            "(SELECT plays.last_played_at FROM track_play_stats AS plays \
-              WHERE plays.track_id = t.id AND plays.user_id = $1) \
-             {dir} NULLS LAST, t.id"
+            "(SELECT p.last_played_at FROM track_play_stats AS p WHERE p.track_id = t.id AND p.user_id = $1) {dir} NULLS LAST, t.id"
         ),
         TrackOrder::Channels => format!(
             "{} {dir} NULLS LAST, t.id",
             selected_representation_scalar("rep.channels")
         ),
         TrackOrder::Random => {
-            let seed = seed.map_or(0, |seed| seed.get() as i64);
-            let placeholder = predicates.integer(seed);
-
-            format!("hashtextextended(t.id::text, {placeholder}) {dir}, t.id")
+            let ph = predicates.integer(seed.map_or(0, |s| s.get() as i64));
+            format!("hashtextextended(t.id::text, {ph}) {dir}, t.id")
         }
         TrackOrder::RecentlyAdded => format!("t.created_at {dir}, t.id"),
     }
 }
 
 fn album_play_count(user_bind: u8, libraries_bind: u8) -> String {
-    let primary =
-        track_belongs_primarily_to_album("plays_member.album_id", "plays.track_id", libraries_bind);
+    let primary = track_belongs_primarily_to_album("pm.album_id", "p.track_id", libraries_bind);
     format!(
-        "COALESCE((SELECT SUM(plays.play_count) FROM track_play_stats AS plays \
-          JOIN album_tracks AS plays_member ON plays_member.track_id = plays.track_id \
-          WHERE plays_member.album_id = a.id AND plays.user_id = ${user_bind} \
-            AND {primary}), 0)"
+        "COALESCE((SELECT SUM(p.play_count) FROM track_play_stats AS p JOIN album_tracks AS pm ON pm.track_id = p.track_id WHERE pm.album_id = a.id AND p.user_id = ${user_bind} AND {primary}), 0)"
     )
 }
 
@@ -2138,31 +1689,23 @@ fn album_role_clause(
     artists: Option<&str>,
     predicates: &mut TrackPredicates,
 ) -> String {
-    let artist_term = artists.map_or_else(String::new, |placeholder| {
-        format!(" AND sel_role.artist_id = ANY({placeholder})")
-    });
-
+    let artist_term =
+        artists.map_or_else(String::new, |ph| format!(" AND sr.artist_id = ANY({ph})"));
     match role.stored_role() {
         Some(stored) => {
-            let placeholder = predicates.text(stored.as_str().to_owned());
-
+            let ph = predicates.text(stored.as_str().to_owned());
             format!(
-                "EXISTS (SELECT 1 FROM album_tracks AS sel_role_member \
-                 JOIN track_artist_credits AS sel_role \
-                   ON sel_role.track_id = sel_role_member.track_id \
-                 WHERE sel_role_member.album_id = a.id \
-                   AND sel_role.role = {placeholder}{artist_term})"
+                "EXISTS (SELECT 1 FROM album_tracks AS sm JOIN track_artist_credits AS sr ON sr.track_id = sm.track_id WHERE sm.album_id = a.id AND sr.role = {ph}{artist_term})"
             )
         }
-        None if role == RoleSelector::Artist => format!(
-            "EXISTS (SELECT 1 FROM album_tracks AS sel_role_member \
-             JOIN track_artist_credits AS sel_role \
-               ON sel_role.track_id = sel_role_member.track_id \
-             WHERE sel_role_member.album_id = a.id AND sel_role.role IS NULL{artist_term})"
-        ),
+        None if role == RoleSelector::Artist => {
+            format!(
+                "EXISTS (SELECT 1 FROM album_tracks AS sm JOIN track_artist_credits AS sr ON sr.track_id = sm.track_id WHERE sm.album_id = a.id AND sr.role IS NULL{artist_term})"
+            )
+        }
         None => artists.map_or_else(
             || "a.album_artist_id IS NOT NULL".to_owned(),
-            |placeholder| format!("a.album_artist_id = ANY({placeholder})"),
+            |ph| format!("a.album_artist_id = ANY({ph})"),
         ),
     }
 }
@@ -2173,202 +1716,83 @@ async fn album_selector_clauses(
     predicates: &mut TrackPredicates,
 ) -> Result<(), TrackRepositoryError> {
     if let Some(name) = filter.name() {
-        let clause = full_text_clause(name, predicates, |pattern| {
+        let clause = full_text_clause(name, predicates, |pat| {
             vec![
-                format!("a.title_search LIKE {pattern}"),
+                format!("a.title_search LIKE {pat}"),
                 format!(
-                    "EXISTS (SELECT 1 FROM artists AS text_album_artist \
-                    WHERE text_album_artist.id = a.album_artist_id AND text_album_artist.name_search LIKE {pattern})"
+                    "EXISTS (SELECT 1 FROM artists AS aa WHERE aa.id = a.album_artist_id AND aa.name_search LIKE {pat})"
                 ),
                 format!(
-                    "EXISTS (SELECT 1 FROM album_tracks AS text_member \
-                    JOIN track_artist_credits AS text_credit ON text_credit.track_id = text_member.track_id \
-                    JOIN artists AS text_artist ON text_artist.id = text_credit.artist_id \
-                    WHERE text_member.album_id = a.id AND text_artist.name_search LIKE {pattern})"
+                    "EXISTS (SELECT 1 FROM album_tracks AS m JOIN track_artist_credits AS c ON c.track_id = m.track_id JOIN artists AS ar ON ar.id = c.artist_id WHERE m.album_id = a.id AND ar.name_search LIKE {pat})"
                 ),
             ]
         });
         predicates.push(clause);
     }
-
-    if let Some(artist_id) = filter.artist_id() {
-        let ids = artist_id.iter().map(|id| *id.as_uuid()).collect::<Vec<_>>();
-        let placeholder = predicates.uuids(ids);
-
-        predicates.push(format!(
-            "(a.album_artist_id = ANY({placeholder}) OR EXISTS (
-                SELECT 1 FROM album_tracks AS sel_album_credit_member
-                JOIN track_artist_credits AS sel_album_credit
-                  ON sel_album_credit.track_id = sel_album_credit_member.track_id
-                WHERE sel_album_credit_member.album_id = a.id
-                  AND sel_album_credit.artist_id = ANY({placeholder})))"
-        ));
+    if let Some(ids) = filter.artist_id() {
+        let ph = predicates.uuids(ids.iter().map(|id| *id.as_uuid()).collect());
+        predicates.push(format!("(a.album_artist_id = ANY({ph}) OR EXISTS (SELECT 1 FROM album_tracks AS m JOIN track_artist_credits AS c ON c.track_id = m.track_id WHERE m.album_id = a.id AND c.artist_id = ANY({ph})))"));
     }
-
-    if let Some(album_artist_id) = filter.album_artist_id() {
-        let ids = album_artist_id
-            .iter()
-            .map(|id| *id.as_uuid())
-            .collect::<Vec<_>>();
-        let placeholder = predicates.uuids(ids);
-
-        predicates.push(format!("a.album_artist_id = ANY({placeholder})"));
+    if let Some(ids) = filter.album_artist_id() {
+        let ph = predicates.uuids(ids.iter().map(|id| *id.as_uuid()).collect());
+        predicates.push(format!("a.album_artist_id = ANY({ph})"));
     }
-
-    let artists = filter.artists_id().map(|artists_id| {
-        let ids = artists_id
-            .iter()
-            .map(|id| *id.as_uuid())
-            .collect::<Vec<_>>();
-
-        predicates.uuids(ids)
-    });
-
+    let artists = filter
+        .artists_id()
+        .map(|ids| predicates.uuids(ids.iter().map(|id| *id.as_uuid()).collect()));
     if let Some(roles) = filter.role() {
-        let mut terms = Vec::new();
-
-        for role in roles.iter() {
-            terms.push(album_role_clause(*role, artists.as_deref(), predicates));
-        }
-
-        predicates.push(format!("({})", terms.join(" OR ")));
-    } else if let Some(placeholder) = artists.as_deref() {
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM album_tracks AS sel_credit_member \
-             JOIN track_artist_credits AS sel_credit \
-               ON sel_credit.track_id = sel_credit_member.track_id \
-             WHERE sel_credit_member.album_id = a.id \
-               AND sel_credit.artist_id = ANY({placeholder}))"
-        ));
-    }
-
-    if let Some(genre) = filter.genre() {
-        let names = genre
+        let terms: Vec<_> = roles
             .iter()
-            .map(|name| name.as_str().to_owned())
-            .collect::<Vec<_>>();
-        let placeholder = predicates.texts(names);
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM album_tracks AS sel_genre_member \
-             JOIN track_genres AS sel_genre ON sel_genre.track_id = sel_genre_member.track_id \
-             WHERE sel_genre_member.album_id = a.id \
-               AND sel_genre.name_normalized = ANY({placeholder}))"
-        ));
+            .map(|r| album_role_clause(*r, artists.as_deref(), predicates))
+            .collect();
+        predicates.push(format!("({})", terms.join(" OR ")));
+    } else if let Some(ph) = artists.as_deref() {
+        predicates.push(format!("EXISTS (SELECT 1 FROM album_tracks AS m JOIN track_artist_credits AS c ON c.track_id = m.track_id WHERE m.album_id = a.id AND c.artist_id = ANY({ph}))"));
     }
-
+    if let Some(genre) = filter.genre() {
+        let ph = predicates.texts(genre.iter().map(|n| n.as_str().to_owned()).collect());
+        predicates.push(format!("EXISTS (SELECT 1 FROM album_tracks AS m JOIN track_genres AS g ON g.track_id = m.track_id WHERE m.album_id = a.id AND g.name_normalized = ANY({ph}))"));
+    }
     if let Some(year) = filter.year() {
-        let range = predicates.i32_range("a.year", year);
-
-        predicates.push(range);
+        let r = predicates.range("a.year", year, TrackPredicates::small);
+        predicates.push(r);
     }
-
-    if let Some(compilation) = filter.compilation() {
-        let placeholder = predicates.boolean(compilation);
-
-        predicates.push(format!("a.compilation = {placeholder}"));
+    if let Some(comp) = filter.compilation() {
+        let ph = predicates.boolean(comp);
+        predicates.push(format!("a.compilation = {ph}"));
     }
-
-    if let Some(starred) = filter.starred() {
-        let clause = "EXISTS (SELECT 1 FROM album_favorites AS sel_favorite \
-                      WHERE sel_favorite.album_id = a.id AND sel_favorite.user_id = $1)";
-
-        predicates.push(if starred {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
-    if let Some(has_rating) = filter.has_rating() {
-        let clause = "EXISTS (SELECT 1 FROM album_ratings AS sel_rating \
-                      WHERE sel_rating.album_id = a.id AND sel_rating.user_id = $1)";
-
-        predicates.push(if has_rating {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
+    predicates.exists_flag(
+        filter.starred(),
+        "EXISTS (SELECT 1 FROM album_favorites AS f WHERE f.album_id = a.id AND f.user_id = $1)",
+    );
+    predicates.exists_flag(
+        filter.has_rating(),
+        "EXISTS (SELECT 1 FROM album_ratings AS r WHERE r.album_id = a.id AND r.user_id = $1)",
+    );
     if let Some(rating) = filter.rating() {
-        let range = predicates.u8_range("sel_rating.rating", rating);
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM album_ratings AS sel_rating \
-             WHERE sel_rating.album_id = a.id AND sel_rating.user_id = $1 AND {range})"
-        ));
+        let r = predicates.range("r.rating", rating, |p, v| p.small(i32::from(v)));
+        predicates.push(format!("EXISTS (SELECT 1 FROM album_ratings AS r WHERE r.album_id = a.id AND r.user_id = $1 AND {r})"));
     }
-
-    if let Some(play_count) = filter.play_count() {
-        let clause = predicates.u32_range(&album_play_count(1, 2), play_count);
-
-        predicates.push(clause);
+    if let Some(pc) = filter.play_count() {
+        let r = predicates.range(&album_play_count(1, 2), pc, |p, v| p.integer(i64::from(v)));
+        predicates.push(r);
     }
-
-    if let Some(recently_played) = filter.recently_played() {
-        let primary = track_belongs_primarily_to_album(
-            "sel_played_member.album_id",
-            "sel_played.track_id",
-            2,
-        );
+    if let Some(rp) = filter.recently_played() {
+        let primary = track_belongs_primarily_to_album("pm.album_id", "p.track_id", 2);
         let clause = format!(
-            "EXISTS (SELECT 1 FROM track_play_stats AS sel_played \
-                      JOIN album_tracks AS sel_played_member \
-                        ON sel_played_member.track_id = sel_played.track_id \
-                      WHERE sel_played_member.album_id = a.id AND sel_played.user_id = $1 \
-                        AND sel_played.last_played_at IS NOT NULL \
-                        AND {primary})"
+            "EXISTS (SELECT 1 FROM track_play_stats AS p JOIN album_tracks AS pm ON pm.track_id = p.track_id WHERE pm.album_id = a.id AND p.user_id = $1 AND p.last_played_at IS NOT NULL AND {primary})"
         );
-
-        predicates.push(if recently_played {
-            clause
-        } else {
-            format!("NOT {clause}")
-        });
+        predicates.exists_flag(Some(rp), &clause);
     }
-
-    if let Some(date_added) = filter.date_added() {
-        let clause = predicates.time_range(
-            "(SELECT MIN(sel_added.created_at) FROM album_sources AS sel_added \
-              WHERE sel_added.album_id = a.id AND sel_added.provider_id = ANY($2::TEXT[]))",
-            date_added,
-        );
-
-        predicates.push(clause);
+    if let Some(da) = filter.date_added() {
+        let r = predicates.range("(SELECT MIN(s.created_at) FROM album_sources AS s WHERE s.album_id = a.id AND s.provider_id = ANY($2::TEXT[]))", da, TrackPredicates::timestamp);
+        predicates.push(r);
     }
-
-    if let Some(missing) = filter.missing() {
-        let clause = "EXISTS (SELECT 1 FROM album_tracks AS sel_missing_member \
-                      JOIN track_sources AS sel_missing \
-                        ON sel_missing.track_id = sel_missing_member.track_id \
-                      WHERE sel_missing_member.album_id = a.id \
-                        AND sel_missing.provider_id = ANY($2::TEXT[]) \
-                        AND sel_missing.missing_at IS NOT NULL)";
-
-        predicates.push(if missing {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
+    predicates.exists_flag(filter.missing(), "EXISTS (SELECT 1 FROM album_tracks AS m JOIN track_sources AS s ON s.track_id = m.track_id WHERE m.album_id = a.id AND s.provider_id = ANY($2::TEXT[]) AND s.missing_at IS NOT NULL)");
     if let Some(library_id) = filter.library_id() {
-        let ids = library_id.iter().cloned().collect::<Vec<_>>();
-        let registry = LibraryRegistry::new(Arc::new(PostgresLibraryStore::new(pool.clone())));
-        let scopes = registry
-            .scopes_for_ids(&ids)
-            .await
-            .map_err(library_selector_error)?;
-        let placeholder = predicates.texts(scopes);
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM album_sources AS sel_library \
-             WHERE sel_library.album_id = a.id \
-               AND sel_library.source_scope = ANY({placeholder}))"
-        ));
+        let ph = library_scope_placeholder(pool, library_id, predicates).await?;
+        predicates.push(format!("EXISTS (SELECT 1 FROM album_sources AS s WHERE s.album_id = a.id AND s.source_scope = ANY({ph}))"));
     }
-
     Ok(())
 }
 
@@ -2379,52 +1803,34 @@ fn album_order_clause(
     predicates: &mut TrackPredicates,
 ) -> String {
     let dir = direction.sql();
-
     match order {
         AlbumOrder::Name => format!("a.title_normalized {dir}, a.id"),
         AlbumOrder::AlbumArtist => format!("ar.name_normalized {dir} NULLS LAST, a.id"),
         AlbumOrder::Artist => format!(
-            "(SELECT MIN(credited_artist.name_normalized) FROM album_tracks AS sort_member \
-              JOIN track_artist_credits AS sort_credit \
-                ON sort_credit.track_id = sort_member.track_id \
-              JOIN artists AS credited_artist ON credited_artist.id = sort_credit.artist_id \
-              WHERE sort_member.album_id = a.id) {dir} NULLS LAST, a.id"
+            "(SELECT MIN(ca.name_normalized) FROM album_tracks AS sm JOIN track_artist_credits AS sc ON sc.track_id = sm.track_id JOIN artists AS ca ON ca.id = sc.artist_id WHERE sm.album_id = a.id) {dir} NULLS LAST, a.id"
         ),
         AlbumOrder::Duration => format!("COALESCE(SUM(t.duration_ms), 0) {dir}, a.id"),
         AlbumOrder::SongCount => format!("COUNT(DISTINCT mt.track_id) {dir}, a.id"),
         AlbumOrder::MaxYear => format!("a.year {dir} NULLS LAST, a.id"),
         AlbumOrder::DateAdded => format!(
-            "(SELECT MIN(added.created_at) FROM album_sources AS added \
-              WHERE added.album_id = a.id AND added.provider_id = ANY($2::TEXT[])) \
-             {dir} NULLS LAST, a.id"
+            "(SELECT MIN(s.created_at) FROM album_sources AS s WHERE s.album_id = a.id AND s.provider_id = ANY($2::TEXT[])) {dir} NULLS LAST, a.id"
         ),
         AlbumOrder::StarredAt => format!(
-            "(SELECT favorite.starred_at FROM album_favorites AS favorite \
-              WHERE favorite.album_id = a.id AND favorite.user_id = $1) \
-             {dir} NULLS LAST, a.id"
+            "(SELECT f.starred_at FROM album_favorites AS f WHERE f.album_id = a.id AND f.user_id = $1) {dir} NULLS LAST, a.id"
         ),
         AlbumOrder::Rating => format!(
-            "(SELECT rating.rating FROM album_ratings AS rating \
-              WHERE rating.album_id = a.id AND rating.user_id = $1) \
-             {dir} NULLS LAST, a.id"
+            "(SELECT r.rating FROM album_ratings AS r WHERE r.album_id = a.id AND r.user_id = $1) {dir} NULLS LAST, a.id"
         ),
         AlbumOrder::PlayCount => format!("{} {dir}, a.id", album_play_count(1, 2)),
         AlbumOrder::PlayDate => {
-            let primary =
-                track_belongs_primarily_to_album("plays_member.album_id", "plays.track_id", 2);
+            let primary = track_belongs_primarily_to_album("pm.album_id", "p.track_id", 2);
             format!(
-                "(SELECT MAX(plays.last_played_at) FROM track_play_stats AS plays \
-                  JOIN album_tracks AS plays_member ON plays_member.track_id = plays.track_id \
-                  WHERE plays_member.album_id = a.id AND plays.user_id = $1 \
-                    AND {primary}) \
-                 {dir} NULLS LAST, a.id"
+                "(SELECT MAX(p.last_played_at) FROM track_play_stats AS p JOIN album_tracks AS pm ON pm.track_id = p.track_id WHERE pm.album_id = a.id AND p.user_id = $1 AND {primary}) {dir} NULLS LAST, a.id"
             )
         }
         AlbumOrder::Random => {
-            let seed = seed.map_or(0, |seed| seed.get() as i64);
-            let placeholder = predicates.integer(seed);
-
-            format!("hashtextextended(a.id::text, {placeholder}) {dir}, a.id")
+            let ph = predicates.integer(seed.map_or(0, |s| s.get() as i64));
+            format!("hashtextextended(a.id::text, {ph}) {dir}, a.id")
         }
         AlbumOrder::RecentlyAdded => format!("a.created_at {dir}, a.id"),
     }
@@ -2436,93 +1842,65 @@ struct ArtistSelectors {
     song_count: String,
 }
 
-fn track_search_scope(scope: TrackListScope, user_bind: u8, libraries_bind: u8) -> String {
+fn track_search_scope(scope: TrackListScope, u: u8, l: u8) -> String {
     match scope {
-        TrackListScope::Engaged => track_engaged(user_bind, libraries_bind),
-        TrackListScope::Owned => track_owned(user_bind, libraries_bind),
+        TrackListScope::Engaged => track_engaged(u, l),
+        TrackListScope::Owned => track_owned(u, l),
     }
 }
-
-fn album_search_scope(scope: TrackListScope, user_bind: u8, libraries_bind: u8) -> String {
+fn album_search_scope(scope: TrackListScope, u: u8, l: u8) -> String {
     match scope {
-        TrackListScope::Engaged => album_scope(AlbumListScope::Engaged, user_bind, libraries_bind),
-        TrackListScope::Owned => album_scope(AlbumListScope::Owned, user_bind, libraries_bind),
+        TrackListScope::Engaged => album_scope(AlbumListScope::Engaged, u, l),
+        TrackListScope::Owned => album_scope(AlbumListScope::Owned, u, l),
     }
 }
-
-fn artist_search_scope(scope: TrackListScope, user_bind: u8, libraries_bind: u8) -> String {
+fn artist_search_scope(scope: TrackListScope, u: u8, l: u8) -> String {
     match scope {
-        TrackListScope::Engaged => artist_credited_engagement(user_bind, libraries_bind),
-        TrackListScope::Owned => artist_owned_scope(user_bind, libraries_bind),
+        TrackListScope::Engaged => artist_credited_engagement(u, l),
+        TrackListScope::Owned => artist_owned_scope(u, l),
     }
 }
-
-fn album_filter_scope(filter: &AlbumListFilter, user_bind: u8, libraries_bind: u8) -> String {
+fn album_filter_scope(filter: &AlbumListFilter, u: u8, l: u8) -> String {
     match (filter.scope(), filter.name().is_some()) {
-        (crate::library::domain::AlbumListScope::EngagedOrDiscovered, false) => album_scope(
-            crate::library::domain::AlbumListScope::Engaged,
-            user_bind,
-            libraries_bind,
-        ),
-        (scope, _) => album_scope(scope, user_bind, libraries_bind),
+        (AlbumListScope::EngagedOrDiscovered, false) => album_scope(AlbumListScope::Engaged, u, l),
+        (scope, _) => album_scope(scope, u, l),
     }
 }
-
 fn artist_list_scope(filter: &ArtistListFilter) -> String {
     let engaged = artist_scope(1, 2);
     if filter.name().is_none() || !filter.provider_identity() {
         return engaged;
     }
-
     format!(
-        "({engaged} OR EXISTS (SELECT 1 FROM artist_sources AS discovered_artist \
-         WHERE discovered_artist.artist_id = ar.id \
-           AND discovered_artist.provider_id <> ALL($2::TEXT[])) \
-         OR EXISTS (SELECT 1 FROM track_artist_credits AS discovered_credit \
-         JOIN track_sources AS discovered_track \
-           ON discovered_track.track_id = discovered_credit.track_id \
-         WHERE discovered_credit.artist_id = ar.id \
-           AND discovered_track.provider_id <> ALL($2::TEXT[])))"
+        "({engaged} OR EXISTS (SELECT 1 FROM artist_sources AS da WHERE da.artist_id = ar.id AND da.provider_id <> ALL($2::TEXT[])) OR EXISTS (SELECT 1 FROM track_artist_credits AS dc JOIN track_sources AS dt ON dt.track_id = dc.track_id WHERE dc.artist_id = ar.id AND dt.provider_id <> ALL($2::TEXT[])))"
     )
 }
 
 fn artist_role_membership(role: Option<&RoleSet>, predicates: &mut TrackPredicates) -> String {
-    let mut stored_roles = Vec::new();
-    let mut primary = role.is_none();
-    let mut album_artist = role.is_none();
-
-    for selector in role.into_iter().flat_map(|roles| roles.iter()) {
-        if let Some(stored) = selector.stored_role() {
-            stored_roles.push(stored.as_str().to_owned());
-        } else if *selector == RoleSelector::Artist {
+    let (mut stored_roles, mut primary, mut album_artist) =
+        (Vec::new(), role.is_none(), role.is_none());
+    for sel in role.into_iter().flat_map(|r| r.iter()) {
+        if let Some(s) = sel.stored_role() {
+            stored_roles.push(s.as_str().to_owned());
+        } else if *sel == RoleSelector::Artist {
             primary = true;
         } else {
             album_artist = true;
         }
     }
-
-    let credit_condition = if role.is_none() {
+    let cond = if role.is_none() {
         Some(String::new())
     } else if stored_roles.is_empty() {
-        if primary {
-            Some(" AND membership_credit.role IS NULL".to_owned())
-        } else {
-            None
-        }
-    } else if primary {
-        let placeholder = predicates.texts(stored_roles);
-
-        Some(format!(
-            " AND (membership_credit.role = ANY({placeholder}) \
-             OR membership_credit.role IS NULL)"
-        ))
+        primary.then(|| " AND membership_credit.role IS NULL".to_owned())
     } else {
-        let placeholder = predicates.texts(stored_roles);
-
-        Some(format!(" AND membership_credit.role = ANY({placeholder})"))
+        let ph = predicates.texts(stored_roles);
+        Some(if primary {
+            format!(" AND (membership_credit.role = ANY({ph}) OR membership_credit.role IS NULL)")
+        } else {
+            format!(" AND membership_credit.role = ANY({ph})")
+        })
     };
-
-    artist_membership(credit_condition.as_deref(), album_artist)
+    artist_membership(cond.as_deref(), album_artist)
 }
 
 fn artist_membership_selectors(
@@ -2531,11 +1909,10 @@ fn artist_membership_selectors(
 ) -> ArtistSelectors {
     let membership = artist_role_membership(filter.role(), predicates);
     let (album_count, song_count) = artist_count_expressions(&membership);
-
     if filter.role().is_some() || filter.provider_identity() {
-        let has_membership = format!("EXISTS (SELECT 1 FROM ({membership}) AS artist_membership)");
+        let has_m = format!("EXISTS (SELECT 1 FROM ({membership}) AS artist_membership)");
         if filter.provider_identity() {
-            let libraries = predicates.texts(
+            let libs = predicates.texts(
                 ProviderRegistry::builtin()
                     .library_ids()
                     .into_iter()
@@ -2543,15 +1920,12 @@ fn artist_membership_selectors(
                     .collect(),
             );
             predicates.push(format!(
-                "({has_membership} OR EXISTS (SELECT 1 FROM artist_sources AS provider_artist \
-                 WHERE provider_artist.artist_id = ar.id \
-                   AND provider_artist.provider_id <> ALL({libraries})))"
+                "({has_m} OR EXISTS (SELECT 1 FROM artist_sources AS pa WHERE pa.artist_id = ar.id AND pa.provider_id <> ALL({libs})))"
             ));
         } else {
-            predicates.push(has_membership);
+            predicates.push(has_m);
         }
     }
-
     ArtistSelectors {
         membership,
         album_count,
@@ -2565,116 +1939,47 @@ async fn artist_selector_clauses(
     predicates: &mut TrackPredicates,
 ) -> Result<ArtistSelectors, TrackRepositoryError> {
     if let Some(name) = filter.name() {
-        let clause = full_text_clause(name, predicates, |pattern| {
-            vec![format!("ar.name_search LIKE {pattern}")]
+        let clause = full_text_clause(name, predicates, |pat| {
+            vec![format!("ar.name_search LIKE {pat}")]
         });
         predicates.push(clause);
     }
-
     let selectors = artist_membership_selectors(filter, predicates);
-
-    if let Some(starred) = filter.starred() {
-        let clause = "EXISTS (SELECT 1 FROM artist_favorites AS sel_artist_favorite \
-                      WHERE sel_artist_favorite.artist_id = ar.id \
-                        AND sel_artist_favorite.user_id = $1)";
-
-        predicates.push(if starred {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
-    if let Some(has_rating) = filter.has_rating() {
-        let clause = "EXISTS (SELECT 1 FROM artist_ratings AS sel_artist_rating \
-                      WHERE sel_artist_rating.artist_id = ar.id \
-                        AND sel_artist_rating.user_id = $1)";
-
-        predicates.push(if has_rating {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
+    predicates.exists_flag(
+        filter.starred(),
+        "EXISTS (SELECT 1 FROM artist_favorites AS f WHERE f.artist_id = ar.id AND f.user_id = $1)",
+    );
+    predicates.exists_flag(
+        filter.has_rating(),
+        "EXISTS (SELECT 1 FROM artist_ratings AS r WHERE r.artist_id = ar.id AND r.user_id = $1)",
+    );
     if let Some(rating) = filter.rating() {
-        let range = predicates.u8_range("sel_artist_rating.rating", rating);
-
-        predicates.push(format!(
-            "EXISTS (SELECT 1 FROM artist_ratings AS sel_artist_rating \
-             WHERE sel_artist_rating.artist_id = ar.id \
-               AND sel_artist_rating.user_id = $1 AND {range})"
-        ));
+        let r = predicates.range("r.rating", rating, |p, v| p.small(i32::from(v)));
+        predicates.push(format!("EXISTS (SELECT 1 FROM artist_ratings AS r WHERE r.artist_id = ar.id AND r.user_id = $1 AND {r})"));
     }
-
     if let Some(library_id) = filter.library_id() {
-        let ids = library_id.iter().cloned().collect::<Vec<_>>();
-        let registry = LibraryRegistry::new(Arc::new(PostgresLibraryStore::new(pool.clone())));
-        let scopes = registry
-            .scopes_for_ids(&ids)
-            .await
-            .map_err(library_selector_error)?;
-        let placeholder = predicates.texts(scopes);
-
-        predicates.push(format!(
-            "(EXISTS (SELECT 1 FROM artist_sources AS sel_artist_library \
-             WHERE sel_artist_library.artist_id = ar.id \
-               AND sel_artist_library.source_scope = ANY({placeholder})) \
-             OR EXISTS (SELECT 1 FROM track_artist_credits AS sel_artist_library_credit \
-             JOIN track_sources AS sel_artist_library_source \
-               ON sel_artist_library_source.track_id = sel_artist_library_credit.track_id \
-             WHERE sel_artist_library_credit.artist_id = ar.id \
-               AND sel_artist_library_source.source_scope = ANY({placeholder})))"
-        ));
+        let ph = library_scope_placeholder(pool, library_id, predicates).await?;
+        predicates.push(format!("(EXISTS (SELECT 1 FROM artist_sources AS s WHERE s.artist_id = ar.id AND s.source_scope = ANY({ph})) OR EXISTS (SELECT 1 FROM track_artist_credits AS c JOIN track_sources AS s ON s.track_id = c.track_id WHERE c.artist_id = ar.id AND s.source_scope = ANY({ph})))"));
     }
-
-    if let Some(missing) = filter.missing() {
-        let clause = "EXISTS (SELECT 1 FROM track_artist_credits AS sel_missing_credit \
-                      JOIN track_sources AS sel_missing \
-                        ON sel_missing.track_id = sel_missing_credit.track_id \
-                      WHERE sel_missing_credit.artist_id = ar.id \
-                        AND sel_missing.provider_id = ANY($2::TEXT[]) \
-                        AND sel_missing.missing_at IS NOT NULL)";
-
-        predicates.push(if missing {
-            clause.to_owned()
-        } else {
-            format!("NOT {clause}")
-        });
-    }
-
+    predicates.exists_flag(filter.missing(), "EXISTS (SELECT 1 FROM track_artist_credits AS c JOIN track_sources AS s ON s.track_id = c.track_id WHERE c.artist_id = ar.id AND s.provider_id = ANY($2::TEXT[]) AND s.missing_at IS NOT NULL)");
     Ok(selectors)
 }
 
-fn artist_order_clause(
-    sort: ArtistSort,
-    direction: SortDirection,
-    selectors: &ArtistSelectors,
-) -> String {
+fn artist_order_clause(sort: ArtistSort, direction: SortDirection, s: &ArtistSelectors) -> String {
     let dir = direction.sql();
-
     match sort {
         ArtistSort::Name => format!("ar.name_normalized {dir}, ar.id"),
-        ArtistSort::AlbumCount => format!("{} {dir}, ar.id", selectors.album_count),
-        ArtistSort::SongCount => format!("{} {dir}, ar.id", selectors.song_count),
+        ArtistSort::AlbumCount => format!("{} {dir}, ar.id", s.album_count),
+        ArtistSort::SongCount => format!("{} {dir}, ar.id", s.song_count),
         ArtistSort::StarredAt => format!(
-            "(SELECT favorite.starred_at FROM artist_favorites AS favorite \
-              WHERE favorite.artist_id = ar.id AND favorite.user_id = $1) \
-             {dir} NULLS LAST, ar.id"
+            "(SELECT f.starred_at FROM artist_favorites AS f WHERE f.artist_id = ar.id AND f.user_id = $1) {dir} NULLS LAST, ar.id"
         ),
         ArtistSort::Rating => format!(
-            "(SELECT rating.rating FROM artist_ratings AS rating \
-              WHERE rating.artist_id = ar.id AND rating.user_id = $1) \
-             {dir} NULLS LAST, ar.id"
+            "(SELECT r.rating FROM artist_ratings AS r WHERE r.artist_id = ar.id AND r.user_id = $1) {dir} NULLS LAST, ar.id"
         ),
         ArtistSort::PlayCount => format!(
-            "COALESCE((SELECT SUM(plays.play_count) \
-              FROM (SELECT DISTINCT credited.track_id FROM ({membership}) AS credited \
-                    WHERE credited.track_id IS NOT NULL) AS distinct_credited \
-              JOIN track_play_stats AS plays \
-                ON plays.track_id = distinct_credited.track_id AND plays.user_id = $1), 0) \
-             {dir}, ar.id",
-            membership = selectors.membership,
+            "COALESCE((SELECT SUM(p.play_count) FROM (SELECT DISTINCT c.track_id FROM ({}) AS c WHERE c.track_id IS NOT NULL) AS dc JOIN track_play_stats AS p ON p.track_id = dc.track_id AND p.user_id = $1), 0) {dir}, ar.id",
+            s.membership
         ),
     }
 }

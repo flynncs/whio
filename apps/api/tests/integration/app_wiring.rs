@@ -601,8 +601,7 @@ mod postgres {
             Arc::clone(&documents),
             Duration::from_secs(300),
         ));
-        let guard: Arc<dyn whio::library::EnrichmentGuard> =
-            Arc::new(whio::library::PostgresTrackRepository::new(pool.clone()));
+        let guard = Arc::new(whio::library::PostgresTrackRepository::new(pool.clone()));
 
         let music = whio::core::music::construct(LibraryWiring {
             pool,

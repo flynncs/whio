@@ -10,15 +10,13 @@ use crate::library::{
         LibraryState, PageLimit, SourceIdentity, Track, TrackId, TrackListFilter, TrackOrder,
         TrackPage, TrackView, ValidationError,
     },
-    storage::contracts::{LibraryRead, SourceLookup, StateStore, TrackRepositoryError},
+    storage::{PostgresTrackRepository, TrackRepositoryError},
 };
 
 use super::{CatalogueError, SearchHit};
 
 pub struct LibraryService {
-    library: Arc<dyn LibraryRead>,
-    source_lookup: Arc<dyn SourceLookup>,
-    state: Arc<dyn StateStore>,
+    store: Arc<PostgresTrackRepository>,
     registry: ProviderRegistry,
 }
 
@@ -46,15 +44,9 @@ fn catalogue_error(error: TrackRepositoryError) -> CatalogueError {
 }
 
 impl LibraryService {
-    pub fn new(
-        library: Arc<dyn LibraryRead>,
-        sources: Arc<dyn SourceLookup>,
-        state: Arc<dyn StateStore>,
-    ) -> Self {
+    pub fn new(store: Arc<PostgresTrackRepository>) -> Self {
         Self {
-            library,
-            source_lookup: sources,
-            state,
+            store,
             registry: ProviderRegistry::builtin(),
         }
     }
@@ -69,21 +61,21 @@ impl LibraryService {
     }
 
     pub async fn track(&self, track_id: &TrackId) -> Result<Option<Track>, CatalogueError> {
-        self.library
+        self.store
             .find_track(track_id)
             .await
             .map_err(CatalogueError::Repository)
     }
 
     pub async fn owns_release(&self, release_id: &str) -> Result<bool, CatalogueError> {
-        self.library
+        self.store
             .owns_release(release_id)
             .await
             .map_err(CatalogueError::Repository)
     }
 
     pub async fn owns_recording(&self, recording_id: &str) -> Result<bool, CatalogueError> {
-        self.library
+        self.store
             .owns_recording(recording_id)
             .await
             .map_err(CatalogueError::Repository)
@@ -98,14 +90,14 @@ impl LibraryService {
             return Ok(None);
         };
         let album = self
-            .library
+            .store
             .find_album_for_track(track_id)
             .await
             .map_err(CatalogueError::Repository)?;
         let sources = self.sources(track_id).await?;
         let state = match user {
             Some(user) => self
-                .state
+                .store
                 .find_track_state(track_id, *user)
                 .await
                 .map_err(CatalogueError::Repository)?,
@@ -126,7 +118,7 @@ impl LibraryService {
         filter: &AlbumListFilter,
         user: Option<&Uuid>,
     ) -> Result<AlbumPage, CatalogueError> {
-        self.library
+        self.store
             .page_artist_albums(artist_id, offset, limit.get(), order, filter, user.copied())
             .await
             .map_err(catalogue_error)
@@ -140,14 +132,14 @@ impl LibraryService {
         filter: AlbumListFilter,
         user: Option<&Uuid>,
     ) -> Result<Vec<AlbumSummary>, CatalogueError> {
-        self.library
+        self.store
             .list_albums(offset, limit, order, filter, user.copied())
             .await
             .map_err(catalogue_error)
     }
 
     pub async fn genres(&self) -> Result<Vec<GenreSummary>, CatalogueError> {
-        self.library
+        self.store
             .list_genres()
             .await
             .map_err(CatalogueError::Repository)
@@ -158,7 +150,7 @@ impl LibraryService {
         user: Option<&Uuid>,
         filter: AlbumListFilter,
     ) -> Result<u32, CatalogueError> {
-        self.library
+        self.store
             .count_albums(user.copied(), filter)
             .await
             .map_err(catalogue_error)
@@ -169,7 +161,7 @@ impl LibraryService {
         user: Option<&Uuid>,
         filter: &ArtistListFilter,
     ) -> Result<u32, CatalogueError> {
-        self.library
+        self.store
             .count_artists(user.copied(), filter)
             .await
             .map_err(catalogue_error)
@@ -181,7 +173,7 @@ impl LibraryService {
         user: Option<&Uuid>,
     ) -> Result<Option<AlbumDetail>, CatalogueError> {
         let Some(album) = self
-            .library
+            .store
             .find_album_summary(album_id, user.copied())
             .await
             .map_err(CatalogueError::Repository)?
@@ -190,7 +182,7 @@ impl LibraryService {
         };
 
         let entries = self
-            .library
+            .store
             .find_album_entries(album_id, user.copied())
             .await
             .map_err(CatalogueError::Repository)?;
@@ -206,7 +198,7 @@ impl LibraryService {
         filter: &ArtistListFilter,
         user: Option<&Uuid>,
     ) -> Result<Vec<ArtistSummary>, CatalogueError> {
-        self.library
+        self.store
             .list_artists(offset, limit, sort, filter, user.copied())
             .await
             .map_err(catalogue_error)
@@ -216,7 +208,7 @@ impl LibraryService {
         &self,
         name: &str,
     ) -> Result<Option<ArtistId>, CatalogueError> {
-        self.library
+        self.store
             .find_artist_by_exact_name(name)
             .await
             .map_err(catalogue_error)
@@ -228,7 +220,7 @@ impl LibraryService {
         user: Option<&Uuid>,
     ) -> Result<Option<ArtistDetail>, CatalogueError> {
         let Some(artist) = self
-            .library
+            .store
             .find_artist(artist_id, user.copied())
             .await
             .map_err(CatalogueError::Repository)?
@@ -237,13 +229,13 @@ impl LibraryService {
         };
 
         let albums = self
-            .library
+            .store
             .find_albums_for_artist(artist_id, user.copied())
             .await
             .map_err(CatalogueError::Repository)?;
         let state = match user {
             Some(user) => self
-                .state
+                .store
                 .find_artist_state(artist_id, *user)
                 .await
                 .map_err(CatalogueError::Repository)?,
@@ -259,7 +251,7 @@ impl LibraryService {
         artist_id: &ArtistId,
     ) -> Result<Option<EnrichmentSubject>, CatalogueError> {
         let Some(artist) = self
-            .library
+            .store
             .find_artist(artist_id, None)
             .await
             .map_err(CatalogueError::Repository)?
@@ -268,7 +260,7 @@ impl LibraryService {
         };
 
         let identities = self
-            .source_lookup
+            .store
             .find_artist_sources(artist_id)
             .await
             .map_err(CatalogueError::Repository)?;
@@ -289,7 +281,7 @@ impl LibraryService {
         filter: &TrackListFilter,
         user: Option<&Uuid>,
     ) -> Result<TrackPage, CatalogueError> {
-        self.library
+        self.store
             .page_tracks(offset, limit.get(), order, filter, user.copied())
             .await
             .map_err(catalogue_error)
@@ -304,7 +296,7 @@ impl LibraryService {
         filter: &TrackListFilter,
         user: Option<&Uuid>,
     ) -> Result<TrackPage, CatalogueError> {
-        self.library
+        self.store
             .page_album_tracks(album_id, offset, limit.get(), order, filter, user.copied())
             .await
             .map_err(catalogue_error)
@@ -315,14 +307,14 @@ impl LibraryService {
         track_ids: &[TrackId],
         user: Option<&Uuid>,
     ) -> Result<Vec<TrackView>, CatalogueError> {
-        self.library
+        self.store
             .track_views(track_ids, user.copied())
             .await
             .map_err(CatalogueError::Repository)
     }
 
     pub async fn sources(&self, track_id: &TrackId) -> Result<Vec<SourceIdentity>, CatalogueError> {
-        self.source_lookup
+        self.store
             .find_sources(track_id)
             .await
             .map_err(CatalogueError::Repository)

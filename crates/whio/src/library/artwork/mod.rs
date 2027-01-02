@@ -5,43 +5,6 @@ pub mod response;
 mod service;
 pub(crate) mod thumbnail;
 
-#[cfg(any(test, feature = "test-support"))]
-pub mod test_support {
-    use std::sync::Arc;
-
-    use crate::library::storage::contracts::{LibraryRead, SourceLookup, StateStore};
-
-    use super::ArtworkService;
-
-    pub struct Ports {
-        pub library: Arc<dyn LibraryRead>,
-        pub sources: Arc<dyn SourceLookup>,
-        pub state: Arc<dyn StateStore>,
-    }
-
-    impl Ports {
-        pub fn new(
-            library: Arc<dyn LibraryRead>,
-            sources: Arc<dyn SourceLookup>,
-            state: Arc<dyn StateStore>,
-        ) -> Self {
-            Self {
-                library,
-                sources,
-                state,
-            }
-        }
-
-        pub fn artwork(&self, host_suffixes: Vec<String>) -> ArtworkService {
-            ArtworkService::new(
-                Arc::clone(&self.library),
-                Arc::clone(&self.sources),
-                host_suffixes,
-            )
-        }
-    }
-}
-
 pub use domain::CoverArtTarget;
 pub use service::{Artwork, ArtworkError, ArtworkOutcome, ArtworkService};
 

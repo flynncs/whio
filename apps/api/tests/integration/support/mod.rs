@@ -19,10 +19,7 @@ use whio::library::{
     },
     domain::ProviderKind,
     sources::SourceQueries,
-    test_support::{
-        CatalogueWrite, DuplicateReport, LibraryRead, PostgresTrackRepository, SourceLookup,
-        StateStore,
-    },
+    test_support::PostgresTrackRepository,
 };
 use whio::platform::request::RequestContext;
 use whio::playback::{
@@ -217,24 +214,24 @@ impl StorePorts {
         ))
     }
 
-    pub fn library(&self) -> Arc<dyn LibraryRead> {
-        Arc::clone(&self.store) as Arc<dyn LibraryRead>
+    pub fn library(&self) -> Arc<PostgresTrackRepository> {
+        Arc::clone(&self.store)
     }
 
-    pub fn catalogue(&self) -> Arc<dyn CatalogueWrite> {
-        Arc::clone(&self.store) as Arc<dyn CatalogueWrite>
+    pub fn catalogue(&self) -> Arc<PostgresTrackRepository> {
+        Arc::clone(&self.store)
     }
 
-    pub fn sources(&self) -> Arc<dyn SourceLookup> {
-        Arc::clone(&self.store) as Arc<dyn SourceLookup>
+    pub fn sources(&self) -> Arc<PostgresTrackRepository> {
+        Arc::clone(&self.store)
     }
 
-    pub fn state(&self) -> Arc<dyn StateStore> {
-        Arc::clone(&self.store) as Arc<dyn StateStore>
+    pub fn state(&self) -> Arc<PostgresTrackRepository> {
+        Arc::clone(&self.store)
     }
 
-    pub fn reports(&self) -> Arc<dyn DuplicateReport> {
-        Arc::clone(&self.store) as Arc<dyn DuplicateReport>
+    pub fn reports(&self) -> Arc<PostgresTrackRepository> {
+        Arc::clone(&self.store)
     }
 
     pub fn catalogue_service(
@@ -242,33 +239,17 @@ impl StorePorts {
         providers: Vec<Arc<dyn CatalogueProvider>>,
     ) -> (Arc<SearchService>, Arc<LibraryService>) {
         let search = Arc::new(SearchService::with_providers(
-            self.library(),
-            self.catalogue(),
-            self.sources(),
-            self.state(),
+            Arc::clone(&self.store),
             providers,
         ));
-        let library = Arc::new(LibraryService::new(
-            self.library(),
-            self.sources(),
-            self.state(),
-        ));
+        let library = Arc::new(LibraryService::new(Arc::clone(&self.store)));
 
         (search, library)
     }
 
     pub fn bare_catalogue(&self) -> (Arc<SearchService>, Arc<LibraryService>) {
-        let search = Arc::new(SearchService::new(
-            self.library(),
-            self.catalogue(),
-            self.sources(),
-            self.state(),
-        ));
-        let library = Arc::new(LibraryService::new(
-            self.library(),
-            self.sources(),
-            self.state(),
-        ));
+        let search = Arc::new(SearchService::new(Arc::clone(&self.store)));
+        let library = Arc::new(LibraryService::new(Arc::clone(&self.store)));
 
         (search, library)
     }

@@ -27,10 +27,10 @@ impl ArtworkService {
         if_none_match: Option<&str>,
         size: Option<u32>,
     ) -> Result<ArtworkOutcome, ArtworkError> {
-        let Some(covers) = &self.playlists else {
+        let Some(store) = &self.store else {
             return Ok(ArtworkOutcome::Missing);
         };
-        let Some(source) = covers
+        let Some(source) = store
             .playlist_cover_source(playlist_id, MAX_CANDIDATES)
             .await
             .map_err(ArtworkError::Repository)?

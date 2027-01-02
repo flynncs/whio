@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::library::{
-    EnrichmentGuard,
+    PostgresTrackRepository,
     artwork::CoverArtTarget,
     catalogue::{ArtistDetail, CatalogueError, LibraryService, ProviderError},
     domain::{ArtistId, EnrichmentSubject, ProviderId, SourceIdentity},
@@ -199,7 +199,7 @@ pub enum RefreshDemand {
 
 pub struct MetadataService {
     pool: PgPool,
-    guard: Arc<dyn EnrichmentGuard>,
+    guard: Arc<PostgresTrackRepository>,
     max_stored_bytes: u64,
     documents: Arc<DocumentProviders>,
     capabilities: Arc<CapabilitySnapshot>,
@@ -212,7 +212,7 @@ impl MetadataService {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         pool: PgPool,
-        guard: Arc<dyn EnrichmentGuard>,
+        guard: Arc<PostgresTrackRepository>,
         max_stored_bytes: u64,
         documents: Arc<DocumentProviders>,
         capabilities: Arc<CapabilitySnapshot>,

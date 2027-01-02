@@ -8,7 +8,7 @@ use std::{
 use uuid::Uuid;
 
 use crate::library::domain::IdSet;
-use crate::library::storage::contracts::{LibraryStore, TrackRepositoryError};
+use crate::library::storage::{PostgresTrackRepository, TrackRepositoryError};
 
 pub const DEFAULT_LABEL: &str = "default";
 pub const MAX_LABEL_LENGTH: usize = 100;
@@ -129,11 +129,11 @@ pub enum LibraryRegistrationError {
 }
 
 pub struct LibraryRegistry {
-    store: Option<Arc<dyn LibraryStore>>,
+    store: Option<Arc<PostgresTrackRepository>>,
 }
 
 impl LibraryRegistry {
-    pub fn new(store: Arc<dyn LibraryStore>) -> Self {
+    pub fn new(store: Arc<PostgresTrackRepository>) -> Self {
         Self { store: Some(store) }
     }
 
@@ -141,7 +141,7 @@ impl LibraryRegistry {
         Self { store: None }
     }
 
-    fn store(&self) -> Result<&Arc<dyn LibraryStore>, LibraryRegistrationError> {
+    fn store(&self) -> Result<&Arc<PostgresTrackRepository>, LibraryRegistrationError> {
         self.store
             .as_ref()
             .ok_or(LibraryRegistrationError::Disabled)
@@ -276,45 +276,6 @@ impl LibraryRegistry {
 mod tests {
     use super::*;
 
-    struct UnavailableLibraryStore;
-
-    #[async_trait::async_trait]
-    impl LibraryStore for UnavailableLibraryStore {
-        async fn find_by_label(
-            &self,
-            _label: &str,
-        ) -> Result<Option<Library>, TrackRepositoryError> {
-            Err(TrackRepositoryError::Unavailable)
-        }
-
-        async fn insert_library(
-            &self,
-            _label: &str,
-            _roots: &[PathBuf],
-        ) -> Result<Library, TrackRepositoryError> {
-            Err(TrackRepositoryError::Unavailable)
-        }
-
-        async fn replace_roots(
-            &self,
-            _library_id: &LibraryId,
-            _roots: &[PathBuf],
-        ) -> Result<(), TrackRepositoryError> {
-            Err(TrackRepositoryError::Unavailable)
-        }
-
-        async fn list_libraries(&self) -> Result<Vec<Library>, TrackRepositoryError> {
-            Err(TrackRepositoryError::Unavailable)
-        }
-
-        async fn scopes_for_ids(
-            &self,
-            _ids: &[LibraryId],
-        ) -> Result<Vec<String>, TrackRepositoryError> {
-            Err(TrackRepositoryError::Unavailable)
-        }
-    }
-
     fn registration(label: &str, roots: &[&str]) -> LibraryRegistration {
         LibraryRegistration::new(label.to_owned(), roots.iter().map(PathBuf::from).collect())
     }
@@ -340,7 +301,12 @@ mod tests {
 
     #[tokio::test]
     async fn an_unavailable_store_fails_registration() {
-        let registry = LibraryRegistry::new(Arc::new(UnavailableLibraryStore));
+        let registry = LibraryRegistry::new(Arc::new(PostgresTrackRepository::new(
+            sqlx::postgres::PgPoolOptions::new()
+                .acquire_timeout(std::time::Duration::from_millis(50))
+                .connect_lazy("postgres://127.0.0.1:1/whio_test")
+                .unwrap(),
+        )));
 
         assert!(matches!(
             registry.register(&[registration("music", &["/a"])]).await,

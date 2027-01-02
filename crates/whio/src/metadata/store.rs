@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use crate::library::EnrichmentGuard;
+use crate::library::PostgresTrackRepository;
 use crate::library::domain::EnrichmentSubject;
 use crate::metadata::{
     domain::{
@@ -106,7 +106,7 @@ pub(crate) async fn read_subject(
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn commit_fact(
     pool: &PgPool,
-    guard: &Arc<dyn EnrichmentGuard>,
+    guard: &Arc<PostgresTrackRepository>,
     max_stored_bytes: u64,
     subject: &EnrichmentSubject,
     adapter_version: &str,
@@ -288,7 +288,7 @@ pub(crate) async fn commit_fact(
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn record_guarded_attempt(
     pool: &PgPool,
-    guard: &Arc<dyn EnrichmentGuard>,
+    guard: &Arc<PostgresTrackRepository>,
     subject: &EnrichmentSubject,
     field: FieldId,
     language: &str,

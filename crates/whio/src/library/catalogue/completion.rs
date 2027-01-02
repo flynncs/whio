@@ -11,7 +11,7 @@ use crate::library::{
         ArtistListFilter, ArtistPage, ArtistSort, FullTextSelector, PageLimit, ProviderEntityState,
         SourceIdentity, TrackListFilter, TrackOrder, TrackPage,
     },
-    storage::contracts::{CatalogueWrite, SourceLookup, TrackRepositoryError},
+    storage::{PostgresTrackRepository, TrackRepositoryError},
 };
 use crate::platform::request::{RequestContext, RequestId};
 
@@ -27,8 +27,7 @@ const MAX_ERROR: usize = 500;
 pub struct CompletionService {
     library: Arc<LibraryService>,
     search: Arc<SearchService>,
-    catalogue: Option<Arc<dyn CatalogueWrite>>,
-    sources: Option<Arc<dyn SourceLookup>>,
+    store: Option<Arc<PostgresTrackRepository>>,
     providers: Vec<Arc<dyn CatalogueProvider>>,
     registry: ProviderRegistry,
     budget: Duration,
@@ -37,16 +36,14 @@ pub struct CompletionService {
 impl CompletionService {
     pub fn new(
         library: Arc<LibraryService>,
-        catalogue: Arc<dyn CatalogueWrite>,
-        sources: Arc<dyn SourceLookup>,
+        store: Arc<PostgresTrackRepository>,
         providers: Vec<Arc<dyn CatalogueProvider>>,
         search: Arc<SearchService>,
     ) -> Self {
         Self {
             library,
             search,
-            catalogue: Some(catalogue),
-            sources: Some(sources),
+            store: Some(store),
             providers,
             registry: ProviderRegistry::builtin(),
             budget: COMPLETION_BUDGET,
@@ -57,8 +54,7 @@ impl CompletionService {
         Self {
             library,
             search,
-            catalogue: None,
-            sources: None,
+            store: None,
             providers: Vec::new(),
             registry: ProviderRegistry::builtin(),
             budget: COMPLETION_BUDGET,
@@ -81,13 +77,13 @@ impl CompletionService {
         artist_id: &ArtistId,
         user: Option<&Uuid>,
     ) -> Result<Option<ArtistDetail>, CatalogueError> {
-        let (Some(catalogue), Some(sources)) = (&self.catalogue, &self.sources) else {
+        let Some(store) = &self.store else {
             return self.library.artist_detail(artist_id, user).await;
         };
         if self.library.artist_detail(artist_id, user).await?.is_none() {
             return Ok(None);
         }
-        let artist_sources = sources
+        let artist_sources = store
             .find_artist_sources(artist_id)
             .await
             .map_err(CatalogueError::Repository)?
@@ -95,7 +91,7 @@ impl CompletionService {
             .filter(|source| !self.registry.is_library(source.provider_id()))
             .collect::<Vec<_>>();
         for source in artist_sources {
-            if sources
+            if store
                 .find_provider_entity_state(&source)
                 .await
                 .map_err(CatalogueError::Repository)?
@@ -106,10 +102,10 @@ impl CompletionService {
             match self.fetch_artist_albums(&source).await {
                 Ok(albums) => {
                     for album in &albums {
-                        super::materialize::materialize_album(catalogue, sources, album).await?;
+                        super::materialize::materialize_album(store, album).await?;
                     }
                     let state = self.state(None, None)?;
-                    catalogue
+                    store
                         .set_provider_entity_state(&source, &state)
                         .await
                         .map_err(CatalogueError::Repository)?;
@@ -119,7 +115,7 @@ impl CompletionService {
                         return Err(error);
                     }
                     let state = self.state(None, Some(error.to_string()))?;
-                    catalogue
+                    store
                         .set_provider_entity_state(&source, &state)
                         .await
                         .map_err(CatalogueError::Repository)?;
@@ -308,7 +304,7 @@ impl CompletionService {
         album_id: &AlbumId,
         user: Option<&Uuid>,
     ) -> Result<Option<AlbumDetail>, CatalogueError> {
-        let (Some(catalogue), Some(sources)) = (&self.catalogue, &self.sources) else {
+        let Some(store) = &self.store else {
             return self.library.album_detail(album_id, user).await;
         };
 
@@ -320,7 +316,7 @@ impl CompletionService {
             return Ok(Some(detail));
         }
 
-        let provider_sources = sources
+        let provider_sources = store
             .find_album_sources(album_id)
             .await
             .map_err(CatalogueError::Repository)?
@@ -336,24 +332,17 @@ impl CompletionService {
         let mut failure: Option<(SourceIdentity, CatalogueError)> = None;
 
         for provider_source in provider_sources {
-            if self
-                .settled(sources, &provider_source, member_count)
-                .await?
-            {
+            if self.settled(store, &provider_source, member_count).await? {
                 return Ok(Some(detail));
             }
 
             match self.fetch(&provider_source).await {
                 Ok(fetched) => {
                     let reported_count = fetched.reported_count();
-                    super::materialize::materialize_album_tracks(
-                        catalogue,
-                        sources,
-                        fetched.into_candidates(),
-                    )
-                    .await?;
+                    super::materialize::materialize_album_tracks(store, fetched.into_candidates())
+                        .await?;
                     let state = self.state(reported_count, None)?;
-                    catalogue
+                    store
                         .set_provider_entity_state(&provider_source, &state)
                         .await
                         .map_err(CatalogueError::Repository)?;
@@ -376,7 +365,7 @@ impl CompletionService {
 
         if let Some((provider_source, error)) = failure {
             let state = self.state(None, Some(error.to_string()))?;
-            catalogue
+            store
                 .set_provider_entity_state(&provider_source, &state)
                 .await
                 .map_err(CatalogueError::Repository)?;
@@ -396,11 +385,11 @@ impl CompletionService {
 
     async fn settled(
         &self,
-        sources: &Arc<dyn SourceLookup>,
+        store: &PostgresTrackRepository,
         provider_source: &SourceIdentity,
         member_count: u32,
     ) -> Result<bool, CatalogueError> {
-        let Some(state) = sources
+        let Some(state) = store
             .find_provider_entity_state(provider_source)
             .await
             .map_err(CatalogueError::Repository)?
