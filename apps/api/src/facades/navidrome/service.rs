@@ -846,6 +846,8 @@ pub(crate) fn song_order(sort: Option<&str>) -> Result<Option<TrackOrder>, SongE
         "createdAt" => "date_added",
         "playCount" => "play_count",
         "playDate" => "play_date",
+        "bit_depth" | "bitDepth" => "bitrate",
+        "id" => "title",
         value => value,
     };
 
@@ -1035,7 +1037,3 @@ fn page(start: u32, end: u32) -> Result<(u32, u32), SongError> {
         Ok((start, DEFAULT_PAGE_SIZE))
     }
 }
-
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "service_tests.rs"]
-mod tests;

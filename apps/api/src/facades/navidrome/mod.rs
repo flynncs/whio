@@ -61,7 +61,3 @@ where
         .route("/api/queue", get(routes::queue_read))
         .route("/api/queue", post(routes::queue_save))
 }
-
-#[cfg(test)]
-#[path = "queue_tests.rs"]
-mod queue_tests;

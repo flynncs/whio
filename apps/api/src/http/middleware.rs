@@ -149,7 +149,7 @@ mod tests {
 
     async fn failed_auth() -> AxumResponse {
         crate::facades::subsonic::failed_response(
-            whio_subsonic_api::models::error::Code::Variant40,
+            crate::facades::subsonic::models::error::Code::Variant40,
             "Wrong username or password.",
         )
     }

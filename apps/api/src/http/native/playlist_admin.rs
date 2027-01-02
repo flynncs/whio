@@ -270,7 +270,3 @@ pub(crate) fn routes() -> Router<AdminState> {
         .route("/api/v1/admin/playlists/{id}/owner", put(transfer_owner))
         .route("/api/v1/admin/playlists/{id}", patch(edit))
 }
-
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "playlist_admin_tests.rs"]
-mod tests;

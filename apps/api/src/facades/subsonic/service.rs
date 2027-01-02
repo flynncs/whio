@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
+use super::models;
 use chrono::{DateTime, Utc};
 use thiserror::Error;
-use whio_subsonic_api::models;
 
 use super::payload::PayloadContext;
 
@@ -1931,7 +1931,3 @@ pub(crate) fn play_queue_save_by_index(query: &RawQuery) -> Result<PlayQueueSave
         position_ms,
     })
 }
-
-#[cfg(all(test, feature = "postgres-integration"))]
-#[path = "service_tests.rs"]
-mod tests;

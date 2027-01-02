@@ -23,7 +23,6 @@ path = "src/bin/whio-cli.rs"
 [dependencies]
 whio.workspace = true
 whio-resolver-api.workspace = true
-whio-subsonic-api.workspace = true
 async-trait.workspace = true
 aws-lc-rs.workspace = true
 axum.workspace = true

@@ -86,6 +86,7 @@ const ALBUM_LIST_PARAMETERS: &[&str] = &[
     "_end",
     "_sort",
     "_order",
+    "_filters",
     "artist_id",
     "genre_id",
     "compilation",
@@ -103,6 +104,7 @@ const ARTIST_LIST_PARAMETERS: &[&str] = &[
     "_end",
     "_sort",
     "_order",
+    "_filters",
     "library_id",
     "name",
     "starred",
@@ -115,6 +117,8 @@ const SONG_LIST_PARAMETERS: &[&str] = &[
     "_end",
     "_sort",
     "_order",
+    "_filters",
+    "id",
     "title",
     "album_id",
     "album_artist_id",
@@ -160,6 +164,10 @@ async fn song_list_query(
         SelectorText::new(raw).ok().flatten()
     })?;
     let library_id = library_id(state.libraries(), query).await?;
+    let missing = match flag(query, "missing")? {
+        Some(v) => Some(v),
+        None => json_filter_bool(query, "missing")?,
+    };
     let filter = TrackListFilter::new()
         .with_title(full_text_selector(query, "title")?)
         .with_album_id(album_id)
@@ -170,7 +178,7 @@ async fn song_list_query(
         .with_year(single_year(query)?)
         .with_starred(flag(query, "starred")?)
         .with_has_rating(flag(query, "has_rating")?)
-        .with_missing(flag(query, "missing")?)
+        .with_missing(missing)
         .with_compilation(flag(query, "compilation")?)
         .with_recently_played(flag(query, "recently_played")?)
         .with_role(role_set(query, "role")?)
@@ -189,6 +197,22 @@ async fn song_list_query(
         offset,
         limit,
     })
+}
+
+fn json_filter_bool(query: &RawQuery, key: &str) -> Result<Option<bool>, SongError> {
+    let Some(raw) = scalar(query, "_filters")? else {
+        return Ok(None);
+    };
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return Err(SongError::InvalidSearch);
+    };
+    match map.get(key) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::Bool(v)) => Ok(Some(*v)),
+        Some(serde_json::Value::String(s)) if s.eq_ignore_ascii_case("true") => Ok(Some(true)),
+        Some(serde_json::Value::String(s)) if s.eq_ignore_ascii_case("false") => Ok(Some(false)),
+        _ => Err(SongError::InvalidSearch),
+    }
 }
 
 fn scalar<'a>(query: &'a RawQuery, name: &str) -> Result<Option<&'a str>, SongError> {

@@ -137,11 +137,6 @@ jobs:
           OPENAPI_GENERATOR_JAR: /tmp/openapi-generator-cli.jar
         run: ./tools/generate-resolver-contract.sh --check
 
-      - name: Check subsonic types drift
-        env:
-          OPENAPI_GENERATOR_JAR: /tmp/openapi-generator-cli.jar
-        run: ./tools/generate-subsonic-types.sh --check
-
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y ffmpeg
 

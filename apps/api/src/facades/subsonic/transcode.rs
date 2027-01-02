@@ -1,3 +1,4 @@
+use super::models;
 use axum::{
     Extension, Json,
     body::Bytes,
@@ -9,7 +10,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::Deserialize;
-use whio_subsonic_api::models;
 
 use whio::library::domain::TrackId;
 use whio::platform::{raw_query::RawQuery, request::RequestContext};

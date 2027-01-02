@@ -1,4 +1,4 @@
-use whio_subsonic_api::models;
+use super::models;
 
 use crate::facades::PlaylistNaming;
 use whio::library::{

@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/whio", "apps/api"]
 # generated code: built as path dependencies, but not linted as our own
-exclude = ["crates/resolver-client-generated", "crates/subsonic-types-generated"]
+exclude = ["crates/resolver-client-generated"]
 
 [workspace.dependencies]
 whio = { path = "crates/whio" }
@@ -50,7 +50,6 @@ subtle = "2"
 whio-resolver-api = { path = "crates/resolver-client-generated", default-features = false, features = [
     "rustls",
 ] }
-whio-subsonic-api = { path = "crates/subsonic-types-generated" }
 chrono = { version = "0.4.45", features = ["serde"] }
 url = "2.5.8"
 serde_json = "1.0.151"

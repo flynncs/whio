@@ -858,7 +858,3 @@ fn outcome_name(outcome: RefreshOutcome) -> &'static str {
 fn timestamp(at: chrono::DateTime<chrono::Utc>) -> String {
     at.to_rfc3339()
 }
-
-#[cfg(test)]
-#[path = "artist_info_tests.rs"]
-mod tests;

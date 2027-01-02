@@ -15,7 +15,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use whio_subsonic_api::models;
+pub(crate) mod models;
 
 pub(crate) use auth::SubsonicAuth;
 use auth::SubsonicError;
